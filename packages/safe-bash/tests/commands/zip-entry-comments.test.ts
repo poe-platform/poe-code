@@ -1,3 +1,4 @@
+import { readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource } from "../../src/contracts/index.js";
@@ -7,7 +8,7 @@ import { archiveBytes, execute, fixture, modified } from "./zip-standard-flags.h
 import { ZipCommentInput } from "../../src/commands/archive/zip/comments.js";
 
 async function comments(fs: Awaited<ReturnType<typeof fixture>>, path = "/work/out.zip") {
-  const archive = await readZipArchive(await fs.readFile(path), settings({}), new AbortController().signal);
+  const archive = await readZipArchive(await readFuseFile(fs, path), settings({}), new AbortController().signal);
   return { entries: archive.entries.map(entry => [entry.name, Buffer.from(entry.comment ?? []).toString()]), archive: Buffer.from(archive.comment).toString() };
 }
 
@@ -31,8 +32,8 @@ for (const [input, expected] of [["one\r\n", "one\r"], ["one", "one"], ["\n", ""
 
 test("zip entry comment prompts follow archive order rather than operand order", async () => {
   const fs = await fixture(await archiveBytes([{ name: "b", body: Buffer.from("b") }, { name: "a", body: Buffer.from("a") }]));
-  await fs.writeFile("/work/a", Buffer.from("a"));
-  await fs.writeFile("/work/b", Buffer.from("b"));
+  await writeFuseFile(fs, "/work/a", Buffer.from("a"));
+  await writeFuseFile(fs, "/work/b", Buffer.from("b"));
   const result = await execute("zip", fs, ["-c", "sample.zip", "a", "b"], {}, { stdin: toByteSource("first\nsecond\n") });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.toString().endsWith("Enter comment for b:\nEnter comment for a:\n"));
@@ -42,7 +43,7 @@ test("zip entry comment prompts follow archive order rather than operand order",
 for (const action of ["-u", "-f"]) {
   test(`zip ${action} comments current members without replacing payloads`, async () => {
     const fs = await fixture(await archiveBytes([{ name: "binary", body: Buffer.from("old") }]));
-    await fs.utimes!("/work/binary", modified.getTime() - 1000, modified.getTime() - 1000);
+    await setattrFusePath(fs, "/work/binary", { atimeNs: BigInt(modified.getTime() - 1000) * 1000000n, mtimeNs: BigInt(modified.getTime() - 1000) * 1000000n });
     const result = await execute("zip", fs, ["-qc", action, "sample.zip"], {}, { stdin: toByteSource("new\n") });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual((await comments(fs, "/work/sample.zip")).entries, [["binary", "new"]]);
@@ -54,7 +55,7 @@ test("zip entry comments leave unselected old member comments unchanged and reta
   const fs = await fixture(await archiveBytes([{ name: "a", body: Buffer.from("a") }, { name: "b", body: Buffer.from("b") }], entries => {
     for (const entry of entries) entry.comment = Buffer.from("old");
   }));
-  await fs.writeFile("/work/a", Buffer.from("new"));
+  await writeFuseFile(fs, "/work/a", Buffer.from("new"));
   const result = await execute("zip", fs, ["-qc", "sample.zip", "a"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual((await comments(fs, "/work/sample.zip")).entries, [["a", "old"], ["b", "old"]]);
@@ -62,19 +63,19 @@ test("zip entry comments leave unselected old member comments unchanged and reta
 
 test("zip entry comments input failure preserves original archive", async () => {
   const fs = await fixture();
-  const before = await fs.readFile("/work/sample.zip");
+  const before = await readFuseFile(fs, "/work/sample.zip");
   const result = await execute("zip", fs, ["-qc", "sample.zip", "binary"], { limits: { maxFilesFromBytes: 3 } }, { stdin: toByteSource("long\n") });
   assert.equal(result.exitCode, 2, result.stderr);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
 });
 
 for (const name of ["binary", "🐯.txt"]) {
   test(`zip entry comment retains raw non-UTF8 bytes with valid filename metadata for ${name}`, async () => {
     const fs = await fixture();
-    if (name !== "binary") await fs.writeFile(`/work/${name}`, Buffer.from("tiger"));
+    if (name !== "binary") await writeFuseFile(fs, `/work/${name}`, Buffer.from("tiger"));
     const result = await execute("zip", fs, ["-qc", "out.zip", name], {}, { stdin: toByteSource(Buffer.from([255, 10])) });
     assert.equal(result.exitCode, 0, result.stderr);
-    const archive = await readZipArchive(await fs.readFile("/work/out.zip"), settings({}), new AbortController().signal);
+    const archive = await readZipArchive(await readFuseFile(fs, "/work/out.zip"), settings({}), new AbortController().signal);
     assert.equal(archive.entries[0]!.name, name);
     assert.deepEqual(Buffer.from(archive.entries[0]!.comment!), Buffer.from([255]));
     assert.equal(archive.entries[0]!.flags! & 0x800, 0);
@@ -110,7 +111,7 @@ test("zip entry comment maximum length splits input like native fgets", async ()
   const fs = await fixture();
   const result = await execute("zip", fs, ["-qc", "out.zip", "binary", "folder/data"], {}, { stdin: toByteSource("a".repeat(65535) + "tail\n") });
   assert.equal(result.exitCode, 0, result.stderr);
-  const archive = await readZipArchive(await fs.readFile("/work/out.zip"), settings({}), new AbortController().signal);
+  const archive = await readZipArchive(await readFuseFile(fs, "/work/out.zip"), settings({}), new AbortController().signal);
   assert.equal(archive.entries[0]!.comment!.length, 65535);
   assert.equal(Buffer.from(archive.entries[1]!.comment!).toString(), "tail");
 });

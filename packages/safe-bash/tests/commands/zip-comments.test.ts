@@ -1,3 +1,4 @@
+import { readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toByteSource } from "../../src/contracts/index.js";
@@ -19,7 +20,7 @@ for (const [input, expected] of [
     const fs = await fixture();
     const result = await execute("zip", fs, ["-qz", "sample.zip"], {}, { stdin: toByteSource(input) });
     assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
-    const archive = await readZipArchive(await fs.readFile("/work/sample.zip"), settings({}), new AbortController().signal);
+    const archive = await readZipArchive(await readFuseFile(fs, "/work/sample.zip"), settings({}), new AbortController().signal);
     assert.deepEqual(Buffer.from(archive.comment), Buffer.from(expected));
   });
 }
@@ -35,7 +36,7 @@ test("zip archive comments preserve invalid UTF-8 bytes", async () => {
   const fs = await fixture();
   const result = await execute("zip", fs, ["-qz", "sample.zip"], {}, { stdin: toByteSource(Buffer.from([255, 10, 46, 10])) });
   assert.equal(result.exitCode, 0, result.stderr);
-  const archive = await readZipArchive(await fs.readFile("/work/sample.zip"), settings({}), new AbortController().signal);
+  const archive = await readZipArchive(await readFuseFile(fs, "/work/sample.zip"), settings({}), new AbortController().signal);
   assert.deepEqual(Buffer.from(archive.comment), Buffer.from([255]));
 });
 
@@ -52,16 +53,16 @@ for (const args of [["-qz", "missing.zip"], ["-qz", "missing.zip", "missing"]]) 
   test(`zip archive comment cannot create a missing archive without selected members ${args}`, async () => {
     const fs = await fixture();
     assert.equal((await execute("zip", fs, args, {}, { stdin: toByteSource("new\n") })).exitCode, 12);
-    await assert.rejects(fs.readFile("/work/missing.zip"));
+    await assert.rejects(readFuseFile(fs, "/work/missing.zip"));
   });
 }
 
 test("zip archive comment input limit failure leaves original bytes unchanged", async () => {
   const fs = await fixture();
-  const before = await fs.readFile("/work/sample.zip");
+  const before = await readFuseFile(fs, "/work/sample.zip");
   const result = await execute("zip", fs, ["-qz", "sample.zip"], { limits: { maxFilesFromBytes: 3 } }, { stdin: toByteSource("long\n") });
   assert.equal(result.exitCode, 2, result.stderr);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
 });
 
 for (const action of ["-d", "-U"]) {
@@ -105,10 +106,10 @@ test("zip archive comment empty chunk work is bounded", async () => {
 
 test("zip archive comment prints original non-UTF8 bytes without replacing them in diagnostics", async () => {
   const fs = await fixture();
-  const prior = await fs.readFile("/work/sample.zip");
+  const prior = await readFuseFile(fs, "/work/sample.zip");
   // Existing fixture comment ends the archive; replace it with same-sized bytes.
   prior[prior.length - 2] = 255;
-  await fs.writeFile("/work/sample.zip", prior);
+  await writeFuseFile(fs, "/work/sample.zip", prior);
   const result = await execute("zip", fs, ["-z", "sample.zip"], {}, { stdin: toByteSource(".\n") });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.includes(255));
@@ -116,7 +117,7 @@ test("zip archive comment prints original non-UTF8 bytes without replacing them 
 
 test("zip archive comment pending read drains on cancellation and never publishes", async () => {
   const fs = await fixture();
-  const before = await fs.readFile("/work/sample.zip");
+  const before = await readFuseFile(fs, "/work/sample.zip");
   const controller = new AbortController();
   let entered!: () => void;
   let release!: () => void;
@@ -135,16 +136,16 @@ test("zip archive comment pending read drains on cancellation and never publishe
     assert.equal(settled, false);
   } finally { release(); }
   assert.equal(await pending, false);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
 });
 
 for (const flags of [["-u", "-z"], ["-f", "-z"]]) {
   test(`zip ${flags} changes comment even with no newer sources`, async () => {
     const fs = await fixture();
-    for (const path of ["/work/binary", "/work/folder/data", "/work/folder"]) await fs.utimes!(path, 0, 0);
+    for (const path of ["/work/binary", "/work/folder/data", "/work/folder"]) await setattrFusePath(fs, path, { atimeNs: 0n, mtimeNs: 0n });
     const result = await execute("zip", fs, ["-q", ...flags, "sample.zip"], {}, { stdin: toByteSource("new\n.\n") });
     assert.equal(result.exitCode, 0, result.stderr);
-    const archive = await readZipArchive(await fs.readFile("/work/sample.zip"), settings({}), new AbortController().signal);
+    const archive = await readZipArchive(await readFuseFile(fs, "/work/sample.zip"), settings({}), new AbortController().signal);
     assert.deepEqual(Buffer.from(archive.comment), Buffer.from("new"));
   });
 }
@@ -159,7 +160,7 @@ test("zip archive comment shares exhausted stdin with stdin member payload", asy
   assert.equal(acquired, 1);
   const archive = await readZipArchive(result.stdout, settings({}), new AbortController().signal);
   assert.equal(archive.comment.length, 0);
-  await fs.writeFile("/work/stream.zip", result.stdout);
+  await writeFuseFile(fs, "/work/stream.zip", result.stdout);
   assert.deepEqual((await execute("unzip", fs, ["-p", "stream.zip"])).stdout, body);
 });
 

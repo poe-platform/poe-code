@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
@@ -77,7 +78,7 @@ test("Info-ZIP 3.0 quiet create/update, grouped flags, diagnostics and exit stat
       assert.deepEqual(captured.archive.stream.args, ["-p", name]);
       const payload = observation(captured.archive.stream.observation);
       assert.deepEqual(await execute("unzip", fs, ["-p", name]), payload, name);
-      await fs.writeFile("/work/native.zip", capturedBytes[captured.archive.bytes]!);
+      await writeFuseFile(fs, "/work/native.zip", capturedBytes[captured.archive.bytes]!);
       assert.deepEqual(await execute("unzip", fs, ["-p", "native.zip"]), payload, `native writer: ${name}`);
     }
   }
@@ -115,12 +116,12 @@ test("Info-ZIP 6.00 missing/empty archives and CRC failure preserve stream bytes
   }
   const empty = snapshot.groups.failures.empty;
   assert.deepEqual(empty.args, ["-p", "empty.zip"]);
-  await fs.writeFile("/work/empty.zip", capturedBytes[empty.archive]!);
+  await writeFuseFile(fs, "/work/empty.zip", capturedBytes[empty.archive]!);
   assert.deepEqual(await execute("unzip", fs, empty.args), observation(empty.observation));
   assert.deepEqual(snapshot.groups.failures.crc.map(captured => captured.member), ["binary", "folder/data"]);
   for (const captured of snapshot.groups.failures.crc) {
     assert.deepEqual(captured.args, ["-p", "bad.zip"]);
-    await fs.writeFile("/work/bad.zip", capturedBytes[captured.archive]!);
+    await writeFuseFile(fs, "/work/bad.zip", capturedBytes[captured.archive]!);
     const expected = observation(captured.observation);
     const actual = await execute("unzip", readOnlyArchive(fs).fs, ["-p", "bad.zip"]);
     assert.equal(expected.exitCode, 2);

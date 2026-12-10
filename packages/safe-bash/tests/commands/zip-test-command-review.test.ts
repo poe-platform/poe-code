@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseZipTestCommand } from "../../src/commands/archive/zip/test-command.js";
@@ -19,7 +20,7 @@ for (const command of ["", "'' arg", "{} arg", "verify \\", "verify \"unterminat
 
 test("virtual ZIP test expands each placeholder and preserves empty arguments without appending a second path", async () => {
   const fs = await fixture(await archiveBytes([{ name: "a", body: Buffer.from("old") }]));
-  await fs.writeFile("/work/b", Buffer.from("new"));
+  await writeFuseFile(fs, "/work/b", Buffer.from("new"));
   let called = false;
   const result = await execute("zip", fs, ["-T", "-TT", "verify '' '{}/{}' prefix{}suffix", "sample.zip", "b"], {}, {
     async invoke(command, args) {
@@ -35,8 +36,8 @@ test("virtual ZIP test expands each placeholder and preserves empty arguments wi
 
 for (const short of [false, true]) test(`virtual ZIP test combines stdout and stderr output limits: short=${short}`, async () => {
   const fs = await fixture(await archiveBytes([{ name: "a", body: Buffer.from("old") }]));
-  await fs.writeFile("/work/b", Buffer.from("new"));
-  const before = await fs.readFile("/work/sample.zip");
+  await writeFuseFile(fs, "/work/b", Buffer.from("new"));
+  const before = await readFuseFile(fs, "/work/sample.zip");
   const result = await execute("zip", fs, ["-qT", "-TT", "verify", "sample.zip", "b"], { limits: { maxTextBytes: 128 - Number(short) } }, {
     async invoke(_command, _args, context) {
       await context!.stdout!.write(new Uint8Array(64));
@@ -45,6 +46,6 @@ for (const short of [false, true]) test(`virtual ZIP test combines stdout and st
     },
   });
   assert.equal(result.exitCode, short ? 8 : 0, result.stderr + result.stdout);
-  if (short) assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
-  assert.equal((await fs.readdir("/work")).some(entry => entry.name.startsWith(".zip-")), false);
+  if (short) assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
+  assert.equal((await readFuseDirectory(fs, "/work")).some(entry => new TextDecoder().decode(entry.name).startsWith(".zip-")), false);
 });

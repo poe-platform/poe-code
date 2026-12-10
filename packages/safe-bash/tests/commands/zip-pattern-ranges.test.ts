@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Selection } from "../../src/commands/archive/unzip/arguments.js";
@@ -31,7 +32,7 @@ for (const pattern of ["[a-]", "[a-b-c]", "[a-b-]"]) {
     assert.equal(extracted.stdout.toString(), selected.join(""));
     const result = await execute("zip", fs, ["-qd", "sample.zip", pattern]);
     assert.equal(result.exitCode, selected.length ? 0 : 12, result.stdout.toString() + result.stderr);
-    const archive = await readZipArchive(await fs.readFile("/work/sample.zip"), settings({}), new AbortController().signal);
+    const archive = await readZipArchive(await readFuseFile(fs, "/work/sample.zip"), settings({}), new AbortController().signal);
     assert.deepEqual(archive.entries.map(entry => entry.name), names.filter(name => !selected.includes(name)));
   });
 }

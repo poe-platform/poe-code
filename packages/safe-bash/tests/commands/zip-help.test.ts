@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { binary, execute, fixture } from "./zip-standard-flags.helpers.js";
@@ -38,11 +39,11 @@ test("zip help from ZIPOPT precedes explicit invalid arguments", async () => {
 
 test("zip treats help-looking arguments after literal terminator as filenames", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/-h", new TextEncoder().encode("literal help file"));
+  await writeFuseFile(fs, "/work/-h", new TextEncoder().encode("literal help file"));
   const result = await execute("zip", fs, ["-q", "out.zip", "--", "-h"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout.length, 0);
-  const archive = await readZipArchive(await fs.readFile("/work/out.zip"), settings({}), new AbortController().signal);
+  const archive = await readZipArchive(await readFuseFile(fs, "/work/out.zip"), settings({}), new AbortController().signal);
   assert.equal(archive.entries[0]!.name, "-h");
 });
 
@@ -50,16 +51,16 @@ for (const option of ["mm"]) {
   for (const prefix of ["", "q"]) {
     test(`zip refuses reserved -${prefix}${option} without touching archive, sources or stdin`, async () => {
       const fs = await fixture();
-      const before = await fs.readFile("/work/sample.zip");
-      const paths = await fs.readdir("/work");
+      const before = await readFuseFile(fs, "/work/sample.zip");
+      const paths = await readFuseDirectory(fs, "/work");
       const result = await execute("zip", fs, [`-${prefix}${option}`, "sample.zip", "binary"], {}, {
         stdin: (async function* () { assert.fail("invalid options must not pull stdin"); yield binary; })(),
       });
       assert.equal(result.exitCode, 16, result.stderr);
       assert.match(result.stdout.toString(), /unsupported option/);
-      assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
-      assert.deepEqual(await fs.readFile("/work/binary"), Uint8Array.from(binary));
-      assert.deepEqual(await fs.readdir("/work"), paths);
+      assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
+      assert.deepEqual(await readFuseFile(fs, "/work/binary"), Uint8Array.from(binary));
+      assert.deepEqual(await readFuseDirectory(fs, "/work"), paths);
       const control = await execute("zip", fs, ["-q", "control.zip", "binary"]);
       assert.equal(control.exitCode, 0, control.stderr);
     });
@@ -75,25 +76,25 @@ for (const option of ["mm"]) {
       [`-${option}`, "-h"],
     ]) {
       const fs = await fixture();
-      const before = await fs.readFile("/work/sample.zip");
+      const before = await readFuseFile(fs, "/work/sample.zip");
       assert.equal((await execute("zip", fs, args)).exitCode, 16);
-      assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
-      assert.deepEqual(await fs.readFile("/work/binary"), Uint8Array.from(binary));
+      assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
+      assert.deepEqual(await readFuseFile(fs, "/work/binary"), Uint8Array.from(binary));
     }
     assert.equal((await execute("zip", await fixture(), ["sample.zip", "binary"], {}, {
       env: { ZIPOPT: `-${option}` },
     })).exitCode, 16);
     assert.equal((await execute("zip", await fixture(), ["-h", `-${option}`])).exitCode, 0);
     const fs = await fixture();
-    await fs.writeFile(`/work/-${option}`, binary);
+    await writeFuseFile(fs, `/work/-${option}`, binary);
     assert.equal((await execute("zip", fs, ["-q", "literal.zip", "--", `-${option}`])).exitCode, 0);
-    const archive = await readZipArchive(await fs.readFile("/work/literal.zip"), settings({}), new AbortController().signal);
+    const archive = await readZipArchive(await readFuseFile(fs, "/work/literal.zip"), settings({}), new AbortController().signal);
     assert.equal(archive.entries[0]!.name, `-${option}`);
   });
 
   test(`zip cancellation while reporting reserved -${option} preserves reason and files`, async () => {
     const fs = await fixture();
-    const before = await fs.readFile("/work/sample.zip");
+    const before = await readFuseFile(fs, "/work/sample.zip");
     const controller = new AbortController();
     const reason = new Error("cancel reserved-option diagnostic");
     let writes = 0;
@@ -102,8 +103,8 @@ for (const option of ["mm"]) {
       stdout: { async write() { writes++; controller.abort(reason); } },
     }), error => error === reason);
     assert.equal(writes, 1);
-    assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
-    assert.deepEqual(await fs.readFile("/work/binary"), Uint8Array.from(binary));
+    assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
+    assert.deepEqual(await readFuseFile(fs, "/work/binary"), Uint8Array.from(binary));
     assert.equal((await execute("zip", fs, ["-q", "control.zip", "binary"])).exitCode, 0);
   });
 }
@@ -126,12 +127,12 @@ for (const option of ["-v", "--version", "-L", "--license"]) {
 
 test("zip show-command parses all arguments and exits at 9 without I/O", async () => {
   const fs = await fixture();
-  const before = await fs.readdir("/work");
+  const before = await readFuseDirectory(fs, "/work");
   const result = await execute("zip", fs, ["-sc", "out.zip", "binary"], {}, { env: { ZIPOPT: "-q" } });
   assert.equal(result.exitCode, 9);
   assert.match(result.stdout.toString(), /command line:\n'zip' {2}'-q' {2}'-sc'/);
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readdir("/work"), before);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), before);
   assert.equal((await execute("zip", fs, ["-sc", "--unknown"])).exitCode, 16);
 });
 
@@ -151,15 +152,26 @@ for (const option of ["-sf", "--show-files", "-sf-", "-qsf"]) {
     const base = await fixture();
     const fs = new Proxy(base, { get(target, key) {
       const value: unknown = Reflect.get(target, key);
-      if (key === "readFile" || key === "readStream" || key === "writeFile" || key === "atomic") return () => { assert.fail(`listing used ${String(key)}`); };
+      // Metadata sorting may use anonymous scratch, but no named payload may be
+      // read, changed, or published by a listing.
+      if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => {
+        assert.equal((await target.getattr(args[0], args[1])).nlink, 0n, "listing used read on a named file");
+        return target.read(...args);
+      };
+      if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+        assert.equal((await target.getattr(args[0], args[1])).nlink, 0n, "listing used write on a named file");
+        return target.write!(...args);
+      };
+      if (["append", "create", "publish", "publishBatch", "publishSymlink", "link", "rename", "unlink", "setattr", "symlink", "mkdir", "rmdir", "removeRecursive", "removeTree", "prepareTreeCleanup", "trashPut", "trashRestore"].includes(String(key))) return () => { assert.fail(`listing used ${String(key)}`); };
       return typeof value === "function" ? value.bind(target) : value;
     } });
+    await assert.rejects(readFuseFile(fs, "/work/binary"), /listing used read/);
     const result = await execute("zip", fs, [option, "out.zip", "binary"]);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.match(result.stdout.toString(), /Total 1 entries \(6 bytes\)/);
     if (option === "-sf" || option === "--show-files") assert.match(result.stdout.toString(), /Would Add\/Update:\n {2}binary\n/);
     else assert.equal(result.stdout.toString(), "Total 1 entries (6 bytes)\n");
-    assert.equal((await base.readdir("/work")).some(entry => entry.name === "out.zip"), false);
+    assert.equal((await readFuseDirectory(base, "/work")).some(entry => new TextDecoder().decode(entry.name) === "out.zip"), false);
   });
 }
 
@@ -182,12 +194,12 @@ for (const option of ["-dc", "--display-counts", "-db", "-du", "-dv", "-dd", "-d
 for (const option of ["--show", "--display", "--ver", "--unknown=private", "--verbose=", "--version=", "--license=x", "--show-files=", "--show-command-", "--show-debug-", "--show-options-", "-v-", "-L-", "-ds-", "-sc=", "-sd=", "-so=", "-sf=", "-dc=", "-db="]) {
   test(`zip rejects display grammar ${option} before I/O`, async () => {
     const fs = await fixture();
-    const before = await fs.readFile("/work/sample.zip");
+    const before = await readFuseFile(fs, "/work/sample.zip");
     const result = await execute("zip", fs, [option, "sample.zip", "binary"]);
     assert.equal(result.exitCode, 16);
     assert.equal(result.stderr, "");
     assert.doesNotMatch(result.stdout.toString(), /private/);
-    assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
+    assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
   });
 }
 
@@ -252,8 +264,8 @@ test("zip show-command reorders option lists, escapes controls and redacts crede
 
 test("zip listing reuses selection, reads archive metadata and avoids move/comments/test/output effects", async () => {
   const fs = await fixture();
-  const before = await fs.readFile("/work/sample.zip");
-  const paths = await fs.readdir("/work");
+  const before = await readFuseFile(fs, "/work/sample.zip");
+  const paths = await readFuseDirectory(fs, "/work");
   for (const [args, title, total] of [
     [["-sf", "sample.zip"], "Archive contains", 5],
     [["-sf", "sample.zip", "-d", "binary"], "Would Delete", 1],
@@ -265,9 +277,9 @@ test("zip listing reuses selection, reads archive metadata and avoids move/comme
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(result.stdout.toString().includes(`${title}:`));
     assert.ok(result.stdout.toString().includes(`Total ${total} entries`));
-    assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
-    assert.deepEqual(await fs.readFile("/work/binary"), Uint8Array.from(binary));
-    assert.deepEqual(await fs.readdir("/work"), paths);
+    assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
+    assert.deepEqual(await readFuseFile(fs, "/work/binary"), Uint8Array.from(binary));
+    assert.deepEqual(await readFuseDirectory(fs, "/work"), paths);
   }
   assert.equal((await execute("zip", fs, ["-sf", "missing.zip"])).exitCode, 18);
   assert.equal((await execute("zip", fs, ["-sf", "sample.zip", "-i", "binary"])).exitCode, 16);
@@ -296,7 +308,7 @@ test("zip display counters reflect filtered entries, deletion and copy in archiv
 for (const option of ["-v", "--version", "-L", "-so", "-sc", "-sf", "-dc", "-db", "-du", "-dv", "-ddds32k", "-qdgds32k", "-sd"]) {
   test(`zip ${option} output cancellation preserves reason and permits a fresh invocation`, async () => {
     const fs = await fixture();
-    await fs.writeFile("/work/large", new Uint8Array(65536));
+    await writeFuseFile(fs, "/work/large", new Uint8Array(65536));
     const controller = new AbortController();
     const reason = new Error(`cancel ${option}`);
     let writes = 0;
@@ -339,13 +351,13 @@ test("zip debug accompanies deferred information without exposing archive paths"
 test("zip dots respect interval boundaries, mode ordering, negation and ZIPOPT precedence", async () => {
   for (const size of [32767, 32768, 32769, 65536]) {
     const fs = await fixture();
-    await fs.writeFile("/work/large", new Uint8Array(size));
+    await writeFuseFile(fs, "/work/large", new Uint8Array(size));
     const perFile = await execute("zip", fs, ["-0ddds32k", "out.zip", "large"]);
     assert.equal(perFile.exitCode, 0);
     assert.equal(perFile.stdout.toString(), `  adding: large ${".".repeat(Math.floor(size / 32768))}${size >= 32768 ? " " : ""}(stored 0%)\n`);
     const global = await execute("zip", fs, ["-0qdgds32k", "global.zip", "large"]);
     assert.equal(global.exitCode, 0);
-    const length = (await fs.readFile("/work/global.zip")).length;
+    const length = (await readFuseFile(fs, "/work/global.zip")).length;
     assert.equal(global.stdout.toString(), ` ${".".repeat(Math.floor(length / 32768))}\n`);
     const control = await execute("unzip", fs, ["-p", "global.zip", "large"]);
     assert.equal(control.exitCode, 0);
@@ -363,7 +375,7 @@ test("zip dots respect interval boundaries, mode ordering, negation and ZIPOPT p
 
 test("zip stdout diagnostics and dots preserve binary output and cancellation during source reads", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/source", Buffer.alloc(65536));
+  await writeFuseFile(fs, "/work/source", Buffer.alloc(65536));
   const result = await execute("zip", fs, ["-0qdgds64k", "-", "source"]);
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout.readUInt32LE(0), 0x04034b50);
@@ -390,7 +402,7 @@ test("zip show-command redacts separate literal password values and escaped exec
 
 test("zip show-command redacts native password abbreviations without consuming unrelated paths", async () => {
   const fs = await fixture();
-  const before = await fs.readdir("/work");
+  const before = await readFuseDirectory(fs, "/work");
   for (const option of ["--pas", "--pass", "--passw", "--passwo", "--passwor", "--password", "-qP"]) {
     for (const args of [[option, "private", "binary"], [`${option}=private`, "binary"], [`${option}=`, "binary"]]) {
       const result = await execute("zip", fs, ["-qsc", "out.zip", "--", ...args]);
@@ -406,7 +418,7 @@ test("zip show-command redacts native password abbreviations without consuming u
   assert.ok(!attached.stdout.toString().includes("private"));
   assert.ok(attached.stdout.toString().includes("'binary'"));
   assert.ok(attached.stdout.toString().includes("'visible'"));
-  assert.deepEqual(await fs.readdir("/work"), before);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), before);
   assert.equal((await execute("zip", fs, ["-sc", "out.zip", "--", "--pass", ""])).exitCode, 2);
   assert.equal((await execute("zip", fs, ["-sc", "--pass=private", "out.zip", "binary"])).exitCode, 9);
   const controller = new AbortController();
@@ -415,7 +427,7 @@ test("zip show-command redacts native password abbreviations without consuming u
     signal: controller.signal,
     stdout: { async write() { controller.abort(reason); } },
   }), error => error === reason);
-  assert.deepEqual(await fs.readdir("/work"), before);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), before);
   assert.equal((await execute("zip", fs, ["-q", "control.zip", "binary"])).exitCode, 0);
 });
 
@@ -424,12 +436,12 @@ test("zip debug warning and progress redact credential-bearing paths", async () 
   const missing = await execute("zip", fs, ["-sd", "out.zip", "https://user:private@example.com/x?token=private"]);
   assert.equal(missing.exitCode, 12);
   assert.doesNotMatch(missing.stdout.toString() + missing.stderr, /private|user:/);
-  await fs.mkdir("/work/https:/user:private@example.com", { recursive: true });
-  await fs.writeFile("/work/https:/user:private@example.com/x?token=private", binary);
+  await mkdirFusePath(fs, "/work/https:/user:private@example.com", { recursive: true });
+  await writeFuseFile(fs, "/work/https:/user:private@example.com/x?token=private", binary);
   const present = await execute("zip", fs, ["-sd", "out.zip", "https://user:private@example.com/x?token=private"]);
   assert.equal(present.exitCode, 2);
   assert.doesNotMatch(present.stdout.toString() + present.stderr, /private|user:/);
-  await fs.writeFile("/work/x?token=private", binary);
+  await writeFuseFile(fs, "/work/x?token=private", binary);
   const progress = await execute("zip", fs, ["-sd", "out.zip", "x?token=private"]);
   assert.equal(progress.exitCode, 0);
   assert.doesNotMatch(progress.stdout.toString() + progress.stderr, /private/);
@@ -437,7 +449,7 @@ test("zip debug warning and progress redact credential-bearing paths", async () 
 
 test("zip native dd negation retains the configured interval, while filesync listing includes current files", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/large", new Uint8Array(65536));
+  await writeFuseFile(fs, "/work/large", new Uint8Array(65536));
   const dots = await execute("zip", fs, ["-0ddds32k", "-dd-", "out.zip", "large"]);
   assert.equal(dots.exitCode, 0);
   assert.match(dots.stdout.toString(), /large \.\./);
@@ -450,13 +462,13 @@ test("zip native dd negation retains the configured interval, while filesync lis
 test("zip quiet per-entry dots do not consume text budget while global dots remain bounded", async () => {
   const fs = await fixture();
   const bytes = new Uint8Array(65536);
-  await fs.writeFile("/work/large", bytes);
+  await writeFuseFile(fs, "/work/large", bytes);
   const options = { limits: { maxTextBytes: 1 } };
   const quiet = await execute("zip", fs, ["-0qddds32k", "quiet.zip", "large"], options);
   assert.equal(quiet.exitCode, 0, quiet.stderr);
   assert.equal(quiet.stdout.length, 0);
   assert.equal(quiet.stderr, "");
-  const archive = await readZipArchive(await fs.readFile("/work/quiet.zip"), settings({}), new AbortController().signal);
+  const archive = await readZipArchive(await readFuseFile(fs, "/work/quiet.zip"), settings({}), new AbortController().signal);
   assert.equal(archive.entries[0]!.size, bytes.length);
   assert.deepEqual(archive.entries[0]!.data, bytes);
   for (const flags of ["-0ddds32k", "-0qdgds32k"]) {
@@ -464,7 +476,7 @@ test("zip quiet per-entry dots do not consume text budget while global dots rema
     assert.equal(limited.exitCode, 2);
     assert.match(limited.stderr, /text output limit exceeded/);
   }
-  assert.ok(!(await fs.readdir("/work")).some(entry => entry.name === "limited.zip"));
+  assert.ok(!(await readFuseDirectory(fs, "/work")).some(entry => new TextDecoder().decode(entry.name) === "limited.zip"));
   const controller = new AbortController();
   const reason = new Error("cancel quiet dot source");
   await assert.rejects(execute("zip", fs, ["-0qddds32k", "-", "-"], options, {
@@ -486,7 +498,7 @@ test("zip debug generic filesystem failures and grouped credential paths redact 
 
 test("zip byte counters and entry sizes use scanned size before line-ending conversion", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/text", Buffer.from("a\nb\n"));
+  await writeFuseFile(fs, "/work/text", Buffer.from("a\nb\n"));
   const result = await execute("zip", fs, ["-0ldbduv", "out.zip", "text"]);
   assert.equal(result.exitCode, 0);
   assert.match(result.stdout.toString(), /\[ {3}0\/ {3}4\] {3}adding: text \(4\).*\(in=6\) \(out=6\)/);
@@ -498,7 +510,7 @@ test("zip byte counters and entry sizes use scanned size before line-ending conv
 
 test("zip command and debug redact credential URLs with omitted authority slashes", async () => {
   const fs = await fixture();
-  const before = await fs.readdir("/work");
+  const before = await readFuseDirectory(fs, "/work");
   for (const scheme of ["http", "https", "ftp", "ws", "wss"]) {
     for (const slashes of ["", "/", "//"]) {
       const path = `${scheme}:${slashes}user:private-value@example.test/path?key=private-value`;
@@ -524,7 +536,7 @@ test("zip command and debug redact credential URLs with omitted authority slashe
     signal: controller.signal,
     stdout: { async write() { controller.abort(reason); } },
   }), error => error === reason);
-  assert.deepEqual(await fs.readdir("/work"), before);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), before);
   assert.equal((await execute("zip", fs, ["-q", "control.zip", "binary"])).exitCode, 0);
   assert.deepEqual((await execute("unzip", fs, ["-p", "control.zip", "binary"])).stdout, binary);
 });

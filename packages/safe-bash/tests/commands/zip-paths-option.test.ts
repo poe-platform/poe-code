@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execute, fixture } from "./zip-standard-flags.helpers.js";
@@ -9,7 +10,7 @@ for (const flags of [["-p"], ["--paths"], ["-pp"], ["-jp"], ["-pj"]]) {
     const fs = await fixture();
     const result = await execute("zip", fs, ["-q", ...flags, "out.zip", "folder/data"]);
     assert.equal(result.exitCode, 0, result.stderr);
-    const archive = await readZipArchive(await fs.readFile("/work/out.zip"), settings({}), new AbortController().signal);
+    const archive = await readZipArchive(await readFuseFile(fs, "/work/out.zip"), settings({}), new AbortController().signal);
     assert.deepEqual(archive.entries.map(entry => entry.name), [flags[0]!.includes("j") ? "data" : "folder/data"]);
   });
 }
@@ -25,6 +26,6 @@ for (const flag of ["-p-", "--paths-", "--paths=value"]) {
     const fs = await fixture();
     const result = await execute("zip", fs, ["-q", flag, "out.zip", "folder/data"]);
     assert.equal(result.exitCode, 16, result.stderr);
-    assert.equal((await fs.readdir("/work")).some(entry => entry.name === "out.zip"), false);
+    assert.equal((await readFuseDirectory(fs, "/work")).some(entry => new TextDecoder().decode(entry.name) === "out.zip"), false);
   });
 }

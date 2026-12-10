@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execute, fixture } from "./zip-standard-flags.helpers.js";
@@ -17,10 +18,10 @@ for (const level of ["-0", "-6"]) {
   for (const value of cases) {
     test(`zip ${level} native text attribute for ${value.name}`, async () => {
       const fs = await fixture();
-      await fs.writeFile("/work/input", value.bytes);
+      await writeFuseFile(fs, "/work/input", value.bytes);
       const result = await execute("zip", fs, ["-q", level, "out.zip", "input"]);
       assert.equal(result.exitCode, 0, result.stderr);
-      const archive = await readZipArchive(await fs.readFile("/work/out.zip"), settings({}), new AbortController().signal);
+      const archive = await readZipArchive(await readFuseFile(fs, "/work/out.zip"), settings({}), new AbortController().signal);
       assert.equal(archive.entries[0]!.internalAttributes, level === "-0" ? 0 : value.attr);
     });
   }

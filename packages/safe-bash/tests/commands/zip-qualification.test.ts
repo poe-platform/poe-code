@@ -1,3 +1,4 @@
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
@@ -23,7 +24,7 @@ for (const vector of upstream.cases) {
       const fs = await fixture(bytes);
       const result = await execute("unzip", fs, ["-o", "sample.zip", "-d", "output"]);
       assert.equal(result.exitCode, 2);
-      await assert.rejects(fs.lstat("/work/output"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/work/output", { followFinal: false }), { code: "ENOENT" });
     } else {
       const archive = await readZipArchive(bytes, limits, signal);
       assert.equal(archive.entries.length, 1);
@@ -65,14 +66,14 @@ async function roundTrip(input: Case) {
   if (input.flags.includes("-ll") && input.flags.includes("bzip2")) {
     assert.equal(result.exitCode, 2);
     assert.match(result.stderr, /from-crlf .* native read profile unsupported/);
-    await assert.rejects(fs.lstat("/work/out.zip"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/work/out.zip", { followFinal: false }), { code: "ENOENT" });
     return;
   }
   assert.equal(closed, true);
   if (input.flags.includes("store") && input.flags.includes("-fd")) {
     assert.equal(result.exitCode, 16);
     assert.match(result.stdout.toString(), /zip -0 not supported for I\/O on pipes or devices/);
-    await assert.rejects(fs.lstat("/work/out.zip"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/work/out.zip", { followFinal: false }), { code: "ENOENT" });
     return;
   }
   assert.equal(result.exitCode, 0, result.stderr);
@@ -82,7 +83,7 @@ async function roundTrip(input: Case) {
   const text = input.body.toString("ascii");
   const expected = input.flags.includes("-ll") ? text.split("\r\n").join("\n") : text;
   assert.deepEqual(extracted.stdout, Buffer.from(expected));
-  const bytes = Buffer.from(await fs.readFile("/work/out.zip"));
+  const bytes = Buffer.from(await readFuseFile(fs, "/work/out.zip"));
   const archive = await readZipArchive(bytes, limits, signal);
   assert.equal(archive.entries.length, 1);
   // Mutate record structure independently of format-writing helpers.
@@ -171,6 +172,6 @@ for (const method of ["store", "deflate", "bzip2", "lzma"]) for (const wide of [
     })();
     await assert.rejects(execute("zip", fs, ["-q", "-Z", method, wide, ...descriptor, ...conversion, "out.zip", "-"], {}, { stdin, signal: controller.signal }), error => error === reason);
     assert.equal(closed, true);
-    await assert.rejects(fs.lstat("/work/out.zip"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/work/out.zip", { followFinal: false }), { code: "ENOENT" });
   });
 }

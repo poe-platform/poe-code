@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { compressed, execute, fixture } from "./zip-standard-flags.helpers.js";
@@ -14,7 +15,7 @@ for (const flags of [["-Zbzip2"], ["--compression-method=bzip2"], ["-Zb"], ["-Zb
     const fs = await fixture();
     const result = await execute("zip", fs, ["-q", ...flags, "out.zip", "folder/data"]);
     assert.equal(result.exitCode, 0, result.stderr);
-    const bytes = await fs.readFile("/work/out.zip");
+    const bytes = await readFuseFile(fs, "/work/out.zip");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     assert.equal(view.getUint16(4, true), 46, "BZIP2 requires extraction version 4.6 even with ZIP64");
     const entry = (await readZipArchive(bytes, settings({}), new AbortController().signal)).entries[0]!;
@@ -36,7 +37,7 @@ test("zip progress identifies BZIP2 compression and its actual savings", async (
   const fs = await fixture();
   const result = await execute("zip", fs, ["-Zbzip2", "out.zip", "folder/data"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  const entry = (await readZipArchive(await fs.readFile("/work/out.zip"), settings({}), new AbortController().signal)).entries[0]!;
+  const entry = (await readZipArchive(await readFuseFile(fs, "/work/out.zip"), settings({}), new AbortController().signal)).entries[0]!;
   const percent = Math.round((1 - entry.data.length / entry.size) * 100);
   assert.ok(result.stdout.toString().includes(`(bzipped ${percent}%)`), result.stdout.toString());
 });
@@ -91,10 +92,10 @@ for (const damage of ["truncate", "crc", "concatenate"] as const) {
 for (const body of [new Uint8Array(), Uint8Array.of(1, 2, 3)]) {
   test(`BZIP2 retains STORE fallback for ${body.length}-byte file`, async () => {
     const fs = await fixture();
-    await fs.writeFile("/work/small", body);
+    await writeFuseFile(fs, "/work/small", body);
     const result = await execute("zip", fs, ["-qZbzip2", "out.zip", "small"]);
     assert.equal(result.exitCode, 0, result.stderr);
-    const entry = (await readZipArchive(await fs.readFile("/work/out.zip"), settings({}), new AbortController().signal)).entries[0]!;
+    const entry = (await readZipArchive(await readFuseFile(fs, "/work/out.zip"), settings({}), new AbortController().signal)).entries[0]!;
     assert.equal(entry.method, 0);
     assert.deepEqual(entry.data, body);
   });
@@ -128,10 +129,10 @@ for (const { flags, method } of [
 ]) {
   test(`BZIP2 method and suffix precedence ${flags}`, async () => {
     const fs = await fixture();
-    await fs.writeFile("/work/data.asset", compressed);
+    await writeFuseFile(fs, "/work/data.asset", compressed);
     const result = await execute("zip", fs, ["-q", ...flags, "out.zip", "data.asset"]);
     assert.equal(result.exitCode, 0, result.stderr);
-    const entry = (await readZipArchive(await fs.readFile("/work/out.zip"), settings({}), new AbortController().signal)).entries[0]!;
+    const entry = (await readZipArchive(await readFuseFile(fs, "/work/out.zip"), settings({}), new AbortController().signal)).entries[0]!;
     assert.equal(entry.method, method);
     const extracted = await execute("unzip", fs, ["-p", "out.zip"]);
     assert.equal(extracted.exitCode, 0, extracted.stderr);

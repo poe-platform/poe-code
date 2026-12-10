@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "./index.js";
@@ -54,34 +55,30 @@ it("delivers the first encoded chunk before formatting the complete workbook", a
 });
 
 it("uses the caller-backed index for unordered CSV cells and closes it after export", async () => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs/core");
-  const fs = createMemoryFileSystem();
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core");
+  const fs = createMemoryFuseFileSystem();
   const engine = createEngine({ formats: [csvFormat], workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
   const operation = { signal: new AbortController().signal };
   const cells = Array.from({ length: 3000 }, (_, index) => ({ row: 2999 - index, column: 0,
     value: { kind: "string" as const, value: String(2999 - index) } }));
   const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells }] }, operation);
-  const original = fs.open.bind(fs);
+  const create = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs);
   let opens = 0, closes = 0;
-  fs.open = async (...args) => {
-    opens++;
-    const descriptor = await original(...args), close = descriptor.close.bind(descriptor);
-    descriptor.close = async options => { closes++; return close(options); };
-    return descriptor;
-  };
+  fs.createAnonymous = async (...args) => { opens++; return create(...args); };
+  fs.release = async (...args) => { closes++; return release(...args); };
   let text = "";
   await engine.writeWorkbook(book, { kind: "stream", sink: { async write(bytes) { text += new TextDecoder().decode(bytes); } } },
     { exportType: "Gnumeric_stf:stf_csv" }, operation);
   expect(text).toBe(Array.from({ length: 3000 }, (_, row) => `${row}\n`).join(""));
   expect(opens).toBe(1); expect(closes).toBe(1);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();
 });
 
 it("exports ordered cells without scratch writes even with a read-only backing capability", async () => {
-  const { createMemoryFileSystem, FsError } = await import("@poe-code/safe-fs/core");
-  const fs = createMemoryFileSystem();
-  fs.open = async () => { throw new FsError("EROFS"); };
+  const { createMemoryFuseFileSystem, FsError } = await import("@poe-code/safe-fs/core");
+  const fs = createMemoryFuseFileSystem();
+  fs.createAnonymous = async () => { throw new FsError("EROFS"); };
   const engine = createEngine({ formats: [csvFormat], workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
   const operation = { signal: new AbortController().signal };
   const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells: Array.from({ length: 3000 }, (_, row) =>

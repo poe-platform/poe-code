@@ -1,13 +1,13 @@
 import { expect, it, vi } from "vitest";
 import { ZipWriteChain } from "@poe-code/office-package";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createEngine, defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 import * as support from "@poe-code/spreadsheet-engine/codecs/odf-write-support";
 import { createOdfWriter } from "./odf.js";
 import { odsFormat } from "./index.js";
 
 it.each(["strict", "extended"] as const)("streams %s named expressions and label ranges with exact archive bytes", async profile => {
-  const signal = new AbortController().signal, fs = createMemoryFileSystem();
+  const signal = new AbortController().signal, fs = createMemoryFuseFileSystem();
   const raw = { sheets: [{ id: "s", name: "Labels", cells: [], labelRanges: Array.from({ length: 200 }, (_, row) => ({
     axis: "row" as const, labels: { startRow: row, endRow: row, startColumn: 0, endColumn: 0 },
     data: { startRow: row, endRow: row, startColumn: 1, endColumn: 2 }
@@ -30,12 +30,12 @@ it.each(["strict", "extended"] as const)("streams %s named expressions and label
       expect(bytes.length).toBeLessThanOrEqual(16384); await Promise.resolve(); chunks.push(bytes.slice());
     } } }, { exportType: profile === "strict" ? "Gnumeric_OpenCalc:openoffice" : "Gnumeric_OpenCalc:odf" }, { signal });
     expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected));
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });
 
 it("stops metadata traversal on cancellation and removes working storage", async () => {
-  const controller = new AbortController(), reason = new Error("cancel metadata"), fs = createMemoryFileSystem();
+  const controller = new AbortController(), reason = new Error("cancel metadata"), fs = createMemoryFuseFileSystem();
   const engine = createEngine({ formats: [odsFormat], workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
   const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Sheet", cells: [] }],
     names: Array.from({ length: 200 }, (_, index) => ({ name: `Name${index}`, expression: "=1", sheet: "s" }))
@@ -52,12 +52,12 @@ it("stops metadata traversal on cancellation and removes working storage", async
   try {
     await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() { throw new Error("unexpected publication"); } } },
       { exportType: "Gnumeric_OpenCalc:odf" }, { signal: controller.signal })).rejects.toBe(reason);
-    expect(visited).toBe(20); expect(await fs.readdir("/")).toEqual([]);
+    expect(visited).toBe(20); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });
 
 it("stages axis style XML instead of retaining a sheet-wide string", async () => {
-  const signal = new AbortController().signal, fs = createMemoryFileSystem();
+  const signal = new AbortController().signal, fs = createMemoryFuseFileSystem();
   const raw = { sheets: [{ id: "s", name: "Axes", cells: [],
     rows: Array.from({ length: 400 }, (_, index) => ({ index, sizePoints: index + 10 })) }] };
   const expected = await createOdfWriter("extended")(raw, [], { signal, limits: defaultSsconvertLimits,
@@ -80,13 +80,13 @@ it("stages axis style XML instead of retaining a sheet-wide string", async () =>
     const book = await engine.adoptWorkbook(raw, { signal }), chunks: Uint8Array[] = [];
     await engine.writeWorkbook(book, { kind: "stream", sink: { async write(bytes) { chunks.push(bytes.slice()); } } },
       { exportType: "Gnumeric_OpenCalc:odf" }, { signal });
-    expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(await fs.readdir("/")).toEqual([]);
+    expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });
 
 
 it.each(["write", "cancel"])("erases metadata scratch and cleans staging after %s failure", async mode => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), reason = new Error("metadata storage failed");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("metadata storage failed");
   const engine = createEngine({ formats: [odsFormat], workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
   const append = ZipWriteChain.prototype.append; let borrowed: Uint8Array | undefined;
   const spy = vi.spyOn(ZipWriteChain.prototype, "append").mockImplementation(async function(this: ZipWriteChain, chunks, length) {
@@ -102,12 +102,12 @@ it.each(["write", "cancel"])("erases metadata scratch and cleans staging after %
     await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() { throw new Error("unexpected publication"); } } },
       { exportType: "Gnumeric_OpenCalc:odf" }, { signal: controller.signal })).rejects.toBe(reason);
     expect(borrowed).toBeDefined(); expect(borrowed!.every(byte => byte === 0)).toBe(true);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });
 
 it("admits metadata and table staging against one output budget", async () => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal, budget = 35000;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, budget = 35000;
   const engine = createEngine({ formats: [odsFormat], limits: { outputBytes: budget }, workingFiles: { fs, directory: "/", cacheBytes: 16384 } });
   const append = ZipWriteChain.prototype.append; let staged = 0;
   const spy = vi.spyOn(ZipWriteChain.prototype, "append").mockImplementation(async function(this: ZipWriteChain, chunks, length) {
@@ -119,12 +119,12 @@ it("admits metadata and table staging against one output budget", async () => {
     await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() { throw new Error("unexpected publication"); } } },
       { exportType: "Gnumeric_OpenCalc:odf" }, { signal })).rejects.toMatchObject({ code: "resource-limit" });
     expect(staged).toBeGreaterThan(0); expect(staged).toBeLessThanOrEqual(budget);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });
 
 it.each(["strict", "extended"] as const)("preserves %s retained validation and database fragments while streaming containers", async profile => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal, namespace = support.odfNamespaces.table!;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, namespace = support.odfNamespaces.table!;
   const raw = { sheets: [{ id: "s", name: "Sheet", cells: [] }], unsupportedRecords: [
     { source: "Gnumeric_OpenCalc:openoffice", disposition: "retained" as const, kind: "content-validations", data: { xml: {
       name: "content-validations", namespace, children: Array.from({ length: 300 }, (_, index) => ({
@@ -152,12 +152,12 @@ it.each(["strict", "extended"] as const)("preserves %s retained validation and d
     const book = await engine.adoptWorkbook(raw, { signal }), chunks: Uint8Array[] = [];
     await engine.writeWorkbook(book, { kind: "stream", sink: { async write(bytes) { chunks.push(bytes.slice()); } } },
       { exportType: profile === "strict" ? "Gnumeric_OpenCalc:openoffice" : "Gnumeric_OpenCalc:odf" }, { signal });
-    expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(await fs.readdir("/")).toEqual([]);
+    expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });
 
 it.each(["strict", "extended"] as const)("streams %s retained document and database subtrees without buffered serialization", async profile => {
-  const fs = createMemoryFileSystem(), signal = new AbortController().signal, ns = support.odfNamespaces;
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal, ns = support.odfNamespaces;
   const leaf = { name: "user-defined", namespace: ns.meta!, text: "<&🦀".repeat(20000) };
   const records = [
     { kind: "document-meta", data: { xml: { name: "document-meta", namespace: ns.office!, children: [{ name: "meta", namespace: ns.office!, children: [leaf] }] } } },
@@ -181,7 +181,7 @@ it.each(["strict", "extended"] as const)("streams %s retained document and datab
     await engine.writeWorkbook(book, { kind: "stream", sink: { async write(bytes) {
       expect(bytes.length).toBeLessThanOrEqual(16384); await Promise.resolve(); chunks.push(bytes.slice());
     } } }, { exportType: profile === "strict" ? "Gnumeric_OpenCalc:openoffice" : "Gnumeric_OpenCalc:odf" }, { signal });
-    expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(await fs.readdir("/")).toEqual([]);
+    expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected)); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { spy.mockRestore(); await engine.dispose(); }
 });
 

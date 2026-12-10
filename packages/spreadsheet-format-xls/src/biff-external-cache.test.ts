@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { metadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { readBiff } from "./biff.js";
 import { xlsFormat } from "./index.js";
@@ -15,7 +15,7 @@ const context = { signal: new AbortController().signal, own() {}, environment: {
 const fixture = readFileSync(new URL("./fixtures/FormulaRefs.xls", import.meta.url));
 
 it.each([false, true])("retains actual external cells and workbook identities (range: %s)", async range => {
-  const engine = createEngine({ formats: [xlsFormat], workingFiles: { fs: createMemoryFileSystem(), directory: "/" } });
+  const engine = createEngine({ formats: [xlsFormat], workingFiles: { fs: createMemoryFuseFileSystem(), directory: "/" } });
   try {
     const book = range ? await engine.readWorkbook({ kind: "range", source: { size: fixture.length,
       async read(offset, length) { return fixture.subarray(offset, offset + length); } } }, { importType: "Gnumeric_Excel:excel" }, { signal: context.signal })

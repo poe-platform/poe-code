@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readCfbRanges } from "./cfb-range.js";
 import { writeCfb } from "./biff-write-binary.js";
 import { readCfb } from "./biff-binary.js";
@@ -10,16 +10,13 @@ const context = { signal: new AbortController().signal, own() {}, environment: {
 
 it('reads large and mini compound streams through borrowed ranges and caller storage', async () => {
   const streams = new Map([['Workbook', Uint8Array.from({ length: 180000 }, (_, i) => i % 251)], ['Book', new Uint8Array(73).fill(9)]]);
-  const bytes = writeCfb(streams, context), borrowed = new Uint8Array(257), fs = createMemoryFileSystem();
+  const bytes = writeCfb(streams, context), borrowed = new Uint8Array(257), fs = createMemoryFuseFileSystem();
   let largest = 0, backingBytes = 0;
-  const open = fs.open.bind(fs);
-  vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    vi.spyOn(handle, 'write').mockImplementation(async (bytes, position, options) => {
-      expect(bytes.length).toBeLessThanOrEqual(16384); backingBytes += bytes.length;
-      return write(bytes, position, options);
-    });
-    return handle;
+  const write = fs.write!.bind(fs);
+  vi.spyOn(fs, 'write').mockImplementation(async (...args) => {
+    const bytes = args[3];
+    expect(bytes.length).toBeLessThanOrEqual(16384); backingBytes += bytes.length;
+    return write(...args);
   });
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{
     id: 'cfb', description: 'fixture', extensions: [], async readSource(source, ctx) {
@@ -42,7 +39,7 @@ it('reads large and mini compound streams through borrowed ranges and caller sto
     largest = Math.max(largest, count); const length = Math.min(257, count); borrowed.set(bytes.subarray(position, position + length)); return borrowed.subarray(0, length);
   } } }, { importType: 'cfb' }, { signal: context.signal });
   expect(backingBytes).toBeLessThan(1024 * 1024);
-  expect(largest).toBeLessThanOrEqual(16384); expect(await fs.readdir('/')).toEqual([]);
+  expect(largest).toBeLessThanOrEqual(16384); expect(await readFuseDirectory(fs, '/')).toEqual([]);
   await engine.dispose();
 });
 
@@ -172,9 +169,9 @@ it('converts retained safe-fs BIFF input with buffered hooks disabled and a slow
   const { xlsFormat } = await import('./index.js');
   const cells = Array.from({ length: 1000 }, (_, row) => ({ row, column: 0, value: { kind: 'string' as const, value: 'x'.repeat(50) + row } }));
   const bytes = await createBiffWriter(8)({ sheets: [{ id: 's', name: 'Data', cells }] }, [], { ...context, limits: { ...context.limits, cells: 2000 } });
-  const fs = createMemoryFileSystem(); await fs.writeFile('/input.xls', bytes);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/input.xls', bytes);
   const wholeFile = vi.fn(async () => { throw new Error('whole file API'); });
-  // Preserve the backend's retained-identity implementation; instrument its injected facade.
+  // Preserve the backend's retained-identity implementation; instrument its injected filesystem.
   const injected = new Proxy(fs, { get(target, key) {
     if (key === 'readFile' || key === 'writeFile') return wholeFile;
     const value = Reflect.get(target, key, target);
@@ -197,7 +194,7 @@ it('converts retained safe-fs BIFF input with buffered hooks disabled and a slow
     expect(output).toBe(cells.map(cell => cell.value.value + '\n').join(''));
     expect(buffered).not.toHaveBeenCalled(); expect(wholeFile).not.toHaveBeenCalled();
   } finally { await engine.dispose(); }
-  expect((await fs.readdir('/')).map(entry => entry.name)).toEqual(['input.xls']);
+  expect((await readFuseDirectory(fs, '/')).map(entry => entry.name)).toEqual([new TextEncoder().encode('input.xls')]);
 });
 
 it('coalesces small BIFF record reads before accessing the retained backend', async () => {

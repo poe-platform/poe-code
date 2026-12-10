@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { createZipCodec } from "@poe-code/office-package";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { readOdf, readOdfWorkbookSource } from "./odf.js";
 
@@ -22,7 +22,7 @@ it("stores repeated ODF axes as runs while replaying every size, style and hidde
     { modified: new Date(0), mode: 0o644, directory: false, symlink: false, compression: "deflate" }, limits, signal);
   const bytes = await zip.writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal);
   const expected = (await readOdf(bytes, context)).sheets[0]!;
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let writes = 0;
   const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, codecs: [{
     id: "fixture", description: "fixture", extensions: [], async readSource(input, ctx) {
@@ -50,5 +50,5 @@ it("stores repeated ODF axes as runs while replaying every size, style and hidde
     await engine.readWorkbook({ kind: "range", source: { size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } } },
       { importType: "fixture" }, { signal });
   } finally { await engine.dispose(); }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

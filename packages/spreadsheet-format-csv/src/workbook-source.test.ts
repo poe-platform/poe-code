@@ -1,21 +1,18 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import { csvFormat } from "./index.js";
 
 it("converts generated text through replayable cells without the array reader or writer", async () => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs);
+  const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs);
   let written = 0, largestWrite = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    vi.spyOn(handle, "write").mockImplementation(async (bytes, position, options) => {
-      written += bytes.length; largestWrite = Math.max(largestWrite, bytes.length);
-      return write(bytes, position, options);
-    });
-    return handle;
+  vi.spyOn(fs, "write").mockImplementation(async (...args) => {
+    const bytes = args[3];
+    written += bytes.length; largestWrite = Math.max(largestWrite, bytes.length);
+    return write(...args);
   });
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole write"));
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
   const arrayRead = vi.fn(async () => { throw new Error("array reader"); });
   const arrayWrite = vi.fn(() => { throw new Error("array writer"); });
   const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 },
@@ -40,7 +37,7 @@ it("converts generated text through replayable cells without the array reader or
   expect(result.usage).toEqual({ inputBytes: bytes.length, outputBytes: bytes.length });
   expect(maximum).toBe(1); expect(writes).toBeGreaterThan(1); expect(arrayRead).not.toHaveBeenCalled(); expect(arrayWrite).not.toHaveBeenCalled();
   expect(written).toBeGreaterThan(16384); expect(largestWrite).toBeLessThanOrEqual(16384);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();
 });
 
@@ -62,14 +59,10 @@ it.each(["=SUM(A1:A1)", "1/2"])("keeps the evaluated array path for %s", async f
 });
 
 it.each(["source", "sink", "cancel"])("cleans up replayable conversion after %s failure", async mode => {
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), release = fs.release.bind(fs), controller = new AbortController();
   const reason = new Error("injected failure"); let closed = 0;
-  vi.spyOn(fs, "open").mockImplementation(async (...args) => {
-    const handle = await open(...args), close = handle.close.bind(handle);
-    vi.spyOn(handle, "close").mockImplementation(async options => { closed++; await close(options); });
-    if (mode === "source") vi.spyOn(handle, "read").mockRejectedValue(reason);
-    return handle;
-  });
+  vi.spyOn(fs, "release").mockImplementation(async (...args) => { closed++; await release(...args); });
+  if (mode === "source") vi.spyOn(fs, "read").mockRejectedValue(reason);
   const engine = createEngine({ workingFiles: { fs, directory: "/", cacheBytes: 16384 }, formats: [csvFormat] });
   const sink = vi.fn(async () => { if (mode === "cancel") controller.abort(reason); else throw reason; });
   const chunk = new TextEncoder().encode("a,1.25\n".repeat(1000));
@@ -78,7 +71,7 @@ it.each(["source", "sink", "cancel"])("cleans up replayable conversion after %s 
     exportType: "Gnumeric_stf:stf_csv", destination: { kind: "stream", sink: { write: sink } } },
   { signal: controller.signal })).rejects.toBe(reason);
   if (mode === "source") expect(sink).not.toHaveBeenCalled();
-  expect(closed).toBe(1); expect(await fs.readdir("/")).toEqual([]);
+  expect(closed).toBe(1); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();
 });
 

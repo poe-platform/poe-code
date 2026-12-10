@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from '@poe-code/spreadsheet-engine';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { createZipCodec } from '@poe-code/office-package';
 import { parseXmlStream } from '@poe-code/safe-fs/xml';
 import { ZipStorageFailure } from '@poe-code/office-package';
@@ -33,7 +33,7 @@ async function fixture(alias = false, reused = false, formulas = true) {
 it.each([false, true].flatMap(alias => [false, true].map(reused => ({ alias, reused }))))('stages worksheet rows with duplicate cells, formulas and diagnostics (metadata alias: $alias, repeated part: $reused)', async ({ alias, reused }) => {
   const expectedDiagnostics: unknown[] = [], actualDiagnostics: unknown[] = [];
   const bytes = await fixture(alias, reused), expected = await readXlsx(bytes, { ...context, async diagnostic(event) { expectedDiagnostics.push(event); } });
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(257);
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(257);
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(source, ctx) {
     guard.active = true;
     const set = Map.prototype.set;
@@ -51,11 +51,11 @@ it.each([false, true].flatMap(alias => [false, true].map(reused => ({ alias, reu
     const take = Math.min(maximum, borrowed.length, bytes.length - position); borrowed.set(bytes.subarray(position, position + take)); return borrowed.subarray(0, take);
   } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
-  expect(actualDiagnostics).toEqual(expectedDiagnostics); expect(await fs.readdir('/')).toEqual([]);
+  expect(actualDiagnostics).toEqual(expectedDiagnostics); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('replays independent row containers concurrently and restores original mixed XML content', async () => {
-  const fs = createMemoryFileSystem(), borrowed = new Uint8Array(16384), payloads: Uint8Array[] = [];
+  const fs = createMemoryFuseFileSystem(), borrowed = new Uint8Array(16384), payloads: Uint8Array[] = [];
   let saved: ReturnType<typeof createWorksheetStorage> | undefined, pending = 0, reads = 0, writes = 0;
   const text = `<worksheet xmlns="${ns}"><sheetData>before<![CDATA[mid]]><!--keep-->` + Array.from({ length: 200 }, (_, i) => `<row r="${i + 1}"><c t="inlineStr"><is><t>é😀 ${i}</t></is></c></row> \n`).join('') + '</sheetData><sheetData>second<row r="999"/>tail</sheetData></worksheet>';
   const expected = await parseXmlStream([text]);
@@ -88,11 +88,11 @@ it('replays independent row containers concurrently and restores original mixed 
   finally { await engine.dispose(); }
   await expect(saved!.restore(expected)).rejects.toThrow('closed');
   expect(reads).toBeGreaterThan(0); expect(writes).toBeGreaterThan(0); expect(payloads.length).toBeGreaterThan(0);
-  expect(payloads.every(bytes => bytes.every(value => value === 0))).toBe(true); expect(await fs.readdir('/')).toEqual([]);
+  expect(payloads.every(bytes => bytes.every(value => value === 0))).toBe(true); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['acquire', 'write', 'read', 'cancel', 'read-close'])('cleans worksheet records after %s failure', async mode => {
-  const fs = createMemoryFileSystem(), controller = new AbortController(), failure = new Error('row backing'), closeFailure = new Error('row close');
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error('row backing'), closeFailure = new Error('row close');
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(_source, ctx) {
     let fail = false;
     const store = createWorksheetStorage({ ...ctx, createWorkingStorage() {
@@ -113,13 +113,13 @@ it.each(['acquire', 'write', 'read', 'cancel', 'read-close'])('cleans worksheet 
   finally { await engine.dispose(); }
   const leaves = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(leaves) : error instanceof ZipStorageFailure ? leaves(error.cause) : [error];
   expect(leaves(caught)).toContain(failure); if (mode === 'read-close') expect(leaves(caught)).toContain(closeFailure);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 
 it('imports scalar XLSX with stored cells and axes without resident arrays', async () => {
   const bytes = await fixture(false, true, false), expected = await readXlsx(bytes, context);
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(source, ctx) {
     const push = Array.prototype.push;
     Array.prototype.push = function(...items: unknown[]) {
@@ -145,11 +145,11 @@ it('imports scalar XLSX with stored cells and axes without resident arrays', asy
   } }] });
   try { await engine.readWorkbook({ kind: 'range', source: { size: bytes.length, async read(position, count) { return bytes.subarray(position, position + Math.min(count, 257)); } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['read', 'cancel'].flatMap(mode => ['cells', 'axes'].map(kind => ({ mode, kind }))))('preserves backing $mode failures during scalar $kind replay', async ({ mode, kind }) => {
-  const bytes = await fixture(false, false, false), fs = createMemoryFileSystem(), controller = new AbortController(), failure = Error('source replay');
+  const bytes = await fixture(false, false, false), fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = Error('source replay');
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: '', extensions: [], async readSource(source, ctx) {
     let replay = false;
     const imported = await readXlsx(source, { ...ctx, createWorkingStorage() {
@@ -167,5 +167,5 @@ it.each(['read', 'cancel'].flatMap(mode => ['cells', 'axes'].map(kind => ({ mode
   } }] });
   try { await expect(engine.readWorkbook({ kind: 'range', source: { size: bytes.length, async read(at, count) { return bytes.subarray(at, at + count); } } }, { importType: 'fixture' }, { signal: controller.signal })).rejects.toBe(failure); }
   finally { await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

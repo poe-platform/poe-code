@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import { BiffOriginalProperties } from './biff-property-observations.js';
 import { BiffPropertyNames } from './biff-property-names.js';
 import { BiffMutablePropertyValues } from './biff-property-values.js';
@@ -92,18 +93,16 @@ it.each([1, 3])('rejects a lazy serialization whose declared size %s disagrees w
 });
 
 it.each([[false, false], [true, false], [false, true], [true, true]])('publishes large properties through injected safe-fs with encryption=%s retained=%s', async (encrypted, retained) => {
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs/core');
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs/core');
   const { createEngine } = await import('@poe-code/spreadsheet-engine');
   const { xlsFormat } = await import('./index.js');
-  const fs = createMemoryFileSystem(), open = fs.open.bind(fs); let pending = 0, written = 0;
-  vi.spyOn(fs, 'readFile').mockRejectedValue(new Error('whole-file read'));
-  vi.spyOn(fs, 'writeFile').mockRejectedValue(new Error('whole-file write'));
-  vi.spyOn(fs, 'open').mockImplementation(async (...args) => {
-    const handle = await open(...args), write = handle.write.bind(handle);
-    vi.spyOn(handle, 'write').mockImplementation(async (bytes, ...args) => {
-      pending += bytes.length; written += bytes.length; expect(pending).toBeLessThanOrEqual(16384);
-      try { await Promise.resolve(); return await write(bytes, ...args); } finally { pending -= bytes.length; }
-    }); return handle;
+  const fs = createMemoryFuseFileSystem(), write = fs.write!.bind(fs); let pending = 0, written = 0;
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
+  vi.spyOn(fs, 'write').mockImplementation(async (...args) => {
+    const bytes = args[3];
+    pending += bytes.length; written += bytes.length; expect(pending).toBeLessThanOrEqual(16384);
+    try { await Promise.resolve(); return await write(...args); } finally { pending -= bytes.length; }
   });
   const password = { async read() { return 'secret'; } }, entropy = { async read() { return Uint8Array.from({ length: 32 }, (_, i) => i); } };
   const options = encrypted ? ['encryption=rc4-cryptoapi-128-properties'] : [];
@@ -116,7 +115,7 @@ it.each([[false, false], [true, false], [false, true], [true, true]])('publishes
       expect(bytes.length).toBeLessThanOrEqual(16384); expect(bytes.every((byte, i) => byte === expected[at + i])).toBe(true);
       at += bytes.length; await Promise.resolve();
     } } }, { exportType: 'Gnumeric_Excel:excel_biff8', exportOptions: options }, { signal: context.signal });
-    expect(at).toBe(expected.length); expect(written).toBeGreaterThan(200000); expect(await fs.readdir('/')).toEqual([]);
+    expect(at).toBe(expected.length); expect(written).toBeGreaterThan(200000); expect(await readFuseDirectory(fs, '/')).toEqual([]);
   } finally { await engine.dispose(); }
 });
 

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createEngine } from "./engine.js";
 import type { Codec } from "./codecs.js";
 import type { RangeSource } from "./contracts.js";
@@ -26,13 +26,13 @@ it("reads a caller-owned range source without collecting its payload", async () 
 });
 
 it("spills reused input chunks only into the injected filesystem and reads bounded ranges", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   let persisted = 0, largestWrite = 0, largestRead = 0;
   const acquisition=vi.spyOn(core,'createAnonymous'),read=core.read.bind(core),write=core.write!.bind(core);
   vi.spyOn(core,'read').mockImplementation(async(...args)=>{largestRead=Math.max(largestRead,args[3]);return read(...args);});
   vi.spyOn(core,'write').mockImplementation(async(...args)=>{persisted+=args[3].length;largestWrite=Math.max(largestWrite,args[3].length);return write(...args);});
-  const readFile = vi.spyOn(fs, "readFile").mockRejectedValue(new Error("payload readFile"));
-  const writeFile = vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("payload writeFile"));
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
   const buffered = vi.fn(async () => { throw new Error("buffered reader"); });
   const codec: Codec = { id: "range", description: "range fixture", extensions: [], read: buffered,
     async readSource(input) {
@@ -48,11 +48,10 @@ it("spills reused input chunks only into the injected filesystem and reads bound
     chunk.fill(99);
   })() }, { importType: "range" }, operation());
   expect(buffered).not.toHaveBeenCalled();
-  expect(readFile).not.toHaveBeenCalled(); expect(writeFile).not.toHaveBeenCalled();
   expect(acquisition).toHaveBeenCalledOnce();
   expect(persisted).toBeGreaterThanOrEqual(256 * 4096);
   expect(largestWrite).toBeLessThanOrEqual(16384); expect(largestRead).toBeLessThanOrEqual(16384);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();
 });
 
@@ -116,25 +115,25 @@ it("uses a resource binding's retained ranges without requiring writable scratch
 
 it("keeps the opened file identity after pathname replacement and revokes ranges at operation end", async () => {
   const { createVfsInput } = await import("./io/retained-input.js");
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Uint8Array.of(42)); await fs.writeFile("/replacement", Uint8Array.of(99));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Uint8Array.of(42)); await writeFuseFile(fs, "/replacement", Uint8Array.of(99));
   let saved!: RangeSource;
   const engine = createEngine({ codecs: [{ id: "range", description: "range fixture", extensions: [],
     async readSource(source) {
       saved = source;
-      await fs.rename("/replacement", "/input");
+      await renameFusePath(fs, "/replacement", "/input");
       expect(await source.read(0, 1)).toEqual(Uint8Array.of(42));
       return book;
     }
-  }], filesystem: { openInput: createVfsInput(fs.fuse!), async read() { throw new Error("sequential input"); }, async write() {} } });
+  }], filesystem: { openInput: createVfsInput(fs), async read() { throw new Error("sequential input"); }, async write() {} } });
   await engine.readWorkbook({ kind: "resource", uri: "/input" }, { importType: "range" }, operation());
-  expect(await fs.readFile("/input")).toEqual(Uint8Array.of(99));
+  expect(await readFuseFile(fs, "/input")).toEqual(Uint8Array.of(99));
   await expect(saved.read(0, 1)).rejects.toThrow("closed");
   await engine.dispose();
 });
 
 it.each(["write", "cancel"] as const)("retires input and backing handles after spill %s failure", async failure => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), core = fs, controller = new AbortController();
   const reason = new Error("spill failed");
   let retired = 0, closed = 0;
   const release=core.release.bind(core);
@@ -148,7 +147,7 @@ it.each(["write", "cancel"] as const)("retires input and backing handles after s
     finally { retired++; }
   })() }, { importType: "range" }, { signal: controller.signal })).rejects.toBe(reason);
   expect(readSource).not.toHaveBeenCalled(); expect(retired).toBe(1); expect(closed).toBe(1);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();
 });
 
@@ -215,9 +214,9 @@ it("routes uppercase resource schemes through retained input adapters", async ()
 
 it.each(["closed", "denied"] as const)("does not acquire a retained handle when ownership is %s", async mode => {
   const { createVfsInput } = await import("./io/retained-input.js");
-  const fs = createMemoryFileSystem();
-  const open = vi.spyOn(fs.fuse!, "open");
-  const input = createVfsInput(fs.fuse!);
+  const fs = createMemoryFuseFileSystem();
+  const open = vi.spyOn(fs, "open");
+  const input = createVfsInput(fs);
   const engine = createEngine({ codecs: [{ id: "range", description: "fixture", extensions: [],
     async readSource(_source, context) {
       let cleanup: void | Promise<void>;

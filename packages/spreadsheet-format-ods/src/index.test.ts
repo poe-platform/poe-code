@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { createEngine, type Codec } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { odsFormat } from "./index.js";
 
 // Keep the 64 MiB Argon2 arena out of unit tests; cipher and package processing
@@ -19,7 +19,7 @@ it.each([
   const engine = createEngine({
     password: { async read() { return "test password"; } },
     entropy: { async read({ length }) { return new Uint8Array(length).fill(42); } },
-    workingFiles: { fs: createMemoryFileSystem(), directory: "/", cacheBytes: 16384 }, formats: [odsFormat], codecs: [fixture] });
+    workingFiles: { fs: createMemoryFuseFileSystem(), directory: "/", cacheBytes: 16384 }, formats: [odsFormat], codecs: [fixture] });
   const operation = { signal: new AbortController().signal };
   const output: Uint8Array[] = [];
   try {

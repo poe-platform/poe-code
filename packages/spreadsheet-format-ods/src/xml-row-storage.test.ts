@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { createZipCodec } from '@poe-code/office-package';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from '@poe-code/spreadsheet-engine';
 import { readOdf } from './odf.js';
 
@@ -17,7 +17,7 @@ it.each([false, true].flatMap(formula => [false, true].map(print => ({ formula, 
   const bytes = await zip.writeZipArchive({ entries, comment: new Uint8Array() }, limits, context.signal);
   const expectedDiagnostics: unknown[] = [], actualDiagnostics: unknown[] = [];
   const expected = await readOdf(bytes, { ...context, async diagnostic(value) { expectedDiagnostics.push(value); } });
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(input, ctx) {
     const actual = await readOdf(input, { ...ctx, async diagnostic(value) { actualDiagnostics.push(value); } });
     expect(actual).toEqual(expected);
@@ -29,7 +29,7 @@ it.each([false, true].flatMap(formula => [false, true].map(print => ({ formula, 
   } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
   expect(actualDiagnostics).toEqual(expectedDiagnostics);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('preserves XML staging and cleanup failures together', async () => {

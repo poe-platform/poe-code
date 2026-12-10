@@ -1,13 +1,13 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createEngine } from "../engine.js";
 import type { CellIndex } from "../contracts.js";
 
 it("indexes unordered and duplicate cells through bounded caller-owned storage", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   let persisted = 0, maximum = 0, closed = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
   const write=core.write!.bind(core),release=core.release.bind(core);
   vi.spyOn(core,'write').mockImplementation(async(...args)=>{persisted+=args[3].length;maximum=Math.max(maximum,args[3].length);return write(...args);});
   vi.spyOn(core,'release').mockImplementation(async(...args)=>{closed++;await release(...args);});
@@ -31,13 +31,13 @@ it("indexes unordered and duplicate cells through bounded caller-owned storage",
     ({ row: 7999 - i, column: 0, value: { kind: "number" as const, value: i } })) }] }, operation);
   await engine.writeWorkbook(book, { kind: "stream", sink: { async write() {} } }, { exportType: "index" }, operation);
   expect(persisted).toBeGreaterThan(32768); expect(maximum).toBeLessThanOrEqual(16384); expect(closed).toBe(1);
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await expect(saved.get(0, 0)).rejects.toThrow("closed");
   await engine.dispose();
 });
 
 it.each(["write", "cancel"] as const)("retires index storage after %s failure", async failure => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), core = fs, controller = new AbortController();
   const reason = new Error("index spill failed");
   let closed = 0;
   const release=core.release.bind(core);
@@ -53,6 +53,6 @@ it.each(["write", "cancel"] as const)("retires index storage after %s failure", 
     ({ row, column: 0, value: { kind: "number" as const, value: row } })) }] }, { signal: controller.signal });
   await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() { throw new Error("unexpected output"); } } },
     { exportType: "index" }, { signal: controller.signal })).rejects.toBe(reason);
-  expect(closed).toBe(1); expect(await fs.readdir("/")).toEqual([]);
+  expect(closed).toBe(1); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();
 });

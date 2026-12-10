@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createEngine } from "@poe-code/spreadsheet-engine";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { metadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { Binary, type BiffRecord } from "./biff-binary.js";
 import { readBiffMetadata, readBiffMetadataSource } from "./biff-metadata.js";
@@ -60,7 +60,7 @@ for (const source of [false, true]) {
 
 it("imports the real workbook identically through buffered and staged source paths", async () => {
   const buffered = await readBiff(fixture, context);
-  const fs = createMemoryFileSystem(), engine = createEngine({ formats: [xlsFormat], workingFiles: { fs, directory: "/" } });
+  const fs = createMemoryFuseFileSystem(), engine = createEngine({ formats: [xlsFormat], workingFiles: { fs, directory: "/" } });
   try {
     const streamed = await engine.readWorkbook({ kind: "range", source: { size: fixture.length,
       async read(position, length) { return fixture.subarray(position, position + Math.min(length, 257)); } } },
@@ -74,5 +74,5 @@ it("imports the real workbook identically through buffered and staged source pat
       expect(print.children.find(node => node.name === "orientation")?.text).toBe(index === 0 ? "portrait" : undefined);
     }
   } finally { await engine.dispose(); }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });

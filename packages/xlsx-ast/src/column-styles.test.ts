@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createZipCodec } from "@poe-code/office-package";
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { formatA1 } from "@poe-code/spreadsheet-ast";
 import { readXlsx } from "./xlsx.js";
 
@@ -29,7 +29,7 @@ it.each([false, true])("admits repeated column styles without multiplying work b
   const input = await fixture(Array.from({ length: 1000 }, (_, index) => `<col min="1" max="1" style="${index % 2 + 1}"/>`).join(""),
     Array.from({ length: 1000 }, (_, row) => `<row r="${row + 1}"><c r="A${row + 1}"><v>${row}</v></c></row>`).join(""));
   const limits = { ...defaultSsconvertLimits, workbookWork: 600000 };
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const engine = createEngine({ limits, ...(stored ? { workingFiles: { fs, directory: "/", cacheBytes: 16384 } } : {}),
     codecs: [{ id: "fixture", description: "", extensions: [], readSource: readXlsx }] });
   try {
@@ -38,7 +38,7 @@ it.each([false, true])("admits repeated column styles without multiplying work b
     expect(book.sheets[0]!.cells).toHaveLength(1000);
     expect(book.sheets[0]!.cells.every(cell => cell.format === "0%")).toBe(true);
   } finally { await engine.dispose(); }
-  expect(await fs.readdir("/")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
 it("preserves last styled span, undefined style clearing, boundaries, and row/cell overrides", async () => {

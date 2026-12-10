@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createEngine } from "../engine.js";
 import type { CapabilityContext, Cleanup, WorkingStorage } from "../contracts.js";
 import type { Cell } from "@poe-code/spreadsheet-ast";
@@ -10,10 +10,10 @@ const cells = (count: number): Cell[] => Array.from({ length: count }, (_, i) =>
 }));
 
 it("orders cells through bounded caller-backed runs without a full sorting copy", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   let written = 0, maximum = 0, handlesClosed = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
   const write=core.write!.bind(core),release=core.release.bind(core);
   vi.spyOn(core,'write').mockImplementation(async(...args)=>{written+=args[3].length;maximum=Math.max(maximum,args[3].length);return write(...args);});
   vi.spyOn(core,'release').mockImplementation(async(...args)=>{handlesClosed++;await release(...args);});
@@ -41,12 +41,12 @@ it("orders cells through bounded caller-backed runs without a full sorting copy"
     const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells: cells(4099) }] }, operation);
     await engine.writeWorkbook(book, { kind: "stream", sink: { async write() {} } }, { exportType: "order" }, operation);
     expect(written).toBeGreaterThan(32768); expect(maximum).toBeLessThanOrEqual(16384);
-    expect(handlesClosed).toBe(1); expect(await fs.readdir("/")).toEqual([]);
+    expect(handlesClosed).toBe(1); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); }
 });
 
 it.each(["write", "read", "cancel"])("retires caller storage and preserves %s failures", async mode => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), core = fs, controller = new AbortController();
   const reason = new Error("sort backing failed"); let closed = 0;
   const release=core.release.bind(core);
   if(mode==='read')vi.spyOn(core,'read').mockRejectedValue(reason);else vi.spyOn(core,'write').mockImplementation(async()=>{if(mode==='cancel')controller.abort(reason);throw reason;});
@@ -61,7 +61,7 @@ it.each(["write", "read", "cancel"])("retires caller storage and preserves %s fa
     const book = await engine.adoptWorkbook({ sheets: [{ id: "s", name: "Data", cells: cells(4099) }] }, operation);
     await expect(engine.writeWorkbook(book, { kind: "stream", sink: { async write() { throw new Error("unexpected output"); } } },
       { exportType: "order" }, operation)).rejects.toBe(reason);
-    expect(closed).toBe(1); expect(await fs.readdir("/")).toEqual([]);
+    expect(closed).toBe(1); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally { await engine.dispose(); }
 });
 

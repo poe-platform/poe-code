@@ -1,13 +1,13 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createEngine } from "./engine.js";
 import type { WorkingStorage } from "./contracts.js";
 
 it("spills isolated codec stores through one bounded caller cache and revokes them at session end", async () => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem(), core = fs;
   let written = 0, maximum = 0, closed = 0;
-  vi.spyOn(fs, "readFile").mockRejectedValue(new Error("whole-file read"));
-  vi.spyOn(fs, "writeFile").mockRejectedValue(new Error("whole-file write"));
+  expect(fs).not.toHaveProperty("readFile");
+  expect(fs).not.toHaveProperty("writeFile");
   const write=core.write!.bind(core),release=core.release.bind(core);
   vi.spyOn(core,'write').mockImplementation(async(...args)=>{written+=args[3].length;maximum=Math.max(maximum,args[3].length);return write(...args);});
   vi.spyOn(core,'release').mockImplementation(async(...args)=>{closed++;await release(...args);});
@@ -40,12 +40,12 @@ it("spills isolated codec stores through one bounded caller cache and revokes th
   await engine.readWorkbook({ kind: "stream", source: [] }, { importType: "store" }, { signal: new AbortController().signal });
   await expect(saved.read(8, 1)).rejects.toThrow();
   expect(written).toBeGreaterThan(32768); expect(maximum).toBeLessThanOrEqual(16384);
-  expect(closed).toBe(1); expect(await fs.readdir("/")).toEqual([]);
+  expect(closed).toBe(1); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();
 });
 
 it.each(["write", "cancel"])("cleans up codec storage after %s failure", async mode => {
-  const fs = createMemoryFileSystem(), core = fs.fuse!, controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), core = fs, controller = new AbortController();
   const failure = new Error("spill failed"); let closed = 0;
   const release=core.release.bind(core);
   vi.spyOn(core,'write').mockImplementation(async()=>{if(mode==='cancel')controller.abort(failure);throw failure;});
@@ -58,6 +58,6 @@ it.each(["write", "cancel"])("cleans up codec storage after %s failure", async m
     }
   }] });
   await expect(engine.readWorkbook({ kind: "stream", source: [] }, { importType: "store" }, { signal: controller.signal })).rejects.toBe(failure);
-  expect(closed).toBe(1); expect(await fs.readdir("/")).toEqual([]);
+  expect(closed).toBe(1); expect(await readFuseDirectory(fs, "/")).toEqual([]);
   await engine.dispose();
 });

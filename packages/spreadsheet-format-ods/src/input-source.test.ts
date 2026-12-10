@@ -2,7 +2,7 @@ import type { WorkbookSource } from "@poe-code/spreadsheet-engine/codecs/types";
 import { expect, it } from 'vitest';
 import type { Workbook } from '@poe-code/spreadsheet-ast';
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from '@poe-code/spreadsheet-engine';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import { createOdfWriter, readOdf } from './odf.js';
 import { odsFormat } from './index.js';
 
@@ -12,7 +12,7 @@ it.each(['strict', 'extended'] as const)('replays %s scalar ODF cells and axes w
   const context: CapabilityContext = { limits: defaultSsconvertLimits, signal: new AbortController().signal,
     environment: { env: {}, locale: 'C', timezone: 'UTC' }, own() {} };
   const bytes = await createOdfWriter(profile)(book, [], context), expected = await readOdf(bytes, context);
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const reader = odsFormat.services.find(service => service.direction === 'read')!;
   expect(reader.readWorkbookSource).toBeTypeOf('function');
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(input, ctx) {
@@ -40,7 +40,7 @@ it.each(['strict', 'extended'] as const)('replays %s scalar ODF cells and axes w
   } }] });
   try { await engine.readWorkbook({ kind: 'range', source: { size: bytes.length, async read(position, length) { return bytes.subarray(position, position + Math.min(length, 257)); } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['formula', 'name'])('keeps %s inputs on the workbook preparation path', async kind => {
@@ -48,7 +48,7 @@ it.each(['formula', 'name'])('keeps %s inputs on the workbook preparation path',
     environment: { env: {}, locale: 'C', timezone: 'UTC' }, own() {} };
   const bytes = await createOdfWriter('extended')({ sheets: [{ id: 's', name: 'Data', cells: [{ row: 0, column: 0, value: { kind: 'number', value: 2 }, ...(kind === 'formula' ? { formula: '=1+1' } : {}) }] }],
     ...(kind === 'name' ? { names: [{ name: 'number', expression: '=2' }] } : {}) }, [], context);
-  const fs = createMemoryFileSystem(); let diagnostics = 0;
+  const fs = createMemoryFuseFileSystem(); let diagnostics = 0;
   const reader = odsFormat.services.find(service => service.direction === 'read')!;
   const expected = await readOdf(bytes, context);
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(input, ctx) {
@@ -61,7 +61,7 @@ it.each(['formula', 'name'])('keeps %s inputs on the workbook preparation path',
     const result = await engine.readWorkbook({ kind: 'range', source: { size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } } }, { importType: 'fixture' }, { signal: context.signal });
     expect(result).toEqual(expected);
   } finally { await engine.dispose(); }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('owns concurrent cell/axis replay from reused backing reads and revokes it after disposal', async () => {
@@ -70,7 +70,7 @@ it('owns concurrent cell/axis replay from reused backing reads and revokes it af
   const book: Workbook = { sheets: [{ id: 's', name: 'Data', cells: Array.from({ length: 300 }, (_, row) => ({ row, column: 0, value: { kind: 'number' as const, value: row } })),
     rows: Array.from({ length: 300 }, (_, index) => ({ index, sizePoints: 20 })), columns: [{ index: 1, hidden: true }] }] };
   const bytes = await createOdfWriter('strict')(book, [], context);
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const reader = odsFormat.services.find(service => service.direction === 'read')!;
   let saved: WorkbookSource | undefined;
   let acquired = 0, closed = 0;
@@ -98,7 +98,7 @@ it('owns concurrent cell/axis replay from reused backing reads and revokes it af
   expect(closed).toBe(acquired);
   await expect(saved!.cells('Data')[Symbol.asyncIterator]().next()).rejects.toThrow('closed');
   await expect(saved!.axes!('Data', 'rows')[Symbol.asyncIterator]().next()).rejects.toThrow('closed');
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['read', 'write', 'cancel'])('preserves ODF backing %s failures and cleans acquired storage', async mode => {
@@ -106,7 +106,7 @@ it.each(['read', 'write', 'cancel'])('preserves ODF backing %s failures and clea
   const context: CapabilityContext = { limits: defaultSsconvertLimits, signal: controller.signal,
     environment: { env: {}, locale: 'C', timezone: 'UTC' }, own() {} };
   const bytes = await createOdfWriter('strict')({ sheets: [{ id: 's', name: 'Data', cells: [{ row: 0, column: 0, value: { kind: 'number', value: 42 } }] }] }, [], context);
-  const fs = createMemoryFileSystem(); let armed = mode === 'write', acquired = 0, closed = 0;
+  const fs = createMemoryFuseFileSystem(); let armed = mode === 'write', acquired = 0, closed = 0;
   const reader = odsFormat.services.find(service => service.direction === 'read')!;
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(input, ctx) {
     const source = (await reader.readWorkbookSource!(input, { ...ctx, createWorkingStorage() {
@@ -126,7 +126,7 @@ it.each(['read', 'write', 'cancel'])('preserves ODF backing %s failures and clea
   try { await expect(engine.readWorkbook({ kind: 'range', source: { size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } } }, { importType: 'fixture' }, { signal: controller.signal })).rejects.toBe(failure); }
   finally { await engine.dispose(); }
   expect(acquired).toBeGreaterThan(0); expect(closed).toBe(acquired);
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['odf12-aes128-cbc', 'libreoffice-aes256-gcm'])('replays encrypted %s input with a single password request', async encryption => {
@@ -136,7 +136,7 @@ it.each(['odf12-aes128-cbc', 'libreoffice-aes256-gcm'])('replays encrypted %s in
     entropy: { async read({ length }) { return Uint8Array.from({ length }, (_, i) => i + 1); } } };
   const bytes = await createOdfWriter('extended')({ sheets: [{ id: 's', name: 'Data', cells: [{ row: 0, column: 0, value: { kind: 'number', value: 42 } }] }] }, [`encryption=${encryption}`], context);
   const expected = await readOdf(bytes, context); passwords = 0;
-  const fs = createMemoryFileSystem(), reader = odsFormat.services.find(service => service.direction === 'read')!;
+  const fs = createMemoryFuseFileSystem(), reader = odsFormat.services.find(service => service.direction === 'read')!;
   const engine = createEngine({ password: context.password!, workingFiles: { fs, directory: '/' }, codecs: [{ id: 'fixture', description: 'fixture', extensions: [], async readSource(input, ctx) {
     const source = await reader.readWorkbookSource!(input, ctx);
     if (!source || !('metadata' in source)) throw new Error('Expected ODF source');
@@ -146,14 +146,14 @@ it.each(['odf12-aes128-cbc', 'libreoffice-aes256-gcm'])('replays encrypted %s in
   } }] });
   try { await engine.readWorkbook({ kind: 'range', source: { size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } } }, { importType: 'fixture' }, { signal: context.signal }); }
   finally { await engine.dispose(); }
-  expect(passwords).toBe(1); expect(await fs.readdir('/')).toEqual([]);
+  expect(passwords).toBe(1); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it('converts registered ODF input to a slow sink without scalar workbook arrays', async () => {
   const context: CapabilityContext = { limits: defaultSsconvertLimits, signal: new AbortController().signal,
     environment: { env: {}, locale: 'C', timezone: 'UTC' }, own() {} };
   const bytes = await createOdfWriter('strict')({ sheets: [{ id: 's', name: 'Data', cells: Array.from({ length: 300 }, (_, row) => ({ row, column: 0, value: { kind: 'number', value: row } })) }] }, [], context);
-  const fs = createMemoryFileSystem(), reused = new Uint8Array(257); let count = 0, pending = 0;
+  const fs = createMemoryFuseFileSystem(), reused = new Uint8Array(257); let count = 0, pending = 0;
   const engine = createEngine({ workingFiles: { fs, directory: '/', cacheBytes: 16384 }, formats: [{ ...odsFormat, services: odsFormat.services.map(service => service.direction === 'read' ? { ...service,
     async read() { throw new Error('buffered reader'); }, async readSource() { throw new Error('workbook reader'); }
   } : service) }], codecs: [{ id: 'fixture', description: 'fixture', extensions: [], sourceAxes: true, async write() { throw new Error('workbook writer'); }, async *writeWorkbookSource(source) {
@@ -172,5 +172,5 @@ it('converts registered ODF input to a slow sink without scalar workbook arrays'
     expect(++pending).toBe(1); expect(bytes.length).toBeLessThanOrEqual(16384); await Promise.resolve(); pending--;
   } } } }, { signal: context.signal }); }
   finally { Array.prototype.push = push; await engine.dispose(); }
-  expect(count).toBe(300); expect(await fs.readdir('/')).toEqual([]);
+  expect(count).toBe(300); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

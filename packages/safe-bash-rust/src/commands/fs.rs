@@ -5105,14 +5105,14 @@ fn cmd_du(
         out.push_str(&format!("{val}\t{disp}{term}"));
     };
 
-    // Size and identity come from metadata. Looking up an inode must never read a file's contents.
+    // Space comes from metadata. Deduplication uses a provider-qualified storage identity.
     enum Visit {
         Entry(String, String),
-        Finish(String, Option<crate::vfs::EntryIdentity>),
+        Finish(String, Option<crate::vfs::fuse::FuseStorageIdentity>),
     }
     let mut out = String::new();
     let mut stderr = String::new();
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = std::collections::HashSet::new();
     let mut total = Some(0u64);
     const MAX_AMOUNT: u64 = (1 << 53) - 1;
     let add = |amount: &mut Option<u64>, child: Option<u64>, disp: &str, errors: &mut String| {
@@ -5135,7 +5135,7 @@ fn cmd_du(
             continue;
         }
         let mut pending = vec![Visit::Entry(absolute_operand(cwd, &operand), operand)];
-        let mut ancestors = std::collections::BTreeSet::new();
+        let mut ancestors = std::collections::HashSet::new();
         let mut dirs: Vec<(Option<u64>, Option<u64>)> = Vec::new(); // recursive total and direct children
         let mut root_device = None;
         while let Some(visit) = pending.pop() {
@@ -5156,8 +5156,13 @@ fn cmd_du(
                     }
                     let depth = dirs.len();
                     let inspect = |follow, syscall| {
-                        display_metadata(fs, budget, &full, follow)
-                            .map_err(|e| copy_error(&e, syscall, &full))
+                        let mut options = budget.fuse_path_options(&full)?;
+                        options.follow_final = follow;
+                        let mut entry = resolve_fuse_path(fs, &stream_string_to_bytes(&full), &options)
+                            .map_err(|e| copy_error(&e, syscall, &full))?;
+                        let identity = fs.storage_identity(entry.entry.ino, &options.operation);
+                        let identity = combine_cleanup(identity, entry.forget())?;
+                        Ok::<_, String>((identity, entry.entry.stat.metadata))
                     };
                     let stat = inspect(false, "lstat").and_then(|entry| {
                         if entry.1.kind == crate::vfs::VfsEntryKind::Symlink
@@ -5171,7 +5176,7 @@ fn cmd_du(
                     let mut failure = |message: &str| {
                         stderr.push_str(&format!("du: {}: {message}\n", tree_json_escape(&disp)));
                     };
-                    let (resolved, stat) = match stat {
+                    let (identity, stat) = match stat {
                         Ok(s) => s,
                         Err(err) => {
                             failure(err.split_once(": ").map_or(err.as_str(), |(_, msg)| msg));
@@ -5204,9 +5209,7 @@ fn cmd_du(
                         }
                     }
                     if is_dir
-                        && stat
-                            .identity
-                            .as_ref()
+                        && identity.as_ref()
                             .is_some_and(|id| ancestors.contains(id))
                     {
                         failure("directory cycle detected");
@@ -5241,7 +5244,7 @@ fn cmd_du(
                         ));
                     }
                     if !count_links
-                        && let Some(id) = &stat.identity
+                        && let Some(id) = &identity
                         && !seen.insert(id.clone())
                     {
                         if amount.is_none() {
@@ -5274,10 +5277,10 @@ fn cmd_du(
                             });
                         match listing {
                             Ok(names) => {
-                                if let Some(id) = &stat.identity {
+                                if let Some(id) = &identity {
                                     ancestors.insert(id.clone());
                                 }
-                                pending.push(Visit::Finish(disp.clone(), stat.identity));
+                                pending.push(Visit::Finish(disp.clone(), identity));
                                 dirs.push((amount, amount));
                                 for name in names.into_iter().rev() {
                                     let child = |parent: &str| {

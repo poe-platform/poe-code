@@ -239,9 +239,17 @@ impl<'fs, 'operation> FuseOutputStream<'fs, 'operation> {
             FuseCreateFlag::Append | FuseCreateFlag::AppendExclusive => FuseWriteOperation::Append,
             FuseCreateFlag::Write | FuseCreateFlag::WriteExclusive => FuseWriteOperation::Write,
         });
-        let mut file = open_fuse_output(fs, path, &options).await?;
+        let file = open_fuse_output(fs, path, &options).await?;
+        Ok(Self::from_opened(file, options, 0))
+    }
+
+    pub(crate) fn from_opened(
+        mut file: OpenedFuseFile<'fs>,
+        options: OpenFuseOutputOptions<'operation>,
+        offset: u64,
+    ) -> Self {
         file.discard_on_drop = true;
-        Ok(Self { file, options, offset: 0, failure: None })
+        Self { file, options, offset, failure: None }
     }
 
     pub(crate) fn file(&self) -> &OpenedFuseFile<'fs> {

@@ -179,6 +179,25 @@ fn expected_revision(entry: Option<&FuseEntry>) -> Result<Option<FuseRevision>, 
     entry.map(|entry| entry.stat.revision.clone().ok_or_else(|| "ENOTSUP: entry has no conditional revision".to_owned())).transpose()
 }
 
+fn parent_bindings<'a>(target: &'a FusePublicationTarget<'_>) -> &'a [crate::vfs::fuse::FuseAncestorBinding] {
+    let bindings = &target.ancestors;
+    if let (Some(entry), Some((last, parent))) = (&target.entry, bindings.split_last())
+        && last.parent == target.parent && last.name == target.name && last.ino == entry.ino
+    {
+        return parent;
+    }
+    bindings
+}
+
+fn same_binding(
+    fs: &dyn FuseFileSystem, left: &FusePublicationTarget<'_>, right: &FusePublicationTarget<'_>,
+    controls: &FuseOptions<'_>,
+) -> Result<bool, String> {
+    if left.name != right.name { return Ok(false); }
+    fs.same_inode(left.parent, right.parent, controls)?
+        .ok_or_else(|| "ENOTSUP: cannot compare retained parent directories".into())
+}
+
 fn rename_observed(
     fs: &dyn FuseFileSystem, controls: &FuseOptions<'_>,
     from: &FusePublicationTarget<'_>, source: FuseRevision,
@@ -188,8 +207,8 @@ fn rename_observed(
         FuseEntryBinding { parent: from.parent, name: from.name.clone(), expected: Some(source) },
         FuseEntryBinding { parent: to.parent, name: to.name.clone(), expected: destination },
     ];
-    let mut ancestors = from.ancestors.clone();
-    ancestors.extend_from_slice(&to.ancestors);
+    let mut ancestors = parent_bindings(from).to_vec();
+    ancestors.extend_from_slice(parent_bindings(to));
     run_fuse_future(fs.rename(from.parent, &from.name, to.parent, &to.name, &FuseRenameOptions {
         no_replace, mutation: FuseMutationOptions { operation: controls.clone(), entries: &entries, ancestors: &ancestors, ..Default::default() },
     }))

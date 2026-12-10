@@ -673,7 +673,7 @@ impl SeparatedRuns {
             .take_while(|t| {
                 matches!(
                     t.atom,
-                    RxAtom::WordBoundary(_) | RxAtom::WordStart | RxAtom::WordEnd
+                    RxAtom::WordBoundary(_) | RxAtom::MdqBoundary(_) | RxAtom::WordStart | RxAtom::WordEnd
                 )
             })
             .count();
@@ -991,6 +991,7 @@ pub struct ZeroRegex {
     pub(super) capture_names: Vec<(String, usize)>,
     ignore_case: bool,
     word_regexp: bool,
+    unicode_word_regexp: bool,
     anchored: bool,
     search: RxSearch,
 }
@@ -1167,6 +1168,7 @@ impl ZeroRegex {
                         RxAtom::Begin
                             | RxAtom::LineBegin
                             | RxAtom::WordBoundary(_)
+                            | RxAtom::MdqBoundary(_)
                             | RxAtom::WordStart
                             | RxAtom::WordEnd
                     ) {
@@ -1296,7 +1298,7 @@ impl ZeroRegex {
                         max: Some(1),
                         ..
                     }) if c.is_ascii()
-                        && (*case == RxCase::Ascii
+                        && (matches!(*case, RxCase::Ascii | RxCase::Mdq)
                             || ignore_case && *case == RxCase::Sensitive) =>
                     {
                         Some(c.to_ascii_lowercase())
@@ -1351,6 +1353,7 @@ impl ZeroRegex {
             capture_names,
             ignore_case,
             word_regexp,
+            unicode_word_regexp: false,
             anchored,
             search: RxSearch::Longest,
         }
@@ -1432,13 +1435,16 @@ impl ZeroRegex {
         // ASCII folding leaves byte offsets and every non-ASCII byte intact.
         // Reuse both literal scanners, including their non-overlap semantics.
         let folded;
-        let (literal, text) = if let Some(needle) = &self.ascii_folded_literal {
+        let (literal, text) = if let Some(needle) = &self.ascii_folded_literal
+            && text.is_ascii()
+        {
             charge(text.len())?;
             folded = text.to_ascii_lowercase();
             (Some(needle), folded.as_slice())
         } else {
             (self.literal.as_ref(), text)
         };
+        let literal = literal.filter(|_| !self.unicode_word_regexp || text.is_ascii());
         if self.word_regexp
             && let Some(literal) = literal
         {
@@ -1641,6 +1647,7 @@ impl ZeroRegex {
         let last_start = if self.anchored { 0 } else { hay.len() };
         let first = !matches!(self.search, RxSearch::Longest | RxSearch::BytewiseLongest);
         let rg = matches!(self.search, RxSearch::Rg { .. });
+        let word = |c| if self.unicode_word_regexp { is_unicode_word_char(c) } else { is_word_char(c) };
         let mut interior_empty = None;
         let mut initial_candidate = true;
         while pos <= last_start {
@@ -1687,6 +1694,7 @@ impl ZeroRegex {
                         pos..=bound,
                         self.ignore_case,
                         search,
+                        true,
                         capture,
                         |bytes| {
                             let result = charge(bytes.max(1));
@@ -1695,7 +1703,7 @@ impl ZeroRegex {
                         },
                         |end| {
                             !self.word_regexp
-                                || is_word_boundary(&hay, pos, end)
+                                || is_word_boundary(&hay, pos, end, word)
                                     && (!matches!(
                                         self.search,
                                         RxSearch::Rg {
@@ -1703,8 +1711,8 @@ impl ZeroRegex {
                                             ..
                                         }
                                     ) || pos < end
-                                        && is_word_char(hay[pos].1)
-                                        && is_word_char(hay[end - 1].1))
+                                        && word(hay[pos].1)
+                                        && word(hay[end - 1].1))
                         },
                     )
                     .map(|m| (base, m))
@@ -1748,8 +1756,8 @@ impl ZeroRegex {
                 && let Some(&(start, ch)) = hay.get(pos)
                 && byte_at(pos + 1) > start + 1
             {
-                // Inside a scalar neither neighbor is a newline or ASCII word character.
-                // No consuming atom can start there. Evaluate that zero-width path once.
+                // No consuming atom or Unicode word assertion can start inside a scalar.
+                // Evaluate the remaining zero-width paths once.
                 if *interior_empty.get_or_insert_with(|| {
                     let neighbors = [(0, ch), (1, ch)];
                     self.branches.iter().any(|p| {
@@ -1758,6 +1766,7 @@ impl ZeroRegex {
                             1..=1,
                             false,
                             self.search,
+                            false,
                             false,
                             |_| Some(()),
                             |end| end == 1,
@@ -1784,16 +1793,20 @@ fn is_word_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-fn is_word_boundary(hay: &[(usize, char)], start: usize, end: usize) -> bool {
+fn is_unicode_word_char(c: char) -> bool {
+    mdq_classes::WORD.partition_point(|&edge| edge <= c as u32) % 2 == 1
+}
+
+fn is_word_boundary(hay: &[(usize, char)], start: usize, end: usize, word: impl Fn(char) -> bool) -> bool {
     let before_ok = if start == 0 {
         true
     } else {
-        !is_word_char(hay[start - 1].1)
+        !word(hay[start - 1].1)
     };
     let after_ok = if end >= hay.len() {
         true
     } else {
-        !is_word_char(hay[end].1)
+        !word(hay[end].1)
     };
     before_ok && after_ok
 }
@@ -1850,9 +1863,7 @@ fn check_boundary_atom(atom: &RxAtom, hay: &[(usize, char)], pos: usize) -> Opti
     let after_word = pos < hay.len() && is_word_char(hay[pos].1);
     match atom {
         RxAtom::MdqBoundary(kind) => {
-            let word = |&(_, c): &(usize, char)| {
-                mdq_classes::WORD.partition_point(|&edge| edge <= c as u32) % 2 == 1
-            };
+            let word = |&(_, c): &(usize, char)| is_unicode_word_char(c);
             let before = pos
                 .checked_sub(1)
                 .and_then(|i| hay.get(i))
@@ -2149,6 +2160,7 @@ enum RxDialect<'a> {
     Mdq,
     Office { vertical_space: bool },
     Rg { flags: RxFlags, dot_nul: bool },
+    Grep { flags: RxFlags, dot_nul: bool },
     Jq(&'a str),
     Yq,
     Re2,
@@ -2421,7 +2433,8 @@ fn parse_rx_branches(
         _ => None,
     };
     let assertions = jq || mdq;
-    let rg = matches!(dialect, RxDialect::Rg { .. });
+    let unicode_rg = matches!(dialect, RxDialect::Rg { .. });
+    let rg = unicode_rg || matches!(dialect, RxDialect::Grep { .. });
     let mut mode = match dialect {
         RxDialect::Awk => RxFlags {
             dotall: true,
@@ -2432,7 +2445,7 @@ fn parse_rx_branches(
             dotall: true,
             ..Default::default()
         },
-        RxDialect::Rg { flags, .. } => flags,
+        RxDialect::Rg { flags, .. } | RxDialect::Grep { flags, .. } => flags,
         RxDialect::Jq(f) => RxFlags {
             icase: f.contains('i'),
             multiline: false,
@@ -2460,7 +2473,7 @@ fn parse_rx_branches(
                     .map(|c| RxToken {
                         atom: RxAtom::Char(c),
                         case: if mode.icase {
-                            RxCase::Ascii
+                            if unicode_rg { RxCase::Mdq } else { RxCase::Ascii }
                         } else {
                             RxCase::Sensitive
                         },
@@ -2586,7 +2599,7 @@ fn parse_rx_branches(
                     newline: mode.dotall,
                     nul: !matches!(
                         dialect,
-                        RxDialect::Rg { dot_nul: false, .. } | RxDialect::Csplit
+                        RxDialect::Rg { dot_nul: false, .. } | RxDialect::Grep { dot_nul: false, .. } | RxDialect::Csplit
                     ),
                 }
             }
@@ -2614,7 +2627,11 @@ fn parse_rx_branches(
                                 "error parsing regexp: invalid escape sequence: `\\E`".into()
                             );
                         }
-                        c @ ('b' | 'B' | '<' | '>') if mdq => RxAtom::MdqBoundary(c),
+                        c @ ('b' | 'B' | '<' | '>') if mdq || unicode_rg => RxAtom::MdqBoundary(c),
+                        c @ ('w' | 'W') if unicode_rg => {
+                            parsed.cross_line |= c == 'W';
+                            RxAtom::MdqClass(std::borrow::Cow::Borrowed(mdq_classes::WORD), c == 'W')
+                        }
                         'd' => RxAtom::Digit(false),
                         'D' => RxAtom::Digit(true),
                         'w' => RxAtom::Word(false),
@@ -2947,7 +2964,9 @@ fn parse_rx_branches(
                     if let Some(class) = bracket_shorthand(&chars[idx..]) {
                         parsed.requires_vm |= matches!(chars[idx + 1], 'S' | 'W' | 'D');
                         parsed.cross_line |= matches!(chars[idx + 1], 's' | 'S' | 'W' | 'D');
-                        if yq {
+                        if unicode_rg && matches!(chars[idx + 1], 'w' | 'W') {
+                            properties.extend(yq_class_ranges(mdq_classes::WORD.to_vec(), chars[idx + 1] == 'W'));
+                        } else if yq {
                             properties.extend(yq_class_ranges(
                                 mdq_class::yq_shorthand(chars[idx + 1], mode.icase).unwrap(),
                                 false,
@@ -3028,7 +3047,7 @@ fn parse_rx_branches(
                 } else if strict_ere {
                     return Err("unterminated bracket expression".into());
                 }
-                if yq {
+                if yq || unicode_rg && (mode.icase || !properties.is_empty()) {
                     mdq_class::yq_bracket(ranges, properties, negate, mode.icase)
                 } else {
                     RxAtom::Class {
@@ -3381,9 +3400,9 @@ fn parse_rx_branches(
         skip(&mut idx, mode);
         let case = if !mode.icase {
             RxCase::Sensitive
-        } else if rg {
+        } else if rg && !unicode_rg {
             RxCase::Ascii
-        } else if mdq {
+        } else if mdq || unicode_rg {
             RxCase::Mdq
         } else {
             RxCase::Unicode
@@ -4142,6 +4161,7 @@ impl RxProgram {
         range: std::ops::RangeInclusive<usize>,
         icase: bool,
         search: RxSearch,
+        scalar_boundary: bool,
         capture: bool,
         mut charge: impl FnMut(usize) -> Option<()>,
         accept: impl Fn(usize) -> bool,
@@ -4465,6 +4485,9 @@ impl RxProgram {
                             }
                             continue;
                         }
+                        if !scalar_boundary && matches!(tok.atom, RxAtom::MdqBoundary(_)) {
+                            break;
+                        }
                         if let Some(ok) = check_boundary_atom(&tok.atom, hay, state.pos) {
                             if !ok {
                                 break;
@@ -4620,6 +4643,7 @@ pub fn regex_captures(pat: &str, text: &str, ignore_case: bool) -> Option<Vec<St
             ignore_case,
             RxSearch::First,
             true,
+            true,
             |_| Some(()),
             |_| true,
         ) {
@@ -4652,6 +4676,7 @@ pub fn regex_capture_spans_in_hay(
             start..=hay.len(),
             ignore_case,
             RxSearch::First,
+            true,
             true,
             |_| Some(()),
             |pos| pos == end,
@@ -5601,7 +5626,7 @@ fn cmd_grep(
         let branches = match parse_rx_branches(
             pat,
             fixed_strings,
-            RxDialect::Rg {
+            RxDialect::Grep {
                 flags,
                 dot_nul: text || null_data,
             },
@@ -6443,13 +6468,13 @@ fn cmd_rg(
 
     if help_requested {
         return ok_out(
-            "Usage: rg [OPTIONS] PATTERN [PATH ...]\nSearch files for PATTERN. PATH - reads standard input.\nDefault input depends on shell configuration.\n\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -r, --replace=TEXT       Replace matches with text and capture references\n      --trim              Trim leading ASCII whitespace\n  -F, --fixed-strings      Use fixed strings\n      --max-filesize=SIZE  Filter discovered files (bytes or K/M/G)\n      --ignore-file=FILE   Read an explicit virtual ignore file\n      --no-ignore-files   Disable explicit ignore files\n      --ignore-files      Enable explicit ignore files\n      --maxdepth=NUM      Alias for --max-depth\n  -j, --threads=NUM        Accept a count (virtual execution stays serial)\n  -U, --multiline          Admit line-compatible searches only\n  -i, --ignore-case        Ignore case distinctions\n  -s, --case-sensitive     Match case sensitively\n  -S, --smart-case         Infer case sensitivity from the pattern\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -N, --no-line-number     Suppress line numbers\n  -H, --with-filename      Print filenames\n  -I, --no-filename        Suppress filenames\n  -o, --only-matching      Print matching parts\n  -l, --files-with-matches Print filenames with matches\n      --files-without-match Print filenames without matches\n      --files             List files without searching\n  -c, --count              Print matching line counts\n      --count-matches     Print match counts\n      --json              Emit JSON events\n      --stats             Report aggregate search statistics\n  -q, --quiet              Suppress normal output\n  -g, --glob=GLOB          Include or exclude paths (repeatable)\n      --iglob=GLOB        Case-insensitive glob\n  -t, --type=TYPE          Include a file type\n  -T, --type-not=TYPE      Exclude a file type\n  -., --hidden             Search hidden files\n  -L, --follow             Follow symbolic links\n      --no-ignore         Disable ignore-file filtering\n  -u, --unrestricted       Relax ignore, hidden and binary filtering (repeatable)\n  -a, --text               Search binary files as text\n  -A, --after-context=NUM  Print NUM lines after matches\n  -B, --before-context=NUM Print NUM lines before matches\n  -C, --context=NUM        Print NUM lines before and after matches\n  -M, --max-columns=NUM   Omit output lines longer than NUM bytes (0 disables)\n  -m, --max-count=NUM      Limit matching lines per file\n  -d, --max-depth=NUM     Limit directory traversal depth\n      --column            Print columns\n  -b, --byte-offset        Print byte offsets\n  -0, --null               NUL-terminate filenames\n      --null-data         Use NUL-delimited records\n      --crlf              Handle CRLF line endings\n      --heading           Group output by filename\n      --sort=path         Sort paths\n      --color=never       Disable color\n  -h, --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a match is found, 1 when none is found, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default supports UTF-8 literals and bounded ASCII regular expressions.\nRegex operators: . ^ $ [...] (...) | * + ? {n,m}; -F treats patterns literally.\nCase and word selection support ASCII patterns and subjects.\nUnicode selection and extended regex syntax require a configured executor.\n",
+            "Usage: rg [OPTIONS] PATTERN [PATH ...]\nSearch files for PATTERN. PATH - reads standard input.\nDefault input depends on shell configuration.\n\n  -e, --regexp=PATTERN     Add a pattern (repeatable)\n  -f, --file=FILE          Read patterns from FILE\n  -r, --replace=TEXT       Replace matches with text and capture references\n      --trim              Trim leading ASCII whitespace\n  -F, --fixed-strings      Use fixed strings\n      --max-filesize=SIZE  Filter discovered files (bytes or K/M/G)\n      --ignore-file=FILE   Read an explicit virtual ignore file\n      --no-ignore-files   Disable explicit ignore files\n      --ignore-files      Enable explicit ignore files\n      --maxdepth=NUM      Alias for --max-depth\n  -j, --threads=NUM        Accept a count (virtual execution stays serial)\n  -U, --multiline          Admit line-compatible searches only\n  -i, --ignore-case        Ignore case distinctions\n  -s, --case-sensitive     Match case sensitively\n  -S, --smart-case         Infer case sensitivity from the pattern\n  -v, --invert-match       Select nonmatching lines\n  -w, --word-regexp        Match whole words\n  -x, --line-regexp        Match whole lines\n  -n, --line-number        Print line numbers\n  -N, --no-line-number     Suppress line numbers\n  -H, --with-filename      Print filenames\n  -I, --no-filename        Suppress filenames\n  -o, --only-matching      Print matching parts\n  -l, --files-with-matches Print filenames with matches\n      --files-without-match Print filenames without matches\n      --files             List files without searching\n  -c, --count              Print matching line counts\n      --count-matches     Print match counts\n      --json              Emit JSON events\n      --stats             Report aggregate search statistics\n  -q, --quiet              Suppress normal output\n  -g, --glob=GLOB          Include or exclude paths (repeatable)\n      --iglob=GLOB        Case-insensitive glob\n  -t, --type=TYPE          Include a file type\n  -T, --type-not=TYPE      Exclude a file type\n  -., --hidden             Search hidden files\n  -L, --follow             Follow symbolic links\n      --no-ignore         Disable ignore-file filtering\n  -u, --unrestricted       Relax ignore, hidden and binary filtering (repeatable)\n  -a, --text               Search binary files as text\n  -A, --after-context=NUM  Print NUM lines after matches\n  -B, --before-context=NUM Print NUM lines before matches\n  -C, --context=NUM        Print NUM lines before and after matches\n  -M, --max-columns=NUM   Omit output lines longer than NUM bytes (0 disables)\n  -m, --max-count=NUM      Limit matching lines per file\n  -d, --max-depth=NUM     Limit directory traversal depth\n      --column            Print columns\n  -b, --byte-offset        Print byte offsets\n  -0, --null               NUL-terminate filenames\n      --null-data         Use NUL-delimited records\n      --crlf              Handle CRLF line endings\n      --heading           Group output by filename\n      --sort=path         Sort paths\n      --color=never       Disable color\n  -h, --help              Display this help and exit\n  -V, --version           Display implementation information and exit\n      --                  End options\n\nExit status: 0 when a match is found, 1 when none is found, 2 on error.\nRegular expression support depends on the configured regex executor.\nThe default supports UTF-8 literals and bounded regular expressions.\nRegex operators: . ^ $ [...] (...) | * + ? {n,m}; -F treats patterns literally.\nCase selection supports Unicode simple case folding.\nWord selection (-w, \\w, \\b) supports Unicode letters, marks and numbers.\nExtended regex syntax requires a configured executor.\n",
         );
     }
     if let Some(vmode) = version_mode {
         if vmode == "long" {
             return ok_out(
-                "rg (safe-bash bounded implementation)\nRegex engine: bounded ASCII regular expressions and UTF-8 literals\nNative ripgrep revision, PCRE2 and SIMD capabilities are not reported by this implementation.\n",
+                "rg (safe-bash bounded implementation)\nRegex engine: bounded regular expressions, UTF-8 literals and Unicode word selection\nNative ripgrep revision, PCRE2 and SIMD capabilities are not reported by this implementation.\n",
             );
         }
         return ok_out("rg (safe-bash bounded implementation)\n");
@@ -6736,6 +6761,7 @@ fn cmd_rg(
         false,
         false,
     );
+    rx.unicode_word_regexp = rx.word_regexp;
     rx.search = RxSearch::Rg {
         word_assertions: true,
         binary_text: binary == RgBinary::Text,
@@ -12229,8 +12255,77 @@ mod tests {
     }
 
     #[test]
+    fn rg_unicode_case_and_word_matching_preserves_grep_profiles() {
+        let (mut shell, _) = crate::new_pure_rust_shell(BTreeMap::new());
+        for (script, expected, code) in [
+            (
+                "printf 'z\\na\\nb\\nA\\nB\\nÉ\\nb' | rg -Un '(?i:é)'",
+                "6:É\n",
+                0,
+            ),
+            ("echo 🦊a | rg -ob '\\B'", "0:\n", 0),
+            ("echo éa | rg -ob '\\B'", "2:\n", 0),
+            ("echo éa | rg -ob '\\b'", "0:\n3:\n", 0),
+            ("echo é | rg -ob '()'", "0:\n1:\n2:\n", 0),
+            ("echo 🦊a | rg -ob 'a*'", "0:\n1:\n2:\n3:\n4:a\n", 0),
+            ("echo É | rg -Fi é", "É\n", 0),
+            ("echo É | rg -i '(?-i:é)'", "", 1),
+            ("printf 'K ſ ς\\n' | rg -io '(k|s|σ)'", "K\nſ\nς\n", 0),
+            ("printf 'K ſ\\n' | rg -io '[a-z]'", "K\nſ\n", 0),
+            ("echo É | grep -Fi é", "", 1),
+            ("printf 'éh h\\n' | grep -wo h", "h\nh\n", 0),
+        ] {
+            let result = shell.exec(script).unwrap();
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (code, expected, ""),
+                "{script}"
+            );
+        }
+        for (args, input, expected, code) in [
+            ("-o '\\w+'", "héllo wörld\n", "héllo\nwörld\n", 0),
+            ("-w h", "héllo\n", "", 1),
+            ("-Fw h", "héllo\n", "", 1),
+            ("-w h", "éh\n", "", 1),
+            ("-w héllo", "héllo\n", "héllo\n", 0),
+            ("-Fw é", "é\n", "é\n", 0),
+            ("-o '\\bh\\b'", "héllo\n", "", 1),
+            ("-o '\\bhéllo\\b'", "héllo\n", "héllo\n", 0),
+            ("-o 'é\\Bz'", "éz\n", "éz\n", 0),
+            (
+                "-o '\\w+'",
+                "中文 e\u{0301} ١ a\u{200c}b a\u{203f}b 𐐀\n",
+                "中文\ne\u{0301}\n١\na\u{200c}b\na\u{203f}b\n𐐀\n",
+                0,
+            ),
+            ("-o '[\\w]+'", "héllo🦊wörld\n", "héllo\nwörld\n", 0),
+            ("-o '\\W+'", "héllo🦊wörld\n", "🦊\n", 0),
+            ("-o '[^\\w]+'", "héllo🦊wörld\n", "🦊\n", 0),
+            ("-bo '\\b\\w+\\b'", "é 𐐀\n", "0:é\n3:𐐀\n", 0),
+            ("-w h", "𐐀h h𐐀 e\u{0301}h h\u{0301}\n", "", 1),
+            ("-w h", "🦊h🦊\n", "🦊h🦊\n", 0),
+        ] {
+            let script = format!("printf '%s' '{input}' | rg {args}");
+            let result = shell.exec(&script).unwrap();
+            assert_eq!(
+                (
+                    result.exit_code,
+                    result.stdout.as_str(),
+                    result.stderr.as_str()
+                ),
+                (code, expected, ""),
+                "{script}"
+            );
+        }
+    }
+
+    #[test]
     fn optimized_search_refuses_exhausted_budget_before_reporting_matches() {
-        for pattern in ["hit", "[a-z]+:str", "(?i:hit)", "(hit|miss)$"] {
+        for pattern in ["hit", "[a-z]+:str", "(?i:hit)", "(hit|miss)$", r"\b\w+\b", "(?i:é)"] {
             let parsed = parse_rx_branches(
                 pattern,
                 false,
@@ -12250,7 +12345,7 @@ mod tests {
 
     #[test]
     fn optimized_search_checks_the_budget_between_matches() {
-        for pattern in ["hit", "[a-z]+:str", "[0-9]+", "(?i:hit)"] {
+        for pattern in ["hit", "[a-z]+:str", "[0-9]+", "(?i:hit)", r"\w+"] {
             let parsed = parse_rx_branches(
                 pattern,
                 false,

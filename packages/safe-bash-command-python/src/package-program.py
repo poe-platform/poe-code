@@ -5,7 +5,7 @@ import importlib.metadata as _safe_metadata
 from micropip._vendored.packaging.src.packaging.utils import canonicalize_name as _safe_name
 from collections.abc import MutableSet as _SafeMutableSet
 class _SafeNames(_SafeMutableSet):
- files = ('entry',)
+ files = ()
  def __init__(self, names=()):
   import os, tempfile
   self.root = tempfile.mkdtemp(dir=_safe_installation_root, prefix='.names-')
@@ -13,10 +13,15 @@ class _SafeNames(_SafeMutableSet):
   self.count = self.serial = 0
   self.output = None
   with open(self.journal, 'w', encoding='utf-8'):pass
+  from array import array
+  self.heads = array('q', [-1]) * 256
+  self.entry_width = 0
+  self.index = open(os.path.join(self.root, 'index'), 'w+', encoding='utf-8', newline='')
   try:self.update(names)
   except BaseException:
-   if self.output is not None:
-    try:self.output.close()
+   for source in (self.output, self.index):
+    if source is None:continue
+    try:source.close()
     except BaseException:pass
    raise
  def path(self, name, filename='entry'):
@@ -25,12 +30,30 @@ class _SafeNames(_SafeMutableSet):
   parts = [key[i:i+100] for i in range(0, len(key), 100)] or ['']
   return os.path.join(self.root, *parts[:-1], parts[-1] + '.' + filename)
  def entry(self, name):
-  try:
-   with open(self.path(name), encoding='utf-8') as source:ordinal = source.read(len(str(self.serial)) + 1)
-  except FileNotFoundError:return None
-  if not ordinal.isascii() or not ordinal.isdecimal() or not 0 < int(ordinal) <= self.serial or str(int(ordinal)) != ordinal:
-   raise ValueError('Invalid package name entry')
-  return ordinal
+  import json
+  offset = self.heads[hash(name) % len(self.heads)]
+  while offset != -1:
+   self.index.seek(offset)
+   line = self.index.readline(self.entry_width + 1)
+   if not line.endswith('\n') or len(line) > self.entry_width:raise ValueError('Invalid package name entry')
+   previous, ordinal, stored = json.loads(line)
+   if type(previous) is not int or not -1 <= previous < offset or not isinstance(stored, str) or ordinal is not None and (not isinstance(ordinal, str) or not ordinal.isascii() or not ordinal.isdecimal() or not 0 < int(ordinal) <= self.serial or str(int(ordinal)) != ordinal):
+    raise ValueError('Invalid package name entry')
+   if stored == name:return ordinal
+   offset = previous
+  return None
+ def record(self, name, ordinal):
+  import json
+  bucket = hash(name) % len(self.heads)
+  self.index.seek(0, 2)
+  offset = self.index.tell()
+  line = json.dumps([self.heads[bucket], ordinal, name]) + '\n'
+  self.index.write(line)
+  self.index.flush()
+  # Publish only the new head. Failed/partial appends cannot corrupt earlier
+  # entries, and hash collisions always compare the original name on disk.
+  self.entry_width = max(self.entry_width, len(line))
+  self.heads[bucket] = offset
  def __contains__(self, name):return self.entry(name) is not None
  def __len__(self):return self.count
  def __iter__(self):
@@ -52,39 +75,45 @@ class _SafeNames(_SafeMutableSet):
   if self.output is None:self.output = open(self.journal, 'a', encoding='utf-8')
   self.output.write(json.dumps([ordinal, name]) + '\n')
   self.output.flush()
-  path = self.path(name)
-  parent = os.path.dirname(path)
-  if parent != self.root:os.makedirs(parent, exist_ok=True)
-  with open(path, 'w', encoding='utf-8') as output:output.write(ordinal)
+  if self.files:
+   parent = os.path.dirname(self.path(name))
+   if parent != self.root:os.makedirs(parent, exist_ok=True)
+  self.record(name, ordinal)
   self.count += 1
  def update(self, names):
   for name in names:self.add(name)
  def discard(self, name):
-  import os
-  try:os.unlink(self.path(name))
-  except FileNotFoundError:return
+  if name not in self:return
+  self.record(name, None)
   self.count -= 1
  def close(self):
   import errno, json, os
   if self.output is not None:
-   self.output.close()
+   try:self.output.close()
+   except BaseException:
+    try:self.index.close()
+    except BaseException:pass
+    raise
    self.output = None
+  self.index.close()
+  os.unlink(os.path.join(self.root, 'index'))
   # Replay owned paths; do not mutate a directory under an active scandir.
-  with open(self.journal, encoding='utf-8') as source:
-   for line in source:
-    _, name = json.loads(line)
-    path = self.path(name)
-    for filename in self.files:
-     try:os.unlink(self.path(name, filename))
-     except FileNotFoundError:pass
-    parent = os.path.dirname(path)
-    while parent != self.root:
-     try:os.rmdir(parent)
-     except FileNotFoundError:pass
-     except OSError as error:
-      if error.errno in (errno.ENOTEMPTY, errno.EEXIST):break
-      raise
-     parent = os.path.dirname(parent)
+  if self.files:
+   with open(self.journal, encoding='utf-8') as source:
+    for line in source:
+     _, name = json.loads(line)
+     path = self.path(name)
+     for filename in self.files:
+      try:os.unlink(self.path(name, filename))
+      except FileNotFoundError:pass
+     parent = os.path.dirname(path)
+     while parent != self.root:
+      try:os.rmdir(parent)
+      except FileNotFoundError:pass
+      except OSError as error:
+       if error.errno in (errno.ENOTEMPTY, errno.EEXIST):break
+       raise
+      parent = os.path.dirname(parent)
   os.unlink(self.journal)
   os.rmdir(self.root)
 
@@ -127,7 +156,7 @@ class _SafeNames(_SafeMutableSet):
    os.rmdir(root)
 
 class _SafeValues(_SafeNames):
- files = ('entry', 'value')
+ files = ('value',)
  def put(self, name, value):
   import json
   self.add(name)
@@ -488,7 +517,7 @@ class _SafeRequirements(_SafeValues):
   for key in super().__iter__():yield _SafeRequirement(self.get(key))
 
 class _SafeResolutions(_SafeNames):
- files = ('entry', 'value')
+ files = ('value',)
  def __init__(self):
   super().__init__()
   self.maximum = self.width = 0

@@ -27,12 +27,11 @@ class Requirement(NativeRequirement):
  def __del__(self):Requirement.live-=1
  def __str__(self):return Source(super().__str__())
 files={};directories={'/owned'};children={};serial=0;denied=False
-opened={};live_files=set();peak_files=0;flush_failure=None;entry_failure=None;close_failure=None;deferred_journal=False
+opened={};live_files=set();peak_files=0;flush_failure=None;entry_failure=None;index_flush_failure=None;close_failure=None;deferred_journal=False
 class File(io.StringIO):
  def __init__(self,path,mode):
   global peak_files
   if denied:raise PermissionError('denied')
-  if entry_failure is not None and path.endswith('.entry') and mode=='w':raise entry_failure
   if mode=='r' and path not in files:raise FileNotFoundError(path)
   self.path,self.mode=path,mode;self.closing=False
   super().__init__(files.get(path,'') if mode in ('r','a') else '')
@@ -40,6 +39,7 @@ class File(io.StringIO):
   opened[path]=opened.get(path,0)+1;live_files.add(self);peak_files=max(peak_files,len(live_files))
  def flush(self):
   if self.closed:return
+  if self.path.endswith('/index') and index_flush_failure is not None:raise index_flush_failure
   if self.path.endswith('/journal') and self.mode=='a' and flush_failure is not None:raise flush_failure
   if deferred_journal and self.path.endswith('/journal') and self.mode=='a' and not self.closing:return
   if self.mode!='r':
@@ -50,9 +50,15 @@ class File(io.StringIO):
   try:self.flush()
   finally:live_files.discard(self);super().close()
   if self.path.endswith('/journal') and self.mode=='a' and close_failure is not None:raise close_failure
- def read(self,size=-1):
-  if self.path.endswith('.entry'):assert 0<=size<=5,('unbounded ordinal read',size)
-  return super().read(size)
+ def write(self,text):
+  if self.path.endswith('/index') and entry_failure is not None:
+   super().write(text[:3])
+   raise entry_failure
+  return super().write(text)
+ def readline(self,size=-1):
+  if denied:raise PermissionError('denied')
+  if self.path.endswith('/index'):assert size>=0,'unbounded index read'
+  return super().readline(size)
 def mkdir(path,exist_ok=False):
  while path not in directories:
   directories.add(path);parent=os.path.dirname(path);children.setdefault(parent,set()).add(path);path=parent
@@ -126,11 +132,11 @@ with contextlib.ExitStack() as stack:
  except PermissionError:pass
  else:raise AssertionError('read error hidden as absent name')
  denied=False
- path=managed.path('package-4');original=files[path];files[path]='9'*1024
+ original=managed.index.getvalue();managed.index.seek(0);managed.index.write('9'*len(original))
  try:'package-4' in managed
  except ValueError:pass
  else:raise AssertionError('oversized ordinal admitted')
- files[path]=original
+ managed.index.seek(0);managed.index.truncate();managed.index.write(original)
  managed.close();assert not files and directories=={'/owned'},(len(files),directories)
  assert not live_files
  # A batch retains one canonical journal handle, flushes before publishing
@@ -140,11 +146,10 @@ with contextlib.ExitStack() as stack:
   batch.add(str(i))
   assert json.loads(files[batch.journal].splitlines()[-1])==[str(i+1),str(i)]
  assert opened[batch.journal]<=2,('journal reopened for every insertion',opened[batch.journal])
- assert len(live_files)==1
- entry_reads=sum(count for path,count in opened.items() if path.endswith('.entry'))
- assert list(batch)==[str(i) for i in range(128)] and not live_files
- assert sum(count for path,count in opened.items() if path.endswith('.entry'))==entry_reads,'append-only traversal reopened every name entry'
- batch.add('later');assert list(batch)[-1]=='later' and not live_files
+ assert sum(path.startswith(batch.root+'/') for path in files)<=2,'package names created one backing file per entry'
+ assert len(live_files)==2
+ assert list(batch)==[str(i) for i in range(128)] and live_files=={batch.index}
+ batch.add('later');assert list(batch)[-1]=='later' and live_files=={batch.index}
  batch.add('last');batch.close();assert not live_files
  # A deletion during traversal must invalidate the journal-only path immediately.
  batch=namespace['_SafeNames'](['first','second','third'])
@@ -152,11 +157,18 @@ with contextlib.ExitStack() as stack:
  batch.discard('second');assert list(traversal)==['third']
  batch.add('second');assert list(batch)==['first','third','second']
  batch.close();assert not live_files
+ # Bucket collisions still compare exact names and preserve insertion order.
+ with patch('builtins.hash',return_value=0):
+  batch=namespace['_SafeNames'](str(i) for i in range(128))
+  assert all(str(i) in batch for i in range(128)) and 'absent' not in batch
+  batch.discard('64');batch.add('64')
+  assert list(batch)==[str(i) for i in range(128) if i!=64]+['64']
+  batch.close();assert not live_files
  # Some canonical providers publish a writable handle only at close.
  deferred_journal=True
  batch=namespace['_SafeNames'](str(i) for i in range(128))
  assert files[batch.journal]==''
- assert list(batch)==[str(i) for i in range(128)] and not live_files
+ assert list(batch)==[str(i) for i in range(128)] and live_files=={batch.index}
  batch.add('later');batch.close()
  assert not live_files and not files and directories=={'/owned'}
  deferred_journal=False
@@ -178,7 +190,29 @@ with contextlib.ExitStack() as stack:
   else:raise AssertionError('entry failure swallowed')
   entry_failure=None
   assert list(batch)==['before'],'unpublished journal entry became visible'
+  batch.add('after');assert list(batch)==['before','after'],'partial append corrupted an earlier name'
   batch.close();assert not live_files
+ # Failed flushes must not publish a bucket head or overwrite its old chain.
+ for failure in (PermissionError('index flush denied'),asyncio.CancelledError()):
+  with patch('builtins.hash',return_value=0):
+   batch=namespace['_SafeNames'](['before'])
+   index_flush_failure=failure
+   try:batch.add('unpublished')
+   except BaseException as error:assert error is failure
+   else:raise AssertionError('index flush failure swallowed')
+   index_flush_failure=None
+   assert 'before' in batch and 'unpublished' not in batch
+   batch.add('after');assert list(batch)==['before','after']
+   batch.close();assert not live_files
+ # A journal close failure must also retire the index descriptor.
+ batch=namespace['_SafeNames'](['before'])
+ close_failure=OSError('journal close failed')
+ try:batch.close()
+ except OSError as error:assert error is close_failure
+ else:raise AssertionError('journal close failure swallowed')
+ assert not live_files,'index descriptor leaked after journal close failure'
+ close_failure=None
+ batch.close()
  # A constructor has no caller to retire its writer if an entry write fails.
  # Even a secondary close failure must leave the entry error unchanged.
  for failure in (PermissionError('entry denied'),asyncio.CancelledError()):

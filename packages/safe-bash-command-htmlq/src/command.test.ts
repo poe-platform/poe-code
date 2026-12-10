@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import {
   createCommandArguments,
   CommandRegistry,
@@ -38,9 +39,9 @@ async function fixture(argv: readonly string[], input = "<p>X</p>") {
     output: Uint8Array[] = [],
     errors: Uint8Array[] = [],
     cleanups: (() => void | Promise<void>)[] = [];
-  const files = createMemoryFileSystem();
-  await files.mkdir("/vfs");
-  await files.writeFile("/vfs/in", new TextEncoder().encode(input));
+  const files = createMemoryFuseFileSystem();
+  await mkdirFusePath(files, "/vfs");
+  await writeFuseFile(files, "/vfs/in", new TextEncoder().encode(input));
   const context = {
     command: "htmlq",
     args: carrier.args,
@@ -64,7 +65,7 @@ async function fixture(argv: readonly string[], input = "<p>X</p>") {
     registerCleanup(fn: () => void | Promise<void>) {
       cleanups.push(fn);
     },
-    fs: files.fuse!
+    fs: files
   } as unknown as CommandContext;
   return {
     context,
@@ -91,7 +92,7 @@ test("htmlq retained ranges preserve finite input admission", async () => {
     const bounds: number[] = [];
     const fs = { ...sample.context.fs, ...retainedFixture(sample.context.fs, async (path, options) => {
       bounds.push(options.maxBytes);
-      return sample.files.readFile(path);
+      return readFuseFile(sample.files, path);
     }) };
     const result = await htmlq({ ...sample.context, fs }, { limits: inputBytes === undefined ? {} : { inputBytes } });
     assert.equal(result.exitCode, inputBytes === 2 ? 1 : 0);
@@ -205,11 +206,11 @@ test("CLI and SDK preserve CSS CRLF escapes and reject unescaped newlines", asyn
 test("VFS same input/output reads fully before protected publication; failed query preserves file", async () => {
   const f = await fixture(["p", "-t", "-f", "in", "-o", "in"]);
   assert.equal((await createHtmlqCommand().execute(f.context)).exitCode, 0);
-  assert.equal(new TextDecoder().decode(await f.files.readFile("/vfs/in")), "X\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.files, "/vfs/in")), "X\n");
   assert.equal(f.output.length, 0);
   const bad = await fixture(["[", "-f", "in", "-o", "in"]);
   assert.equal((await createHtmlqCommand().execute(bad.context)).exitCode, 1);
-  assert.equal(new TextDecoder().decode(await bad.files.readFile("/vfs/in")), "<p>X</p>");
+  assert.equal(new TextDecoder().decode(await readFuseFile(bad.files, "/vfs/in")), "<p>X</p>");
 });
 test("closed sinks and cleanup failures are observed", async () => {
   const f = await fixture(["p"]);
@@ -458,13 +459,13 @@ test("late read completion cannot call parent budgets after invocation cleanup",
 test("native publication preserves aliased input and failed projections", async () => {
   const f = await fixture(["p", "-t", "-f", "in", "-o", "in"]);
   assert.equal((await createHtmlqCommand().execute(f.context)).exitCode, 0);
-  assert.equal(new TextDecoder().decode(await f.files.readFile("/vfs/in")), "X\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.files, "/vfs/in")), "X\n");
   const old = new TextEncoder().encode("<p>X</p>");
-  await f.files.writeFile("/vfs/in", old);
+  await writeFuseFile(f.files, "/vfs/in", old);
   const carrier = createCommandArguments(["[", "-f", "in", "-o", "in"]);
   assert.equal((await createHtmlqCommand().execute({ ...f.context,
     args: carrier.args, argumentValues: carrier })).exitCode, 1);
-  assert.deepEqual(await f.files.readFile("/vfs/in"), old);
+  assert.deepEqual(await readFuseFile(f.files, "/vfs/in"), old);
 });
 
 test("grouped and attached options preserve CLI and typed SDK parity", async () => {
@@ -532,7 +533,7 @@ test("repeatable native attribute and removal options retain order across spelli
 });
 test("separate dash-prefixed filenames work in CLI and SDK", async () => {
   const cli = await fixture(["p", "--filename", "-input", "-t"]), sdk = await fixture([]);
-  for (const f of [cli, sdk]) await f.files.writeFile("/vfs/-input", new TextEncoder().encode("<p>literal</p>"));
+  for (const f of [cli, sdk]) await writeFuseFile(f.files, "/vfs/-input", new TextEncoder().encode("<p>literal</p>"));
   assert.equal((await createHtmlqCommand().execute(cli.context)).exitCode, 0);
   assert.equal((await htmlq(sdk.context, { selector: "p", filename: "-input", text: true })).exitCode, 0);
   assert.equal(cli.text(), "literal\n");
@@ -571,8 +572,8 @@ test("typed SDK maps every option to the literal CLI VFS invocation", async () =
     ).exitCode,
     0
   );
-  assert.deepEqual(await sdk.files.readFile("/vfs/out"), await cli.files.readFile("/vfs/out"));
-  assert.equal(new TextDecoder().decode(await sdk.files.readFile("/vfs/out")), "https://e.test/child\n");
+  assert.deepEqual(await readFuseFile(sdk.files, "/vfs/out"), await readFuseFile(cli.files, "/vfs/out"));
+  assert.equal(new TextDecoder().decode(await readFuseFile(sdk.files, "/vfs/out")), "https://e.test/child\n");
 });
 
 test("cancellation during output stops later writes and invocation cleanup is idempotent", async () => {
@@ -609,7 +610,7 @@ test("unqualified output metadata rejects publication before consuming input", a
   assert.equal(result.exitCode, 1);
   assert.equal(result.error?.code, "E_UNSUPPORTED");
   assert.equal(mutations, 0);
-  assert.deepEqual(await f.files.readFile("/vfs/in"), new TextEncoder().encode("<p>X</p>"));
+  assert.deepEqual(await readFuseFile(f.files, "/vfs/in"), new TextEncoder().encode("<p>X</p>"));
   assert.equal(f.output.length, 0);
 });
 
@@ -617,13 +618,13 @@ test("closed stdout does not cancel independent file input/output with retained 
   const f = await fixture(["p", "-t", "-f", "in", "-o", "out"]);
   const consumer = new AbortController();
   consumer.abort(new Error("stdout consumer closed"));
-  const fs = { ...f.context.fs, ...retainedFixture(f.context.fs, async (path) => await f.files.readFile(path)) };
+  const fs = { ...f.context.fs, ...retainedFixture(f.context.fs, async (path) => await readFuseFile(f.files, path)) };
   const result = await htmlq({ ...f.context, fs, stdout: {
     async write() { throw new Error("unexpected stdout write"); },
     ownedOutput: { consumerClosed: consumer.signal, async write() { throw new Error("unexpected stdout write"); } }
   } });
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await f.files.readFile("/vfs/out"), new TextEncoder().encode("X\n"));
+  assert.deepEqual(await readFuseFile(f.files, "/vfs/out"), new TextEncoder().encode("X\n"));
   assert.equal(f.output.length, 0);
 });
 
@@ -647,7 +648,7 @@ test("retained VFS read cancellation drains admitted read work before cleanup se
   await assert.rejects(() => running, error => error === controller.signal.reason);
   await Promise.all([ended, closing]);
   assert.equal(cleaned, true);
-  await assert.rejects(f.files.stat("/vfs/out"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(f.files, "/vfs/out"), { code: "ENOENT" });
   assert.equal(f.output.length, 0);
 });
 
@@ -658,7 +659,7 @@ test("help and version flags return informational output without reading or writ
     const result = await createHtmlqCommand().execute(context);
     assert.equal(result.exitCode, 0);
     assert.deepEqual(cli.errors, []);
-    await assert.rejects(cli.files.stat("/vfs/untouched"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(cli.files, "/vfs/untouched"), { code: "ENOENT" });
     if (flag === "--help" || flag === "-h") {
       assert.ok(cli.text().includes("Usage: htmlq [OPTIONS] [SELECTOR]"));
       assert.ok(cli.text().includes("--version"));
@@ -675,9 +676,9 @@ test("retaining sinks preserve htmlq output across batch reuse", async () => {
   const values = Array.from({ length: 2500 }, (_, i) => `value-${i}`);
   const f = await fixture(["-t", "p"], values.map(value => `<p>${value}</p>`).join(""));
   const chunks: Uint8Array[] = [];
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/vfs");
-  const result = await createHtmlqCommand().execute({ ...f.context, fs: fs.fuse!, stdout: { async write(bytes) { chunks.push(bytes); } } });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/vfs");
+  const result = await createHtmlqCommand().execute({ ...f.context, fs, stdout: { async write(bytes) { chunks.push(bytes); } } });
   assert.equal(result.exitCode, 0);
   assert.equal(chunks.map(bytes => new TextDecoder().decode(bytes)).join(""), values.join("\n") + "\n");
 });

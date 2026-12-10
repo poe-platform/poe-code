@@ -648,9 +648,6 @@ impl OverlayFuse {
             let (node, generation, path) = {
                 let state = self.shared.state.lock().unwrap();
                 let path = Self::child_path(&state, parent.id, name);
-                if state.removing.iter().any(|removing| path.starts_with(removing)) {
-                    return Err("EAGAIN: overlay entry removal pending".into());
-                }
                 (state.nodes[&parent.id].clone(), state.generation, path)
             };
             let (layer, ino) = node.selected();
@@ -944,7 +941,26 @@ impl FuseFileSystem for OverlayFuse {
         std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
         options.check()?;
         let (_, _operation) = self.admit(parent)?;
-        self.lookup_pinned(parent, name, options)
+        loop {
+            options.check()?;
+            let generation = {
+                let state = self.shared.state.lock().unwrap();
+                let path = Self::child_path(&state, parent.id, name);
+                if state.removing.iter().any(|removing| path.starts_with(removing)) {
+                    return Err("EAGAIN: overlay entry removal pending".into());
+                }
+                state.generation
+            };
+            let entry = self.lookup_pinned(parent, name, options);
+            // A backing callback may start or finish a reservation. Recheck before
+            // exposing an inode; internal observations still rewalk reserved names.
+            if self.shared.state.lock().unwrap().generation == generation {
+                return entry;
+            }
+            if let Ok(entry) = entry {
+                self.forget(entry.ino, 1)?;
+            }
+        }
     }
     fn forget(&self, ino: FuseInode, count: u64) -> Result<(), String> {
         let (retired, _operation) = {

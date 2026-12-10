@@ -1,5 +1,5 @@
 import { finishCleanup } from "../contracts/cleanup.js";
-import { FsError, isFsError } from "../contracts/errors.js";
+import { FsError, isFsError, toFsError } from "../contracts/errors.js";
 import type { MkdirOptions } from "../contracts/filesystem.js";
 import type { FuseAttributes, FuseDirectoryCreation, FuseDirectoryHandle, FuseFileSystem, FusePath, FuseRemoveOptions, FuseStat, ResolveFusePathOptions, ResolvedFusePath } from "../contracts/fuse.js";
 import { BytePath } from "../contracts/object.js";
@@ -121,12 +121,28 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
 }
 
 export async function rmdirFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions & FuseRemoveOptions = {}): Promise<void> {
-  if (!fs.rmdir) throw new FsError("ENOTSUP");
-  const parent = await resolveFuseParent(fs, path, options);
+  let parent: Awaited<ReturnType<typeof resolveFuseParent>> | undefined;
   let failed = false;
-  try { await fs.rmdir(parent.ino, parent.name, options); }
-  catch (error) { failed = true; throw error; }
-  finally { await finishCleanup(parent.forget, failed); }
+  try {
+    options.signal?.throwIfAborted();
+    const rmdir = fs.rmdir;
+    options.signal?.throwIfAborted();
+    if (!rmdir) throw new FsError("ENOTSUP");
+    parent = await resolveFuseParent(fs, path, options);
+    await rmdir.call(fs, parent.ino, parent.name, options);
+  } catch (error) {
+    failed = true;
+    options.signal?.throwIfAborted();
+    if (isFsError(error) && (error.syscall === undefined || typeof path === "string" && error.path === undefined)) {
+      const annotated = toFsError(error, {
+        syscall: error.syscall ?? "rmdir",
+        ...(typeof path === "string" && error.path === undefined ? { path } : {}),
+      });
+      annotated.message = error.message;
+      throw annotated;
+    }
+    throw error;
+  } finally { if (parent) await finishCleanup(parent.forget, failed); }
 }
 
 /** POSIX removal only. Trash is an explicit, separate operation. */

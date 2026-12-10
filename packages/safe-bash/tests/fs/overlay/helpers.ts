@@ -1,4 +1,4 @@
-import { readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { scopeFuseFileSystem, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
@@ -6,6 +6,7 @@ import { FsError } from "../../../src/contracts/index.js";
 import type { ErrnoCode } from "../../../src/contracts/index.js";
 
 import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
 import { createOverlayFuseFileSystem } from "../../../src/fs/overlay/index.js";
 
 export const encode = (value: string): Uint8Array => new TextEncoder().encode(value);
@@ -13,37 +14,29 @@ export const decode = (value: Uint8Array): string => new TextDecoder().decode(va
 export const errno = (code: ErrnoCode) => (error: unknown): boolean => error instanceof FsError && error.code === code;
 
 export function wrapped(backend: FuseFileSystem, overrides: Partial<FuseFileSystem>): FuseFileSystem {
-  return new Proxy(backend, {
-    get(target, property) {
-      if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+  const view = scopeFuseFileSystem(backend, () => {}, new AbortController().signal);
+  return Object.assign(view, overrides);
 }
 
 export function immutable(backend: FuseFileSystem): { lower: FuseFileSystem; mutations: string[] } {
   const mutations: string[] = [];
-  const forbidden = new Set(["writeFile", "appendFile", "mkdir", "rm", "rmdir", "rename", "copyFile", "symlink", "link", "chmod", "utimes", "truncate", "writeStream"]);
-  const lower = new Proxy(backend, {
-    get(target, property) {
-      if (property === "capabilities") return { ...target.capabilities, readOnly: true };
-      if (typeof property === "string" && forbidden.has(property)) {
-        return async () => { mutations.push(property); throw new Error(`lower mutation: ${property}`); };
-      }
-      const value: unknown = Reflect.get(target, property);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  });
+  const lower = createReadOnlyFuseFileSystem(backend);
+  for (const method of ["create", "createAnonymous", "write", "append", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive",
+    "rename", "symlink", "link", "setattr", "publish", "publishBatch", "publishSymlink", "trashPut", "trashRestore", "prepareTreeCleanup"] as const) {
+    lower[method] = async () => { mutations.push(method); throw new FsError("EROFS"); };
+  }
   return { lower, mutations };
 }
 
 export async function snapshot(backend: FuseFileSystem, path = "/"): Promise<unknown> {
-  const { atimeMs: ignoredReadSideEffect, ...stat } = await statFusePath(backend, path, { followFinal: false });
+  const { atimeNs: ignoredReadSideEffect, ...stat } = await statFusePath(backend, path, { followFinal: false });
   if (stat.type === "file") return { stat, bytes: [...await readFuseFile(backend, path)] };
   if (stat.type === "symlink") return { stat, target: await readlinkFusePath(backend, path) };
   const children: Record<string, unknown> = {};
-  for (const entry of await readFuseDirectory(backend, path)) children[entry.name] = await snapshot(backend, path === "/" ? `/${entry.name}` : `${path}/${entry.name}`);
+  for (const entry of await readFuseDirectory(backend, path)) {
+    const name = decode(entry.name);
+    children[name] = await snapshot(backend, path === "/" ? "/" + name : path + "/" + name);
+  }
   return { stat, children };
 }
 

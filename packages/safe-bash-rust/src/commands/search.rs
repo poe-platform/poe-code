@@ -5710,7 +5710,7 @@ fn cmd_grep(
         ignore_case,
         word_regexp && !line_regexp,
         line_regexp,
-        false,
+        !use_vm && word_regexp && bounded_ere,
     );
     if use_vm {
         rx.search = RxSearch::Rg {
@@ -5718,6 +5718,8 @@ fn cmd_grep(
             binary_text: text,
             word_assertions: true,
         };
+    } else if word_regexp && bounded_ere {
+        rx.search = RxSearch::BytewiseLongest;
     }
     if !use_vm && null_data {
         // The bounded ERE dot includes LF within a NUL-delimited record.

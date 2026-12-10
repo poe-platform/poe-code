@@ -1,7 +1,6 @@
 use super::super::super::{Hls, filename_width, write_streaming_file};
 use super::super::{atoms, child};
 use super::{Sample, Track, h264};
-use crate::vfs::resolve_posix_path;
 
 fn filename(pattern: &str, index: usize) -> Result<String, &'static str> {
     for (at, _) in pattern.match_indices('%') {

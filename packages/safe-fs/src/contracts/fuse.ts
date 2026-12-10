@@ -137,6 +137,9 @@ export interface FuseStat extends ExactFileStat {
   readonly rdevMajor?: bigint;
   readonly rdevMinor?: bigint;
   readonly ioBlockSize?: bigint;
+  /** Native convenience I/O uses larger regular-file hints up to 8 MiB,
+   * retaining its 64 KiB default for smaller/absent hints. Explicit stream
+   * chunk sizes take precedence. This is a transfer hint, not a byte limit. */
   readonly preferredIoBlockSize?: bigint;
   readonly birthtimeNs?: bigint;
   readonly filesystemType?: string;

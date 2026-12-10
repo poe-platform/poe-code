@@ -464,6 +464,7 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
   let failed = false;
   let offset = 0n;
   try {
+    const chunkSize = preferredChunkSize(file.attr);
     const iterator = file.attr.type === "character" ? source[Symbol.asyncIterator]() : undefined;
     let sourceFailed = false;
     let pulls = 0, pendingBytes = 0;
@@ -482,7 +483,7 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
       }
       for (let position = 0; position < bytes.length;) {
       controls.signal?.throwIfAborted();
-      const chunk = bytes.slice(position, Math.min(bytes.length, position + 65536));
+      const chunk = bytes.slice(position, Math.min(bytes.length, position + chunkSize));
       let count: number;
       if (append) {
         const append = fs.append!;
@@ -526,6 +527,13 @@ export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: U
 
 function nonnegative(value: number): boolean { return Number.isSafeInteger(value) && value >= 0; }
 
+function preferredChunkSize(attr: FuseStat): number {
+  // Preserve the default for local block-size hints and bound remote hints.
+  const hint = attr.type === "file" ? attr.preferredIoBlockSize : undefined;
+  return typeof hint === "bigint" && hint > 65536n
+    ? Number(hint < 8388608n ? hint : 8388608n) : 65536;
+}
+
 function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptions & Pick<OpenFuseFileOptions, "access" | "root" | "noFollow">, maxBytes: number, wholeFile: boolean): AsyncGenerator<Uint8Array> {
   const stopping = wholeFile ? undefined : new AbortController();
   let signal = options.signal;
@@ -550,7 +558,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
       signal?.throwIfAborted();
       const start = options.start ?? 0;
       const end = options.endExclusive ?? Number.MAX_SAFE_INTEGER;
-      const chunkSize = options.chunkSize ?? 65536;
+      let chunkSize = options.chunkSize ?? 65536;
       if (!nonnegative(start) || !nonnegative(end) || end < start || !nonnegative(chunkSize) || chunkSize === 0) fail("EINVAL", "readStream");
       const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
       resolved = await resolveFusePath(fs, path, { ...controls, ...(root === undefined ? {} : { root }), ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), followFinal: !options.noFollow });
@@ -601,6 +609,7 @@ function readChunks(fs: FuseFileSystem, path: FusePath, options: ReadStreamOptio
         if (!isFsError(error, "ENOTSUP")) throw error;
       }
       signal?.throwIfAborted();
+      if (options.chunkSize === undefined && info?.seekable === true) chunkSize = preferredChunkSize(attr);
       const skipPrefix = !ranged && info?.seekable !== true && attr.type === "file" && info?.wholeFile === true;
       if (start && !ranged && info?.seekable !== true && !skipPrefix) throw new FsError("ESPIPE", { syscall: "readStream" });
       if ((info?.seekable === true || wholeFile && info?.wholeFile === true) && maxBytes !== Infinity) {

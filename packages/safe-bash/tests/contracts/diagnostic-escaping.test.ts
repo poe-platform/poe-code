@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createOutputOperation, FsError, toByteSource, type CommandContext } from "../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { diagnostic } from "../../src/commands/internal.js";
 import { deferred } from "../commands/column/helpers.js";
 import { diagnostics as columnDiagnostics } from "safe-bash-command-column/internal";
@@ -16,7 +17,7 @@ import { nodeLimits } from "../../src/commands/node/types.js";
 function context(overrides: Partial<CommandContext> = {}) {
   const chunks: Uint8Array[] = [];
   const value: CommandContext = {
-    command: "probe", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "probe", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: (async function* () { yield new Uint8Array(); })(),
     stdout: { async write() {} }, stderr: { async write(bytes) { chunks.push(bytes.slice()); } },
     signal: new AbortController().signal, ...overrides,
@@ -213,9 +214,9 @@ test("HTML diagnostics apply their existing cap to rendered bytes", async () => 
 
 test("jq queued errors account for escaped messages and source names", async () => {
   const name = "/input-\u001b";
-  const fs = createMemoryFileSystem();
-  await fs.writeFile(name, Buffer.from(JSON.stringify("bad\u001b") + "\n"));
-  const complete = context({ fs: fs.fuse!, args: ["tonumber", name], stdin: toByteSource("") });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, name, Buffer.from(JSON.stringify("bad\u001b") + "\n"));
+  const complete = context({ fs: fs, args: ["tonumber", name], stdin: toByteSource("") });
   await jqCommand().execute(complete.value);
   const expected = Buffer.concat(complete.chunks).toString();
   const prefix = "jq: error (at /input-\\033:1): ";
@@ -224,7 +225,7 @@ test("jq queued errors account for escaped messages and source names", async () 
   assert.equal(message.includes("\\033"), true, JSON.stringify(message));
   const maximum = Buffer.byteLength(message) + Buffer.byteLength("/input-\\033") + 64;
   for (const limit of [maximum, maximum - 1]) {
-    const probe = context({ fs: fs.fuse!, args: ["tonumber", name], stdin: toByteSource("") });
+    const probe = context({ fs: fs, args: ["tonumber", name], stdin: toByteSource("") });
     const result = await jqCommand({ limits: { maxOutputBytes: limit } }).execute(probe.value);
     assert.notEqual(result.exitCode, 0);
     const text = Buffer.concat(probe.chunks).toString();

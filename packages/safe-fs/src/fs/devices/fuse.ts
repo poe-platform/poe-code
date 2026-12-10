@@ -321,7 +321,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       if (held.backing) await readBackingPage(held, cursor?.phase === "backing" ? cursor.offset : 0n, 0, options);
       return { entries: [], eof: false };
     }
-    let position: DirectoryPosition = { ordinal: 0n, cursor: held.node.kind === "backing"
+    let position: DirectoryPosition = { ordinal: 0n, cursor: held.node.kind === "backing" && !held.node.nullDirectory
       ? { phase: "backing", offset: 0n, anchor: 0n, distance: 0n, power: 1n }
       : held.node.kind === "descriptors" ? { phase: "descriptors" } : { phase: "synthetic", index: 0 } };
     for (const saved of held.checkpoints.values()) if (saved.ordinal <= offset && saved.ordinal > position.ordinal) position = saved;

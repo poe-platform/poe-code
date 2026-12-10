@@ -50,6 +50,37 @@ it("merges bounded root and device pages without duplicate shadowed children", a
     await core.releasedir(entry.ino, dh);
     await entry.forget();
 });
+it.each(["directory", "symlink"])("lists null and backing siblings through Mount with a %s dev entry", async (kind) => {
+    const memory = createMemoryFuseFileSystem(), checkout = createMemoryFuseFileSystem();
+    const path = kind === "directory" ? "/dev" : "/devices";
+    await mkdirFusePath(memory, path);
+    await writeFuseFile(memory, `${path}/null`, bytes("historical bytes"));
+    await writeFuseFile(memory, `${path}/regular`, bytes("sibling"));
+    if (kind === "symlink")
+        await symlinkFusePath(memory, "devices", "/dev");
+    const mount = createMountFuseFileSystem([
+        { path: "/", core: memory, readOnly: false },
+        { path: "/checkout", core: checkout, readOnly: false },
+    ]);
+    const core = createDeviceFuseFileSystem(mount, undefined, "null");
+    onTestFinished(async () => { await core.destroy(); await mount.destroy(); await memory.destroy(); await checkout.destroy(); });
+    expect(await readFuseFile(core, "/dev/null")).toEqual(new Uint8Array());
+    expect(await readFuseFile(core, "/dev/regular")).toEqual(bytes("sibling"));
+    const entry = await resolveFusePath(core, "/dev"), dh = await core.opendir(entry.ino);
+    await entry.forget();
+    expect(await core.readdir(entry.ino, dh, 0n, 0)).toEqual({ entries: [], eof: false });
+    const first = await core.readdir(entry.ino, dh, 0n, 1);
+    expect(first.entries).toEqual([{ name: bytes("null"), type: "character", nextOffset: 1n }]);
+    expect(first.eof).toBe(false);
+    const second = await core.readdir(entry.ino, dh, first.entries[0]!.nextOffset, 1);
+    expect(second.entries).toEqual([{ name: bytes("regular"), type: "file", nextOffset: 2n }]);
+    expect(await core.readdir(entry.ino, dh, second.entries[0]!.nextOffset, 1)).toEqual({ entries: [], eof: true });
+    expect(await core.readdir(entry.ino, dh, 0n, 1)).toEqual(first);
+    expect(await core.readdir(entry.ino, dh, first.entries[0]!.nextOffset, 1)).toEqual(second);
+    expect((await core.readdir(entry.ino, dh, 0n, 10)).entries).toEqual([...first.entries, ...second.entries]);
+    await core.releasedir(entry.ino, dh);
+});
+
 it("retains lower directory authority through rename and forget", async () => {
     const { core, memory } = await fixture(), entry = await resolveFusePath(core, "/dev"), dh = await core.opendir(entry.ino);
     await entry.forget();

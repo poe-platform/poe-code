@@ -462,7 +462,11 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
 
 #[test]
 fn shared_metadata_fixtures_validate_before_mutation() {
-    for row in include_str!("fixtures/fuse-metadata.tsv").lines() {
+    // Native memory stores numeric milliseconds and refuses precision it cannot retain.
+    for row in include_str!("fixtures/fuse-metadata.tsv")
+        .lines()
+        .chain(["file\tatimeNs\t1796770000000000001\tENOTSUP"])
+    {
         let columns: Vec<_> = row.split('\t').collect();
         let [kind, field, value, expected] = columns.as_slice() else {
             panic!("{row}")

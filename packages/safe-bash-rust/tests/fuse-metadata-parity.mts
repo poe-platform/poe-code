@@ -1,4 +1,4 @@
-import { mkdirFusePath, readFuseDirectory, readFuseFile, symlinkFusePath, writeFuseFile } from "../../safe-fs/src/runtime-core.js";
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "../../safe-fs/src/runtime-core.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -29,15 +29,30 @@ for (const row of readFileSync(new URL("./fixtures/fuse-metadata.tsv", import.me
   });
 }
 
+test("TypeScript memory preserves exact nanosecond timestamps with resizing", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/entry", encode("abc"));
+    const entry = await fs.lookup(fs.root, encode("entry"));
+    const atimeNs = 1796770000000000001n;
+    const stat = await fs.setattr!(entry.ino, { atimeNs, size: 1n });
+    assert.equal(stat.atimeNs, atimeNs);
+    assert.equal((await fs.getattr(entry.ino)).atimeNs, atimeNs);
+    assert.deepEqual(await readFuseFile(fs, "/entry"), encode("a"));
+  } finally { await fs.destroy(); }
+});
+
 for (const releaseFirst of [false, true]) {
   test(`anonymous allocation retires after both references: release first=${releaseFirst}`, async () => {
-    const memory = createMemoryFuseFileSystem({ maxMetadataUnits: 2, maxRetainedBytes: 3 });
+    const memory = createMemoryFuseFileSystem({ maxMetadataUnits: 4, maxRetainedBytes: 3 });
     const fs = memory;
     try {
+      // Root and directory handle use two units; the inode and file handle use two.
+      const directory = await fs.opendir(fs.root);
       const file = await fs.createAnonymous!(fs.root, 0o600);
       assert.equal(file.attr.nlink, 0n);
       await fs.write!(file.ino, file.fh, 0n, encode("abc"));
-      assert.deepEqual(await readFuseDirectory(memory, "/"), []);
+      assert.deepEqual((await fs.readdir(fs.root, directory, 0n, 20)).entries, []);
       await assert.rejects(fs.createAnonymous!(fs.root, 0o600), { code: "ENOSPC" });
       if (releaseFirst) await fs.release(file.ino, file.fh);
       else await fs.forget(file.ino, 1);

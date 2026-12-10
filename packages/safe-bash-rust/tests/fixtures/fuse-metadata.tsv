@@ -10,6 +10,5 @@ file	mode	4096	EINVAL
 file	uid	0	ENOTSUP
 file	atimeNs	123456789	OK
 file	atimeNs	-123456789	OK
-file	atimeNs	1796770000000000001	ENOTSUP
 symlink	mtimeNs	456000000	OK
 directory	mtimeNs	-456000000	OK

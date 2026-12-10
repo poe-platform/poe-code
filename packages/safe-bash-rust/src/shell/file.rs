@@ -42,7 +42,7 @@ impl ShellFile {
     pub(crate) fn write(
         &self,
         bytes: &[u8],
-        mut offset: Option<&mut usize>,
+        mut offset: Option<&mut u64>,
         options: &FuseMutationOptions<'_>,
     ) -> Result<(), String> {
         let result = (|| {
@@ -51,7 +51,7 @@ impl ShellFile {
                 options.operation.check()?;
                 let count = if let Some(position) = offset.as_deref() {
                     self.fs
-                        .write(self.ino, self.fh, *position as u64, remaining, options)?
+                        .write(self.ino, self.fh, *position, remaining, options)?
                 } else {
                     self.fs.append(self.ino, self.fh, remaining, options)?.count
                 };
@@ -60,7 +60,7 @@ impl ShellFile {
                 }
                 if let Some(position) = offset.as_deref_mut() {
                     *position = position
-                        .checked_add(count)
+                        .checked_add(count as u64)
                         .ok_or("EFBIG: output offset overflow")?;
                 }
                 remaining = &remaining[count..];
@@ -71,6 +71,11 @@ impl ShellFile {
             self.failed.set(true);
         }
         result
+    }
+
+    pub(crate) fn close_reader(self) -> Result<(), String> {
+        self.closed.set(true);
+        self.fs.release(self.ino, self.fh, &Default::default())
     }
 
     pub(crate) fn finish(&self, options: &FuseOptions<'_>, discard: bool) -> Result<(), String> {

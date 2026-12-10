@@ -137,7 +137,7 @@ fn js_number(value: &str, empty: f64) -> f64 {
 /// The open file offset can be ahead of the consumer when a chunk has been prefetched.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileInputPosition {
-    pub(crate) offset: usize,
+    pub(crate) offset: u64,
     pulled: usize,
     stopped: bool,
     bounded_reads: bool,
@@ -160,17 +160,33 @@ impl FileInputPosition {
         self.remaining = self.buffered + tail.len();
     }
 
-    pub(crate) fn consume(&mut self, remaining: usize) {
+    pub(crate) fn consume(&mut self, remaining: usize) -> Result<(), String> {
         let used = self.remaining.saturating_sub(remaining);
         let needed = used.saturating_sub(self.buffered);
         let pulled = needed
-            .next_multiple_of(65536)
+            .checked_next_multiple_of(65536).unwrap_or(usize::MAX)
             .min(self.remaining.saturating_sub(self.buffered));
-        self.offset += pulled;
-        self.pulled += pulled;
+        self.offset = self.offset.checked_add(pulled as u64).ok_or("EFBIG: input offset overflow")?;
+        self.pulled = self.pulled.checked_add(pulled).ok_or("EFBIG: input length overflow")?;
         self.buffered = (self.buffered + pulled).saturating_sub(used);
         self.remaining = remaining;
+        Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn consuming_prefetched_data_preserves_a_64_bit_file_offset() {
+    let mut position = FileInputPosition {
+        offset: u64::from(u32::MAX) - 1,
+        remaining: 4,
+        ..Default::default()
+    };
+    position.consume(0).unwrap();
+    assert_eq!(position.offset, u64::from(u32::MAX) + 3);
+    position.offset = u64::MAX;
+    position.remaining = 1;
+    assert!(position.consume(0).unwrap_err().starts_with("EFBIG:"));
 }
 
 pub(crate) type StdinChunks =
@@ -201,14 +217,14 @@ impl FileCommandInput<'_> {
     fn read_handle(
         &self,
         file: &crate::shell::eval::ShellFile,
-        offset: usize,
+        offset: u64,
         size: usize,
         options: &crate::vfs::fuse::FuseOptions<'_>,
     ) -> Result<Vec<u8>, String> {
         self.budget.check_cancelled()?;
         let bytes = file
             .fs
-            .read(file.ino, file.fh, offset as u64, size, options)?;
+            .read(file.ino, file.fh, offset, size, options)?;
         self.budget.check_cancelled()?;
         if bytes.len() > size {
             return Err("EIO: provider exceeded requested read size".into());
@@ -265,7 +281,7 @@ impl FileCommandInput<'_> {
         if revision.is_some() && revision == pos.revision {
             return Ok(());
         }
-        pos.consume(crate::vfs::stream_byte_len(text));
+        pos.consume(crate::vfs::stream_byte_len(text))?;
         let available = self
             .budget
             .limits
@@ -280,7 +296,7 @@ impl FileCommandInput<'_> {
                 .min(65536);
             let offset = pos
                 .offset
-                .checked_add(tail.len())
+                .checked_add(tail.len() as u64)
                 .ok_or("EFBIG: input offset overflow")?;
             let chunk = self.read_handle(handle, offset, size, &options)?;
             if chunk.is_empty() {
@@ -307,7 +323,7 @@ impl FileCommandInput<'_> {
     ) -> Result<(), String> {
         use crate::vfs::{bytes_to_stream_string, stream_byte_len, stream_string_to_bytes};
         let mut pos = self.position.borrow().clone();
-        pos.consume(stream_byte_len(text));
+        pos.consume(stream_byte_len(text))?;
         // Keep bytes already fetched by another reader. Its speculative tail can be reread from the handle.
         let mut bytes = if pos.buffered == 0 {
             Vec::new()
@@ -350,7 +366,7 @@ impl FileCommandInput<'_> {
                             start = 0;
                             pos.offset = pos
                                 .offset
-                                .checked_add(bytes.len())
+                                .checked_add(bytes.len() as u64)
                                 .ok_or("EFBIG: input offset overflow")?;
                             if bytes.len() > available {
                                 pos.stopped = true;

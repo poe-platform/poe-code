@@ -35,6 +35,15 @@ impl FuseRevision {
         }
     }
 
+    /// Return a provider's own unwrapped comparison for its atomic storage operation.
+    pub fn provider_parts(&self, scope: u64) -> Result<(&EntryIdentity, u64), String> {
+        if self.scope == scope && self.backing.is_none() {
+            Ok((&self.identity, self.version))
+        } else {
+            Err("EAGAIN: revision belongs to a different filesystem".into())
+        }
+    }
+
     /// Encode the qualification, identity and version of every backing layer.
     pub fn to_wire_bytes(&self) -> Result<Vec<u8>, String> {
         let mut bytes = vec![WIRE_VERSION, 0];
@@ -143,6 +152,15 @@ mod tests {
             version: u64::MAX,
             backing: backing.map(Arc::new),
         }
+    }
+
+    #[test]
+    fn provider_parts_require_the_issuing_scope_and_a_bare_receipt() {
+        let receipt = layer(EntryIdentity::Unix(3, 4), None);
+        assert_eq!(receipt.provider_parts(receipt.scope).unwrap(), (&EntryIdentity::Unix(3, 4), u64::MAX));
+        assert!(receipt.provider_parts(7).is_err());
+        let outer = layer(EntryIdentity::Memory(1, 2), Some(receipt));
+        assert!(outer.provider_parts(outer.scope).is_err());
     }
 
     #[test]

@@ -409,11 +409,27 @@ class WebDavTransport {
         const node = inode(ino); if (!node.stat) update(node, await inspect(node.path, options)); return describe(node);
       },
       async access(ino, mask, options = {}) {
-      if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return error("EINVAL");
-      if (options.synchronization !== undefined) return error("ENOTSUP");
-        if (!Number.isInteger(mask) || mask < 0 || mask > 7) error("EINVAL");
-        const node = inode(ino); if (!node.stat) update(node, await inspect(node.path, options));
-        if (mask & 1 && node.stat!.type !== "directory") error("EACCES");
+        if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return error("EINVAL");
+        if (options.synchronization !== undefined) return error("ENOTSUP");
+        if (!Number.isInteger(mask) || mask < 0 || mask > 7) return error("EINVAL");
+        const node = inode(ino);
+        options.signal?.throwIfAborted();
+        if (mask & 2) return error("ENOTSUP");
+        if (!node.linked) return error("ENOENT");
+        const stat = await inspect(node.path, options);
+        options.signal?.throwIfAborted();
+        if ((mask & 1) && stat.type !== "directory") return error("ENOTSUP");
+        if (mask & 4) {
+          if (stat.type === "directory") {
+            const listing = await host.entries(node.path, "1", options, true, host.maxEntries);
+            if (listing.get(node.path)?.type !== "directory") return error("ENOTDIR");
+          } else {
+            await host.request("GET", node.path, options, { headers: { "Accept-Encoding": "identity" } }, async response => {
+              if (response.status !== 200) host.httpError(response.status, "GET", node.path);
+            });
+          }
+        }
+        options.signal?.throwIfAborted();
       },
       async getpath(ino) { const node = inode(ino); if (node !== root && node.stat?.type !== "directory") error("ENOTDIR"); if (!node.linked) error("ENOENT"); return new BytePath(encoder.encode(node.path)); },
       open(ino, options = {}) {

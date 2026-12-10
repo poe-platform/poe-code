@@ -185,7 +185,7 @@ describe("WebDAV operation-owned deadlines", () => {
     async (mode) => {
       const caller = new AbortController();
       const primary = new Error("signal registration failed");
-      vi.spyOn(caller.signal, "addEventListener").mockImplementation(() => {
+      vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(() => {
         throw primary;
       });
       const fetch = vi.fn(async () => new Response(bytes));
@@ -198,7 +198,7 @@ describe("WebDAV operation-owned deadlines", () => {
       await expect(pending).rejects.toBe(primary);
       expect(fetch).not.toHaveBeenCalled();
       expect(acquire).not.toHaveBeenCalled();
-      await observation.released(0);
+      await observation.released(mode === "request" ? 1 : 0);
     }
   );
 
@@ -289,20 +289,16 @@ describe("WebDAV operation-owned deadlines", () => {
         };
       });
       const remote = filesystem({
-        fetch: async (url, init) => {
-          const response = await mock.fetch(url, init);
-          if (mode === "setup")
-            vi.spyOn(caller.signal, "addEventListener").mockImplementation(() => {
-              throw primary;
-            });
-          return response;
-        },
+        fetch: mock.fetch,
         atomicEmptyDirectory: {
           namespaceUrl: "https://example.invalid/dav/",
           removeEmptyDirectory: remove
         }
       });
-      const pending = rmdirFusePath(remote, "/directory", { signal: caller.signal });
+      if (mode === "setup") vi.spyOn(AbortSignal.prototype, "addEventListener").mockImplementation(() => { throw primary; });
+      const pending = mode === "setup"
+        ? remote.rmdir!(remote.root, new TextEncoder().encode("directory"), { signal: caller.signal })
+        : rmdirFusePath(remote, "/directory", { signal: caller.signal });
       if (mode === "success") await pending;
       else if (mode === "setup" || mode === "cancel") await expect(pending).rejects.toBe(primary);
       else

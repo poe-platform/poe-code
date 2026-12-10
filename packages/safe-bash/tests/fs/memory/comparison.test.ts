@@ -260,7 +260,7 @@ for (const kind of ["s3", "webdav"] as const) {
     assert.equal(copied.exitCode, 0, copied.stderr);
     assert.equal(copied.stderr, "");
     assert.equal(operations().slice(start).filter(operation => operation === (kind === "s3" ? "getObject" : "GET")).length,
-      1, "copy reads through one retained content stream");
+      kind === "webdav" ? 2 : 1, "DAV probes read access before opening the retained content stream");
     assert.deepEqual(await readFuseFile(memory, "/source"), previous);
     assert.deepEqual(await readFuseFile(remote, "/target"), previous);
     assert.deepEqual(await readFuseDirectory(upper, "/"), []);

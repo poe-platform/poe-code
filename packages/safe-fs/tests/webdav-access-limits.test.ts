@@ -6,6 +6,26 @@ import { MockDav } from "./migration/fs/webdav/mock.js";
 afterEach(() => { vi.useRealTimers(); });
 
 describe("WebDAV native access admission", () => {
+  it.each([2, 3, 6, 7])("refuses unsupported write permission checks for mask %s", async mask => {
+    const mock = new MockDav();
+    mock.files.set("/directory", null);
+    const remote = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/", fetch: mock.fetch });
+    await expect(accessFusePath(remote, "/directory", mask)).rejects.toMatchObject({ code: "ENOTSUP" });
+    expect(mock.requests.every(request => request.init.method === "PROPFIND")).toBe(true);
+  });
+
+  it.each(["file", "directory"])("checks live %s read authorization after metadata succeeds", async type => {
+    const mock = new MockDav();
+    mock.files.set("/entry", type === "file" ? new Uint8Array([1]) : null);
+    const remote = createWebDavFuseFileSystem({
+      baseUrl: "https://example.invalid/dav/",
+      fetch: async (url, init) => init?.method === "GET" || new Headers(init?.headers).get("Depth") === "1"
+        ? new Response(null, { status: 403 }) : mock.fetch(url, init),
+    });
+    await expect(accessFusePath(remote, "/entry", 0)).resolves.toBeUndefined();
+    await expect(accessFusePath(remote, "/entry", 4)).rejects.toMatchObject({ code: "EACCES" });
+  });
+
   it.each([1, 5])("preserves mode %s cancellation after native lookup fulfillment", async mode => {
     const mock = new MockDav();
     mock.files.set("/directory", null);

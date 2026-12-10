@@ -149,14 +149,14 @@ impl OverlayFuse {
             let whiteout = self.prepare_whiteout(parent, name, directory, &mut observed, &controls)?;
             let guards = FuseMutationOptions { observations: &observed, ..guards };
             self.observations(&guards)?;
+            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
+            let mut observations = self.observations(&guards)?;
             {
                 let mut state = self.shared.state.lock().unwrap();
                 state.removing = vec![Self::child_path(&state, parent.id, name)];
                 state.generation = state.generation.wrapping_add(1);
             }
             let _removing = Removing(self);
-            let (upper, _) = self.copy_up(parent.id, &controls, &guards).await?;
-            let mut observations = self.observations(&guards)?;
             if target.upper.is_some() {
                 let mapped = FuseRemoveOptions {
                     mutation: FuseMutationOptions { operation: controls, observations: &observations, ..Default::default() },

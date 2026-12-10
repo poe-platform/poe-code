@@ -1104,6 +1104,9 @@ pub(super) fn convert(
 
 #[cfg(test)]
 mod tests {
+    use crate::vfs::fuse_runtime::{
+        FuseMkdirPathOptions, mkdir_fuse_path, read_fuse_file, run_fuse_future, write_fuse_file,
+    };
     #[test]
     fn empty_string_database_headers_remain_strings() {
         let document = crate::commands::structured::xml::parse(
@@ -1162,8 +1165,8 @@ mod tests {
 
     #[test]
     fn xlsx_exports_match_complete_public_packages() {
+        use crate::MemoryVfs;
         use crate::commands::structured::{JVal, parse_json_stream, read_office_archive};
-        use crate::{MemoryVfs, SafeBashFs};
         fn field<'a>(value: &'a JVal, key: &str) -> &'a JVal {
             let JVal::Object(fields) = value else {
                 panic!("object")
@@ -1253,17 +1256,47 @@ mod tests {
                     _ => panic!("input source or archive parts"),
                 };
                 let fs = MemoryVfs::new();
-                fs.mkdir_all("/output").unwrap();
+                run_fuse_future(mkdir_fuse_path(
+                    &fs.fuse(),
+                    b"/output",
+                    &FuseMkdirPathOptions {
+                        recursive: true,
+                        ..Default::default()
+                    },
+                ))
+                .unwrap();
                 let path = format!("/{name}");
                 let dest = format!("/output/{}.xlsx", name.rsplit_once('.').unwrap().0);
-                fs.write_file(&path, &input).unwrap();
-                fs.write_file(&dest, b"existing output").unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    path.as_bytes(),
+                    &input,
+                    &Default::default(),
+                ))
+                .unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    dest.as_bytes(),
+                    b"existing output",
+                    &Default::default(),
+                ))
+                .unwrap();
                 let result = super::super::cmd_soffice(
                     &["--convert-to", "xlsx", "--outdir", "/output", &path].map(String::from),
                     "/",
-                    &fs,
+                    &fs.fuse(),
+                    &crate::ExecutionBudget::default(),
                 );
-                assert_eq!(fs.read_file(&path).unwrap(), input, "{name}");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        path.as_bytes(),
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    input,
+                    "{name}"
+                );
                 let JVal::Number(code, _) = field(case, "exitCode") else {
                     panic!("exitCode")
                 };
@@ -1278,10 +1311,26 @@ mod tests {
                     continue;
                 }
                 if result.exit_code != 0 {
-                    assert_eq!(fs.read_file(&dest).unwrap(), b"existing output", "{name}");
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            dest.as_bytes(),
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        b"existing output",
+                        "{name}"
+                    );
                     continue;
                 }
-                let output = read_office_archive(&fs.read_file(&dest).unwrap());
+                let output = read_office_archive(
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        dest.as_bytes(),
+                        &Default::default(),
+                    ))
+                    .unwrap(),
+                );
                 let JVal::Object(parts) = field(case, "parts") else {
                     panic!("output parts")
                 };
@@ -1310,8 +1359,8 @@ mod tests {
 
     #[test]
     fn empty_documents_match_production_and_preserve_rejected_outputs() {
+        use crate::MemoryVfs;
         use crate::commands::structured::{JVal, parse_json_stream, read_office_archive};
-        use crate::{MemoryVfs, SafeBashFs};
         fn field<'a>(value: &'a JVal, key: &str) -> &'a JVal {
             let JVal::Object(fields) = value else {
                 panic!("object")
@@ -1348,23 +1397,66 @@ mod tests {
                 _ => panic!("input"),
             };
             let fs = MemoryVfs::new();
-            fs.mkdir_all("/output").unwrap();
+            run_fuse_future(mkdir_fuse_path(
+                &fs.fuse(),
+                b"/output",
+                &FuseMkdirPathOptions {
+                    recursive: true,
+                    ..Default::default()
+                },
+            ))
+            .unwrap();
             let path = format!("/{name}");
             let dest = format!(
                 "/output/{}.{}",
                 name.rsplit_once('.').unwrap().0,
                 target.split(':').next().unwrap()
             );
-            fs.write_file(&path, &input).unwrap();
-            fs.write_file(&dest, b"destination sentinel").unwrap();
-            fs.write_file("/unrelated", b"keep").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                path.as_bytes(),
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                dest.as_bytes(),
+                b"destination sentinel",
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/unrelated",
+                b"keep",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = super::super::cmd_soffice(
                 &["--convert-to", target, "--outdir", "/output", &path].map(String::from),
                 "/",
-                &fs,
+                &fs.fuse(),
+                &crate::ExecutionBudget::default(),
             );
-            assert_eq!(fs.read_file(&path).unwrap(), input);
-            assert_eq!(fs.read_file("/unrelated").unwrap(), b"keep");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    path.as_bytes(),
+                    &Default::default()
+                ))
+                .unwrap(),
+                input
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/unrelated",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"keep"
+            );
             let JVal::Number(code, _) = field(case, "exitCode") else {
                 panic!("code")
             };
@@ -1375,22 +1467,40 @@ mod tests {
                 .iter()
                 .map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16).unwrap())
                 .collect();
-            let output = fs.read_file(&dest).unwrap();
+            let output = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                dest.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
             let JVal::Object(fields) = case else {
                 unreachable!()
             };
             let same = if let Some((_, JVal::Str(roundtrip))) =
                 fields.iter().find(|(k, _)| k == "roundtrip")
             {
-                fs.write_file("/reopened.xlsx", &output).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/reopened.xlsx",
+                    &output,
+                    &Default::default(),
+                ))
+                .unwrap();
                 let result = super::super::cmd_soffice(
                     &["--convert-to", "csv", "/reopened.xlsx"].map(String::from),
                     "/",
-                    &fs,
+                    &fs.fuse(),
+                    &crate::ExecutionBudget::default(),
                 );
                 result.exit_code == 0
                     && result.stderr.is_empty()
-                    && fs.read_file("/reopened.csv").ok().is_some_and(|bytes| {
+                    && run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/reopened.csv",
+                        &Default::default(),
+                    ))
+                    .ok()
+                    .is_some_and(|bytes| {
                         bytes.iter().map(|b| format!("{b:02x}")).collect::<String>() == *roundtrip
                     })
             } else if *code == 0. && target.split(':').next() == Some("xlsx") {
@@ -1445,8 +1555,8 @@ mod tests {
 
     #[test]
     fn comments_and_repeated_cells_match_production() {
+        use crate::MemoryVfs;
         use crate::commands::structured::{JVal, parse_json_stream, read_office_archive};
-        use crate::{MemoryVfs, SafeBashFs};
         fn text_content(el: &Element) -> String {
             let mut content = String::new();
             let mut pending = vec![el];
@@ -1499,15 +1609,28 @@ mod tests {
                 .collect();
             let input = write_zip_stored(&entries);
             let fs = MemoryVfs::new();
-            fs.write_file("/input.ods", &input).unwrap();
-            fs.write_file("/input.xlsx", b"existing output").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.ods",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.xlsx",
+                b"existing output",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = super::super::try_run_archive_command(
                 "soffice",
                 &["--convert-to", "xlsx", "/input.ods"].map(String::from),
                 "",
                 "/",
                 &Default::default(),
-                &fs,
+                &fs.fuse(),
+                &crate::ExecutionBudget::default(),
             )
             .unwrap();
             let JVal::Number(expected_code, _) = field(&case, "exitCode") else {
@@ -1519,12 +1642,35 @@ mod tests {
                 result.stderr
             );
             assert_eq!(result.stderr, string(field(&case, "stderr")), "{name}");
-            assert_eq!(fs.read_file("/input.ods").unwrap(), input);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.ods",
+                    &Default::default()
+                ))
+                .unwrap(),
+                input
+            );
             if result.exit_code != 0 {
-                assert_eq!(fs.read_file("/input.xlsx").unwrap(), b"existing output");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/input.xlsx",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"existing output"
+                );
                 continue;
             }
-            let parts = read_office_archive(&fs.read_file("/input.xlsx").unwrap());
+            let parts = read_office_archive(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.xlsx",
+                    &Default::default(),
+                ))
+                .unwrap(),
+            );
             let strings = parts
                 .get("xl/sharedStrings.xml")
                 .map_or(Vec::new(), |source| {
@@ -1658,8 +1804,8 @@ mod tests {
 
     #[test]
     fn comment_formatting_matches_production() {
+        use crate::MemoryVfs;
         use crate::commands::structured::{JVal, parse_json_stream, read_office_archive};
-        use crate::{MemoryVfs, SafeBashFs};
         fn field<'a>(value: &'a JVal, key: &str) -> &'a JVal {
             let JVal::Object(fields) = value else {
                 panic!("object")
@@ -1691,15 +1837,28 @@ mod tests {
                 .collect();
             let input = write_zip_stored(&entries);
             let fs = MemoryVfs::new();
-            fs.write_file("/input.ods", &input).unwrap();
-            fs.write_file("/input.xlsx", b"existing output").unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.ods",
+                &input,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/input.xlsx",
+                b"existing output",
+                &Default::default(),
+            ))
+            .unwrap();
             let result = super::super::try_run_archive_command(
                 "soffice",
                 &["--convert-to", "xlsx", "/input.ods"].map(String::from),
                 "",
                 "/",
                 &Default::default(),
-                &fs,
+                &fs.fuse(),
+                &crate::ExecutionBudget::default(),
             )
             .unwrap();
             let JVal::Number(expected_code, _) = field(case, "exitCode") else {
@@ -1713,12 +1872,35 @@ mod tests {
                 result.stderr
             );
             assert_eq!(result.stderr, string(field(case, "stderr")));
-            assert_eq!(fs.read_file("/input.ods").unwrap(), input);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.ods",
+                    &Default::default()
+                ))
+                .unwrap(),
+                input
+            );
             if result.exit_code != 0 {
-                assert_eq!(fs.read_file("/input.xlsx").unwrap(), b"existing output");
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/input.xlsx",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    b"existing output"
+                );
                 continue;
             }
-            let parts = read_office_archive(&fs.read_file("/input.xlsx").unwrap());
+            let parts = read_office_archive(
+                &run_fuse_future(read_fuse_file(
+                    &fs.fuse(),
+                    b"/input.xlsx",
+                    &Default::default(),
+                ))
+                .unwrap(),
+            );
             let doc = xml::parse(
                 std::str::from_utf8(&parts["xl/comments1.xml"]).unwrap(),
                 None,
@@ -1825,8 +2007,8 @@ mod tests {
 
     #[test]
     fn ordinary_scalars_and_number_formats_match_production() {
+        use crate::MemoryVfs;
         use crate::commands::structured::{JVal, parse_json_stream, read_office_archive};
-        use crate::{MemoryVfs, SafeBashFs};
         fn field<'a>(value: &'a JVal, key: &str) -> &'a JVal {
             let JVal::Object(fields) = value else {
                 panic!("object")
@@ -1874,14 +2056,21 @@ mod tests {
                     .collect();
                 let input = write_zip_stored(&entries);
                 let fs = MemoryVfs::new();
-                fs.write_file("/input.ods", &input).unwrap();
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    b"/input.ods",
+                    &input,
+                    &Default::default(),
+                ))
+                .unwrap();
                 let result = super::super::try_run_archive_command(
                     "soffice",
                     &["--convert-to", "xlsx", "/input.ods"].map(String::from),
                     "",
                     "/",
                     &Default::default(),
-                    &fs,
+                    &fs.fuse(),
+                    &crate::ExecutionBudget::default(),
                 )
                 .unwrap();
                 assert_eq!(
@@ -1893,8 +2082,23 @@ mod tests {
                 );
                 assert_eq!(result.stdout, string(field(case, "stdout")));
                 assert_eq!(result.stderr, string(field(case, "stderr")));
-                assert_eq!(fs.read_file("/input.ods").unwrap(), input);
-                let output = read_office_archive(&fs.read_file("/input.xlsx").unwrap());
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/input.ods",
+                        &Default::default()
+                    ))
+                    .unwrap(),
+                    input
+                );
+                let output = read_office_archive(
+                    &run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/input.xlsx",
+                        &Default::default(),
+                    ))
+                    .unwrap(),
+                );
                 let strings = output.get("xl/sharedStrings.xml").map(|b| root(b));
                 let strings: Vec<_> = strings
                     .as_ref()
@@ -1976,8 +2180,8 @@ mod tests {
 
     #[test]
     fn cell_imports_match_public_packages_and_csv() {
+        use crate::MemoryVfs;
         use crate::commands::structured::{JVal, parse_json_stream, read_office_archive};
-        use crate::{MemoryVfs, SafeBashFs};
         for source in [
             include_str!("../../tests/fixtures/soffice-ods-cell-types-native.json"),
             include_str!("../../tests/fixtures/soffice-ods-formula-import-native.json"),
@@ -2036,15 +2240,36 @@ mod tests {
                     let target = text("target");
                     let context = format!("{name} {target}");
                     let fs = MemoryVfs::new();
-                    fs.mkdir_all("/out").unwrap();
-                    fs.write_file("/input.ods", &input).unwrap();
+                    run_fuse_future(mkdir_fuse_path(
+                        &fs.fuse(),
+                        b"/out",
+                        &FuseMkdirPathOptions {
+                            recursive: true,
+                            ..Default::default()
+                        },
+                    ))
+                    .unwrap();
+                    run_fuse_future(write_fuse_file(
+                        &fs.fuse(),
+                        b"/input.ods",
+                        &input,
+                        &Default::default(),
+                    ))
+                    .unwrap();
                     let dest = format!("/out/input.{target}");
-                    fs.write_file(&dest, b"existing output").unwrap();
+                    run_fuse_future(write_fuse_file(
+                        &fs.fuse(),
+                        dest.as_bytes(),
+                        b"existing output",
+                        &Default::default(),
+                    ))
+                    .unwrap();
                     let result = super::super::cmd_soffice(
                         &["--convert-to", target, "--outdir", "/out", "/input.ods"]
                             .map(String::from),
                         "/",
-                        &fs,
+                        &fs.fuse(),
+                        &crate::ExecutionBudget::default(),
                     );
                     let JVal::Number(code, _) = field("exitCode") else {
                         panic!("exitCode")
@@ -2056,8 +2281,21 @@ mod tests {
                     );
                     assert_eq!(result.stdout, text("stdout"), "{context}");
                     assert_eq!(result.stderr, text("stderr"), "{context}");
-                    assert_eq!(fs.read_file("/input.ods").unwrap(), input);
-                    let actual = fs.read_file(&dest).unwrap();
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/input.ods",
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        input
+                    );
+                    let actual = run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        dest.as_bytes(),
+                        &Default::default(),
+                    ))
+                    .unwrap();
                     if let Some((_, JVal::Object(parts))) =
                         fields.iter().find(|(k, _)| k == "parts")
                     {
@@ -2553,7 +2791,7 @@ mod tests {
 
     #[test]
     fn long_annotations_preserve_production_text() {
-        use crate::{MemoryVfs, SafeBashFs};
+        use crate::MemoryVfs;
         for text in [
             "a".repeat(16_368),
             "a".repeat(16_367) + "<text:line-break/>Z",
@@ -2570,28 +2808,55 @@ mod tests {
             "<table:table-row><table:table-cell><office:annotation><text:p>{text}</text:p></office:annotation></table:table-cell></table:table-row>"
         ));
         let fs = MemoryVfs::new();
-        fs.write_file("/input.ods", &input).unwrap();
-        fs.write_file("/input.xlsx", b"preserved output").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.ods",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.xlsx",
+            b"preserved output",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = super::super::try_run_archive_command(
             "soffice",
             &["--convert-to", "xlsx", "/input.ods"].map(String::from),
             "",
             "/",
             &Default::default(),
-            &fs,
+            &fs.fuse(),
+            &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let parts =
-            crate::commands::structured::read_office_archive(&fs.read_file("/input.xlsx").unwrap());
+        let parts = crate::commands::structured::read_office_archive(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.xlsx",
+                &Default::default(),
+            ))
+            .unwrap(),
+        );
         let comments = std::str::from_utf8(&parts["xl/comments1.xml"]).unwrap();
         assert!(comments.contains(&" ".repeat(65535 * 12)));
-        assert_eq!(fs.read_file("/input.ods").unwrap(), input);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.ods",
+                &Default::default()
+            ))
+            .unwrap(),
+            input
+        );
     }
 
     #[test]
     fn annotation_links_and_nested_styles_match_production() {
-        use crate::{MemoryVfs, SafeBashFs};
+        use crate::MemoryVfs;
         let styles = r#"<office:automatic-styles><style:style style:name="B" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles>"#;
         let source = |text: &str| {
             let content = format!(
@@ -2625,24 +2890,51 @@ mod tests {
                 + &"</text:span>".repeat(64)),
         );
         let fs = MemoryVfs::new();
-        fs.write_file("/input.ods", &input).unwrap();
-        fs.write_file("/input.xlsx", b"preserved output").unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.ods",
+            &input,
+            &Default::default(),
+        ))
+        .unwrap();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.xlsx",
+            b"preserved output",
+            &Default::default(),
+        ))
+        .unwrap();
         let result = super::super::try_run_archive_command(
             "soffice",
             &["--convert-to", "xlsx", "/input.ods"].map(String::from),
             "",
             "/",
             &Default::default(),
-            &fs,
+            &fs.fuse(),
+            &crate::ExecutionBudget::default(),
         )
         .unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let parts =
-            crate::commands::structured::read_office_archive(&fs.read_file("/input.xlsx").unwrap());
+        let parts = crate::commands::structured::read_office_archive(
+            &run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.xlsx",
+                &Default::default(),
+            ))
+            .unwrap(),
+        );
         let comments = std::str::from_utf8(&parts["xl/comments1.xml"]).unwrap();
         assert!(comments.contains(&"a".repeat(500_000)));
         assert!(comments.contains(r#"<b val="1"/>"#));
-        assert_eq!(fs.read_file("/input.ods").unwrap(), input);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.ods",
+                &Default::default()
+            ))
+            .unwrap(),
+            input
+        );
     }
 
     #[test]

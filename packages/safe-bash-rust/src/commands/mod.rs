@@ -23,8 +23,6 @@ pub mod text;
 use crate::shell::builtins::BuiltinOutcome;
 use crate::vfs::fuse::FuseFileSystem;
 use crate::ExecutionBudget;
-#[cfg(test)]
-use crate::vfs::SafeBashFs;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
@@ -2372,6 +2370,8 @@ where
 
 #[cfg(test)]
 mod tests {
+    use crate::shell::fixtures::{seed_file, seed_directory};
+
     use super::*;
 
     #[test]
@@ -2587,9 +2587,9 @@ mod tests {
 
     #[test]
     fn unit_env_command_diagnostics_debug_chdir_unset_and_null() {
-        let vfs = crate::vfs::MemoryVfs::new();
-        vfs.mkdir_all("/work/sub").unwrap();
-        vfs.write_file("/work/file.txt", b"x").unwrap();
+        let vfs = crate::vfs::MemoryVfs::new();        let session = vfs.fuse();
+        seed_directory(&vfs, "/work/sub").unwrap();
+        seed_file(&vfs, "/work/file.txt", b"x").unwrap();
         let mut cwd = "/work".to_string();
         let mut env = BTreeMap::new();
         env.insert("KEEP".into(), "1".into());
@@ -2599,7 +2599,7 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &vfs,
+            &session, &crate::ExecutionBudget::new(Default::default(), None),
             |_, _, _, _, _| unreachable!(),
         );
         assert_eq!(bad_unset.exit_code, 125);
@@ -2613,7 +2613,7 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &vfs,
+            &session, &crate::ExecutionBudget::new(Default::default(), None),
             |_, _, _, _, _| unreachable!(),
         );
         assert_eq!(null_cmd.exit_code, 125);
@@ -2627,7 +2627,7 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &vfs,
+            &session, &crate::ExecutionBudget::new(Default::default(), None),
             |_, _, _, _, _| unreachable!(),
         );
         assert_eq!(enotdir.exit_code, 125);
@@ -2649,7 +2649,7 @@ mod tests {
             &mut String::new(),
             &mut cwd,
             &mut env,
-            &vfs,
+            &session, &crate::ExecutionBudget::new(Default::default(), None),
             |words, _, c, e, prefix| BuiltinOutcome {
                 stdout: format!("{}:{}:{}\n", words.join(" "), c, e.get("FOO").unwrap()),
                 stderr: prefix.into(),

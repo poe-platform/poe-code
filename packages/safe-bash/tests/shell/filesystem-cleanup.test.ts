@@ -1,3 +1,6 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget, resolveLimits } from "../../src/shell/runtime.js";
@@ -31,11 +34,11 @@ test("retained filesystem cleanup cannot create extra ordinary operation capacit
 
 for (const reason of [false, 0, null, ""]) {
   test(`actual Shell retains owned cleanup while ordinary filesystem access rejects ${String(reason)}`, async () => {
-    const fs = filesystem.createMemoryFileSystem();
+    const fs = filesystem.createMemoryFuseFileSystem();
     const controller = new AbortController();
-    const shell = new Shell({ fs: fs.fuse! });
+    const shell = new Shell({ fs: fs });
     let calls = 0;
-    await fs.writeFile("/outside", new Uint8Array([2]));
+    await writeFuseFile(fs, "/outside", new Uint8Array([2]));
     shell.commands.register({ name: "cleanup-owned", async execute(context) {
       const owned = await context.fs.mkdir!(context.fs.root, new TextEncoder().encode("owned"), 0o700, { ownCleanup: true, signal: context.signal });
       assert.ok(owned.cleanup);
@@ -48,8 +51,8 @@ for (const reason of [false, 0, null, ""]) {
     try {
       await assert.rejects(shell.exec("cleanup-owned", { signal: controller.signal }), error => Object.is(error, reason));
       assert.equal(calls, 1);
-      await assert.rejects(fs.lstat("/owned"), error => error instanceof filesystem.FsError && error.code === "ENOENT");
-      assert.deepEqual(await fs.readFile("/outside"), Uint8Array.of(2));
+      await assert.rejects(statFusePath(fs, "/owned", { followFinal: false }), error => error instanceof filesystem.FsError && error.code === "ENOENT");
+      assert.deepEqual(await readFuseFile(fs, "/outside"), Uint8Array.of(2));
       assert.equal((await shell.exec(":")).exitCode, 0);
     } finally { await shell.dispose(); }
   });

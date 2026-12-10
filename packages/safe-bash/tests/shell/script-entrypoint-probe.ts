@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { ShellLimitError } from "../../src/shell/index.js";
@@ -7,16 +9,16 @@ const scenario = process.argv[2];
 const { shell, fs, commands } = setup();
 const controller = new AbortController();
 const reason = Object.assign(new Error("script caller abort"), { code: "ENOENT" });
-await fs.writeFile("/program", new TextEncoder().encode("#!/bin/bash\nblock"), { mode: 0o755 });
+await writeFuseFile(fs, "/program", new TextEncoder().encode("#!/bin/bash\nblock"), { mode: 0o755 });
 
 if (scenario === "recursion") {
-  await fs.writeFile("/program", new TextEncoder().encode("#!/bin/bash\n./program"));
+  await writeFuseFile(fs, "/program", new TextEncoder().encode("#!/bin/bash\n./program"));
   await assert.rejects(shell.exec("./program", { limits: { maxSubstitutionDepth: 8 } }), (error) => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
 } else if (scenario === "output-limit") {
-  await fs.writeFile("/program", new TextEncoder().encode("#!/bin/bash\nbytes | pass"));
+  await writeFuseFile(fs, "/program", new TextEncoder().encode("#!/bin/bash\nbytes | pass"));
   await assert.rejects(shell.exec("./program", { limits: { maxOutputBytes: 2, pipeHighWaterMark: 1 } }), (error) => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
 } else if (scenario === "source-limit") {
-  fs.fuse!.read = async (_ino, _fh, _offset, maximum, options) => {
+  fs.read = async (_ino, _fh, _offset, maximum, options) => {
     assert.ok(options?.signal);
     assert.equal(maximum, 22);
     return new Uint8Array(maximum);
@@ -36,8 +38,8 @@ if (scenario === "recursion") {
       return await new Promise<never>((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
     } finally { clearTimeout(timer); }
   };
-  if (scenario === "cancel-stat") fs.fuse!.lookup = async (_parent, _name, options) => block(options?.signal);
-  else if (scenario === "cancel-read" || scenario === "late-rejection") fs.fuse!.read = async (_ino, _fh, _offset, _maximum, options) => block(options?.signal);
+  if (scenario === "cancel-stat") fs.lookup = async (_parent, _name, options) => block(options?.signal);
+  else if (scenario === "cancel-read" || scenario === "late-rejection") fs.read = async (_ino, _fh, _offset, _maximum, options) => block(options?.signal);
   else if (scenario === "cancel-command") commands.register({ name: "block", execute: async (context) => block(context.signal) });
   else throw new Error(`Unknown scenario: ${scenario}`);
   await assert.rejects(shell.exec("./program", { signal: controller.signal }), (error) => error === reason);

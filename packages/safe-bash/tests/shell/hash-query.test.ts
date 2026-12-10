@@ -1,14 +1,17 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 
 test("hash -t queries only cached commands, including after deletion and reset", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/bin");
-  await fs.writeFile("/bin/tool", new TextEncoder().encode("#!/bin/sh\n:"), { mode: 0o755 });
-  const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/bin" } });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/bin");
+  await writeFuseFile(fs, "/bin/tool", new TextEncoder().encode("#!/bin/sh\n:"), { mode: 0o755 });
+  const shell = new Shell({ fs: fs, env: { PATH: "/bin" } });
   context.after(() => shell.dispose());
 
   for (const setup of ["", "hash tool; hash -d tool;", "hash tool; hash -r;"]) {
@@ -25,11 +28,11 @@ test("hash -t queries only cached commands, including after deletion and reset",
 });
 
 test("hash -t pins a local executable without a second PATH lookup", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work/one", { recursive: true });
-  await fs.writeFile("/work/zz", new TextEncoder().encode("#!/bin/sh\necho cwd\n"), { mode: 0o755 });
-  await fs.writeFile("/work/one/zz", new TextEncoder().encode("#!/bin/sh\necho one\n"), { mode: 0o755 });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { PATH: "one" } }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/one", { recursive: true });
+  await writeFuseFile(fs, "/work/zz", new TextEncoder().encode("#!/bin/sh\necho cwd\n"), { mode: 0o755 });
+  await writeFuseFile(fs, "/work/one/zz", new TextEncoder().encode("#!/bin/sh\necho one\n"), { mode: 0o755 });
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { PATH: "one" } }).use(standardCommands());
   context.after(() => shell.dispose());
 
   const result = await shell.exec('hash -p zz sentinel; resolved=$(hash -t sentinel); echo "resolved=$resolved"; "$resolved"');
@@ -48,13 +51,13 @@ for (const [target, expected] of [
   ["plain", "plain"],
 ]) {
   test(`hash -t resolves ${target} without changing hash -l`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work/one", { recursive: true });
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/one", { recursive: true });
     for (const path of ["/work/zz", "/work/one/zz", "/work/one/missing"]) {
-      await fs.writeFile(path, new TextEncoder().encode("#!/bin/sh\n:"), { mode: 0o755 });
+      await writeFuseFile(fs, path, new TextEncoder().encode("#!/bin/sh\n:"), { mode: 0o755 });
     }
-    await fs.writeFile("/work/plain", new TextEncoder().encode("#!/bin/sh\n:"), { mode: 0o644 });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { PATH: "one", TARGET: target! } });
+    await writeFuseFile(fs, "/work/plain", new TextEncoder().encode("#!/bin/sh\n:"), { mode: 0o644 });
+    const shell = new Shell({ fs: fs, cwd: "/work", env: { PATH: "one", TARGET: target! } });
     context.after(() => shell.dispose());
 
     const result = await shell.exec('hash -p "$TARGET" sentinel; hash -t sentinel; hash -l; hash -p /work/zz other; hash -t sentinel other');

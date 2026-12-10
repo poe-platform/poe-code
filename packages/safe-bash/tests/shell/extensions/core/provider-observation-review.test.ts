@@ -1,6 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FuseFileSystem, type FuseFileHandle, type FsOptions } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle, type FsOptions } from "poe-code/safe-fs";
 import { prepareFileInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -16,9 +19,9 @@ async function provider(options: {
   readonly probe?: (options: FsOptions) => Promise<"ready" | "blocked" | "unknown">;
   readonly malformed?: "rejected metadata" | "throw undefined";
 } = {}) {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/device", Uint8Array.of(255, 0, 97, 10));
-  const native = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/device", Uint8Array.of(255, 0, 97, 10));
+  const native = backing;
   const entry = await native.lookup(native.root, new TextEncoder().encode("device"));
   const handles = new Set<FuseFileHandle>();
   const counters = { opens: 0, reads: 0, writes: 0, probes: 0, closes: 0 };

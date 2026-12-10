@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes, type ShellValue } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
@@ -17,7 +17,7 @@ function deferred() {
 function subject(rewrite: (context: ShellExtensionContext) => ShellExtensionContext) {
   const definition = readExtension();
   const shell = new Shell({
-    fs: (createMemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     extensions: [arraysExtension(), { ...definition, create() {
       const instance = definition.create();
       return { ...instance, builtins: instance.builtins.map(builtin => ({

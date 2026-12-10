@@ -1,3 +1,6 @@
+import { mkdirFusePath, readFuseFile, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import { compileShellProbe } from "../shell-stress/helpers.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -5,7 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { FsError, writeText } from "../../src/contracts/index.js";
 import type { ByteSource } from "../../src/contracts/index.js";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { ShellInput } from "../../src/shell/input.js";
 import { Budget, defaultLimits, Runtime } from "../../src/shell/runtime.js";
 import { setup } from "./helpers.js";
@@ -16,9 +19,9 @@ import { stateMonitor } from "../../src/shell/arrays/state.js";
 test("cached echo redirects checkpoint CPU and retain completed command state on interruption", async t => {
   let now = 0;
   t.mock.method(globalThis.performance, "now", () => now);
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/d");
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxCpuMs: 40 } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/d");
+  const shell = new Shell({ fs: fs, limits: { maxCpuMs: 40 } }).use(agentCommands());
   const source = "echo alpha > /d/a\necho beta > /d/b\necho gamma > /d/c\necho delta > /d/d";
   try {
     await shell.exec(source);
@@ -52,7 +55,7 @@ for (const limit of ["maxCpuMs", "maxWallClockMs"] as const) {
     let now = 0;
     t.mock.method(globalThis.performance, "now", () => now);
     t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 0 });
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { [limit]: 40 } }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { [limit]: 40 } }).use(agentCommands());
     try {
       await shell.exec("");
       now = 60;
@@ -69,29 +72,29 @@ test("empty execution leaves the full parse budget for cached redirects and writ
   const parsing = new ParseBudget();
   let offset = 0;
   do { offset = parseShellUnit(source, offset, false, parsing).next; } while (offset < source.length);
-  const seedFs = createMemoryFileSystem();
-  await seedFs.mkdir("/d");
-  const seed = new Shell({ fs: seedFs.fuse! }).use(agentCommands());
+  const seedFs = createMemoryFuseFileSystem();
+  await mkdirFusePath(seedFs, "/d");
+  const seed = new Shell({ fs: seedFs }).use(agentCommands());
   try { await seed.exec(source); } finally { await seed.dispose(); }
   for (const directoryTarget of [false, true]) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/d");
-    if (directoryTarget) await fs.mkdir("/d/f2");
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxParseUnits: parsing.admittedUnits } }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/d");
+    if (directoryTarget) await mkdirFusePath(fs, "/d/f2");
+    const shell = new Shell({ fs: fs, limits: { maxParseUnits: parsing.admittedUnits } }).use(agentCommands());
     try {
       await shell.exec("");
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, directoryTarget ? "shell: line 2: /d/f2: Is a directory\n" : "");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/d/f1")), "alpha\n");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/d/f3")), "gamma\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/d/f1")), "alpha\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/d/f3")), "gamma\n");
     } finally { await shell.dispose(); }
   }
 });
 
 test("empty execution does not run hidden scripts or reinstall host plugins", async t => {
   let setups = 0;
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! })
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) })
     .use(agentCommands())
     .use({ name: "setup-counter", setup() { setups++; } });
   try {
@@ -123,13 +126,13 @@ test("empty execution does not run hidden scripts or reinstall host plugins", as
 });
 
 test("prewarmed mkdir preserves existing descendants and directory identity", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/existing/nested", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/existing/nested", { recursive: true });
   const contents = new TextEncoder().encode("keep this file\n");
-  await fs.writeFile("/existing/nested/input", contents);
-  await fs.chmod("/existing", 0o750);
-  const before = await fs.stat("/existing");
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  await writeFuseFile(fs, "/existing/nested/input", contents);
+  await setattrFusePath(fs, "/existing", { mode: 0o750 });
+  const before = await statFusePath(fs, "/existing");
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     await shell.exec(":");
     await shell.exec("");
@@ -137,8 +140,8 @@ test("prewarmed mkdir preserves existing descendants and directory identity", as
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/existing/nested/input"), contents);
-    const after = await fs.stat("/existing");
+    assert.deepEqual(await readFuseFile(fs, "/existing/nested/input"), contents);
+    const after = await statFusePath(fs, "/existing");
     assert.equal(after.ino, before.ino);
     assert.equal(after.mode, before.mode);
   } finally { await shell.dispose(); }
@@ -149,10 +152,10 @@ for (const [title, source] of [
   ["prewarmed shell executes an asynchronous final unit once", ":\nrg --json warm-once /warm-json"],
 ] as const) {
   test(title, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/warm-json");
-    await fs.writeFile("/warm-json/input", new TextEncoder().encode("warm-once\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/warm-json");
+    await writeFuseFile(fs, "/warm-json/input", new TextEncoder().encode("warm-once\n"));
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       await shell.exec(":");
       await shell.exec("");
@@ -168,10 +171,10 @@ for (const [title, source] of [
 }
 
 test("prewarmed shell preserves earlier output and executes a final search once", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/warm-list");
-  await fs.writeFile("/warm-list/input", new TextEncoder().encode("match\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/warm-list");
+  await writeFuseFile(fs, "/warm-list/input", new TextEncoder().encode("match\n"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     await shell.exec(":");
     await shell.exec("");
@@ -183,10 +186,10 @@ test("prewarmed shell preserves earlier output and executes a final search once"
 });
 
 test("prewarmed shell executes a mutating find once", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/warm-delete");
-  await fs.writeFile("/warm-delete/input", new TextEncoder().encode("remove once\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/warm-delete");
+  await writeFuseFile(fs, "/warm-delete/input", new TextEncoder().encode("remove once\n"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     await shell.exec(":");
     await shell.exec("");
@@ -194,7 +197,7 @@ test("prewarmed shell executes a mutating find once", async () => {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "/warm-delete/input\n");
-    await assert.rejects(fs.stat("/warm-delete/input"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/warm-delete/input"), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });
 
@@ -239,16 +242,16 @@ test("write-only redirects never read and retain independent/duplicated offsets"
     ["say appended >>file", "oldappended\n"],
   ]) {
     const { shell, fs } = setup();
-    await fs.writeFile("/file", new TextEncoder().encode("old"));
-    await fs.chmod("/file", 0o200);
+    await writeFuseFile(fs, "/file", new TextEncoder().encode("old"));
+    await setattrFusePath(fs, "/file", { mode: 0o200 });
     let reads = 0;
-    const read = fs.fuse!.read;
-    fs.fuse!.read = async (...args) => { reads++; return read(...args); };
+    const read = fs.read;
+    fs.read = async (...args) => { reads++; return read(...args); };
     const result = await shell.exec(script!);
     assert.equal(result.exitCode, 0, `${script}: ${result.stderr}`);
     assert.equal(reads, 0, script);
-    await fs.chmod("/file", 0o600);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), expected, script);
+    await setattrFusePath(fs, "/file", { mode: 0o600 });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), expected, script);
   }
 });
 
@@ -261,8 +264,8 @@ test("offset and append descriptors interleave correctly without reading files",
     await writeText(stderr, "Z");
     return { exitCode: 0 };
   } });
-  await fs.writeFile("/file", new Uint8Array());
-  await fs.chmod("/file", 0o200);
+  await writeFuseFile(fs, "/file", new Uint8Array());
+  await setattrFusePath(fs, "/file", { mode: 0o200 });
   for (const [script, expected] of [
     ["interleave >file 2>file", "XYZdef!"],
     ["interleave >file 2>>file", "abcdef!YZ"],
@@ -272,21 +275,21 @@ test("offset and append descriptors interleave correctly without reading files",
   ]) {
     const result = await shell.exec(script!);
     assert.equal(result.exitCode, 0, `${script}: ${result.stderr}`);
-    await fs.chmod("/file", 0o600);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), expected, script);
-    await fs.chmod("/file", 0o200);
+    await setattrFusePath(fs, "/file", { mode: 0o600 });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), expected, script);
+    await setattrFusePath(fs, "/file", { mode: 0o200 });
   }
 });
 
 test("native redirects write only new bytes and expose each completed write", async () => {
   const { shell, fs, commands } = setup();
   const writes: { offset: bigint; size: number }[] = [];
-  const write = fs.fuse!.write!;
-  fs.fuse!.write = async (...args) => { writes.push({ offset: args[2], size: args[3].length }); return write(...args); };
+  const write = fs.write!;
+  fs.write = async (...args) => { writes.push({ offset: args[2], size: args[3].length }); return write(...args); };
   commands.register({ name: "chunks", async execute({ stdout }) {
     for (let index = 0; index < 8; index++) {
       await writeText(stdout, "abc");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "abc".repeat(index + 1));
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "abc".repeat(index + 1));
     }
     return { exitCode: 0 };
   } });
@@ -299,17 +302,19 @@ test("native redirects write only new bytes and expose each completed write", as
 for (const mixed of [false, true]) test(`native redirects stream bounded chunks without rewriting prefixes: mixed append=${mixed}`, async () => {
   const { shell, fs, commands } = setup();
   const chunks: number[] = [];
-  const write = fs.fuse!.write!, append = fs.fuse!.append!;
-  fs.fuse!.write = async (...args) => { chunks.push(args[3].length); return write(...args); };
-  fs.fuse!.append = async (...args) => { chunks.push(args[2].length); return append(...args); };
-  fs.fuse!.read = async () => { assert.fail("output must not read or rebuild retained prefixes"); };
+  const write = fs.write!, append = fs.append!;
+  fs.write = async (...args) => { chunks.push(args[3].length); return write(...args); };
+  fs.append = async (...args) => { chunks.push(args[2].length); return append(...args); };
+  const nativeRead = fs.read;
+  fs.read = async () => { assert.fail("output must not read or rebuild retained prefixes"); };
   commands.register({ name: "chunks", async execute({ stdout, stderr }) {
     for (let index = 0; index < 64; index++) await writeText(mixed ? stderr : stdout, "abc");
     return { exitCode: 0 };
   } });
   try {
     assert.equal((await shell.exec(mixed ? "chunks >file 2>>file" : "chunks >file")).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "abc".repeat(64));
+    fs.read = nativeRead;
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "abc".repeat(64));
     assert.deepEqual(chunks, Array(64).fill(3));
   } finally { await shell.dispose(); }
 });
@@ -319,47 +324,56 @@ for (const [replacement, positionalExpected] of [["Q", "Q\0\0XYZ"], ["123456789"
     const { shell, fs, commands } = setup();
     commands.register({ name: "mutate", async execute({ stdout }) {
       await writeText(stdout, "abc");
-      await fs.writeFile("/file", new TextEncoder().encode(replacement));
+      await writeFuseFile(fs, "/file", new TextEncoder().encode(replacement));
       await writeText(stdout, "XYZ");
       return { exitCode: 0 };
     } });
     try {
       assert.equal((await shell.exec("mutate >file")).exitCode, 0);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/file")), positionalExpected);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), positionalExpected);
     } finally { await shell.dispose(); }
   });
 }
 
 test("native descriptor metadata refusal prevents output without reading a write-only file", async () => {
   const { shell, fs } = setup();
-  await fs.writeFile("/file", new Uint8Array());
-  await fs.chmod("/file", 0o200);
-  fs.fuse!.read = async () => { assert.fail("redirect must not read file contents"); };
-  fs.fuse!.fileInfo = async () => { throw new FsError("EACCES"); };
+  await writeFuseFile(fs, "/file", new Uint8Array());
+  await setattrFusePath(fs, "/file", { mode: 0o200 });
+  const nativeRead = fs.read;
+  fs.read = async () => { assert.fail("redirect must not read file contents"); };
+  const fileInfo = fs.fileInfo;
+  assert.ok(fileInfo);
+  fs.fileInfo = async () => { throw new FsError("EACCES"); };
   try {
     const result = await shell.exec("{ say one; say two; } >file");
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /Permission denied/u);
-    await fs.chmod("/file", 0o600);
-    assert.equal((await fs.readFile("/file")).length, 0);
+    fs.read = nativeRead;
+    fs.fileInfo = fileInfo;
+    await setattrFusePath(fs, "/file", { mode: 0o600 });
+    assert.equal((await readFuseFile(fs, "/file")).length, 0);
   } finally { await shell.dispose(); }
 });
 
 test("positioned redirects do not require native append support", async () => {
   const { shell, fs } = setup();
-  delete fs.fuse!.append;
-  fs.fuse!.read = async () => { assert.fail("positioned output must not read file contents"); };
+  delete fs.append;
+  const nativeRead = fs.read;
+  fs.read = async () => { assert.fail("positioned output must not read file contents"); };
   try {
     assert.equal((await shell.exec("{ say one; say two; } >file")).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "one\ntwo\n");
+    fs.read = nativeRead;
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "one\ntwo\n");
   } finally { await shell.dispose(); }
 });
 
 for (const availability of ["absent", "ENOTSUP"] as const) test(`native redirects allow ${availability} optional descriptor metadata`, async () => {
   const { shell, fs, commands } = setup();
   let probes = 0;
-  if (availability === "absent") delete fs.fuse!.fileInfo;
-  else fs.fuse!.fileInfo = async () => { probes++; throw new FsError("ENOTSUP"); };
+  const fileInfo = fs.fileInfo;
+  assert.ok(fileInfo);
+  if (availability === "absent") delete fs.fileInfo;
+  else fs.fileInfo = async () => { probes++; throw new FsError("ENOTSUP"); };
   commands.register({ name: "metadata", async execute(context) {
     assert.deepEqual(context.stdoutFile, { path: "/file" });
     await writeText(context.stdout, "one\ntwo\n");
@@ -368,33 +382,37 @@ for (const availability of ["absent", "ENOTSUP"] as const) test(`native redirect
   try {
     assert.equal((await shell.exec("metadata >file")).exitCode, 0);
     assert.equal(probes, availability === "absent" ? 0 : 1);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "one\ntwo\n");
+    fs.fileInfo = fileInfo;
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "one\ntwo\n");
   } finally { await shell.dispose(); }
 });
 
 test("native descriptor metadata cancellation preserves the falsey caller reason before data writes", async () => {
   const { shell, fs } = setup();
   const controller = new AbortController();
-  fs.fuse!.fileInfo = async () => { controller.abort(0); throw false; };
+  const fileInfo = fs.fileInfo;
+  assert.ok(fileInfo);
+  fs.fileInfo = async () => { controller.abort(0); throw false; };
   try {
     await assert.rejects(shell.exec("say never >file", { signal: controller.signal }), error => Object.is(error, 0));
-    assert.equal((await fs.readFile("/file")).length, 0);
+    fs.fileInfo = fileInfo;
+    assert.equal((await readFuseFile(fs, "/file")).length, 0);
   } finally { await shell.dispose(); }
 });
 
 test("empty redirect writes do not probe or mutate the backend", async () => {
   const { shell, fs, commands } = setup();
   let calls = 0;
-  const stat = fs.fuse!.getattr, write = fs.fuse!.write!, append = fs.fuse!.append!;
-  fs.fuse!.getattr = async (...args) => { calls++; return stat(...args); };
-  fs.fuse!.write = async (...args) => { calls++; return write(...args); };
-  fs.fuse!.append = async (...args) => { calls++; return append(...args); };
+  const stat = fs.getattr, write = fs.write!, append = fs.append!;
+  fs.getattr = async (...args) => { calls++; return stat(...args); };
+  fs.write = async (...args) => { calls++; return write(...args); };
+  fs.append = async (...args) => { calls++; return append(...args); };
   commands.register({ name: "empty", async execute({ stdout }) {
     const before = calls;
     await stdout.write(new Uint8Array());
     assert.equal(calls, before);
     await writeText(stdout, "abc");
-    await fs.writeFile("/file", new TextEncoder().encode("Q"));
+    await writeFuseFile(fs, "/file", new TextEncoder().encode("Q"));
     const replaced = calls;
     await stdout.write(new Uint8Array());
     assert.equal(calls, replaced);
@@ -402,15 +420,15 @@ test("empty redirect writes do not probe or mutate the backend", async () => {
   } });
   try {
     assert.equal((await shell.exec("empty >file")).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "Q");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "Q");
   } finally { await shell.dispose(); }
 });
 
 test("failed native writes do not publish pending bytes through another descriptor", async () => {
   const { shell, fs, commands } = setup();
-  const write = fs.fuse!.write!;
+  const write = fs.write!;
   let failures = 0;
-  fs.fuse!.write = async (...args) => {
+  fs.write = async (...args) => {
     if (new TextDecoder().decode(args[3]) === "cd") { failures++; throw false; }
     return write(...args);
   };
@@ -422,15 +440,15 @@ test("failed native writes do not publish pending bytes through another descript
   } });
   try {
     assert.equal((await shell.exec("failure >file 2>file")).exitCode, 1);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "Zb");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "Zb");
     assert.equal(failures, 1);
   } finally { await shell.dispose(); }
 });
 
 test("failed overlapping native redirects preserve bytes for another descriptor's later write", async () => {
   const { shell, fs, commands } = setup();
-  const write = fs.fuse!.write!;
-  fs.fuse!.write = async (...args) => {
+  const write = fs.write!;
+  fs.write = async (...args) => {
     if (new TextDecoder().decode(args[3]) === "cd") throw null;
     return write(...args);
   };
@@ -442,7 +460,7 @@ test("failed overlapping native redirects preserve bytes for another descriptor'
   } });
   try {
     assert.equal((await shell.exec("failure >file 2>file")).exitCode, 1);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "abE");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "abE");
   } finally { await shell.dispose(); }
 });
 

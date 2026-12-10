@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import { Shell, agentCommands, createMemoryFileSystem, writeText } from "../../dist/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, writeText } from "../../dist/index.js";
 
 const scenario = process.argv[2];
 assert.equal(scenario, "unsupported-before-chdir");
@@ -14,11 +15,11 @@ for (const [command, expected, expectedCalls, missingStats] of [
   ["env -C /other -S '--argv0=chosen report'",
     [0, '{"argv0":"chosen","cwd":"/other","args":[]}\n', ""], ["env", "report"], 0],
 ]) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.mkdir("/other");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await mkdirFusePath(fs, "/other");
   let missingStatCalls = 0;
-  const core = fs.fuse;
+  const core = fs;
   const lookup = core.lookup.bind(core);
   core.lookup = (...args) => {
     if (new TextDecoder().decode(args[1]) === "missing") missingStatCalls++;
@@ -36,8 +37,8 @@ for (const [command, expected, expectedCalls, missingStats] of [
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], expected);
     assert.deepEqual(calls, expectedCalls);
     assert.equal(missingStatCalls, missingStats);
-    assert.deepEqual(await fs.readdir("/work"), []);
-    assert.deepEqual(await fs.readdir("/other"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/other"), []);
   } finally { await shell.dispose(); }
 }
 console.log(JSON.stringify({ scenario, passed: true }));

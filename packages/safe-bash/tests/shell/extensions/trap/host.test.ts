@@ -3,7 +3,7 @@ import test from "node:test";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 import type { ShellCommandContext } from "../../../../src/shell/types.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { trapExtension, type TrapSignalHost } from "../../../../src/shell/extensions/trap/index.js";
 
@@ -14,7 +14,7 @@ function fixture() {
     subscriptions.push(subscription);
     return () => { subscription.closed++; };
   } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [trapExtension({ signalHost: host })] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [trapExtension({ signalHost: host })] });
   for (const command of basicCommands()) shell.register(command);
   return { shell, subscriptions };
 }
@@ -116,7 +116,7 @@ test("trap does not subscribe to native process-global signals", async context =
 });
 
 test("a supplied signal catalog is a complete explicit virtual profile", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [trapExtension({ signalNames: { SIGVIRTUAL: 10 } })] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [trapExtension({ signalNames: { SIGVIRTUAL: 10 } })] });
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("trap ':' VIRTUAL")).exitCode, 0);
   const absent = await shell.exec("trap ':' TERM");

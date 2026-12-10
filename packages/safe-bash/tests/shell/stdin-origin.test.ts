@@ -1,3 +1,6 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import { createNodeRegexProvider } from "../../src/node.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -6,7 +9,7 @@ import type { ByteSource } from "../../src/contracts/index.js";
 import type { ShellExecOptions, ShellInvokeOptions } from "../../src/shell/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createSearchCommands } from "../../src/commands/search/index.js";
-import { Shell, MemoryFileSystem } from "../../src/core.js";
+import { Shell, createMemoryFuseFileSystem } from "../../src/core.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { setup } from "./helpers.js";
 
@@ -72,7 +75,7 @@ for (const [source, expected] of [
 ] satisfies [string, string][]) {
   test(`stdin origin: ${source}`, async () => {
     const { shell, fs } = originSetup();
-    await fs.writeFile("/empty", new Uint8Array());
+    await writeFuseFile(fs, "/empty", new Uint8Array());
     const result = await shell.exec(source, { signal: AbortSignal.timeout(2000) });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, expected);
@@ -120,7 +123,7 @@ test("stdin origin: externally exhausted stream remains explicit", async () => {
 
 test("stdin origin: duplicated descriptors share cursor without changing origin", async () => {
   const { shell, fs } = originSetup();
-  await fs.writeFile("/input", new TextEncoder().encode("first\nsecond\n"));
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("first\nsecond\n"));
   const result = await shell.exec("{ read -r first <&3; say \"$first\"; pass <&4; origin <&3; } 3<input 4<&3");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "first\nsecond\nfalse\n");
@@ -221,20 +224,20 @@ for (const registry of ["custom", "agent"] as const) for (const [source, options
 ] satisfies [string, ShellExecOptions, number, string][]) {
   test(`stdin origin: rg integration ${source} supplied=${options.stdin !== undefined} registry=${registry}`, async context => {
     let shell: Shell;
-    let fs: MemoryFileSystem;
+    let fs: ReturnType<typeof createMemoryFuseFileSystem>;
     if (registry === "agent") {
-      fs = new MemoryFileSystem();
-      shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+      fs = createMemoryFuseFileSystem();
+      shell = new Shell({ fs: fs }).use(agentCommands());
     } else {
       const fixture = setup();
       ({ shell, fs } = fixture);
       for (const command of [...createStandardCommands({ regexExecutor: createNodeRegexProvider() }), ...createSearchCommands({ regexExecutor: createNodeRegexProvider() })]) fixture.commands.register(command);
     }
     context.after(() => shell.dispose());
-    await fs.writeFile("/matched", new TextEncoder().encode("match\n"));
-    await fs.writeFile("/empty", new Uint8Array());
-    await fs.mkdir("/.patterns");
-    await fs.writeFile("/.patterns/patterns", new TextEncoder().encode("match\n"));
+    await writeFuseFile(fs, "/matched", new TextEncoder().encode("match\n"));
+    await writeFuseFile(fs, "/empty", new Uint8Array());
+    await mkdirFusePath(fs, "/.patterns");
+    await writeFuseFile(fs, "/.patterns/patterns", new TextEncoder().encode("match\n"));
     const result = await shell.exec(source, { ...options, signal: AbortSignal.timeout(2000) });
     assert.equal(result.exitCode, expectedCode, result.stderr);
     assert.equal(result.stderr, "");

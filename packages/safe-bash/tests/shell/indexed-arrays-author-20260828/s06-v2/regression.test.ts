@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { parseShell } from "../../../../src/shell/parser.js";
 import { cases, script } from "./cases.js";
 
 for (const entry of cases) {
   test(`S06 control: ${entry.id}`, { timeout: 5000 }, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     const calls: string[][] = [];
     const statuses: string[][] = [];
     shell.register({ name: "__array_value", execute(context) { calls.push([...context.args]); return { exitCode: 0 }; } });

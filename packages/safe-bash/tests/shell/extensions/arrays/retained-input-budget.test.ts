@@ -1,8 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { collectBytes } from "../../../../src/contracts/io.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { inputBufferUsage, prepareBytesInput, prepareFileInput, ShellInput } from "../../../../src/shell/input.js";
 import type { PreparedShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
@@ -56,11 +59,11 @@ test("input retention budget: simultaneous finite inputs have independent allowa
 
 test("input retention budget: simultaneous canonical files keep separate caps and retained buffers", async () => {
   const subject = budgetFixture();
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Buffer.from("first"));
-  await fs.writeFile("/second", Buffer.from("other"));
-  await fs.writeFile("/excess", Buffer.from("excess"));
-  const context = { fs: fs.fuse!, signal: subject.budget.signal, registerCleanup(cleanup: () => void | Promise<void>) { subject.cleanups.push(cleanup); } };
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Buffer.from("first"));
+  await writeFuseFile(fs, "/second", Buffer.from("other"));
+  await writeFuseFile(fs, "/excess", Buffer.from("excess"));
+  const context = { fs: fs, signal: subject.budget.signal, registerCleanup(cleanup: () => void | Promise<void>) { subject.cleanups.push(cleanup); } };
   try {
     const first = await prepareFileInput(context, "/first", subject.budget);
     const second = await prepareFileInput(context, "/second", subject.budget);
@@ -132,9 +135,9 @@ for (const reason of [false, null, 0, ""]) test(`input retention budget: live fi
 
 for (const size of [0, 1, 5, 65_537]) test(`input retention budget: canonical cap ${size} bounds native reads and owned bytes`, async context => {
   const subject = budgetFixture(size);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new Uint8Array(size));
-  const core = fs.fuse!, read = core.read;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new Uint8Array(size));
+  const core = fs, read = core.read;
   const requests: number[] = [];
   context.mock.method(core, "read", async (...args: Parameters<typeof read>) => {
     requests.push(args[3]);
@@ -155,7 +158,7 @@ for (const size of [0, 1, 5, 65_537]) test(`input retention budget: canonical ca
     assert.equal(consumed, size);
     assert.ok(requests.length > 0);
     assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });
-    await fs.appendFile("/input", Uint8Array.of(1));
+    await writeFuseFile(fs, "/input", Uint8Array.of(1), {flag:'a'});
     await assert.rejects(iterator.next(), error => error instanceof FsError && error.code === "EFBIG");
     assert.deepEqual(inputBufferUsage(subject.budget), { bytes: 0, buffers: 0 });
   } finally { await subject.close(prepared); }
@@ -198,16 +201,16 @@ for (const reason of [false, null, 0, ""]) test(`input retention budget: allocat
 
 for (const reason of [false, null, 0, ""]) test(`input retention budget: canonical cancellation drains native reads before closing ${JSON.stringify(reason)}`, { timeout: 1500 }, async () => {
   const subject = budgetFixture();
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Uint8Array.of(255, 10));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Uint8Array.of(255, 10));
   let entered!: () => void, release!: () => void;
   const admitted = new Promise<void>(resolve => { entered = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
   let closes = 0;
-  const core = fs.fuse!, read = core.read, releaseFile = core.release;
+  const core = fs, read = core.read, releaseFile = core.release;
   core.read = async (...args) => { entered(); await gate; return read(...args); };
   core.release = async (...args) => { closes++; await releaseFile(...args); };
-  const prepared = await prepareFileInput({ fs: fs.fuse!, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
+  const prepared = await prepareFileInput({ fs: fs, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
   const reading = prepared.source[Symbol.asyncIterator]().next();
   const rejected = assert.rejects(reading, error => Object.is(error, reason));
   try {
@@ -259,11 +262,11 @@ test("input retention budget: oversized finite input is rejected before its owne
 
 test("input retention budget: canonical file transport buffer does not exhaust expansion values", { timeout: 1500 }, async () => {
   const subject = budgetFixture();
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("éé\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("éé\n"));
   let prepared: PreparedShellInput | undefined;
   try {
-    prepared = await prepareFileInput({ fs: fs.fuse!, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
+    prepared = await prepareFileInput({ fs: fs, signal: subject.budget.signal, registerCleanup(cleanup) { subject.cleanups.push(cleanup); } }, "/input", subject.budget);
     assert.deepEqual(await collectBytes(prepared.source, { maxBytes: 5, signal: subject.budget.signal }), new TextEncoder().encode("éé\n"));
     assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
   } finally { await subject.close(prepared); }

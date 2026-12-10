@@ -1,15 +1,18 @@
+import { mkdirFusePath, setattrFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { FsError } from "../../../../src/contracts/errors.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 
-function setup(execute: (command: ShellExtensionContext) => Promise<number>, fs: FuseFileSystem = createMemoryFileSystem().fuse!, maxInputBytes?: number) {
+function setup(execute: (command: ShellExtensionContext) => Promise<number>, fs: FuseFileSystem = createMemoryFuseFileSystem(), maxInputBytes?: number) {
   const shell = new Shell({ fs, ...(maxInputBytes === undefined ? {} : { limits: { maxInputBytes } }), extensions: [{ name: "source-input-probe", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return shell;
@@ -52,7 +55,7 @@ for (const [label, makeBytes] of [
   ["subarray", () => Uint8Array.of(1, 255, 10, 2).subarray(1, 3)],
 ] as const) test(`Shell finite input owns its admitted bytes before extension startup mutates the caller buffer: ${label}`, async context => {
   const bytes = makeBytes();
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "ownership", create: () => ({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "ownership", create: () => ({
     start() { bytes.fill(65); }, builtins: [{ name: "probe", async execute(command) {
       const lease = command.input.borrow(0);
       const record = await lease.record();
@@ -69,7 +72,7 @@ for (const [label, makeBytes] of [
 
 test("finite public input keeps iterator policy until bounded reads activate shared admission", async context => {
   let executed = false;
-  const shell = setup(async () => { executed = true; return 0; }, createMemoryFileSystem().fuse!, 2);
+  const shell = setup(async () => { executed = true; return 0; }, createMemoryFuseFileSystem(), 2);
   context.after(() => shell.dispose());
   const stdin = Uint8Array.of(1, 2, 3);
   assert.equal((await shell.exec("probe", { stdin })).exitCode, 0);
@@ -97,11 +100,11 @@ for (const script of [
   "probe", "eval probe", ". /script", "source /script", "bash -c probe", "sh -c probe", "bash /script", "/executable",
   "probe <<EOF\npayload\nEOF\n", "probe <<<payload", "(probe)", 'printf "%s" "$(probe)"',
 ]) test(`finite cursor capabilities survive owning and borrowed paths: ${JSON.stringify(script)}`, async context => {
-  const memory = createMemoryFileSystem();
-  const fs = memory.fuse!;
-  await memory.writeFile("/script", Buffer.from("probe\n"));
-  await memory.writeFile("/executable", Buffer.from("#!/bin/bash\nprobe\n"));
-  await memory.chmod("/executable", 0o755);
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
+  await writeFuseFile(memory, "/script", Buffer.from("probe\n"));
+  await writeFuseFile(memory, "/executable", Buffer.from("#!/bin/bash\nprobe\n"));
+  await setattrFusePath(memory, "/executable", { mode: 0o755 });
   let calls = 0;
   const shell = setup(async command => {
     calls++;
@@ -140,10 +143,10 @@ test("stdin-fed interpreter and extension consume one shared finite cursor", asy
 });
 
 for (const path of ["/input", "/dev/looks-special"]) test(`regular descriptor readiness comes from the descriptor, not pathname: ${path}`, async context => {
-  const memory = createMemoryFileSystem();
-  const fs = memory.fuse!;
-  await memory.mkdir("/dev", { recursive: true });
-  await memory.writeFile(path, Buffer.from("one\ntwo\n"));
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
+  await mkdirFusePath(memory, "/dev", { recursive: true });
+  await writeFuseFile(memory, path, Buffer.from("one\ntwo\n"));
   const shell = setup(async command => {
     const first = command.input.borrow(3);
     const alias = command.input.borrow(4);
@@ -165,9 +168,9 @@ for (const path of ["/input", "/dev/looks-special"]) test(`regular descriptor re
 });
 
 test("an empty regular descriptor starts ready and then reports established EOF", async context => {
-  const memory = createMemoryFileSystem();
-  const fs = memory.fuse!;
-  await memory.writeFile("/empty", new Uint8Array());
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
+  await writeFuseFile(memory, "/empty", new Uint8Array());
   const shell = setup(async command => {
     const lease = command.input.borrow(0);
     assert.equal(lease.readiness(), "ready");
@@ -185,13 +188,13 @@ test("an empty regular descriptor starts ready and then reports established EOF"
 });
 
 test("unconsumed redirected descriptor is opened once, never read, and closed once", async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("unused\n"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("unused\n"));
   let opens = 0; let reads = 0; let closes = 0;
-  const fs = intercept(memory.fuse!, {
-    async open(...args) { opens++; return memory.fuse!.open(...args); },
-    async read(...args) { reads++; return memory.fuse!.read(...args); },
-    async release(...args) { closes++; await memory.fuse!.release(...args); },
+  const fs = intercept(memory, {
+    async open(...args) { opens++; return memory.open(...args); },
+    async read(...args) { reads++; return memory.read(...args); },
+    async release(...args) { closes++; await memory.release(...args); },
   });
   const shell = setup(async command => { const lease = command.input.borrow(0); await lease.release(); return 0; }, fs);
   context.after(() => shell.dispose());
@@ -202,10 +205,10 @@ test("unconsumed redirected descriptor is opened once, never read, and closed on
 });
 
 for (const reason of [false, 0, "", null]) test(`a single redirected descriptor close failure retains its identity once: ${String(reason)}`, async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("unused\n"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("unused\n"));
   let closes = 0;
-  const fs = intercept(memory.fuse!, { async release(...args) { closes++; await memory.fuse!.release(...args); throw reason; } });
+  const fs = intercept(memory, { async release(...args) { closes++; await memory.release(...args); throw reason; } });
   const shell = setup(async () => 0, fs);
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("probe </input"), error => Object.is(error, reason));
@@ -213,11 +216,11 @@ for (const reason of [false, 0, "", null]) test(`a single redirected descriptor 
 });
 
 test("distinct redirected descriptors retain separate identical falsey close failures", async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/first", new Uint8Array());
-  await memory.writeFile("/second", new Uint8Array());
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/first", new Uint8Array());
+  await writeFuseFile(memory, "/second", new Uint8Array());
   const closed: string[] = [];
-  const core = memory.fuse!;
+  const core = memory;
   const first = await core.lookup(core.root, new TextEncoder().encode("first"));
   const fs = intercept(core, { async release(ino, handle) {
     closed.push(ino === first.ino ? "/first" : "/second");
@@ -236,9 +239,9 @@ test("distinct redirected descriptors retain separate identical falsey close fai
 });
 
 test("descriptor metadata allows character deadlines without inventing readiness or trusting size", async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/ordinary", Buffer.from("record\n"));
-  const fs = intercept(memory.fuse!, {
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/ordinary", Buffer.from("record\n"));
+  const fs = intercept(memory, {
     async fileInfo() { return { seekable: false }; },
     async probeRead() { return "unknown"; },
   });
@@ -257,13 +260,13 @@ test("descriptor metadata allows character deadlines without inventing readiness
 });
 
 test("native files without seekability metadata remain unknown and refuse deadlines before consumption", async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("line\n"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("line\n"));
   let reads = 0;
-  const fs = intercept(memory.fuse!, {
+  const fs = intercept(memory, {
     async fileInfo() { throw new FsError("ENOTSUP"); },
     async probeRead() { return "unknown"; },
-    async read(...args) { reads++; return memory.fuse!.read(...args); },
+    async read(...args) { reads++; return memory.read(...args); },
   });
   const shell = setup(async command => {
     const lease = command.input.borrow(0);
@@ -306,10 +309,10 @@ test("pipeline readiness is nonconsuming and positive reads use its stream capab
 });
 
 for (const target of ["probe", "/executable"]) for (const mode of ["inherit", "explicit", "opaque"] as const) test(`command invocation replacement preserves owned cursors but not opaque provenance: ${target}, ${mode}`, async context => {
-  const memory = createMemoryFileSystem();
-  const fs = memory.fuse!;
-  await memory.writeFile("/executable", Buffer.from("#!/bin/bash\nprobe\n"));
-  await memory.chmod("/executable", 0o755);
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
+  await writeFuseFile(memory, "/executable", Buffer.from("#!/bin/bash\nprobe\n"));
+  await setattrFusePath(memory, "/executable", { mode: 0o755 });
   const shell = setup(async command => {
     const lease = command.input.borrow(0);
     assert.equal(lease.readiness(), mode === "opaque" ? "unknown" : "ready");
@@ -330,16 +333,16 @@ for (const target of ["probe", "/executable"]) for (const mode of ["inherit", "e
 });
 
 for (const reason of [false, 0, "", null]) test(`late redirected descriptor acquisition drains and closes after root cancellation: ${String(reason)}`, async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("payload\n"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("payload\n"));
   const controller = new AbortController();
   let finish!: () => void;
   const gate = new Promise<void>(resolve => { finish = resolve; });
   let opens = 0; let closes = 0; let reads = 0;
-  const fs = intercept(memory.fuse!, {
-    async open(...args) { opens++; const handle = await memory.fuse!.open(...args); await gate; return handle; },
-    async read(...args) { reads++; return memory.fuse!.read(...args); },
-    async release(...args) { closes++; await memory.fuse!.release(...args); },
+  const fs = intercept(memory, {
+    async open(...args) { opens++; const handle = await memory.open(...args); await gate; return handle; },
+    async read(...args) { reads++; return memory.read(...args); },
+    async release(...args) { closes++; await memory.release(...args); },
   });
   const shell = setup(async command => {
     const lease = command.input.borrow(0);

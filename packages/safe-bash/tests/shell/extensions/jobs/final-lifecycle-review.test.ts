@@ -1,7 +1,10 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
@@ -18,7 +21,7 @@ for (const alias of [false, true]) {
     const captured = deferred();
     const parent = deferred();
     const controller = new AbortController();
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const owned: { shell?: Shell; execution?: Promise<unknown> } = {};
     let active = 0;
     let cleaned = 0;
@@ -32,7 +35,7 @@ for (const alias of [false, true]) {
       assert.equal(active, 0);
       assert.equal(cleaned, 1);
     });
-    const shell = owned.shell = new Shell({ fs: fs.fuse!, extensions: [jobsExtension()], limits: { maxWallClockMs: 1000, maxOutputBytes: 65536 } });
+    const shell = owned.shell = new Shell({ fs: fs, extensions: [jobsExtension()], limits: { maxWallClockMs: 1000, maxOutputBytes: 65536 } });
     for (const command of basicCommands()) shell.register(command);
     shell.register({ name: "review_hold", async execute(invocation) {
       let admitted = false;
@@ -78,7 +81,7 @@ for (const alias of [false, true]) {
     assert.equal(actual.exitCode, 0);
     assert.equal(actual.stderr, "");
     assert.equal(actual.stdout, alias ? "<CAPTUREALIAS>" : "<CAPTURE>");
-    assert.deepEqual(await fs.readFile("/output"), new TextEncoder().encode("FILE"));
+    assert.deepEqual(await readFuseFile(fs, "/output"), new TextEncoder().encode("FILE"));
     assert.equal(active, 0);
     assert.equal(cleaned, 1);
   });

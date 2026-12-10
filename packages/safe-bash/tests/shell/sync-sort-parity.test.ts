@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { textCommands } from "../../src/commands/text.js";
@@ -28,7 +28,7 @@ const cases = [
 for (const [input, flags, expected] of cases) {
   for (const loop of [undefined, "for i in 1", "for ((i=0;i<1;i++))"]) {
     test(`sort ${flags} on ${input}: ${loop ?? "direct"}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...textCommands()]) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...textCommands()]) });
       try {
         const pipeline = `printf '${input}' | sort ${flags}`;
         const result = await shell.exec(loop ? `${loop}; do x=$(${pipeline}); done; printf '%s\\n' "$x"` : pipeline);

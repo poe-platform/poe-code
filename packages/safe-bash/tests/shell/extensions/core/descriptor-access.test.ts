@@ -1,14 +1,16 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>) {
-  const fs = createMemoryFileSystem();
-  return { fs, shell: new Shell({ fs: fs.fuse!, extensions: [{ name: "descriptor-review", create: () => ({ builtins: [{ name: "inspectfd", execute }] }) }] }) };
+  const fs = createMemoryFuseFileSystem();
+  return { fs, shell: new Shell({ fs: fs, extensions: [{ name: "descriptor-review", create: () => ({ builtins: [{ name: "inspectfd", execute }] }) }] }) };
 }
 
 function openValidation(input: ShellExtensionContext["input"]): (descriptor: number) => void {
@@ -60,7 +62,7 @@ for (const entry of [
     return 0;
   });
   context.after(() => subject.shell.dispose());
-  await subject.fs.writeFile("/input", Uint8Array.of(255, 0, 10));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(255, 0, 10));
   const result = await subject.shell.exec(entry.script, { stdin: Uint8Array.of(255, 0, 10) });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");

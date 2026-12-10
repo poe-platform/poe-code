@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setup } from "./helpers.js";
@@ -45,7 +47,7 @@ for (const clear of ["a=()", "unset a"]) {
   test(`mapfile refill replaces mutated recycled slots after ${clear}`, async context => {
     const { shell, fs } = setup();
     context.after(() => shell.dispose());
-    await fs.writeFile("/lines", new TextEncoder().encode("alpha\nbeta\n"));
+    await writeFuseFile(fs, "/lines", new TextEncoder().encode("alpha\nbeta\n"));
     const result = await shell.exec(`for ((i=0;i<2;i++)); do mapfile -t a < /lines; done; a[1]=changed; ${clear}; for ((i=0;i<2;i++)); do mapfile -t a < /lines; done; say "\${a[*]}"`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "alpha beta\n");

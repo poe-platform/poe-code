@@ -1,3 +1,4 @@
+import { reconstructPreFuseFixture } from "../../fuse-fixture-revision.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -22,7 +23,7 @@ assert.equal(reference.oracle.executableSHA256, "a0cfc1af0ff50f6b6e67c638979e260
 assert.equal(reference.records.length, 31);
 assert.equal(new Set(reference.records.map(record => record.name)).size, 31);
 for (const fixture of reference.fixtures) {
-  assert.equal(createHash("sha256").update(readFileSync(new URL(fixture.file, import.meta.url))).digest("hex"), fixture.sha256);
+  assert.equal(createHash("sha256").update(reconstructPreFuseFixture(`extensions/core/${fixture.file}`, readFileSync(new URL(fixture.file, import.meta.url)))).digest("hex"), fixture.sha256);
 }
 
 export function primaryReference(name: string, script: string, options: { stdin?: boolean; name?: string; argv0?: string } = {}) {

@@ -1,7 +1,10 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { Shell, ShellLimitError, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, ShellLimitError, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { expandBraces } from "../../src/shell/brace-expansion.js";
 import { Budget, resolveLimits } from "../../src/shell/runtime.js";
 
@@ -130,10 +133,10 @@ assert.ok(Number.isInteger(bashMajor) && bashMajor > 0, `Invalid Bash version: $
 
 for (const [name, source, nativeArguments] of cases) {
   test(`brace expansion differential: ${name}`, async context => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/dev");
-    await fs.writeFile("/dev/null", new Uint8Array());
-    const shell = new Shell({ fs: fs.fuse!, env: environment }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/dev");
+    await writeFuseFile(fs, "/dev/null", new Uint8Array());
+    const shell = new Shell({ fs: fs, env: environment }).use(agentCommands());
     context.after(() => shell.dispose());
     const actual = await shell.exec(source);
     const observed = { stdout: Buffer.from(actual.stdoutBytes).toString("hex"), stderr: Buffer.from(actual.stderrBytes).toString("hex"), exitCode: actual.exitCode };
@@ -153,9 +156,9 @@ for (const [name, source, nativeArguments] of cases) {
 for (const invocation of ["bash /body", "/body", ". /body"] as const) {
   test(`brace expansion differential: VFS script through ${invocation}`, async context => {
     const body = String.raw`printf '<%s>\n' {a,b}; set +B; printf '<%s>\n' {1..3}`;
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/body", Buffer.from(`#!/bin/bash\n${body}\n`), { mode: 0o755 });
-    const shell = new Shell({ fs: fs.fuse!, env: environment }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/body", Buffer.from(`#!/bin/bash\n${body}\n`), { mode: 0o755 });
+    const shell = new Shell({ fs: fs, env: environment }).use(agentCommands());
     context.after(() => shell.dispose());
     const expected = native(`${invocation === ". /body" ? body : `( ${body} )`}; printf '<%s>\\n' {x,y}`);
     const actual = await shell.exec(`${invocation}; printf '<%s>\\n' {x,y}`);
@@ -164,7 +167,7 @@ for (const invocation of ["bash /body", "/body", ". /body"] as const) {
 }
 
 test("brace expansion respects small field admission before command effects", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   let calls = 0;
   shell.register({ name: "observe", execute() { calls++; return { exitCode: 0 }; } });
@@ -175,7 +178,7 @@ test("brace expansion respects small field admission before command effects", as
 });
 
 test("brace expansion accounts for repeated prefix bytes before command effects", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   let calls = 0;
   shell.register({ name: "observe", execute() { calls++; return { exitCode: 0 }; } });
@@ -184,7 +187,7 @@ test("brace expansion accounts for repeated prefix bytes before command effects"
 });
 
 test("brace expansion preserves cancellation during a duplicated substitution", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const controller = new AbortController();
   const reason = new Error("brace-substitution-cancel");

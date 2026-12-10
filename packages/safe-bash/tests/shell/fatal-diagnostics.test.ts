@@ -1,3 +1,5 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -10,7 +12,7 @@ for (const { source, ...expected } of evidence.records) {
     const { shell, fs, commands } = setup();
     for (const command of createStandardCommands()) commands.register(command);
     const result = await shell.exec(source);
-    const files = Object.fromEntries(await Promise.all((await fs.readdir("/")).map(async (entry) => [entry.name, new TextDecoder().decode(await fs.readFile(`/${entry.name}`))])));
+    const files = Object.fromEntries(await Promise.all((await readFuseDirectory(fs, "/")).map(async (entry) => [new TextDecoder().decode(entry.name), new TextDecoder().decode(await readFuseFile(fs, `/${new TextDecoder().decode(entry.name)}`))])));
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, files }, expected);
   });
 }

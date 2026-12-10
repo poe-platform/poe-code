@@ -1,3 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createNumfmtCommands } from "../../src/commands/numfmt/index.js";
@@ -11,7 +14,7 @@ import { createTextProgramCommands } from "../../src/commands/text-programs/inde
 import { pasteCommands } from "../../src/commands/paste/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 for (const [environment, posix] of [
   ["unset POSIXLY_CORRECT", false],
@@ -28,11 +31,11 @@ for (const [environment, posix] of [
     ["paste - -s <<< $'A\\nB'", false, "\t"],
   ] as const) {
     test(`paste operand ordering in captures: ${environment}; ${source}`, async context => {
-      const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(pasteCommands());
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs }).use(standardCommands()).use(pasteCommands());
       context.after(() => shell.dispose());
-      await fs.writeFile("/rows", new TextEncoder().encode("A\nB\n"));
-      await fs.writeFile("/-s", new TextEncoder().encode("x\ny\n"));
+      await writeFuseFile(fs, "/rows", new TextEncoder().encode("A\nB\n"));
+      await writeFuseFile(fs, "/-s", new TextEncoder().encode("x\ny\n"));
       const expected = posix || literal ? `A${delimiter}x\nB${delimiter}y\n` : `A${delimiter}B\n`;
       for (const body of [source, `x=$(${source}); printf '%s\\n' "$x"`, `for ((i=0;i<2;i++)); do x=$(${source}); done; printf '%s\\n' "$x"`]) {
         const result = await shell.exec(`${environment}; ${body}`);
@@ -61,7 +64,7 @@ for (const [name, source, expected] of [
     const { shell, commands, fs } = setup();
     context.after(() => shell.dispose());
     for (const command of [...createNumfmtCommands(), ...basicCommands(), ...streamCommands(), ...textCommands(), ...createStreamFormatCommands(), ...createTableTextCommands(), ...createTextProgramCommands()]) commands.register(command, { replace: true });
-    await fs.writeFile("/no_nl.txt", new TextEncoder().encode("a\nb"));
+    await writeFuseFile(fs, "/no_nl.txt", new TextEncoder().encode("a\nb"));
     const direct = await shell.exec(source);
     assert.equal(direct.stdout.trimEnd(), expected.trimEnd());
     for (const prefix of ["", "for ((i=0;i<2;i++)); do "]) {

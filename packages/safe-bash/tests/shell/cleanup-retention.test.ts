@@ -1,10 +1,13 @@
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { CommandResult, InvocationCleanup } from "../../src/contracts/index.js";
 import { InvocationScope, throwCleanupFailures } from "../../src/shell/cleanup.js";
 import { builtInDirectContextExecutors, RESOLVED_EXIT_ZERO } from "../../src/commands/internal.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import type { CommandContext } from "../../src/contracts/index.js";
 import { setup } from "./helpers.js";
 
@@ -58,7 +61,7 @@ for (const [kind, command] of [["redirect", ": >out"], ["pipeline", ": | :"], ["
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
-      if (kind === "redirect") assert.equal((await fs.stat("/out")).size, 0);
+      if (kind === "redirect") assert.equal((await statFusePath(fs, "/out")).size, 0n);
       assert.deepEqual(observed.sample(), { root: 0, all: 0 });
       context.diagnostic(JSON.stringify({ samples, sites }));
       assert.deepEqual(samples.slice(1), [samples[0], samples[0], samples[0]]);
@@ -267,7 +270,7 @@ for (const completion of [{ kind: "normal" }, { kind: "abort", reason: false }, 
     const entered = deferred();
     const release = deferred();
     let settled = false;
-    const core = fs.fuse!, write = core.write!;
+    const core = fs, write = core.write!;
     context.mock.method(core, "write", async (...args: Parameters<typeof write>) => {
       const count = await write(...args);
       entered.resolve();
@@ -293,7 +296,7 @@ for (const completion of [{ kind: "normal" }, { kind: "abort", reason: false }, 
     } finally { release.resolve(); }
     try {
       await checked;
-      assert.equal(Buffer.from(await fs.readFile("/out")).toString("utf8"), "payload\n");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString("utf8"), "payload\n");
       assert.deepEqual(observed.sample(), { root: 0, all: 0 });
     } finally { await shell.dispose(); }
   });
@@ -331,7 +334,7 @@ for (const reason of [false, null]) {
 }
 
 for (const outcome of ["promise", "reject", "throw", "signal"] as const) test(`fast single command releases context after ${outcome}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   const commands = shell.commands;
   let captured: CommandContext | undefined;
   const execute = (command: CommandContext) => {
@@ -357,7 +360,7 @@ for (const outcome of ["promise", "reject", "throw", "signal"] as const) test(`f
 });
 
 test("cancelled fast command keeps its context until late command work settles", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   const caller = new AbortController();
   const entered = deferred(), release = deferred();
   let captured: CommandContext | undefined;

@@ -1,12 +1,15 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { bashExecutable, modernBashSkip } from "../helpers/bash-oracle.js";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
 const names = ["allexport", "braceexpand", "errexit", "noclobber", "noexec", "noglob", "nounset", "pipefail"];
 test("xtrace includes conditions, arithmetic, for iterations and case selection", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("set -x; x=1; [[ $x == 1 ]]; (( x++ )); for i in a b; do :; done; case $x in 2) :;; esac");
   assert.equal(result.stdout, "");
@@ -23,9 +26,9 @@ for (const source of [
   "bash -euxo pipefail -c 'echo hello; echo world'",
   "bash -x /trace.sh",
 ]) test(`xtrace: ${source}`, async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/trace.sh", new TextEncoder().encode("echo hello; echo world"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/trace.sh", new TextEncoder().encode("echo hello; echo world"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(source);
   assert.equal(result.exitCode, 0);
@@ -34,7 +37,7 @@ for (const source of [
 });
 
 test("xtrace expands arguments, traces assignments and redirects, and can be disabled", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`set -x; VALUE='hello world'; echo "$VALUE" 2>/trace; set +o xtrace; echo quiet; cat /trace`);
   assert.equal(result.exitCode, 0);
@@ -43,7 +46,7 @@ test("xtrace expands arguments, traces assignments and redirects, and can be dis
 });
 
 test("xtrace uses PS4 and restores local options", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`PS4='trace: '; f() { local -; set -x; echo inside; }; f; echo outside; set -x; echo "$-"; set +x; [[ -o xtrace ]]`);
   assert.equal(result.exitCode, 1);
@@ -70,7 +73,7 @@ for (const source of [
   `set -x; echo hello 2>&-; echo after`,
   `unset PS4; set -x; echo hello; (echo subshell)`,
 ]) test(`xtrace matches Bash: ${source}`, { skip: modernBashSkip }, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const expected = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
   assert.ifError(expected.error);
@@ -79,7 +82,7 @@ for (const source of [
 });
 
 test("PS4 expansion failures do not prevent command execution", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`PS4='\${MISSING} '; set -ux; echo hi; echo bye`);
   assert.equal(result.exitCode, 0);
@@ -88,11 +91,11 @@ test("PS4 expansion failures do not prevent command execution", async context =>
 });
 for (const command of ["bash", "sh"]) for (const [name, flag] of [["allexport", "a"], ["noglob", "f"], ["noclobber", "C"], ["errexit", "e"], ["nounset", "u"], ["braceexpand", "B"], ["pipefail", undefined]] as const) {
   for (const mode of ["string", "stdin", "file"]) test(`${command} ${name} via ${mode}`, async context => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     context.after(() => shell.dispose());
     const source = `[[ -o ${name} ]]; printf '%s' "$?"`;
-    await fs.writeFile("/script", new TextEncoder().encode(source));
+    await writeFuseFile(fs, "/script", new TextEncoder().encode(source));
     const invoke = (options: string) => mode === "string" ? `${command} ${options} -c '${source}'` : mode === "file" ? `${command} ${options} /script` : `printf '%s' '${source}' | ${command} ${options} -s`;
     for (const options of [`-o ${name}`, ...(flag ? [`-${flag}`] : [])]) {
       assert.equal((await shell.exec(invoke(options))).stdout, "0");
@@ -104,7 +107,7 @@ for (const command of ["bash", "sh"]) for (const [name, flag] of [["allexport", 
   });
 }
 test("shopt exposes the complete set namespace", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const listed = await shell.exec("shopt -op");
   for (const name of names) assert.ok(listed.stdout.includes(`o ${name}\n`));
@@ -114,7 +117,7 @@ test("shopt exposes the complete set namespace", async context => {
   assert.equal(changed.stderr, "");
 });
 test("invocation options affect execution", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("bash -o errexit -c 'false; echo bad'")).exitCode, 1);
   assert.equal((await shell.exec("bash -o pipefail -c 'false | true'")).exitCode, 1);

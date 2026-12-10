@@ -1,14 +1,17 @@
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { FsError, type FsOptions } from "../../src/contracts/index.js";
 import type { FuseDirectoryEntry } from "@poe-code/safe-fs";
 import { ShellLimitError } from "../../src/shell/index.js";
 
 function probingFileSystem(probe: (method: string, path: string, options?: FsOptions) => void) {
-  const fs = new MemoryFileSystem();
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
   const getpath = core.getpath!, lookup = core.lookup, opendir = core.opendir, access = core.access!;
   const paths = new Map([[core.root, "/"]]);
   const pathOf = async (ino: Parameters<typeof getpath>[0]) => paths.get(ino) ?? new TextDecoder().decode((await getpath(ino)).bytes());
@@ -38,7 +41,7 @@ test("unquoted URL glob retains its original argument when colon pathname probes
       throw new FsError("EINVAL", { path, syscall: method });
     }
   });
-  const { shell } = setup({ fs: fs.fuse! });
+  const { shell } = setup({ fs: fs });
   const url = "https://browser-test.example/page?size=2";
   try {
     const result = await shell.exec(`args ${url}`);
@@ -76,9 +79,9 @@ for (const { name, pattern, method: rejectedMethod } of invalidProbeCases) {
           throw new FsError(code, { path, syscall: method, message: "probe rejected" });
         }
       });
-      await fs.mkdir("/work/bad:", { recursive: true });
-      await fs.writeFile("/work/bad:/leaf1", new Uint8Array());
-      const { shell } = setup({ fs: fs.fuse!, cwd: "/work" });
+      await mkdirFusePath(fs, "/work/bad:", { recursive: true });
+      await writeFuseFile(fs, "/work/bad:/leaf1", new Uint8Array());
+      const { shell } = setup({ fs: fs, cwd: "/work" });
       try {
         const result = await shell.exec(`shopt -s globstar; args ${pattern}`);
         assert(probes > 0);
@@ -107,9 +110,9 @@ for (const { name, pattern, method: rejectedMethod } of invalidProbeCases) {
           throw new FsError("EINVAL", { path, syscall: method });
         }
       });
-      await fs.mkdir("/work/bad:", { recursive: true });
-      await fs.writeFile("/work/bad:/leaf1", new Uint8Array());
-      const { shell } = setup({ fs: fs.fuse!, cwd: "/work" });
+      await mkdirFusePath(fs, "/work/bad:", { recursive: true });
+      await writeFuseFile(fs, "/work/bad:/leaf1", new Uint8Array());
+      const { shell } = setup({ fs: fs, cwd: "/work" });
       let commands = 0;
       shell.use(async (context, next) => { if (context.command === "args") commands++; return next(); });
       try {
@@ -129,15 +132,15 @@ test("unmatched expansion does not relax actual file access restrictions", async
       throw new FsError("EINVAL", { path, syscall: method, message: "restricted pathname" });
     }
   });
-  await fs.writeFile("/bad:", new TextEncoder().encode("private"));
-  const { shell } = setup({ fs: fs.fuse! });
+  await writeFuseFile(fs, "/bad:", new TextEncoder().encode("private"));
+  const { shell } = setup({ fs: fs });
   try {
     const result = await shell.exec("pass < 'bad:'");
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert(result.stderr.includes("restricted pathname"), result.stderr);
     assert(rejected.length > 0);
-    await assert.rejects(fs.fuse!.lookup(fs.fuse!.root, new TextEncoder().encode("bad:"), { signal: new AbortController().signal }), error => error instanceof FsError && error.code === "EINVAL");
+    await assert.rejects(fs.lookup(fs.root, new TextEncoder().encode("bad:"), { signal: new AbortController().signal }), error => error instanceof FsError && error.code === "EINVAL");
   } finally { await shell.dispose(); }
 });
 
@@ -158,14 +161,14 @@ for (const { name, pattern, method: rejectedMethod, sibling } of siblingProbeCas
       const fs = probingFileSystem((method, path) => {
         if (method === rejectedMethod && path === "/work/bad:") { probes++; throw reason; }
       });
-      await fs.mkdir("/work/bad:", { recursive: true });
-      await fs.writeFile("/work/bad:/leaf1", new Uint8Array());
-      if (sibling.endsWith("/")) await fs.mkdir(`/work/${sibling}`, { recursive: true });
+      await mkdirFusePath(fs, "/work/bad:", { recursive: true });
+      await writeFuseFile(fs, "/work/bad:/leaf1", new Uint8Array());
+      if (sibling.endsWith("/")) await mkdirFusePath(fs, `/work/${sibling}`, { recursive: true });
       else {
-        await fs.mkdir(`/work/${sibling.slice(0, sibling.lastIndexOf("/") + 1)}`, { recursive: true });
-        await fs.writeFile(`/work/${sibling}`, new Uint8Array());
+        await mkdirFusePath(fs, `/work/${sibling.slice(0, sibling.lastIndexOf("/") + 1)}`, { recursive: true });
+        await writeFuseFile(fs, `/work/${sibling}`, new Uint8Array());
       }
-      const { shell } = setup({ fs: fs.fuse!, cwd: "/work" });
+      const { shell } = setup({ fs: fs, cwd: "/work" });
       try {
         const result = await shell.exec(`shopt -s globstar; args ${pattern}`);
         assert(probes > 0);
@@ -186,9 +189,9 @@ for (const { name, pattern, method: rejectedMethod } of invalidProbeCases) {
       const fs = probingFileSystem((method, path) => {
         if (method === rejectedMethod && path === "/work/bad:") { probes++; throw reason; }
       });
-      await fs.mkdir("/work/bad:", { recursive: true });
-      await fs.writeFile("/work/bad:/leaf1", new Uint8Array());
-      const { shell } = setup({ fs: fs.fuse!, cwd: "/work", onInternalError(error) { seen.push(error); } });
+      await mkdirFusePath(fs, "/work/bad:", { recursive: true });
+      await writeFuseFile(fs, "/work/bad:/leaf1", new Uint8Array());
+      const { shell } = setup({ fs: fs, cwd: "/work", onInternalError(error) { seen.push(error); } });
       shell.use(async (context, next) => { if (context.command === "args") commands++; return next(); });
       try {
         const result = await shell.exec(`shopt -s globstar; args ${pattern}`);
@@ -215,9 +218,9 @@ for (const { name, pattern, method: rejectedMethod } of invalidProbeCases) {
           throw { code: "EINVAL" };
         }
       });
-      await fs.mkdir("/work/bad:", { recursive: true });
-      await fs.writeFile("/work/bad:/leaf1", new Uint8Array());
-      const { shell } = setup({ fs: fs.fuse!, cwd: "/work" });
+      await mkdirFusePath(fs, "/work/bad:", { recursive: true });
+      await writeFuseFile(fs, "/work/bad:/leaf1", new Uint8Array());
+      const { shell } = setup({ fs: fs, cwd: "/work" });
       shell.use(async (context, next) => { if (context.command === "args") commands++; return next(); });
       try {
         await assert.rejects(shell.exec(`shopt -s globstar; args ${pattern}`, { signal: controller.signal }), error => Object.is(error, reason));
@@ -230,8 +233,8 @@ for (const { name, pattern, method: rejectedMethod } of invalidProbeCases) {
 
 test("URL-shaped arguments still glob when real pathname matches exist", async () => {
   const { shell, fs } = setup();
-  await fs.mkdir("/https:/browser-test.example", { recursive: true });
-  await fs.writeFile("/https:/browser-test.example/pageXsize=2", new Uint8Array());
+  await mkdirFusePath(fs, "/https:/browser-test.example", { recursive: true });
+  await writeFuseFile(fs, "/https:/browser-test.example/pageXsize=2", new Uint8Array());
   const url = "https://browser-test.example/page?size=2";
   try {
     const result = await shell.exec(`args ${url} '${url}' "${url}"`);
@@ -246,7 +249,7 @@ test("unmatched URL expansion preserves exact separators, query and fragment byt
   const fs = probingFileSystem((method, path) => {
     if (method === "lookup" && path.includes(":")) { probes.push(path); throw { code: "EINVAL" }; }
   });
-  const { shell } = setup({ fs: fs.fuse! });
+  const { shell } = setup({ fs: fs });
   const urls = ["https://browser-test.example//page?size=2%20two#part", "https://browser-test.example/page[12]?size=2"];
   try {
     const result = await shell.exec(`args ${urls.join(" ")}`);
@@ -266,11 +269,11 @@ for (const pattern of ["bad?", "**/bad?"]) test(`invalid nonmatch cannot bypass 
       throw new FsError("EINVAL", { path, syscall: method, message: "read access refused" });
     }
   });
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/bad:", new Uint8Array());
-  await fs.mkdir(`/work/${pattern.includes("/") ? "**" : "."}`, { recursive: true });
-  await fs.writeFile(`/work/${pattern}`, new Uint8Array());
-  const { shell } = setup({ fs: fs.fuse!, cwd: "/work" });
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/bad:", new Uint8Array());
+  await mkdirFusePath(fs, `/work/${pattern.includes("/") ? "**" : "."}`, { recursive: true });
+  await writeFuseFile(fs, `/work/${pattern}`, new Uint8Array());
+  const { shell } = setup({ fs: fs, cwd: "/work" });
   try {
     const result = await shell.exec(`shopt -s globstar; pass < ${pattern}`);
     assert.equal(result.exitCode, 1);
@@ -282,8 +285,8 @@ for (const pattern of ["bad?", "**/bad?"]) test(`invalid nonmatch cannot bypass 
 
 async function fixture() {
   const result = setup({ cwd: "/tree" });
-  for (const directory of ["/tree/a/b", "/tree/.hidden/deep"]) await result.fs.mkdir(directory, { recursive: true });
-  for (const path of ["/tree/root.txt", "/tree/a/one.txt", "/tree/a/b/two.txt", "/tree/.hidden/deep/secret.txt"]) await result.fs.writeFile(path, new Uint8Array());
+  for (const directory of ["/tree/a/b", "/tree/.hidden/deep"]) await mkdirFusePath(result.fs, directory, { recursive: true });
+  for (const path of ["/tree/root.txt", "/tree/a/one.txt", "/tree/a/b/two.txt", "/tree/.hidden/deep/secret.txt"]) await writeFuseFile(result.fs, path, new Uint8Array());
   return result;
 }
 
@@ -317,8 +320,8 @@ test("globstar honors quoting, unmatched patterns, absolute paths and dotglob", 
 
 for (const prefix of ["'a*'", "a\\*"]) test(`globstar preserves a literal wildcard prefix: ${prefix}`, async () => {
   const { shell, fs } = await fixture();
-  await fs.mkdir("/tree/a*/b", { recursive: true });
-  await fs.writeFile("/tree/a*/b/x", new Uint8Array());
+  await mkdirFusePath(fs, "/tree/a*/b", { recursive: true });
+  await writeFuseFile(fs, "/tree/a*/b/x", new Uint8Array());
   try {
     const result = await shell.exec(`shopt -s globstar; args ${prefix}/**`);
     assert.equal(result.stderr, "");
@@ -328,9 +331,9 @@ for (const prefix of ["'a*'", "a\\*"]) test(`globstar preserves a literal wildca
 
 test("globstar lists symlinks without recursively following them", async () => {
   const { shell, fs } = await fixture();
-  await fs.symlink("a", "/tree/alias");
-  await fs.symlink("..", "/tree/a/loop");
-  await fs.symlink("missing", "/tree/dangling");
+  await symlinkFusePath(fs, "a", "/tree/alias");
+  await symlinkFusePath(fs, "..", "/tree/a/loop");
+  await symlinkFusePath(fs, "missing", "/tree/dangling");
   try {
     const result = await shell.exec("shopt -s globstar; args **");
     assert.equal(result.stderr, "");
@@ -367,12 +370,12 @@ const oracleCases: readonly [string, string[]][] = [
 ];
 for (const [pattern, expected] of oracleCases) test(`GNU Bash 5.2.37 globstar oracle: ${pattern}`, async () => {
   const { shell, fs } = await fixture();
-  await fs.mkdir("/tree/a/b/deep");
-  await fs.mkdir("/tree/empty");
-  await fs.writeFile("/tree/a/b/deep/three.txt", new Uint8Array());
-  await fs.symlink("b", "/tree/a/link");
-  await fs.symlink("a", "/tree/alias");
-  await fs.symlink("missing", "/tree/dangling");
+  await mkdirFusePath(fs, "/tree/a/b/deep");
+  await mkdirFusePath(fs, "/tree/empty");
+  await writeFuseFile(fs, "/tree/a/b/deep/three.txt", new Uint8Array());
+  await symlinkFusePath(fs, "b", "/tree/a/link");
+  await symlinkFusePath(fs, "a", "/tree/alias");
+  await symlinkFusePath(fs, "missing", "/tree/dangling");
   try {
     const result = await shell.exec(`shopt -s globstar; args ${pattern}`);
     assert.equal(result.stderr, "");
@@ -381,16 +384,16 @@ for (const [pattern, expected] of oracleCases) test(`GNU Bash 5.2.37 globstar or
 });
 
 test("globstar bounds directory admission before reading oversized provider entries", async () => {
-  const fs = new MemoryFileSystem();
-  fs.fuse!.readdir = async (_ino, _dh, _offset, maximum, options) => {
+  const fs = createMemoryFuseFileSystem();
+  fs.readdir = async (_ino, _dh, _offset, maximum, options) => {
     assert.ok(maximum <= 100_000);
     assert(options?.signal);
     const entries = new Array<FuseDirectoryEntry>(maximum + 1);
     Object.defineProperty(entries, 0, { get() { assert.fail("oversized entries must not be read"); } });
     return { entries, eof: true };
   };
-  await fs.mkdir("/work");
-  const { shell } = setup({ fs: fs.fuse!, cwd: "/work", limits: { maxGlobstarEntries: 100_000 } });
+  await mkdirFusePath(fs, "/work");
+  const { shell } = setup({ fs: fs, cwd: "/work", limits: { maxGlobstarEntries: 100_000 } });
   try {
     const result = await shell.exec("shopt -s globstar; args **");
     assert.equal(result.exitCode, 1);
@@ -401,13 +404,13 @@ test("globstar bounds directory admission before reading oversized provider entr
 
 test("a provider's directory admission refusal terminates traversal with its original error", async () => {
   const reason = new FsError("EFBIG", { syscall: "readdir", message: "directory entry limit exceeded" });
-  const fs = new MemoryFileSystem();
-  fs.fuse!.readdir = async (_ino, _dh, _offset, maximum) => {
+  const fs = createMemoryFuseFileSystem();
+  fs.readdir = async (_ino, _dh, _offset, maximum) => {
     assert.ok(maximum <= 100_000);
     throw reason;
   };
-  await fs.mkdir("/work");
-  const { shell } = setup({ fs: fs.fuse!, cwd: "/work", limits: { maxGlobstarEntries: 100_000 } });
+  await mkdirFusePath(fs, "/work");
+  const { shell } = setup({ fs: fs, cwd: "/work", limits: { maxGlobstarEntries: 100_000 } });
   let effects = 0;
   shell.register({ name: "effect", execute() { effects++; return { exitCode: 0 }; } });
   try {
@@ -417,15 +420,15 @@ test("a provider's directory admission refusal terminates traversal with its ori
 });
 
 test("hidden nonmatches consume invocation-wide entry admission without consuming emitted fields", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let admitted = 0;
-  fs.fuse!.readdir = async (_ino, _dh, offset, maximum) => {
+  fs.readdir = async (_ino, _dh, offset, maximum) => {
     const count = Math.min(maximum, 50_000 - Number(offset));
     admitted += count;
     return { entries: Array.from({ length: count }, (_, index) => ({ name: new TextEncoder().encode(".hidden"), type: "file" as const, nextOffset: offset + BigInt(index + 1) })), eof: Number(offset) + count === 50_000 };
   };
-  await fs.mkdir("/work");
-  const { shell } = setup({ fs: fs.fuse!, cwd: "/work", limits: { maxExpansionFields: 20, maxGlobstarEntries: 100_000 } });
+  await mkdirFusePath(fs, "/work");
+  const { shell } = setup({ fs: fs, cwd: "/work", limits: { maxExpansionFields: 20, maxGlobstarEntries: 100_000 } });
   try {
     await assert.rejects(shell.exec("shopt -s globstar; args **; args **; args **"), error => error instanceof FsError && error.code === "EFBIG");
     assert.ok(admitted > 100_000);
@@ -436,19 +439,19 @@ test("hidden nonmatches consume invocation-wide entry admission without consumin
 });
 
 test("recursive directory depth is independently bounded", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/" + Array.from({ length: 130 }, () => "d").join("/"), { recursive: true });
-  const { shell } = setup({ fs: fs.fuse!, limits: { maxPathComponents: 1000, maxGlobstarDepth: 128 } });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/" + Array.from({ length: 130 }, () => "d").join("/"), { recursive: true });
+  const { shell } = setup({ fs: fs, limits: { maxPathComponents: 1000, maxGlobstarDepth: 128 } });
   try { await assert.rejects(shell.exec("shopt -s globstar; args **/missing"), error => error instanceof FsError && error.message.includes("depth limit")); }
   finally { await shell.dispose(); }
 });
 
 test("files at the admitted recursive directory depth do not add another directory level", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const directory = "/work/" + Array.from({ length: 129 }, () => "d").join("/");
-  await fs.mkdir(directory, { recursive: true });
-  await fs.writeFile(`${directory}/leaf`, new Uint8Array());
-  const { shell } = setup({ fs: fs.fuse!, cwd: "/work", limits: { maxPathComponents: 1000 } });
+  await mkdirFusePath(fs, directory, { recursive: true });
+  await writeFuseFile(fs, `${directory}/leaf`, new Uint8Array());
+  const { shell } = setup({ fs: fs, cwd: "/work", limits: { maxPathComponents: 1000 } });
   try {
     const result = await shell.exec("shopt -s globstar; args **/leaf");
     assert.equal(result.stderr, "");
@@ -457,9 +460,9 @@ test("files at the admitted recursive directory depth do not add another directo
 });
 
 for (const limit of ["maxExpansionFields", "maxExpansionBytes", "maxFileSystemOperations"] as const) test(`recursive globs preserve ${limit}`, async () => {
-  const fs = new MemoryFileSystem();
-  for (let index = 0; index < 40; index++) await fs.writeFile(`/file${index}`, new Uint8Array());
-  const { shell } = setup({ fs: fs.fuse!, limits: { [limit]: limit === "maxExpansionBytes" ? 512 : 10 } });
+  const fs = createMemoryFuseFileSystem();
+  for (let index = 0; index < 40; index++) await writeFuseFile(fs, `/file${index}`, new Uint8Array());
+  const { shell } = setup({ fs: fs, limits: { [limit]: limit === "maxExpansionBytes" ? 512 : 10 } });
   try { await assert.rejects(shell.exec("shopt -s globstar; args **"), error => error instanceof ShellLimitError && error.limit === limit); }
   finally { await shell.dispose(); }
 });
@@ -469,14 +472,14 @@ for (const reason of [false, { cancelled: "globstar" }]) test(`globstar interrup
   let release!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
   const held = new Promise<void>(resolve => { release = resolve; });
-  const fs = new MemoryFileSystem();
-  fs.fuse!.readdir = async (_ino, _dh, _offset, _maximum, options) => {
+  const fs = createMemoryFuseFileSystem();
+  fs.readdir = async (_ino, _dh, _offset, _maximum, options) => {
     assert(options?.signal);
     entered();
     await held;
     return { entries: [{ name: new TextEncoder().encode("late"), type: "file", nextOffset: 1n }], eof: true };
   };
-  const { shell } = setup({ fs: fs.fuse! });
+  const { shell } = setup({ fs: fs });
   const controller = new AbortController();
   let effects = 0;
   shell.register({ name: "effect", execute() { effects++; return { exitCode: 0 }; } });
@@ -495,13 +498,13 @@ test("globstar yields while admitting a single long provider name", async () => 
   const controller = new AbortController();
   const reason = { cancelled: "name scan" };
   const name = "a".repeat(256 * 1024);
-  const fs = new MemoryFileSystem();
-  fs.fuse!.readdir = async () => {
+  const fs = createMemoryFuseFileSystem();
+  fs.readdir = async () => {
     setTimeout(() => controller.abort(reason), 0);
     return { entries: [{ name: new TextEncoder().encode(name), type: "file", nextOffset: 1n }], eof: true };
   };
-  await fs.mkdir("/work");
-  const { shell } = setup({ fs: fs.fuse!, cwd: "/work" });
+  await mkdirFusePath(fs, "/work");
+  const { shell } = setup({ fs: fs, cwd: "/work" });
   try { await assert.rejects(shell.exec("shopt -s globstar; args **", { signal: controller.signal }), error => error === reason); }
   finally { await shell.dispose(); }
 });

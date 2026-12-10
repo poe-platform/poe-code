@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ShellLimitError } from "../../src/shell/index.js";
@@ -9,7 +11,7 @@ import { readExtension } from "../../src/shell/extensions/read/index.js";
 for (const invocation of ["bash /job", "sh /job", "/job"]) test(`background review: script entry ${invocation}`, async () => {
   const { shell, fs } = setup({ extensions: [arraysExtension(), jobsExtension(), readExtension()] });
   try {
-    await fs.writeFile("/job", new TextEncoder().encode('#!/bin/bash\nstatus 7 & p=$!; wait "$p"; say $?\n'), { mode: 0o755 });
+    await writeFuseFile(fs, "/job", new TextEncoder().encode('#!/bin/bash\nstatus 7 & p=$!; wait "$p"; say $?\n'), { mode: 0o755 });
     const result = await shell.exec(invocation);
     assert.equal(result.stdout, "7\n");
     assert.equal(result.stderr, "");

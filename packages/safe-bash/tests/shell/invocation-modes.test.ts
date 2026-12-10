@@ -1,10 +1,13 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import { compileShellProbe } from "../shell-stress/helpers.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import { FsError, toByteSource, writeText } from "../../src/contracts/index.js";
 import type { ByteSource } from "../../src/contracts/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
@@ -48,7 +51,7 @@ test("native-backed errexit invocation consumes source with exact output and no 
     assert.equal(result.stderr, "");
     assert.equal(result.stderrBytes.length, 0);
     assert.equal(reads, readsBefore + 1);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   }
 });
 
@@ -79,7 +82,7 @@ test("supported login and compatibility flags execute supplied source", async ()
 
 test("new modes isolate cwd, variables, function locals, options and exit", async () => {
   const { shell, fs } = setup();
-  await fs.mkdir("/other");
+  await mkdirFusePath(fs, "/other");
   const code = 'args "$0" "${PRIVATE-unset}" "$PUBLIC" "$PREFIX" "$#"; false | true; args "$?"; cd /other; export PUBLIC=child; exit 17';
   const result = await shell.exec(`PRIVATE=secret; export PUBLIC=parent; set -o pipefail; set -- parent; PREFIX=temp sh -c ${quote(code)} child ''; args "$?" "$PWD" "$PUBLIC" "$1" "${'${PREFIX-unset}'}"`);
   assert.equal(result.stdout, '["child","unset","parent","temp","1"]["0"]["17","/","parent","parent","unset"]');
@@ -100,7 +103,7 @@ test("stdin command effects happen before requesting another source chunk", asyn
   const stdin: ByteSource = { async *[Symbol.asyncIterator]() {
     reads++;
     yield Buffer.from("say ready >marker\n");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/marker")), "ready\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/marker")), "ready\n");
     reads++;
     yield Buffer.from("say done\n");
   } };
@@ -133,8 +136,8 @@ test("strict source decoding rejects NUL, invalid UTF-8 and controls without exe
     const result = await shell.exec("bash -s", { stdin });
     assert.equal(result.exitCode, 126, result.stderr);
     assert.match(result.stderr, /binary|UTF-8/u);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/before")), "good\n");
-    await assert.rejects(fs.stat("/after"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/before")), "good\n");
+    await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
   }
 });
 
@@ -170,7 +173,7 @@ test("stdin provenance and invoke byte overrides reach parsed commands", async (
     await context.invoke("bash", ["-c", "origin; pass"], { stdin: toByteSource(Uint8Array.of(0, 255)), stdinIsDefault: true, stdout: { async write(chunk) { bytes.push(...chunk); } } });
     return context.invoke("sh", ["-s"], { stdin: toByteSource("origin\n"), stdinIsDefault: false });
   } });
-  await fs.writeFile("/empty", new Uint8Array());
+  await writeFuseFile(fs, "/empty", new Uint8Array());
   const result = await shell.exec('bash -c origin; delegate; sh -c origin <empty');
   assert.deepEqual(origins, [true, true, false, false]);
   assert.deepEqual(bytes, [0, 255]);
@@ -183,13 +186,13 @@ test("stdin nested invocation inherits descriptor cursor without a new budget", 
   const result = await shell.exec("bash -s 3>out", { stdin: source });
   assert.equal(result.stdout, '["DATA"]["outer","3"]');
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await fs.readFile("/out")).length, 0);
+  assert.equal((await readFuseFile(fs, "/out")).length, 0);
 });
 
 test("PATH respects effective nonexported variables, literal invoke and registry precedence", async () => {
   const { shell, fs, commands } = setup();
-  await fs.mkdir("/bin");
-  await fs.writeFile("/bin/tool", Buffer.from('#!/bin/bash\nargs "$0" "$@" "${PATH-unset}"'), { mode: 0o755 });
+  await mkdirFusePath(fs, "/bin");
+  await writeFuseFile(fs, "/bin/tool", Buffer.from('#!/bin/bash\nargs "$0" "$@" "${PATH-unset}"'), { mode: 0o755 });
   commands.register({ name: "delegate", execute(context) { assert.ok(context.invoke); return context.invoke("tool", ["", "$(bad)"], { env: { PATH: "/bin" } }); } });
   const result = await shell.exec('PATH=/bin; tool first; delegate');
   assert.equal(result.stdout, '["/bin/tool","first","unset"]["/bin/tool","","$(bad)","/bin"]');
@@ -200,16 +203,16 @@ test("PATH respects effective nonexported variables, literal invoke and registry
 
 test("PATH lookup is middleware-authorized and accepts cwd/environment overlays", async () => {
   const { shell, fs } = setup();
-  await fs.mkdir("/other");
-  await fs.writeFile("/other/tool", Buffer.from('#!/bin/bash\nargs "$0" "$PWD"'), { mode: 0o755 });
+  await mkdirFusePath(fs, "/other");
+  await writeFuseFile(fs, "/other/tool", Buffer.from('#!/bin/bash\nargs "$0" "$PWD"'), { mode: 0o755 });
   shell.use(async (context, next) => {
     if (context.command === "deny") return { exitCode: 42 };
     if (context.command === "tool") { context.cwd = "/other"; context.env.PATH = ""; }
     return next();
   });
   let calls = 0;
-  const lookup = fs.fuse!.lookup.bind(fs.fuse!);
-  fs.fuse!.lookup = async (...args) => { calls++; return lookup(...args); };
+  const lookup = fs.lookup.bind(fs);
+  fs.lookup = async (...args) => { calls++; return lookup(...args); };
   assert.equal((await shell.exec("deny")).exitCode, 42);
   assert.equal(calls, 0);
   const result = await shell.exec("tool; pwd");
@@ -219,8 +222,8 @@ test("PATH lookup is middleware-authorized and accepts cwd/environment overlays"
 
 test("PATH rejects unsupported native access and never probes host fallback", async () => {
   const { fs, commands } = setup();
-  await fs.writeFile("/tool", Buffer.from("#!/bin/bash\nsay bad"), { mode: 0o755 });
-  const backend = new Proxy(fs.fuse!, { get(target, property) {
+  await writeFuseFile(fs, "/tool", Buffer.from("#!/bin/bash\nsay bad"), { mode: 0o755 });
+  const backend = new Proxy(fs, { get(target, property) {
     if (property === "access") return async (...args: Parameters<typeof target.access>) => {
       if ((await target.getattr(args[0])).type === "file") throw new FsError("ENOSYS", { message: "execution permissions are not supported" });
       return target.access(...args);
@@ -237,12 +240,12 @@ test("PATH rejects unsupported native access and never probes host fallback", as
 
 test("PATH propagates backend denials and does not try a second readable interpreter", async () => {
   const { shell, fs } = setup();
-  await fs.mkdir("/first");
-  await fs.mkdir("/second");
-  for (const path of ["/first/tool", "/second/tool"]) await fs.writeFile(path, Buffer.from("#!/bin/bash\nsay bad"), { mode: 0o755 });
-  const first = await resolveFusePath(fs.fuse!, "/first/tool");
-  const access = fs.fuse!.access.bind(fs.fuse!);
-  fs.fuse!.access = async (ino, mode, options) => {
+  await mkdirFusePath(fs, "/first");
+  await mkdirFusePath(fs, "/second");
+  for (const path of ["/first/tool", "/second/tool"]) await writeFuseFile(fs, path, Buffer.from("#!/bin/bash\nsay bad"), { mode: 0o755 });
+  const first = await resolveFusePath(fs, "/first/tool");
+  const access = fs.access.bind(fs);
+  fs.access = async (ino, mode, options) => {
     if (ino === first.ino && mode === 5) throw new FsError("EACCES");
     return access(ino, mode, options);
   };

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 
 const sources = [
@@ -47,7 +47,7 @@ for (const body of sources) for (const portable of [false, true]) for (const wra
   const source = wrap(body);
   test(`speculative expansion matches Bash (portable=${portable}): ${source}`, async t => {
     const expected = execFileSync("/bin/bash", ["-c", source], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     t.after(() => shell.dispose());
     const original = globalThis.Buffer;
     try {

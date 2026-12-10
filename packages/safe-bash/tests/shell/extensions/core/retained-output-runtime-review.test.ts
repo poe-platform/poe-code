@@ -1,9 +1,12 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { lstatSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FuseFileSystem, type FuseFileHandle } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle } from "poe-code/safe-fs";
 import { agentCommands } from "../../../../src/index.js";
 import { openCommandFile } from "../../../../src/contracts/filesystem-descriptor.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -78,18 +81,18 @@ for (const fixture of reference.cases) for (const scriptFile of [false, true]) {
     assert.deepEqual(fixture.argv, ["--noprofile", "--norc", "-c", fixture.executedSource, "shell"]);
     assert.equal(fixture.stdinBase64, "");
     assert.equal(fixture.signal, null);
-    const memory = createMemoryFileSystem();
-  const fs = memory.fuse!;
+    const memory = createMemoryFuseFileSystem();
+  const fs = memory;
     const shell = setup(fs);
     context.after(() => shell.dispose());
-    if (scriptFile) await memory.writeFile("/program.sh", Buffer.from(fixture.source));
+    if (scriptFile) await writeFuseFile(memory, "/program.sh", Buffer.from(fixture.source));
     const result = await shell.exec(scriptFile ? "bash /program.sh" : fixture.source);
     assert.equal(result.exitCode, fixture.status);
     assert.deepEqual(Buffer.from(result.stdoutBytes), Buffer.from(fixture.stdoutBase64, "base64"));
     assert.deepEqual(Buffer.from(result.stderrBytes), Buffer.from(fixture.stderrBase64, "base64"));
-    assert.deepEqual((await memory.readdir("/")).filter(entry => entry.name !== "program.sh").map(entry => ({ name: entry.name, type: entry.type })).sort((left, right) => left.name.localeCompare(right.name)), Object.keys(fixture.files).map(entry => ({ name: entry.slice(1), type: "file" })).sort((left, right) => left.name.localeCompare(right.name)));
+    assert.deepEqual((await readFuseDirectory(memory, "/")).filter(entry => new TextDecoder().decode(entry.name) !== "program.sh").map(entry => ({ name: new TextDecoder().decode(entry.name), type: entry.type })).sort((left, right) => left.name.localeCompare(right.name)), Object.keys(fixture.files).map(entry => ({ name: entry.slice(1), type: "file" })).sort((left, right) => left.name.localeCompare(right.name)));
     for (const [path, expected] of Object.entries(fixture.files)) {
-      const bytes = await memory.readFile(path);
+      const bytes = await readFuseFile(memory, path);
       assert.deepEqual(Buffer.from(bytes), Buffer.from(expected.base64, "base64"));
       assert.equal(createHash("sha256").update(bytes).digest("hex"), expected.sha256);
     }
@@ -98,8 +101,8 @@ for (const fixture of reference.cases) for (const scriptFile of [false, true]) {
 
 for (const route of ["forward", "command forward", "bash -c forward", "sh -c forward"]) for (const maximum of [2, 3]) {
   test(`retained output independent middleware and named descriptor share budget ${maximum}: ${route}`, async context => {
-    const memory = createMemoryFileSystem();
-  const fs = memory.fuse!;
+    const memory = createMemoryFuseFileSystem();
+  const fs = memory;
     const shell = setup(fs);
     context.after(() => shell.dispose());
     shell.use(async (command, next) => {
@@ -120,14 +123,14 @@ for (const route of ["forward", "command forward", "bash -c forward", "sh -c for
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
     }
-    assert.deepEqual(await memory.readFile("/out"), maximum === 2 ? Uint8Array.of(97) : Uint8Array.of(97, 99));
-    assert.deepEqual(await memory.readFile("/named"), Uint8Array.of(98));
+    assert.deepEqual(await readFuseFile(memory, "/out"), maximum === 2 ? Uint8Array.of(97) : Uint8Array.of(97, 99));
+    assert.deepEqual(await readFuseFile(memory, "/named"), Uint8Array.of(98));
   });
 }
 
 for (const maximum of [2, 3]) test(`retained output independent middleware replacement cannot bypass budget ${maximum}`, async context => {
-  const memory = createMemoryFileSystem();
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
   const shell = setup(fs);
   const received: Uint8Array[] = [];
   context.after(() => shell.dispose());
@@ -147,28 +150,28 @@ for (const maximum of [2, 3]) test(`retained output independent middleware repla
     assert.equal((await result).exitCode, 0);
     assert.deepEqual(Buffer.concat(received), Buffer.from("abc"));
   }
-  assert.deepEqual(await memory.readFile("/out"), new Uint8Array());
+  assert.deepEqual(await readFuseFile(memory, "/out"), new Uint8Array());
 });
 
 for (const source of ["{ printf a; exit 7; } >out", "f() { printf a; return 7; }; f >out", "for item in a; do { printf a; break; } >out; done", "for item in a; do { printf a; continue; } >out; done"]) {
   test(`retained output independent control flow drains successful finalizer: ${source}`, async context => {
-    const backing = createMemoryFileSystem();
+    const backing = createMemoryFuseFileSystem();
     let closes = 0;
-    const shell = setup(intercept(backing.fuse!, { async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); } }));
+    const shell = setup(intercept(backing, { async release(ino, handle) { closes++; await backing.release(ino, handle); } }));
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.exitCode, source.includes("7") ? 7 : 0);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "");
-    assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(97));
+    assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(97));
     assert.equal(closes, 1);
   });
 }
 
 for (const reason of [undefined, null, false, 0, ""]) test(`retained output independent nonzero status and close failure ${String(reason)}`, async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   let closes = 0;
-  const shell = setup(intercept(backing.fuse!, { async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); throw reason; } }));
+  const shell = setup(intercept(backing, { async release(ino, handle) { closes++; await backing.release(ino, handle); throw reason; } }));
   context.after(() => shell.dispose());
   shell.register({ name: "status7", async execute(command) { await command.stdout.write(Buffer.from("a")); return { exitCode: 7 }; } });
   const result = await shell.exec("status7 >out");
@@ -176,21 +179,21 @@ for (const reason of [undefined, null, false, 0, ""]) test(`retained output inde
   assert.equal(result.stderr, "shell: line 1: internal error\n");
   assert.deepEqual(shell.internalErrors, [reason]);
   assert.equal(result.stdout, "");
-  assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(97));
+  assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(97));
   assert.equal(closes, 1);
 });
 
 for (const reason of [false, 0, "", null]) test(`retained output independent root cancellation during late acquisition ${String(reason)}`, { timeout: 2500 }, async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const entered = deferred();
   const release = deferred();
   const controller = new AbortController();
   let closes = 0;
   let writes = 0;
-  const shell = setup(intercept(backing.fuse!, {
-    async create(...args) { const entry = await backing.fuse!.create!(...args); entered.resolve(); await release.promise; return entry; },
-    async write(...args) { writes++; return backing.fuse!.write!(...args); },
-    async release(...args) { closes++; await backing.fuse!.release(...args); throw new FsError("EIO"); },
+  const shell = setup(intercept(backing, {
+    async create(...args) { const entry = await backing.create!(...args); entered.resolve(); await release.promise; return entry; },
+    async write(...args) { writes++; return backing.write!(...args); },
+    async release(...args) { closes++; await backing.release(...args); throw new FsError("EIO"); },
   }));
   context.after(() => shell.dispose());
   const rejected = assert.rejects(shell.exec("printf a >out", { signal: controller.signal }), error => Object.is(error, reason));
@@ -206,8 +209,8 @@ for (const reason of [false, 0, "", null]) test(`retained output independent roo
 });
 
 test("retained output independent successful command cleanup retains live delivery signal", async context => {
-  const memory = createMemoryFileSystem();
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
   const shell = setup(fs);
   context.after(() => shell.dispose());
   let cleanup = 0;
@@ -219,16 +222,16 @@ test("retained output independent successful command cleanup retains live delive
   const result = await shell.exec("{ writer; writer; } >out");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(cleanup, 2);
-  assert.deepEqual(await memory.readFile("/out"), Uint8Array.of(97, 97));
+  assert.deepEqual(await readFuseFile(memory, "/out"), Uint8Array.of(97, 97));
 });
 
 for (const reason of [undefined, null, false, 0, "", new FsError("EIO", { syscall: "close" }), new FsError("EPIPE", { syscall: "close" })]) {
   test(`retained output independent local pipeline stop cannot hide genuine close failure ${String(reason)}`, { timeout: 2500 }, async context => {
-    const backing = createMemoryFileSystem();
+    const backing = createMemoryFuseFileSystem();
     const entered = deferred();
     let closed = 0;
     let cancelled = false;
-    const shell = setup(intercept(backing.fuse!, { async write(ino, handle, _position, _bytes, forwarded) {
+    const shell = setup(intercept(backing, { async write(ino, handle, _position, _bytes, forwarded) {
           const signal = forwarded!.signal!;
           entered.resolve();
           await new Promise<void>(resolve => {
@@ -239,7 +242,7 @@ for (const reason of [undefined, null, false, 0, "", new FsError("EIO", { syscal
           signal.throwIfAborted();
           return 0;
         },
-    async release(ino, handle) { closed++; await backing.fuse!.release(ino, handle); throw reason; } }));
+    async release(ino, handle) { closed++; await backing.release(ino, handle); throw reason; } }));
     context.after(() => shell.dispose());
     registerClosedPipeProducer(shell, entered.promise, () => { assert.equal(cancelled, false); });
     await assert.rejects(shell.exec("filewriter() { printf a >&3; }; producer 3>out | stop"), error => Object.is(error, reason));
@@ -249,11 +252,11 @@ for (const reason of [undefined, null, false, 0, "", new FsError("EIO", { syscal
 }
 
 for (const reason of [false, 0, "", null]) test(`retained output independent failed diagnostic cannot acknowledge close error ${String(reason)}`, async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const failure = new Error("unreported close");
   let closes = 0;
   let diagnostics = 0;
-  const shell = setup(intercept(backing.fuse!, { async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); throw failure; } }));
+  const shell = setup(intercept(backing, { async release(ino, handle) { closes++; await backing.release(ino, handle); throw failure; } }));
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("printf a >out", { stderr: { async write(bytes) {
     diagnostics++;
@@ -262,46 +265,46 @@ for (const reason of [false, 0, "", null]) test(`retained output independent fai
   } } }), error => error === failure);
   assert.equal(diagnostics, 1);
   assert.equal(closes, 1);
-  assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(97));
+  assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(97));
 });
 
 for (const scriptFile of [false, true]) test(`retained output independent mapped close EPIPE permits continuation, script=${scriptFile}`, async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   let closes = 0;
   const writers = new Set<FuseFileHandle>();
-  const shell = setup(intercept(backing.fuse!, {
-    async create(...args) { const entry = await backing.fuse!.create!(...args); writers.add(entry.fh); return entry; },
+  const shell = setup(intercept(backing, {
+    async create(...args) { const entry = await backing.create!(...args); writers.add(entry.fh); return entry; },
     async release(ino, handle) {
-      await backing.fuse!.release(ino, handle);
+      await backing.release(ino, handle);
       if (writers.delete(handle)) { closes++; throw new FsError("EPIPE", { syscall: "close" }); }
     },
   }));
   context.after(() => shell.dispose());
   const source = "printf a >out; printf 'status:%s' \"$?\"";
-  await backing.writeFile("/program.sh", Buffer.from(source));
+  await writeFuseFile(backing, "/program.sh", Buffer.from(source));
   const result = await shell.exec(scriptFile ? "bash /program.sh" : source);
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "status:141");
   assert.equal(result.stderr, "");
-  assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(97));
+  assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(97));
   assert.equal(closes, 1);
 });
 
 test("retained output independent multiple mapped close failures acknowledge each resource once", async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const failure = new FsError("EIO");
   const closed: string[] = [];
   const names = new Map<FuseFileHandle, string>();
-  const shell = setup(intercept(backing.fuse!, {
+  const shell = setup(intercept(backing, {
     async create(parent, name, options) {
-      const entry = await backing.fuse!.create!(parent, name, options);
+      const entry = await backing.create!(parent, name, options);
       names.set(entry.fh, `/${new TextDecoder().decode(name)}`);
       return entry;
     },
     async release(ino, handle) {
       const path = names.get(handle)!;
       closed.push(path);
-      await backing.fuse!.release(ino, handle);
+      await backing.release(ino, handle);
       if (path === "/first") throw false;
       throw failure;
     },
@@ -322,10 +325,10 @@ test("retained output independent multiple mapped close failures acknowledge eac
 
 for (const source of ["{ printf a; exit 7; } >out", "f() { printf a; return 7; }; f >out", "for item in a; do { printf a; break; } >out; done"]) {
   test(`retained output independent mapped close failure preserves control flow: ${source}`, async context => {
-    const backing = createMemoryFileSystem();
+    const backing = createMemoryFuseFileSystem();
     const failure = new Error("close failed");
     let closes = 0;
-    const shell = setup(intercept(backing.fuse!, { async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); throw failure; } }));
+    const shell = setup(intercept(backing, { async release(ino, handle) { closes++; await backing.release(ino, handle); throw failure; } }));
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.equal(result.exitCode, source.includes("7") ? 7 : 0);
@@ -333,17 +336,17 @@ for (const source of ["{ printf a; exit 7; } >out", "f() { printf a; return 7; }
     assert.equal(shell.internalErrors.length, 1);
     assert.equal(shell.internalErrors[0], failure);
     assert.equal(result.stdout, "");
-    assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(97));
+    assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(97));
     assert.equal(closes, 1);
   });
 }
 
 for (const pipefail of [false, true]) test(`retained output independent delivery signal preserves pipeline vector, pipefail=${pipefail}`, { timeout: 2500 }, async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const entered = deferred();
   let closes = 0;
   let cancelled = false;
-  const shell = setup(intercept(backing.fuse!, { async write(ino, handle, _position, _bytes, forwarded) {
+  const shell = setup(intercept(backing, { async write(ino, handle, _position, _bytes, forwarded) {
         const signal = forwarded!.signal!;
         entered.resolve();
         await new Promise<void>(resolve => {
@@ -353,7 +356,7 @@ for (const pipefail of [false, true]) test(`retained output independent delivery
         signal.throwIfAborted();
         return 0;
       },
-    async release(ino, handle) { closes++; await backing.fuse!.release(ino, handle); } }));
+    async release(ino, handle) { closes++; await backing.release(ino, handle); } }));
   context.after(() => shell.dispose());
   shell.register({ name: "blocked", async execute(command) {
     try { await command.stdout.write(Buffer.from("a")); }
@@ -408,8 +411,8 @@ for (const fixture of peerRetirementCases) test(`native peer-retirement referenc
   assert.equal(record.timedOut, false);
   assert.equal(record.released, true);
   assert.equal(Buffer.from(record.eventsHex, "hex").toString(), "START\nSTOP\nREADY:0\n");
-  const memory = createMemoryFileSystem();
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
   const shell = setup(fs);
   let observedClosed = false;
   shell.register({ name: "waitpeer", async execute(command) {
@@ -436,5 +439,5 @@ for (const fixture of peerRetirementCases) test(`native peer-retirement referenc
   assert.equal(result.exitCode, record.status);
   assert.deepEqual(Buffer.from(result.stdoutBytes), Buffer.from(record.stdoutHex, "hex"));
   assert.deepEqual(Buffer.from(result.stderrBytes), Buffer.from(record.stderrHex, "hex"));
-  assert.deepEqual(Buffer.from(await memory.readFile("/out")), Buffer.from(record.fileHex, "hex"));
+  assert.deepEqual(Buffer.from(await readFuseFile(memory, "/out")), Buffer.from(record.fileHex, "hex"));
 });

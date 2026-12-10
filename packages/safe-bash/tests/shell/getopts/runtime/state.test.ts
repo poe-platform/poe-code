@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -243,8 +245,8 @@ done`);
 for (const item of frozen.scripts.filter(item => ["N01", "N02", "N03", "N06", "N07", "N08", "N09", "N10", "N11", "N16"].includes(item.id))) {
   test(`frozen nonfailure stdout profile ${item.id}, not native diagnostic byte parity`, async () => {
     const { shell, fs } = runtimeSetup();
-    await fs.mkdir("/fixtures");
-    for (const file of item.fixtures ?? []) await fs.writeFile(`/${file}`, readFileSync(new URL(`../../getopts-independent-20260827/stage2/${file}`, import.meta.url)));
+    await mkdirFusePath(fs, "/fixtures");
+    for (const file of item.fixtures ?? []) await writeFuseFile(fs, `/${file}`, readFileSync(new URL(`../../getopts-independent-20260827/stage2/${file}`, import.meta.url)));
     const result = await shell.exec(item.productScript, item.env ? { env: item.env } : {});
     assert.equal(result.stdout, item.expectation.stdout);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -307,7 +309,7 @@ for (const source of [
 
 test("successful EOF read store resets even though read returns one", async () => {
   const { shell, fs } = runtimeSetup();
-  await fs.writeFile("/input", new TextEncoder().encode("1"));
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("1"));
   const result = await shell.exec('getopts abc opt -abc; getopts abc opt -abc; read OPTIND < /input; say "$?"; getopts abc opt -abc; say "$opt"');
   assert.equal(result.stdout, "1\na\n");
 });
@@ -463,7 +465,7 @@ test("registry collision, functions and command bypass retain regular builtin di
 
 test("groups/source/eval share state while pipelines, substitutions and subshells clone", async () => {
   const { shell, fs } = runtimeSetup();
-  await fs.writeFile("/source", new TextEncoder().encode('getopts abcdef opt -abcdef; say "$opt"'));
+  await writeFuseFile(fs, "/source", new TextEncoder().encode('getopts abcdef opt -abcdef; say "$opt"'));
   const result = await shell.exec('getopts abcdef opt -abcdef; (getopts abcdef opt -abcdef; say "$opt"); getopts abcdef opt -abcdef | pass; say "$(getopts abcdef opt -abcdef; say "$opt")"; { getopts abcdef opt -abcdef; say "$opt"; }; . /source; eval \'getopts abcdef opt -abcdef; say "$opt"\'; say "$opt"');
   assert.equal(result.stdout, "b\nb\nb\nc\nd\nd\n");
 });

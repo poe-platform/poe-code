@@ -1,10 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../src/shell/shell.js";
 import { ShellLimitError } from "../../src/shell/index.js";
 
@@ -214,7 +217,7 @@ for (const middleware of [false, true]) for (const [source, stdout, exitCode] of
   ['set -a; { say() { echo called; }; }; set +a; export -fn say; bash -c say', '', 127],
 ] as const) {
   test(`function allexport (middleware=${middleware}): ${source}`, async context => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     context.after(() => shell.dispose());
     if (middleware) shell.use((_invocation, next) => next());
     const result = await shell.exec(source);
@@ -432,7 +435,7 @@ test('exported functions respect env -i in script shebangs', async t => {
   const { shell, fs, commands } = setup();
   for (const command of basicCommands()) commands.register(command);
   t.after(() => shell.dispose());
-  await fs.writeFile('/script.sh', new TextEncoder().encode('#!/usr/bin/env -S -i bash\ntype -t f\n'), { mode: 0o755 });
+  await writeFuseFile(fs, '/script.sh', new TextEncoder().encode('#!/usr/bin/env -S -i bash\ntype -t f\n'), { mode: 0o755 });
   const result = await shell.exec('f(){ printf hello; }; export -f f; ./script.sh; printf %s "$?"');
   assert.equal(result.stdout, '1');
   assert.equal(result.stderr, '');

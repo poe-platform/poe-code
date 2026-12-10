@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { grammarJobReference } from "./grammar53-reference.js";
 
 function subject(context: TestContext) {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()], env: { LC_ALL: "C" },
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [jobsExtension()], env: { LC_ALL: "C" },
     limits: { maxWallClockMs: 1500, maxOutputBytes: 65536 },
   });
   context.after(() => shell.dispose());

@@ -1,13 +1,16 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
 import { setup } from "./helpers.js";
 
 test('associative pair-list declaration through the public shell', async t => {
-  const { Shell, createMemoryFileSystem, agentCommands } = await import('../../src/index.js');
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/work', { recursive: true });
-  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(agentCommands());
+  const { Shell, createMemoryFuseFileSystem, agentCommands } = await import('../../src/index.js');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work', { recursive: true });
+  const shell = new Shell({ fs: fs, cwd: '/work' }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec('declare -A m=(a 1 b 2); echo ${m[a]} ${m[b]} ${#m[@]}');
   assert.equal(result.stdout, '1 2 2\n');

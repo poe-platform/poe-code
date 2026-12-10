@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { mapfileExtension } from "../../../../src/shell/extensions/mapfile/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { primaryReference } from "./primary-reference.js";
 
 test("mapfile variant allows explicit rejection of core builtin replacement", async context => {
-  const ordinary = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: false })] });
+  const ordinary = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: false })] });
   context.after(() => ordinary.dispose());
   await assert.rejects(ordinary.exec(":"), /Extension builtin conflicts with existing builtin: mapfile/);
-  const replacement = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });
+  const replacement = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });
   context.after(() => replacement.dispose());
   const result = await replacement.exec("mapfile -t values", { stdin: "one\n" });
   assert.equal(result.exitCode, 0, result.stderr);
@@ -45,7 +45,7 @@ const cases = [
 for (const entry of cases) test(entry.name, {}, async context => {
   const input = "one\ntwo\n";
   const expected = primaryReference(import.meta.url, entry.script, input);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: entry.extensions() });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: entry.extensions() });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(entry.script, { stdin: Buffer.from(input) });
@@ -57,7 +57,7 @@ for (const entry of cases) test(entry.name, {}, async context => {
 test("constructing optional factories preserves current default array-key support", async context => {
   mapfileExtension({ replace: true });
   arraysExtension();
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(`a=(one two); printf '<%s>' "\${!a[@]}"`);

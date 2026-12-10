@@ -5,12 +5,12 @@ import type { Socket } from "node:net";
 import { setImmediate as turn } from "node:timers/promises";
 import { test } from "node:test";
 import { agentCommands } from "../../../src/plugins/index.js";
-import { MockS3Client, S3FileSystem } from "../../../src/fs/s3/index.js";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
+import { MockS3Client, createS3FuseFileSystem } from "../../../src/fs/s3/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { Shell } from "../../../src/shell/node.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
 import type { ByteSource, ShellResult, S3Transport } from "../../../src/index.js";
-import type { FileSystem, S3StreamPutInput } from "poe-code/safe-fs";
+import type { FuseFileSystem, S3StreamPutInput } from "poe-code/safe-fs";
 import { MockDav } from "../../fs/webdav/mock.js";
 
 export const bytes = (value: string): Uint8Array => new TextEncoder().encode(value);
@@ -83,8 +83,8 @@ export function audit(name: string, run: (trace: Trace) => Promise<void>): void 
   });
 }
 
-export function shell(fs: FileSystem, trace: Trace) {
-  const instance = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 1 } }).use(agentCommands()).use(async (context, next) => {
+export function shell(fs: FuseFileSystem, trace: Trace) {
+  const instance = new Shell({ fs: fs, limits: { pipeHighWaterMark: 1 } }).use(agentCommands()).use(async (context, next) => {
     trace.event(`command.start:${context.command}`);
     try { return await next(); }
     finally { trace.event(`command.settled:${context.command}`); }
@@ -191,7 +191,7 @@ export async function s3Fixture(trace: Trace, overrides: Partial<S3Transport> = 
       return Reflect.apply(value, target, [input, options]);
     };
   } });
-  const fs = new S3FileSystem({ bucket: "audit", transport, allowNonAtomicRename: true,
+  const fs = createS3FuseFileSystem({ bucket: "audit", transport, allowNonAtomicRename: true,
     ...(maxStreamBytes === undefined ? {} : { maxStreamBytes }) });
   const contents = async (key: string) => (await client.getObject({ Bucket: "audit", Key: key })).Body;
   return { fs, client, contents, transport };
@@ -261,7 +261,7 @@ export async function httpFixture(trace: Trace, hook?: HttpHook, maxResponseByte
     assert.equal(server.listening, false);
     assert.deepEqual(failures, []);
   });
-  const fs = new WebDavFileSystem({ baseUrl: `http://127.0.0.1:${address.port}/dav/`, timeoutMs: 4000, requestStreamSupport: "native",
+  const fs = createWebDavFuseFileSystem({ baseUrl: `http://127.0.0.1:${address.port}/dav/`, timeoutMs: 4000, requestStreamSupport: "native",
     ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }),
     fetch: (url, init) => { trace.operation(`DAV.${init.method}:${new URL(url).pathname}`, init.signal); return fetch(url, init); },
   });
@@ -272,7 +272,7 @@ export function injectedDav(trace: Trace, intercept: (url: string, init: Request
   const mock = new MockDav();
   mock.files.set("/input", original);
   mock.files.set("/output", saved);
-  const fs = new WebDavFileSystem({ baseUrl: "http://127.0.0.1:1/dav/", timeoutMs: 4000,
+  const fs = createWebDavFuseFileSystem({ baseUrl: "http://127.0.0.1:1/dav/", timeoutMs: 4000,
     fetch: async (url, init) => {
       trace.operation(`DAV.${init.method}`, init.signal);
       return await intercept(url, init, mock) ?? mock.fetch(url, init);

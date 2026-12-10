@@ -1,3 +1,5 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ShellLimitError } from "../../src/shell/index.js";
@@ -12,7 +14,7 @@ for (const [source, expected] of [
 ] as const) {
   test(`modern here-string scalar does not split or glob: ${source}`, async () => {
     const { shell, fs } = setup();
-    await fs.writeFile("/entry", new Uint8Array());
+    await writeFuseFile(fs, "/entry", new Uint8Array());
     const result = await shell.exec(source, { signal: AbortSignal.timeout(2000) });
     assert.equal(result.stdout, expected);
     assert.equal(result.stderr, "");
@@ -32,7 +34,7 @@ for (const [source, status] of [
     const result = await shell.exec(source);
     assert.equal(result.exitCode, status);
     assert.equal(result.stdout, "");
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 }
 
@@ -81,6 +83,6 @@ test("here-string redirection expansion errors preserve ordinary fatal-expansion
     assert.equal(result.exitCode, expansion.startsWith("${") ? 127 : 1);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
-    assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name).sort(), ["errors", "marker"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)).sort(), ["errors", "marker"]);
   }
 });

@@ -1,14 +1,16 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, pipeBytes, writeText } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, pipeBytes, writeText } from "../../src/index.js";
 import type { CommandInvokeOptions } from "../../src/contracts/index.js";
 import type { ShellInvokeOptions } from "../../src/shell/types.js";
 
 async function setup() {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.mkdir("/other");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { PUBLIC: "parent", A: "ancestor" } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await mkdirFusePath(fs, "/other");
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { PUBLIC: "parent", A: "ancestor" } }).use(agentCommands());
   shell.register({ name: "report", async execute(context) {
     await writeText(context.stdout, JSON.stringify({ env: context.env, cwd: context.cwd, origin: context.stdinIsDefault, args: context.args }) + "\n");
     return { exitCode: 0 };
@@ -101,7 +103,7 @@ for (const env of [{ "bad=name": "value" }, { "bad\0name": "value" }, { GOOD: "b
 test("parent function locals, exports, cwd survive replacement and child status", async () => {
   const { shell, fs } = await setup();
   shell.register({ name: "forward", execute: context => context.invoke!("child", [], { replaceEnv: true }) });
-  await fs.writeFile("/work/lib", Buffer.from("SECRET=sourced; export PUBLIC=changed; cd /other; false\n"));
+  await writeFuseFile(fs, "/work/lib", Buffer.from("SECRET=sourced; export PUBLIC=changed; cd /other; false\n"));
   try {
     const result = await shell.exec("SECRET=outer; child() { . /work/lib; }; outer() { local SECRET=local; forward; printf '%s|%s|%s|%s\\n' \"$?\" \"$SECRET\" \"$PUBLIC\" \"$PWD\"; }; outer; printf '%s|%s|%s\\n' \"$SECRET\" \"$PUBLIC\" \"$PWD\"; report");
     const lines = result.stdout.trimEnd().split("\n");

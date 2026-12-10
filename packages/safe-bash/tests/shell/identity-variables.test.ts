@@ -1,17 +1,20 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+
 import { agentCommands } from "../../src/plugins/index.js";
 
 const preamble = '[ "$EUID" -ne 0 ] && echo notroot; echo "st=$?"; case "$OSTYPE" in linux*) echo linux;; *) echo "other[$OSTYPE]";; esac; echo "[$UID][$PPID][$SHLVL]" | tr 0-9 N; [ "$UID" = "$(id -u)" ] && echo same';
 
 for (const uid of [undefined, "0"]) {
   test(`identity preamble with ${uid === undefined ? "default" : "root"} user`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", ...(uid === undefined ? {} : { env: { UID: uid } }) }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const shell = new Shell({ fs: fs, cwd: "/work", ...(uid === undefined ? {} : { env: { UID: uid } }) }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(preamble);
     assert.equal(result.stderr, "");
@@ -21,7 +24,7 @@ for (const uid of [undefined, "0"]) {
 }
 
 test("shell identity matches the virtual commands", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('printf "%s\\n" "$UID:$EUID:$PPID:$OSTYPE:$HOSTTYPE:$MACHTYPE:$HOSTNAME:$SHLVL"; [ "$UID" = "$(id -ru)" ] && [ "$EUID" = "$(id -u)" ] && [ "$HOSTTYPE" = "$(uname -m)" ] && [ "$HOSTNAME" = "$(hostname)" ]');
   assert.equal(result.stdout, "1000:1000:0:linux-gnu:x86_64:x86_64-pc-linux-gnu:sandbox:1\n");
@@ -30,7 +33,7 @@ test("shell identity matches the virtual commands", async context => {
 });
 
 test("shell level increments in child shells but not subshells", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { SHLVL: "3", UID: "42", HOSTNAME: "tenant" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { SHLVL: "3", UID: "42", HOSTNAME: "tenant" } }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('echo "$SHLVL"; (echo "$SHLVL"); echo "$(echo "$SHLVL")"; bash -c \'echo "$SHLVL:$UID:$EUID:$HOSTNAME:$PPID"\'');
   assert.equal(result.stdout, "4\n4\n4\n5:42:42:tenant:1\n");
@@ -39,7 +42,7 @@ test("shell level increments in child shells but not subshells", async context =
 });
 
 test("reused shell execution restores identity defaults", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   for (let run = 0; run < 3; run++) {
     const result = await shell.exec('echo "$UID:$EUID:$PPID:$OSTYPE:$HOSTTYPE:$MACHTYPE:$HOSTNAME:$SHLVL"; HOSTNAME=changed; SHLVL=99');
@@ -52,9 +55,9 @@ test("reused shell execution restores identity defaults", async context => {
 for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
   for (const uid of ["1000", "0"]) {
     test(`identity preamble with UID ${uid}, budget ${limits.maxExpansionBytes}`, async context => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/work");
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: uid === "0" ? { UID: uid } : {}, limits }).use(agentCommands());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work");
+      const shell = new Shell({ fs: fs, cwd: "/work", env: uid === "0" ? { UID: uid } : {}, limits }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec('[ "$EUID" -ne 0 ] && echo notroot; echo "st=$?"; case "$OSTYPE" in linux*) echo linux;; *) echo "other[$OSTYPE]";; esac; echo "[$UID][$PPID][$SHLVL]" | tr 0-9 N; [ "$UID" = "$(id -u)" ] && echo same');
       assert.equal(result.stdout, `${uid === "0" ? "st=1" : "notroot\nst=0"}\nlinux\n[${"N".repeat(uid.length)}][N][N]\nsame\n`);
@@ -64,7 +67,7 @@ for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
   }
 
   test(`platform variables agree with virtual commands, budget ${limits.maxExpansionBytes}`, async context => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`
       set -u
@@ -78,9 +81,9 @@ for (const limits of [{}, { maxExpansionBytes: 65536 }]) {
   });
 
   test(`nested interpreters increment SHLVL but subshells and source retain it, budget ${limits.maxExpansionBytes}`, async context => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/level.sh", new TextEncoder().encode('echo "$SHLVL|$PPID|$UID|$EUID|$OSTYPE"'));
-    const shell = new Shell({ fs: fs.fuse!, limits }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/level.sh", new TextEncoder().encode('echo "$SHLVL|$PPID|$UID|$EUID|$OSTYPE"'));
+    const shell = new Shell({ fs: fs, limits }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`
       echo "$SHLVL"; (echo "$SHLVL"); echo "$(echo "$SHLVL")"
@@ -102,7 +105,7 @@ for (const name of ["UID", "EUID", "PPID"]) {
     `declare -n alias=${name}; alias=99`, `declare -n alias=${name}; ((alias++))`,
   ]) {
     test(`${source} respects readonly identity`, async context => {
-      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(source);
       assert.notEqual(result.exitCode, 0);
@@ -114,7 +117,7 @@ for (const name of ["UID", "EUID", "PPID"]) {
 
 for (const [inherited, expected] of [["4", "5"], ["invalid", "1"], ["-2", "0"], ["1e2", "1"], ["0x10", "1"], ["1.0", "1"]] as const) {
   test(`inherited SHLVL ${inherited}`, async context => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { SHLVL: inherited } }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { SHLVL: inherited } }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec('echo "$SHLVL"; printenv SHLVL');
     assert.equal(result.stdout, `${expected}\n${expected}\n`);

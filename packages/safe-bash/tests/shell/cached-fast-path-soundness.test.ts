@@ -1,10 +1,13 @@
+import { mkdirFusePath, readFuseFile, renameFusePath, rmdirFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { ParseBudget } from "../../src/shell/parse-budget.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { createTextProgramCommands } from "../../src/commands/text-programs/index.js";
 import { Runtime } from "../../src/shell/runtime.js";
@@ -13,7 +16,7 @@ import type { CommandContext } from "../../src/contracts/index.js";
 
 for (const name of ["grep", "rg", "sed", "awk", "jq", "sort", "head", "tail", "tr", "cut", "wc", "uniq", "rm", "mkdir", "find"]) {
   test(`replacement ${name} preserves enumerable command context`, async t => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     t.after(() => shell.dispose());
     await shell.exec("");
     let calls = 0;
@@ -36,7 +39,7 @@ for (const name of ["grep", "rg", "sed", "awk", "jq", "sort", "head", "tail", "t
 }
 
 test("fast context checks the resolved executor identity", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   t.after(() => shell.dispose());
   await shell.exec("");
   const original = shell.commands.get.bind(shell.commands);
@@ -51,8 +54,8 @@ test("fast context checks the resolved executor identity", async t => {
 });
 
 test("parsed scripts are reused only within their owning shell", async context => {
-  const first = new Shell({ fs: (new MemoryFileSystem()).fuse! });
-  const second = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const first = new Shell({ fs: (createMemoryFuseFileSystem()) });
+  const second = new Shell({ fs: (createMemoryFuseFileSystem()) });
   context.after(() => first.dispose());
   context.after(() => second.dispose());
   const run = context.mock.method(Runtime.prototype, "runUnit");
@@ -72,9 +75,9 @@ for (const source of [
   "echo before\necho 'unterminated",
 ]) {
   test(`warm and ordinary execution agree across cached runs: ${source}`, async context => {
-    const ordinary = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const ordinary = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     ordinary.use(async (_context, next) => next());
-    const warm = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const warm = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     context.after(() => ordinary.dispose());
     context.after(() => warm.dispose());
     const expected = await ordinary.exec(source);
@@ -89,7 +92,7 @@ for (const source of [
 }
 
 test("each shell bounds its parsed source cache", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   context.after(() => shell.dispose());
   const run = context.mock.method(Runtime.prototype, "runUnit");
   await shell.exec("bounded=first");
@@ -100,8 +103,8 @@ test("each shell bounds its parsed source cache", async context => {
 });
 
 test("warm invocations own their promises and mutable result bytes", async context => {
-  const shells = [new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()),
-    new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands())];
+  const shells = [new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands()),
+    new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands())];
   for (const shell of shells) context.after(() => shell.dispose());
   for (const shell of shells) await shell.exec("");
   const first = shells[0]!.exec("echo isolated");
@@ -123,8 +126,8 @@ for (const [name, source, env, expected] of [
   ["failed integer admission preserves initial assignment", "a=0; for i in {1..5}; do y=$((y + a + i)); a=$((a + 1)); done; echo $y", { y: "1+2", a: "99" }, "28\n"],
 ] as const) {
   test(`cached script preserves ${name}`, async context => {
-    const warm = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "100" } }).use(standardCommands());
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env }).use(standardCommands());
+    const warm = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "100" } }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env }).use(standardCommands());
     context.after(() => warm.dispose());
     context.after(() => shell.dispose());
     for (let run = 0; run < 3; run++) await warm.exec(source);
@@ -145,7 +148,7 @@ for (const [name, source, expected] of [
   ["IFS initialization", "IFS=5; s=0; for i in {1..10}; do s=$((s + i)); done; echo $s", " \n"],
 ] as const) {
   test(`repeated cached script preserves ${name}`, async context => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     context.after(() => shell.dispose());
     const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(oracle.status, 0, oracle.stderr);
@@ -160,7 +163,7 @@ for (const [name, source, expected] of [
 }
 
 test("cached script rechecks IFS after warming in the same shell", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   context.after(() => shell.dispose());
   const source = "s=0; for i in {1..10}; do s=$((s + i)); done; echo $s";
   for (let run = 0; run < 3; run++) {
@@ -179,10 +182,10 @@ test("cached script rechecks IFS after warming in the same shell", async context
 });
 
 test("cached script expands unquoted pathname patterns", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/hello.txt", new Uint8Array());
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { glob: "*.txt" } }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/hello.txt", new Uint8Array());
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { glob: "*.txt" } }).use(standardCommands());
   context.after(() => shell.dispose());
   const source = "acc=0; for i in {1..10}; do acc=$((acc + i)); done; echo $glob";
   for (let run = 0; run < 4; run++) {
@@ -194,9 +197,9 @@ test("cached script expands unquoted pathname patterns", async context => {
 
 test("cached script fallback for a large echo does not replay arithmetic", async context => {
   const source = "a=0; for i in {1..5}; do y=$((y + i)); done; echo $z\necho $y";
-  const warm = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z: "short" } }).use(standardCommands());
+  const warm = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "0", z: "short" } }).use(standardCommands());
   const z = "x".repeat(70000);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z } }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "0", z } }).use(standardCommands());
   context.after(() => warm.dispose());
   context.after(() => shell.dispose());
   for (let run = 0; run < 3; run++) await warm.exec(source);
@@ -210,14 +213,14 @@ const batch = 'mkdir -p /tmp_dir\necho "first" > /keep/a\necho "second" > /tmp_d
 
 for (const override of ["function", "command", "builtin"] as const) {
   test(`repeated function writes remain visible to an rm ${override}`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
     const observed: string[] = [];
     const execute = async () => {
-      observed.push(new TextDecoder().decode(await fs.readFile("/work/a")) + new TextDecoder().decode(await fs.readFile("/work/b")));
+      observed.push(new TextDecoder().decode(await readFuseFile(fs, "/work/a")) + new TextDecoder().decode(await readFuseFile(fs, "/work/b")));
       return { exitCode: 0 };
     };
-    const shell = new Shell({ fs: fs.fuse!, extensions: override === "builtin" ? [{
+    const shell = new Shell({ fs: fs, extensions: override === "builtin" ? [{
       name: "observe-rm", create: () => ({ builtins: [{ name: "rm", async execute() { await execute(); return 0; } }] })
     }] : [] }).use(standardCommands());
     context.after(() => shell.dispose());
@@ -236,33 +239,33 @@ for (const override of ["function", "command", "builtin"] as const) {
 for (const failure of ["readonly directory", "readonly file", "directory target", "file parent"] as const) {
   for (const errexit of [false, true]) {
     test(`warmed writes preserve ${failure} with errexit=${errexit}`, async context => {
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/work");
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work");
+      const shell = new Shell({ fs: fs }).use(standardCommands());
       context.after(() => shell.dispose());
       const session = shell.createSession();
       const warm = await session.exec('work() { echo first > /work/a; echo second > /work/b; rm -rf /work; echo survived; }; work; mkdir /work; work');
       assert.equal(warm.stderr, "");
       assert.equal(warm.exitCode, 0);
-      await fs.mkdir("/work", { recursive: true });
-      if (failure === "readonly directory") await fs.chmod("/work", 0o555);
+      await mkdirFusePath(fs, "/work", { recursive: true });
+      if (failure === "readonly directory") await setattrFusePath(fs, "/work", { mode: 0o555 });
       if (failure === "readonly file") {
-        await fs.writeFile("/work/b", new TextEncoder().encode("original"));
-        await fs.chmod("/work/b", 0o444);
+        await writeFuseFile(fs, "/work/b", new TextEncoder().encode("original"));
+        await setattrFusePath(fs, "/work/b", { mode: 0o444 });
       }
-      if (failure === "directory target") await fs.mkdir("/work/b");
+      if (failure === "directory target") await mkdirFusePath(fs, "/work/b");
       if (failure === "file parent") {
-        await fs.rmdir("/work");
-        await fs.writeFile("/work", new Uint8Array());
+        await rmdirFusePath(fs, "/work");
+        await writeFuseFile(fs, "/work", new Uint8Array());
       }
       const result = await session.exec(`${errexit ? "set -e; " : ""}work`);
       assert.equal(result.exitCode, errexit ? 1 : 0);
       assert.equal(result.stdout, errexit ? "" : "survived\n");
       assert.ok(result.stderr.includes(failure === "directory target" ? "Is a directory" : failure === "file parent" ? "Not a directory" : "Permission denied"), result.stderr);
       if (errexit) {
-        await fs.lstat("/work");
+        await statFusePath(fs, "/work", { followFinal: false });
         if (failure === "readonly file" || failure === "directory target") {
-          assert.equal(new TextDecoder().decode(await fs.readFile("/work/a")), "first\n");
+          assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/a")), "first\n");
         }
       }
     });
@@ -271,19 +274,19 @@ for (const failure of ["readonly directory", "readonly file", "directory target"
 
 for (const target of ["file", "symlink", "overridden rm", "rm function"] as const) {
   test(`cached echo batch preserves effects with ${target}`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/keep");
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/keep");
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     context.after(() => shell.dispose());
     for (let run = 0; run < 4; run++) { await shell.exec(""); await shell.exec(batch); }
-    if (target === "file") await fs.writeFile("/tmp_dir", new TextEncoder().encode("file"));
+    if (target === "file") await writeFuseFile(fs, "/tmp_dir", new TextEncoder().encode("file"));
     if (target === "symlink") {
-      await fs.mkdir("/real");
-      await fs.symlink("/real", "/tmp_dir");
+      await mkdirFusePath(fs, "/real");
+      await symlinkFusePath(fs, "/real", "/tmp_dir");
     }
     let observed = "";
     if (target === "overridden rm") shell.register({ name: "rm", async execute() {
-      observed = new TextDecoder().decode(await fs.readFile("/tmp_dir/b"));
+      observed = new TextDecoder().decode(await readFuseFile(fs, "/tmp_dir/b"));
       return { exitCode: 0 };
     } }, { replace: true });
     const session = shell.createSession();
@@ -294,14 +297,14 @@ for (const target of ["file", "symlink", "overridden rm", "rm function"] as cons
     if (target === "file") {
       assert.equal(result.stderr, "mkdir: EEXIST: file already exists, mkdir '/tmp_dir'\nshell: line 3: /tmp_dir/b: Not a directory\n");
       assert.match(result.stderr, /Not a directory/);
-      await assert.rejects(fs.lstat("/tmp_dir"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(fs, "/tmp_dir", { followFinal: false }), { code: "ENOENT" });
     } else {
       assert.equal(result.stderr, "");
       if (target === "symlink") {
-        await assert.rejects(fs.lstat("/tmp_dir"), { code: "ENOENT" });
-        assert.equal(new TextDecoder().decode(await fs.readFile("/real/b")), "second\n");
+        await assert.rejects(statFusePath(fs, "/tmp_dir", { followFinal: false }), { code: "ENOENT" });
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/real/b")), "second\n");
       } else {
-        assert.equal(new TextDecoder().decode(await fs.readFile("/tmp_dir/b")), "second\n");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/tmp_dir/b")), "second\n");
         assert.equal(target === "overridden rm" ? observed : result.stdout, "second\n");
       }
     }
@@ -310,26 +313,26 @@ for (const target of ["file", "symlink", "overridden rm", "rm function"] as cons
 
 for (const mutation of ["different filesystem", "middle entry", "nested directory"] as const) {
   test(`cached find count observes ${mutation}`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work/sub", { recursive: true });
-    for (let i = 0; i < 32; i++) await fs.writeFile(`/work/sub/f${String(i).padStart(2, "0")}.txt`, new Uint8Array());
-    if (mutation === "nested directory") await fs.mkdir("/work/sub/nested");
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/sub", { recursive: true });
+    for (let i = 0; i < 32; i++) await writeFuseFile(fs, `/work/sub/f${String(i).padStart(2, "0")}.txt`, new Uint8Array());
+    if (mutation === "nested directory") await mkdirFusePath(fs, "/work/sub/nested");
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     context.after(() => shell.dispose());
     const source = 'find /work/sub -name "*.txt" | wc -l';
     await shell.exec("");
     assert.equal((await shell.exec(source)).stdout.trim(), "32");
     if (mutation === "different filesystem") {
-      const otherFs = new MemoryFileSystem();
-      await otherFs.mkdir("/work/sub", { recursive: true });
-      for (let i = 0; i < 32; i++) await otherFs.writeFile(`/work/sub/f${String(i).padStart(2, "0")}.${i === 0 || i === 31 ? "txt" : "md"}`, new Uint8Array());
-      const other = new Shell({ fs: otherFs.fuse! }).use(standardCommands());
+      const otherFs = createMemoryFuseFileSystem();
+      await mkdirFusePath(otherFs, "/work/sub", { recursive: true });
+      for (let i = 0; i < 32; i++) await writeFuseFile(otherFs, `/work/sub/f${String(i).padStart(2, "0")}.${i === 0 || i === 31 ? "txt" : "md"}`, new Uint8Array());
+      const other = new Shell({ fs: otherFs }).use(standardCommands());
       context.after(() => other.dispose());
       await other.exec("");
       assert.equal((await other.exec(source)).stdout.trim(), "2");
     } else {
-      if (mutation === "middle entry") await fs.rename("/work/sub/f15.txt", "/work/sub/f15.md");
-      else await fs.writeFile("/work/sub/nested/new.txt", new Uint8Array());
+      if (mutation === "middle entry") await renameFusePath(fs, "/work/sub/f15.txt", "/work/sub/f15.md");
+      else await writeFuseFile(fs, "/work/sub/nested/new.txt", new Uint8Array());
       await shell.exec("");
       assert.equal((await shell.exec(source)).stdout.trim(), mutation === "middle entry" ? "31" : "33");
     }
@@ -340,17 +343,17 @@ for (const target of ["readonly target", "readonly parent", "failed write"] as c
   test(`warmed echo sequences preserve ${target} diagnostics and parse allowance`, async context => {
     const source = 'mkdir -p /work/a /work/b\necho first > /work/a/one\necho second > /work/a/two\necho removed > /work/b/file\nrm -rf /work/b';
     async function setup(ordinary: boolean) {
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/work/a", { recursive: true });
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work/a", { recursive: true });
+      const shell = new Shell({ fs: fs }).use(standardCommands());
       if (ordinary) shell.use(async (_context, next) => next());
       context.after(() => shell.dispose());
       for (let run = 0; run < 4; run++) { await shell.exec(""); await shell.exec(source); }
       if (target === "readonly target") {
-        await fs.mkdir("/work/b");
-        await fs.chmod("/work/b", 0o555);
-      } else if (target === "readonly parent") await fs.chmod("/work", 0o555);
-      else await fs.chmod("/work/a/two", 0o444);
+        await mkdirFusePath(fs, "/work/b");
+        await setattrFusePath(fs, "/work/b", { mode: 0o555 });
+      } else if (target === "readonly parent") await setattrFusePath(fs, "/work", { mode: 0o555 });
+      else await setattrFusePath(fs, "/work/a/two", { mode: 0o444 });
       await shell.exec("");
       return shell;
     }
@@ -376,11 +379,11 @@ for (const target of ["readonly target", "readonly parent", "failed write"] as c
 
 test("cached integer admission fallback preserves the finite parse allowance", async context => {
   const source = "a=0; for i in {1..5}; do y=$((y + z + i)); done; echo $y";
-  const warm = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z: "1" } }).use(standardCommands());
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z: "1+2" } }).use(standardCommands());
+  const warm = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "0", z: "1" } }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "0", z: "1+2" } }).use(standardCommands());
   for (const item of [warm, shell]) context.after(() => item.dispose());
   for (let run = 0; run < 4; run++) await warm.exec(source);
-  const ordinary = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0", z: "1+2" } }).use(standardCommands());
+  const ordinary = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "0", z: "1+2" } }).use(standardCommands());
   ordinary.use(async (_context, next) => next());
   context.after(() => ordinary.dispose());
   let admitted = 0;
@@ -402,7 +405,7 @@ test("cached integer admission fallback preserves the finite parse allowance", a
 
 test("cached integer loop respects exact and insufficient output budgets without replay", async context => {
   const source = "a=0; for i in {1..5}; do y=$((y + i)); done; echo $y";
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "0" } }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "0" } }).use(standardCommands());
   context.after(() => shell.dispose());
   for (let run = 0; run < 4; run++) await shell.exec(source);
   const rejected = shell.createSession();
@@ -419,7 +422,7 @@ for (const y of [undefined, "", "-0"]) {
   for (const echoVar of ["acc", "y"]) {
     test(`cached integer loop preserves untouched ${String(y)} input when echoing ${echoVar}`, async context => {
       const source = `acc=0; for i in {1..5}; do acc=$((acc + y)); done; echo $${echoVar}`;
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: y === undefined ? {} : { y } }).use(standardCommands());
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: y === undefined ? {} : { y } }).use(standardCommands());
       context.after(() => shell.dispose());
       for (let run = 0; run < 4; run++) {
         const session = shell.createSession();
@@ -432,7 +435,7 @@ for (const y of [undefined, "", "-0"]) {
 
 test("cached integer loop honors IFS assigned by the body", async context => {
   const source = "acc=0; for i in {1..5}; do acc=$((acc + 11)); IFS=$((i)); done; echo $acc";
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   context.after(() => shell.dispose());
   const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(oracle.status, 0, oracle.stderr);
@@ -441,9 +444,9 @@ test("cached integer loop honors IFS assigned by the body", async context => {
 
 test("cached loop-variable IFS changes match ordinary execution", async context => {
   const source = "acc=0; for IFS in {1..5}; do acc=$((acc + 11)); done; echo $acc";
-  const ordinary = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const ordinary = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   ordinary.use(async (_context, next) => next());
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   context.after(() => ordinary.dispose());
   context.after(() => shell.dispose());
   const expected = await ordinary.exec(source);
@@ -453,12 +456,12 @@ test("cached loop-variable IFS changes match ordinary execution", async context 
 
 test("cached integer overflow fallback preserves the finite parse allowance", async context => {
   const source = "a=0; for i in {1..5}; do y=$((y * 2)); done; echo $y";
-  const warm = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "1" } }).use(standardCommands());
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "99999999" } }).use(standardCommands());
+  const warm = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "1" } }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "99999999" } }).use(standardCommands());
   context.after(() => warm.dispose());
   context.after(() => shell.dispose());
   for (let run = 0; run < 4; run++) await warm.exec(source);
-  const ordinary = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { y: "99999999" } }).use(standardCommands());
+  const ordinary = new Shell({ fs: (createMemoryFuseFileSystem()), env: { y: "99999999" } }).use(standardCommands());
   ordinary.use(async (_context, next) => next());
   context.after(() => ordinary.dispose());
   let admitted = 0;
@@ -486,9 +489,9 @@ for (const [source, maximum] of [
   ["grep h /input | tr 'ééé' ABC", 5],
 ] as const) {
   for (const warm of [false, true]) test(`pipeline expansion admission: ${source}, warm=${warm}`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode("hello\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("hello\n"));
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     t.after(() => shell.dispose());
     if (warm) for (let i = 0; i < 3; i++) await shell.exec(source);
     await assert.rejects(shell.exec(source, { limits: { maxExpansionBytes: maximum } }),
@@ -500,10 +503,10 @@ for (const [source, maximum] of [
 
 for (const source of ["sort > /missing/out", "grep hello /input | tr a-z A-Z"]) {
   test(`pipeline parse accounting matches ordinary execution: ${source}`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode("hello\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("hello\n"));
     const shells = [false, true].map(ordinary => {
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+      const shell = new Shell({ fs: fs }).use(standardCommands());
       if (ordinary) shell.use(async (_context, next) => next());
       t.after(() => shell.dispose());
       return shell;
@@ -525,7 +528,7 @@ for (const source of ["sort > /missing/out", "grep hello /input | tr a-z A-Z"]) 
 }
 
 test("pipeline stages inherit exported functions with isolated environments", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   t.after(() => shell.dispose());
   const environments: Record<string, string>[] = [];
   shell.register({ name: "inspect", async execute(context) {
@@ -543,7 +546,7 @@ test("pipeline stages inherit exported functions with isolated environments", as
 });
 
 test("awk pipelines retain exported function definitions", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   for (const command of createTextProgramCommands()) shell.register(command, { replace: true });
   t.after(() => shell.dispose());
   const source = `f() { echo hi; }; export -f f

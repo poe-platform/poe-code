@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
@@ -14,9 +16,9 @@ for (const names of [
       const { shell, fs, commands } = setup({ env: { LC_ALL: "C" } });
       commands.register(basicCommands().find(command => command.name === "printf")!);
       const directory = pattern === "prefix-*" ? "" : "nested/";
-      if (directory) await fs.mkdir("/nested", { recursive: true });
+      if (directory) await mkdirFusePath(fs, "/nested", { recursive: true });
       // Insert in reverse order so provider enumeration cannot supply the answer.
-      for (const name of [...names].reverse()) await fs.writeFile(`/${directory}${name}`, new Uint8Array());
+      for (const name of [...names].reverse()) await writeFuseFile(fs, `/${directory}${name}`, new Uint8Array());
       try {
         const result = await shell.exec(`${pattern.startsWith("**") ? "shopt -s globstar; " : ""}printf '%s\\n' ${pattern}`);
         assert.equal(result.exitCode, 0, result.stderr);
@@ -42,7 +44,7 @@ for (const [source, expected] of [
   test(`noglob: ${source}`, async () => {
     const { shell, fs, commands } = setup();
     for (const command of basicCommands()) if (command.name === "printf") commands.register(command);
-    await fs.writeFile("/alpha.txt", new TextEncoder().encode("a"));
+    await writeFuseFile(fs, "/alpha.txt", new TextEncoder().encode("a"));
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -68,7 +70,7 @@ test("noglob matches native Bash expansion and pattern semantics", async () => {
   assert.equal(native.signal, null);
   const { shell, fs, commands } = setup();
   for (const command of basicCommands()) if (command.name === "printf") commands.register(command);
-  await fs.writeFile("/alpha.txt", new TextEncoder().encode("a"));
+  await writeFuseFile(fs, "/alpha.txt", new TextEncoder().encode("a"));
   const result = await shell.exec(source);
   assert.equal(result.exitCode, native.status);
   assert.deepEqual(result.stdoutBytes, new Uint8Array(native.stdout));

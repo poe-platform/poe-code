@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setup } from "./helpers.js";
@@ -14,7 +16,7 @@ for (const [options, first, rest, tail] of [
       context.after(() => shell.dispose());
       const input = "one two\nthree\n";
       const source = `later=keep; { read ${options} first bad-name later; code=$?; read rest; args "$code" "\${first-unset}" "$later" "$rest"; pass; }`;
-      if (redirected) await fs.writeFile("/data", Buffer.from(input));
+      if (redirected) await writeFuseFile(fs, "/data", Buffer.from(input));
       const result = await shell.exec(redirected ? `${source} </data` : source, { stdin: redirected ? "" : input });
       assert.equal(result.stdout, JSON.stringify(["1", first, "keep", rest]) + tail);
       assert.equal(result.stderr, "shell: line 1: read: `bad-name': not a valid identifier\n");

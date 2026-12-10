@@ -1,3 +1,5 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setup } from "./helpers.js";
@@ -25,8 +27,8 @@ for (const [source, stdout] of cases) {
   test(`positional, stack and mask compatibility: ${source}`, async context => {
     const { shell, fs } = setup({ cwd: "/" });
     context.after(() => shell.dispose());
-    await fs.mkdir("/one");
-    await fs.mkdir("/two");
+    await mkdirFusePath(fs, "/one");
+    await mkdirFusePath(fs, "/two");
     const result = await shell.exec(source);
     assert.equal(result.stdout, stdout);
     assert.equal(result.exitCode, 0);
@@ -50,8 +52,8 @@ for (const [assignment, destination] of [
     const { shell, fs } = setup({ cwd: "/work", env: { HOME: "/work", LC_ALL: "C" }, extensions: [arraysExtension()] });
     shell.use(standardCommands());
     context.after(() => shell.dispose());
-    await fs.mkdir("/work");
-    for (const name of ["one", "two", "three"]) await fs.mkdir(`/work/${name}`);
+    await mkdirFusePath(fs, "/work");
+    for (const name of ["one", "two", "three"]) await mkdirFusePath(fs, `/work/${name}`);
     const result = await shell.exec(`
       pushd one >/dev/null; pushd ../two >/dev/null
       ${assignment}; echo "write=$?"

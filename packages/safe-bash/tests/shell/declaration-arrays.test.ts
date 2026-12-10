@@ -1,8 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
 import { setup } from "./helpers.js";
 
 for (const [source, expected] of [
@@ -52,7 +55,7 @@ for (const listing of ["readonly", "readonly -p"]) {
 }
 
 test("readonly array listing preserves pipeline status alongside a readonly scalar", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('ra=(1 2); readonly ra; readonly r=1; readonly -p | grep -c \' r\'; echo "rc=${PIPESTATUS[0]}"');
   assert.equal(result.stdout, "2\nrc=0\n");
@@ -142,7 +145,7 @@ test("default indexed declarations work in virtual script files", async context 
   const { shell, commands, fs } = setup();
   context.after(() => shell.dispose());
   for (const command of basicCommands()) commands.register(command);
-  await fs.writeFile("/arrays.sh", Buffer.from('declare -a a=(x); f(){ local -a a=(y); printf "<%s>" "${a[@]}"; }; f; readonly -a a+=(z); printf "<%s>" "${a[@]}"'));
+  await writeFuseFile(fs, "/arrays.sh", Buffer.from('declare -a a=(x); f(){ local -a a=(y); printf "<%s>" "${a[@]}"; }; f; readonly -a a+=(z); printf "<%s>" "${a[@]}"'));
   const result = await shell.exec("bash /arrays.sh");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "<y><x><z>");

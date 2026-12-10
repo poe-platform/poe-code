@@ -1,14 +1,17 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentCommands } from "../../src/plugins/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { collectBytes, writeText } from "../../src/contracts/index.js";
 
 test("command-prefixed information does not require a working directory or stdin", async () => {
   const calls: string[] = [];
-  const fs = new Proxy(new MemoryFileSystem().fuse!, {
+  const fs = new Proxy(createMemoryFuseFileSystem(), {
     get(target, key) {
       if (key === "getpath") return undefined;
       const value = Reflect.get(target, key);
@@ -69,12 +72,12 @@ test("command-prefixed information does not require a working directory or stdin
 });
 
 test("command prefixes retain middleware directory, environment and IO overrides", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/other");
-  await fs.writeFile("/other/marker", new TextEncoder().encode("marker"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/other");
+  await writeFuseFile(fs, "/other/marker", new TextEncoder().encode("marker"));
   const errors: unknown[] = [];
   const shell = new Shell({
-    fs: fs.fuse!,
+    fs: fs,
     onInternalError: (error) => {
       errors.push(error);
     }

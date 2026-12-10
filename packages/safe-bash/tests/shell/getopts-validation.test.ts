@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { GetoptsState, GetoptsWork } from "../../src/shell/getopts.js";
@@ -300,7 +302,7 @@ for (const [name, source, expected] of [
 ] as const) {
   test(`public getopts preserves ${name}`, async () => {
     const { shell, fs } = setup();
-    await fs.writeFile("/opts", Buffer.from('OPTIND=1; getopts xy opt; say "$opt:$OPTIND"'));
+    await writeFuseFile(fs, "/opts", Buffer.from('OPTIND=1; getopts xy opt; say "$opt:$OPTIND"'));
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, result.stderr);

@@ -1,8 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtension, ShellExtensionInstance } from "../../../../src/shell/extensions.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -17,8 +20,8 @@ async function bounded<Value>(pending: Promise<Value>, operation: string): Promi
 }
 
 function setup(context: TestContext, extensions: readonly ShellExtension[]) {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, extensions });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, extensions });
   context.after(() => bounded(shell.dispose(), "shell disposal"));
   for (const command of basicCommands()) shell.register(command);
   return { shell, fs };
@@ -66,7 +69,7 @@ for (const event of ["function-leave", "source-leave"] as const) {
         throw reason;
       },
     }) }]);
-    if (event === "source-leave") await fs.writeFile("/body.sh", new TextEncoder().encode(":"));
+    if (event === "source-leave") await writeFuseFile(fs, "/body.sh", new TextEncoder().encode(":"));
     const source = event === "function-leave" ? "f() { :; }; f; continued" : "source /body.sh; continued";
     const pending = shell.exec(source).then(value => ({ rejected: false, reason: value as unknown }), failure => ({ rejected: true, reason: failure as unknown }));
     const outcome = await (event === "source-leave" ? bounded(pending, "source-leave checkpoint rejection") : pending);
@@ -92,7 +95,7 @@ for (const event of ["function-leave", "source-leave"] as const) test(`normal ch
       command.registerCleanup(() => { cleanups++; });
     },
   }) }]);
-  if (event === "source-leave") await fs.writeFile("/body.sh", new TextEncoder().encode(":"));
+  if (event === "source-leave") await writeFuseFile(fs, "/body.sh", new TextEncoder().encode(":"));
   const result = await shell.exec(event === "function-leave" ? "f() { :; }; f; continued" : "source /body.sh; continued");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -106,7 +109,7 @@ test("baseline source-leave rejection without checkpoint retains its reason", as
     builtins: [],
     event(point) { if (point === "source-leave") throw false; },
   }) }]);
-  await fs.writeFile("/body.sh", new TextEncoder().encode(":"));
+  await writeFuseFile(fs, "/body.sh", new TextEncoder().encode(":"));
   const outcome = await bounded(shell.exec("source /body.sh").then(value => ({ rejected: false, reason: value as unknown }), reason => ({ rejected: true, reason: reason as unknown })), "source-leave baseline rejection");
   assert.equal(outcome.rejected, true);
   assert.equal(outcome.reason, false);
@@ -191,7 +194,7 @@ for (const body of [":", "return 7", "exit 9"]) test(`source-leave checkpoint fa
       throw false;
     },
   }) }]);
-  await fs.writeFile("/body.sh", new TextEncoder().encode(body));
+  await writeFuseFile(fs, "/body.sh", new TextEncoder().encode(body));
   const outcome = await bounded(shell.exec("source /body.sh argument; continued").then(value => ({ rejected: false, reason: value as unknown }), reason => ({ rejected: true, reason: reason as unknown })), "source-leave secondary failure");
   assert.equal(outcome.rejected, true);
   assert.equal(outcome.reason, false);
@@ -213,7 +216,7 @@ for (const primary of [false, 0]) test(`source body checkpoint retains primary $
       throw callbacks === 1 ? primary : new Error("secondary source-leave");
     },
   }) }]);
-  await fs.writeFile("/body.sh", new TextEncoder().encode("for item in a; do :; done"));
+  await writeFuseFile(fs, "/body.sh", new TextEncoder().encode("for item in a; do :; done"));
   const outcome = await bounded(shell.exec("source /body.sh argument").then(value => ({ rejected: false, reason: value as unknown }), reason => ({ rejected: true, reason: reason as unknown })), "source primary checkpoint failure");
   assert.equal(outcome.rejected, true);
   assert.equal(outcome.reason, primary);
@@ -243,7 +246,7 @@ test("source-leave cancellation drains admitted checkpoint work and preserves ze
       throw false;
     },
   }) }]);
-  await fs.writeFile("/body.sh", new TextEncoder().encode(":"));
+  await writeFuseFile(fs, "/body.sh", new TextEncoder().encode(":"));
   const running = shell.exec("source /body.sh argument", { signal: controller.signal }).then(value => ({ rejected: false, reason: value as unknown }), reason => ({ rejected: true, reason: reason as unknown }));
   await bounded(Promise.race([admission, running.then(() => { throw new Error("checkpoint not admitted"); })]), "source checkpoint admission");
   controller.abort(0);
@@ -272,7 +275,7 @@ test("handled source-leave failure restores parent positionals and frame depths"
     } }],
     event(point) { if (point === "source-leave") throw false; },
   }) }]);
-  await fs.writeFile("/body.sh", new TextEncoder().encode(":"));
+  await writeFuseFile(fs, "/body.sh", new TextEncoder().encode(":"));
   const result = await bounded(shell.exec('set -- outer; recover; report "$1" "$#"'), "handled source-leave restoration");
   assert.equal(caught, true);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -293,7 +296,7 @@ for (const primary of [false, 0]) test(`source-enter host primary ${String(prima
       if (point === "source-leave") { leaves++; throw new Error("secondary leave failure"); }
     },
   }) }]);
-  await fs.writeFile("/body.sh", new TextEncoder().encode(":"));
+  await writeFuseFile(fs, "/body.sh", new TextEncoder().encode(":"));
   const outcome = await bounded(shell.exec("source /body.sh inner").then(value => ({ rejected: false, reason: value as unknown }), reason => ({ rejected: true, reason: reason as unknown })), "source host primary failure");
   assert.equal(outcome.rejected, true);
   assert.equal(outcome.reason, primary);
@@ -316,7 +319,7 @@ for (const point of ["source-enter", "source-leave"] as const) {
           }
         },
       }) }]);
-      await fs.writeFile("/body.sh", new TextEncoder().encode(":"));
+      await writeFuseFile(fs, "/body.sh", new TextEncoder().encode(":"));
       const outcome = await bounded(shell.exec("f() { source /body.sh; }; f").then(
         value => ({ rejected: false, reason: value as unknown }),
         error => ({ rejected: true, reason: error as unknown }),

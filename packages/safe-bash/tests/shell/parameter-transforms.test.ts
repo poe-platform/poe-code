@@ -1,3 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getCommandArguments, writeText } from "../../src/contracts/index.js";
@@ -6,7 +9,7 @@ import { transformParameter } from "../../src/shell/parameter-transforms.js";
 import { shellValueBytes, type ValueAllocation } from "../../src/contracts/value.js";
 import { trimParameter } from "../../src/shell/parameter-trim.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
@@ -215,15 +218,15 @@ test("case modification preserves nounset failures", async () => {
 });
 
 test("default Shell supports the reported case expansions in virtual scripts", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C" } });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: "C" } });
   try {
     const source = 'x=ab; printf "%s\\n" "${x^^}"; x=AB; printf "%s\\n" "${x,,}"';
     const inline = await shell.exec(source);
     assert.equal(inline.exitCode, 0);
     assert.equal(inline.stderr, "");
     assert.equal(inline.stdout, "AB\nab\n");
-    await fs.writeFile("/case.sh", Buffer.from(source));
+    await writeFuseFile(fs, "/case.sh", Buffer.from(source));
     const script = await shell.exec("bash /case.sh");
     assert.equal(script.exitCode, 0);
     assert.equal(script.stderr, "");
@@ -393,7 +396,7 @@ for (const [input, expected] of [
 });
 
 for (const locale of ["C", "C.UTF-8"]) test(`escape transforms use ${locale} Unicode rules and skip oversized wide values`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: locale } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()), env: { LC_ALL: locale } });
   try {
     const result = await shell.exec('value=\'\\uE9|\\U200000|\\ud800|a\\U80000000tail\'; printf %s "${value@E}"');
     assert.equal(result.exitCode, 0);

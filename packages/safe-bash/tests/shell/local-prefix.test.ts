@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
@@ -44,7 +44,7 @@ for (const extensions of [[], [arraysExtension()]]) {
 
 for (const middleware of [false, true]) for (const allexport of [false, true]) {
   test(`bare local preserves function prefix in child shells (middleware=${middleware}, allexport=${allexport})`, async t => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     t.after(() => shell.dispose());
     if (middleware) shell.use((_invocation, next) => next());
     const result = await shell.exec(`x=outer; set ${allexport ? "-a" : "+a"};

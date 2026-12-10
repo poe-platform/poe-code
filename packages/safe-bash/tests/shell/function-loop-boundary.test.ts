@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -24,7 +26,7 @@ for (const mode of ["plain", "arrays", "middleware"]) {
         context.after(() => shell.dispose());
         for (const builtin of basicCommands()) shell.commands.register(builtin);
         if (mode === "middleware") shell.use((_context, next) => next());
-        await fs.writeFile("/control", new TextEncoder().encode(command));
+        await writeFuseFile(fs, "/control", new TextEncoder().encode(command));
         const source = `f() { ${body}; }; for i in 1 2; do ${call}; echo item:$i; done; echo end`;
         if (mode === "plain") {
           const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source.replaceAll(". /control", `. <(printf '%s' '${command}')`)], { encoding: "utf8", timeout: 2000 });

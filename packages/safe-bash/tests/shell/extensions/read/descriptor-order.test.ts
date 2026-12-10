@@ -1,12 +1,14 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { streamCommands } from "../../../../src/commands/streams.js";
 import { FsError } from "../../../../src/contracts/errors.js";
-import { createDeviceFileSystem } from "../../../../src/fs/devices/index.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createDeviceFuseFileSystem } from "../../../../src/fs/devices/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { createMountFuseFileSystem } from "../../../../src/fs/mount/index.js";
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
@@ -61,8 +63,8 @@ const cases: readonly ReadCase[] = [
 ];
 
 function setup(extensions: readonly ShellExtension[] = [readExtension(), arraysExtension()]) {
-  const fs = createMemoryFileSystem();
-  const native = createMountFuseFileSystem([{ path: "/", core: fs.fuse!, readOnly: false }, { path: "/dev", core: createDeviceFileSystem(), readOnly: false }]);
+  const fs = createMemoryFuseFileSystem();
+  const native = createMountFuseFileSystem([{ path: "/", core: fs, readOnly: false }, { path: "/dev", core: createDeviceFuseFileSystem(), readOnly: false }]);
   const shell = new Shell({ fs: native, deviceView: "provided", extensions, limits: { maxWallClockMs: 2000, maxInputBytes: 4096, maxOutputBytes: 65536, maxCommands: 64 } });
   for (const command of [...basicCommands(), ...streamCommands()]) shell.register(command);
   return { shell, fs, native };
@@ -128,8 +130,8 @@ const regularCases: readonly ReadCase[] = [
 for (const entry of regularCases) test(`descriptor order VFS regular/recorded ad-hoc profile: ${entry.name}`, async context => {
   const subject = setup();
   context.after(() => subject.shell.dispose());
-  await subject.fs.writeFile("/regular", Buffer.from("seed\n"));
-  assert.equal((await subject.fs.stat("/regular")).type, "file");
+  await writeFuseFile(subject.fs, "/regular", Buffer.from("seed\n"));
+  assert.equal((await statFusePath(subject.fs, "/regular")).type, "file");
   const source = `{ ${body(entry)}; } 3>>/regular`;
   const actual = await subject.shell.exec(source, { stdin: Buffer.from(input), env: { LC_ALL: "C" } });
   const capture = expected(entry.expected);
@@ -138,7 +140,7 @@ for (const entry of regularCases) test(`descriptor order VFS regular/recorded ad
     stdoutHex: Buffer.from(actual.stdoutBytes).toString("hex"), stderrHex: Buffer.from(actual.stderrBytes).toString("hex"),
   }));
   assert.equal(actual.exitCode, 0);
-  assert.deepEqual(Buffer.from(await subject.fs.readFile("/regular")), Buffer.from("seed\n"));
+  assert.deepEqual(Buffer.from(await readFuseFile(subject.fs, "/regular")), Buffer.from("seed\n"));
   assert.deepEqual(Buffer.from(actual.stdoutBytes), capture.stdout);
   assert.deepEqual(Buffer.from(actual.stderrBytes), capture.stderr);
 });

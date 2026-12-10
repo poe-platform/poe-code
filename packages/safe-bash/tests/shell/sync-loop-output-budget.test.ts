@@ -1,9 +1,12 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import "../../src/shell/sync-extra-evaluators.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../../src/shell/sync-extra-evaluators.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 
 const loops = [
@@ -13,8 +16,8 @@ const loops = [
 ];
 
 function fixture() {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs });
   for (const command of basicCommands()) shell.commands.register(command);
   return { shell, fs };
 }
@@ -27,7 +30,7 @@ for (const [index, loop] of loops.entries()) {
         t.after(() => shell.dispose());
         await assert.rejects(shell.exec(loop(`${command} ${redirect} /out`), { limits: { maxOutputBytes: 20 } }),
           error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-        assert.equal(new TextDecoder().decode(await fs.readFile("/out")), redirect === ">" ? "" : "hello world\n");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), redirect === ">" ? "" : "hello world\n");
       });
     }
   }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "poe-code/safe-fs";
 import { Shell } from "../../../../src/shell/shell.js";
 import { agentCommands } from "../../../../src/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
@@ -30,7 +30,7 @@ test("standalone jobs refuse absent execution-cleanup capability before acquirin
 for (const syntax of [{ listTerminators: [{ operator: "&" }] }, { specialParameters: [{ name: "!" }] }]) {
   test(`declared syntax requires instance handlers after one factory call: ${JSON.stringify(syntax)}`, async context => {
     let created = 0;
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "missing", syntax, create() { created++; return { builtins: [] }; } }] });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "missing", syntax, create() { created++; return { builtins: [] }; } }] });
     context.after(() => shell.dispose());
     await assert.rejects(shell.exec(":"), TypeError);
     assert.equal(created, 1);
@@ -47,7 +47,7 @@ for (const kind of ["getter", "hole", "extra", "duplicate", "wrong", "missing"])
     if (kind === "duplicate") hooks = [...hooks as object[], ...hooks as object[]];
     if (kind === "wrong") hooks = [{ name: "?", lookup: () => "bad" }];
     if (kind === "missing") hooks = undefined;
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{
       name: "invalid", syntax: { specialParameters: [{ name: "!" }] },
       create: () => ({ builtins: [], specialParameters: hooks }) as ShellExtensionInstance,
     }] });
@@ -58,7 +58,7 @@ for (const kind of ["getter", "hole", "extra", "duplicate", "wrong", "missing"])
 }
 
 test("extension names do not activate syntax or builtins", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "jobs", create: () => ({ builtins: [] }) }] }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "jobs", create: () => ({ builtins: [] }) }] }).use(agentCommands());
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("true &")).exitCode, 2);
   assert.equal((await shell.exec("wait")).exitCode, 127);
@@ -70,7 +70,7 @@ test("captured hook callbacks survive mutation of original definitions", async c
     builtins: [{ name: "mutate", execute: () => { hook.lookup = () => "after"; return 0; } }],
     specialParameters: [hook],
   }) };
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension] }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension] }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("mutate; printf '%s' \"$!\"");
   assert.equal(result.stdout, "before");
@@ -78,7 +78,7 @@ test("captured hook callbacks survive mutation of original definitions", async c
 
 test("captured special parameters retain generic length and alternate expansion semantics", async context => {
   let value: ReturnType<typeof shellValueFromBytes> | undefined;
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" }, extensions: [{
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" }, extensions: [{
     name: "raw-parameter", syntax: { specialParameters: [{ name: "!" }] },
     create: () => ({ builtins: [{ name: "fill", execute: () => { value = shellValueFromBytes(Uint8Array.of(255, 97)); return 0; } }],
       specialParameters: [{ name: "!", lookup: () => value }],

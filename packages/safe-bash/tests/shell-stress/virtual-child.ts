@@ -2,22 +2,22 @@ import { readFileSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 import { once } from "node:events";
 import { dirname, resolvePath } from "../../src/contracts/path.js";
-import type { MemoryFileSystem } from "../../src/index.js";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { maxBatchCases } from "./model.js";
 import type { BatchRequest, ChildRequest, Observation, ScriptOutcome, Snapshot } from "./model.js";
 import { runProbe, runtime } from "./probes.js";
 
-async function snapshot(fs: MemoryFileSystem, directory = "/", root = directory): Promise<Snapshot> {
+async function snapshot(fs: FuseFileSystem, directory = "/", root = directory): Promise<Snapshot> {
   const files: Snapshot = {};
-  for (const entry of await fs.readdir(directory)) {
-    const path = resolvePath(directory, entry.name);
+  for (const entry of await readFuseDirectory(fs, directory)) {
+    const path = resolvePath(directory, new TextDecoder().decode(entry.name));
     const key = path.slice(root === "/" ? 1 : root.length + 1);
     if (entry.type === "directory") {
       files[key] = { type: "directory" };
       Object.assign(files, await snapshot(fs, path, root));
     } else {
       if (entry.type !== "file") throw new Error(`Unexpected non-regular virtual artifact: ${key}`);
-      files[key] = { type: "file", base64: Buffer.from(await fs.readFile(path)).toString("base64") };
+      files[key] = { type: "file", base64: Buffer.from(await readFuseFile(fs, path)).toString("base64") };
     }
   }
   return files;
@@ -35,11 +35,11 @@ async function runRequest(request: ChildRequest): Promise<Observation | { passed
       if (!fixture) throw new Error("Missing fixture");
       const { shell, fs } = runtime();
       try {
-        await fs.mkdir("/work");
+        await mkdirFusePath(fs, "/work");
         for (const [name, content] of Object.entries(fixture.initialFiles ?? {})) {
           const path = resolvePath("/work", name);
-          await fs.mkdir(dirname(path), { recursive: true });
-          await fs.writeFile(path, new TextEncoder().encode(content));
+          await mkdirFusePath(fs, dirname(path), { recursive: true });
+          await writeFuseFile(fs, path, new TextEncoder().encode(content));
         }
         const result = await shell.exec(fixture.script, {
           cwd: "/work",

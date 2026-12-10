@@ -1,3 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -19,15 +22,15 @@ function settled(result: SpawnSyncReturns<Buffer>): void {
 
 async function probe(scenario: string): Promise<void> {
   const { shell, fs, commands } = setup();
-  const core = fs.fuse!;
+  const core = fs;
   const controller = new AbortController();
   const reason = Object.assign(new Error("env shebang caller abort"), { code: "ENOENT" });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = () => { timer = setTimeout(() => controller.abort(reason), 10); };
-  await fs.writeFile("/program", Buffer.from("#!/usr/bin/env -S bash\nblock"), { mode: 0o755 });
+  await writeFuseFile(fs, "/program", Buffer.from("#!/usr/bin/env -S bash\nblock"), { mode: 0o755 });
   try {
     if (scenario === "recursive-depth") {
-      await fs.writeFile("/program", Buffer.from("#!/usr/bin/env -S bash\n/program"));
+      await writeFuseFile(fs, "/program", Buffer.from("#!/usr/bin/env -S bash\n/program"));
       await assert.rejects(shell.exec("/program", { limits: { maxSubstitutionDepth: 4 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
     } else if (scenario === "preabort") {
       controller.abort(reason);
@@ -36,7 +39,7 @@ async function probe(scenario: string): Promise<void> {
       await assert.rejects(shell.exec("/program", { signal: controller.signal }), error => error === reason);
       assert.equal(reads, 0);
     } else if (scenario === "parser-cancel") {
-      await fs.writeFile("/program", Buffer.from(`#!/usr/bin/env -S bash ${"x".repeat(100000)}\nblock`));
+      await writeFuseFile(fs, "/program", Buffer.from(`#!/usr/bin/env -S bash ${"x".repeat(100000)}\nblock`));
       let callback: ReturnType<typeof setImmediate> | undefined;
       const read = core.read.bind(core);
       core.read = async (...args) => {
@@ -47,7 +50,7 @@ async function probe(scenario: string): Promise<void> {
       try { await assert.rejects(shell.exec("/program", { signal: controller.signal }), error => error === reason); }
       finally { if (callback) clearImmediate(callback); }
     } else if (scenario === "cwd-late-rejection") {
-      await fs.writeFile("/program", Buffer.from("#!/usr/bin/env -S -C /blocked bash\nblock"));
+      await writeFuseFile(fs, "/program", Buffer.from("#!/usr/bin/env -S -C /blocked bash\nblock"));
       const lookup = core.lookup.bind(core);
       let late = false;
       core.lookup = async (parent, name, options) => {
@@ -62,7 +65,7 @@ async function probe(scenario: string): Promise<void> {
       await delay(60);
       assert.equal(late, true);
     } else if (scenario === "input-cancel") {
-      await fs.writeFile("/program", Buffer.from("#!/usr/bin/env -S bash -s\nblock"));
+      await writeFuseFile(fs, "/program", Buffer.from("#!/usr/bin/env -S bash -s\nblock"));
       let returned = false;
       let rejectRead: ((reason: unknown) => void) | undefined;
       const stdin = { [Symbol.asyncIterator]() { return {
@@ -72,7 +75,7 @@ async function probe(scenario: string): Promise<void> {
       await assert.rejects(shell.exec("/program", { signal: controller.signal, stdin }), error => error === reason);
       assert.equal(returned, true);
     } else if (scenario === "sink-cancel") {
-      await fs.writeFile("/program", Buffer.from("#!/usr/bin/env -S bash\nsay payload"));
+      await writeFuseFile(fs, "/program", Buffer.from("#!/usr/bin/env -S bash\nsay payload"));
       commands.register({ name: "bridge", execute(context) {
         return context.invoke!("/program", [], { stdout: { async write() { arm(); await delay(40); throw new Error("late sink failure"); } } });
       } });
@@ -137,7 +140,7 @@ async function guardedProbe(scenario: string): Promise<void> {
     if (context.command === "probe" && scenario === "target-middleware-cancel") return block(context);
     return next();
   });
-  await fs.writeFile("/program", Buffer.from("#!/usr/bin/env -S -i probe\nsay BAD"), { mode: 0o755 });
+  await writeFuseFile(fs, "/program", Buffer.from("#!/usr/bin/env -S -i probe\nsay BAD"), { mode: 0o755 });
   try {
     if (scenario === "closed-admission") {
       assert.equal((await shell.exec("/program")).exitCode, 0);

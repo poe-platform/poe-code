@@ -1,15 +1,18 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { lstatSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { mapfileExtension } from "../../../../src/shell/extensions/mapfile/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { primaryReference } from "./primary-reference.js";
 
 function setup() {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, extensions: [mapfileExtension({ replace: true })] });
   for (const command of basicCommands()) shell.register(command);
   return { fs, shell };
 }
@@ -34,8 +37,8 @@ const cases = [
 for (const entry of cases) test(`mapfile VFS script: ${entry.name}`, async context => {
   const { fs, shell } = setup();
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Buffer.from(entry.input));
-  await fs.writeFile("/script", Buffer.from(`{ ${entry.source}; } </input`));
+  await writeFuseFile(fs, "/input", Buffer.from(entry.input));
+  await writeFuseFile(fs, "/script", Buffer.from(`{ ${entry.source}; } </input`));
   const result = await shell.exec("source /script");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -54,7 +57,7 @@ test("live native confirms VFS script expectations", {}, () => {
 test("explicit descriptor and its alias retain one shared cursor", async context => {
   const { fs, shell } = setup();
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Buffer.from("one\ntwo\nthree\n"));
+  await writeFuseFile(fs, "/input", Buffer.from("one\ntwo\nthree\n"));
   const result = await shell.exec(`{ mapfile -t -u3 -n1 a; mapfile -t -u4 -n1 b; read -r tail <&3; printf '<%s>' "\${a[@]}" "\${b[@]}" "$tail"; } 3</input 4<&3`);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "<one><two><three>");
@@ -126,7 +129,7 @@ for (const [name, command] of descriptorCases) test(`native descriptor admission
   assert.ok(lstatSync("/dev/null").isCharacterDevice(), "native write-only sink must be the existing null device");
   const { fs, shell } = setup();
   context.after(() => shell.dispose());
-  await fs.mkdir("/dev");
+  await mkdirFusePath(fs, "/dev");
   const source = `a=(old tail); ${command}; status=$?; read -r remainder; printf 'status:%s,count:%s,rest:<%s>' "$status" "\${#a[@]}" "$remainder"`;
   const input = "one\ntwo\n";
   const expected = primaryReference(import.meta.url, source, input);

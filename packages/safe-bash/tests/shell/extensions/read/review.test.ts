@@ -1,10 +1,12 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { commandRuntimeIdentity } from "../../../../src/contracts/command.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
 import type { ShellValue } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext, ShellIndexedWriter } from "../../../../src/shell/extensions.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import type { ReadLine } from "../../../../src/shell/input.js";
@@ -13,8 +15,8 @@ import { ShellLimitError, type ShellLimits } from "../../../../src/shell/types.j
 import { primaryReference } from "./primary-reference.js";
 
 function setup(transform?: (context: ShellExtensionContext) => ShellExtensionContext, limits: ShellLimits = {}) {
-  const fs = createMemoryFileSystem(), definition = readExtension();
-  const shell = new Shell({ fs: fs.fuse!, limits, extensions: [{ ...definition, create() {
+  const fs = createMemoryFuseFileSystem(), definition = readExtension();
+  const shell = new Shell({ fs: fs, limits, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin,
       name: "read_review", execute: (context: ShellExtensionContext) => builtin.execute(transform?.(context) ?? context),
@@ -66,7 +68,7 @@ for (const entry of cases) {
     const native = primaryReference("review.test.ts", script("read"), payload);
     const subject = setup();
     try {
-      await subject.fs.writeFile("/input", payload);
+      await writeFuseFile(subject.fs, "/input", payload);
       const actual = await subject.shell.exec(`{ ${script("read_review")}; } </input`, { env: { LC_ALL: "C" } });
       assert.equal(actual.exitCode, native.status);
       assert.deepEqual(actual.stdoutBytes, new Uint8Array(native.stdout));
@@ -174,7 +176,7 @@ test("read review: actual Shell input budget rejects before indexed writer acqui
     openIndexed: async (...args) => { acquired++; return context.bindings.openIndexed(...args); },
   } }), { maxOutputBytes: 2 });
   try {
-    await subject.fs.writeFile("/input", Buffer.from("one two\n"));
+    await writeFuseFile(subject.fs, "/input", Buffer.from("one two\n"));
     await assert.rejects(subject.shell.exec("read_review -a values </input"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
     assert.equal(acquired, 0);
   } finally { await subject.shell.dispose(); }
@@ -194,7 +196,7 @@ test("read review: exported scalar promotion stays exported through the generic 
     },
   } }));
   try {
-    await subject.fs.writeFile("/input", Buffer.from("one two\n"));
+    await writeFuseFile(subject.fs, "/input", Buffer.from("one two\n"));
     const result = await subject.shell.exec('export values=old; read_review -a values </input; printf "<%s>" "${values[@]}"');
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "<one><two>");
@@ -207,7 +209,7 @@ test("read review: source identity does not authorize public builtin replacement
   const definition = readExtension();
   assert.equal(definition.runtimeIdentity, commandRuntimeIdentity);
   assert.equal(definition.create().builtins[0]!.name, "read");
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => {
       const { replace, ...withoutReplacement } = builtin;

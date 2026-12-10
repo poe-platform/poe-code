@@ -1,10 +1,12 @@
+import { type FuseFileHandle, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FuseFileSystem, FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
+
 import { FsError } from "../../../../src/contracts/errors.js";
 import { collectBytes } from "../../../../src/contracts/io.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { prepareBytesInput, prepareFileInput, ShellInput, type PreparedShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
@@ -25,14 +27,14 @@ function intercept<Target extends object>(target: Target, overrides: Partial<Tar
 
 
 function fixture(limits: Partial<typeof defaultLimits> = {}) {
-  const fs = new MemoryFileSystem(), controller = new AbortController();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const budget = new Budget({ ...defaultLimits, maxInputBytes: 4, maxExpansionBytes: 0, maxExpansionFields: 0, maxWallClockMs: 2000, ...limits }, controller.signal);
   const owners = new Set<PreparedShellInput>(), views = new Set<ShellInput>();
   const cleanups: (() => void | Promise<void>)[] = [], allowedCleanup: unknown[] = [];
   const hooks: { read?: FuseFileSystem["read"]; close?: FuseFileSystem["release"] } = {};
   const requests: { length: number; before: number; result?: number }[] = [];
   let opens = 0, closes = 0;
-  const core = fs.fuse!, totals = new Map<FuseFileHandle, number>();
+  const core = fs, totals = new Map<FuseFileHandle, number>();
   const observed: FuseFileSystem = intercept(core, {
     async open(...args) { opens++; const fh = await core.open(...args); totals.set(fh, 0); return fh; },
     async read(...args) {
@@ -93,7 +95,7 @@ for (const value of ["€", Uint8Array.of(255, 0, 254), Buffer.from([9, 255, 0, 
 test("budget review: simultaneous finite and two same-path file inputs each retain a full independent cap", async context => {
   const subject = fixture();
   context.after(() => subject.close());
-  await subject.fs.writeFile("/input", Uint8Array.of(255, 0, 254, 10));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(255, 0, 254, 10));
   const first = await subject.file("/input"), second = await subject.file("/input"), finite = subject.finite("four");
   assert.equal(subject.opens, 2);
   const firstBytes = await collectBytes(first.source, { maxBytes: 4 });
@@ -188,7 +190,7 @@ for (const reason of [false, null, 0, ""]) test(`budget review: pre-aborted inpu
 for (const cap of [0, 1, 4, 65_537]) test(`budget review: cap ${cap} bounds each file read and overflow probe without resetting at EOF`, async context => {
   const subject = fixture({ maxInputBytes: cap });
   context.after(() => subject.close());
-  await subject.fs.writeFile("/input", new Uint8Array(cap));
+  await writeFuseFile(subject.fs, "/input", new Uint8Array(cap));
   const prepared = await subject.file("/input");
   const iterator = prepared.source[Symbol.asyncIterator]();
   let consumed = 0;
@@ -199,7 +201,7 @@ for (const cap of [0, 1, 4, 65_537]) test(`budget review: cap ${cap} bounds each
   }
   assert.equal(consumed, cap);
   assert.equal((await iterator.next()).done, true);
-  await subject.fs.appendFile("/input", Uint8Array.of(255));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(255), {flag:'a'});
   await assert.rejects(iterator.next(), { code: "EFBIG" });
   for (const request of subject.requests) {
     assert.ok(request.length > 0);
@@ -224,7 +226,7 @@ for (const arena of ["bytes", "slots"] as const) test(`budget review: actual She
 test("budget review: a live ShellValue owns expansion resources while its file transport does not", async context => {
   const subject = fixture({ maxExpansionBytes: 65536, maxExpansionFields: 100 });
   context.after(() => subject.close());
-  await subject.fs.writeFile("/input", Uint8Array.of(255, 0, 10));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(255, 0, 10));
   const prepared = await subject.file("/input");
   assert.deepEqual(subject.budget.values.usage, { bytes: 0, slots: 0 });
   const input = subject.view(prepared);
@@ -243,12 +245,12 @@ for (const reason of [false, null, 0, ""]) test(`budget review: root cancellatio
   const subject = fixture();
   const entered = deferred<void>(), gate = deferred<void>();
   context.after(() => subject.close());
-  await subject.fs.writeFile("/input", Uint8Array.of(255));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(255));
   const prepared = await subject.file("/input");
   subject.hooks.read = async (...args) => {
     entered.resolve();
     await gate.promise;
-    return subject.fs.fuse!.read(...args);
+    return subject.fs.read(...args);
   };
   const read = assert.rejects(prepared.source[Symbol.asyncIterator]().next(), error => Object.is(error, reason));
   await entered.promise;
@@ -270,11 +272,11 @@ for (const reason of [false, null, 0, "", new FsError("EIO")]) test(`budget revi
   const subject = fixture();
   const cleanup = new Error("secondary close failure");
   context.after(() => subject.close());
-  await subject.fs.writeFile("/input", Uint8Array.of(255));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(255));
   const prepared = await subject.file("/input");
   subject.allowedCleanup.push(cleanup);
   subject.hooks.read = async () => { throw reason; };
-  subject.hooks.close = async (...args) => { await subject.fs.fuse!.release(...args); throw cleanup; };
+  subject.hooks.close = async (...args) => { await subject.fs.release(...args); throw cleanup; };
   await assert.rejects(prepared.source[Symbol.asyncIterator]().next(), error => Object.is(error, reason));
   await assert.rejects(prepared.close(), error => error === cleanup);
   assert.equal(subject.closes, 1);

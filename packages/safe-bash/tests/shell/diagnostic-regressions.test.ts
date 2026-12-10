@@ -1,3 +1,5 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -27,7 +29,7 @@ for (const { name, source, ...expected } of primary.records) {
     for (const command of createStandardCommands()) commands.register(command);
     try {
       const result = await shell.exec(source);
-      const files = Object.fromEntries(await Promise.all((await fs.readdir("/")).map(async entry => [entry.name, Buffer.from(await fs.readFile(`/${entry.name}`)).toString("base64")])));
+      const files = Object.fromEntries(await Promise.all((await readFuseDirectory(fs, "/")).map(async entry => [new TextDecoder().decode(entry.name), Buffer.from(await readFuseFile(fs, `/${new TextDecoder().decode(entry.name)}`)).toString("base64")])));
       assert.deepEqual({ stdoutBase64: Buffer.from(result.stdoutBytes).toString("base64"), stderrBase64: Buffer.from(result.stderrBytes).toString("base64"), exitCode: result.exitCode, files }, expected);
     } finally { await shell.dispose(); }
   });

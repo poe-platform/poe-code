@@ -1,3 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
@@ -7,7 +10,7 @@ import { standardCommands } from "../../src/commands/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 import { createCommandArguments, getCommandArguments } from "../../src/contracts/command.js";
 import { shellValueFromBytes } from "../../src/contracts/value.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 import { setup } from "./helpers.js";
@@ -15,7 +18,7 @@ import { setup } from "./helpers.js";
 const hasNativeEnvsubst = spawnSync("envsubst", ["--version"]).status === 0;
 
 test("envsubst uses middleware string replacements without stale export bytes", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(envsubstCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands()).use(envsubstCommands());
   shell.use((context, next) => {
     if (context.command === "envsubst") context.env.A = "�";
     return next();
@@ -30,7 +33,7 @@ test("envsubst uses middleware string replacements without stale export bytes", 
 for (const filter of ["", " '$A ${B}'"]) {
   for (const capture of [false, true]) {
     test(`envsubst preserves exported bytes (filter=${filter}, capture=${capture})`, async t => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(envsubstCommands());
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands()).use(envsubstCommands());
       const command = "printf '%s' '[$A][${B}][$TEXT]' | envsubst" + filter;
       const source = `export A=$'\\xff' B=$'\\xfe' TEXT='é'; ${capture ? `value=$(${command}); printf '%s' "$value"` : command}`;
       try {
@@ -53,7 +56,7 @@ for (const [assignment, bytes] of [
   ["A=$'\\xff' envsubst <<<'$A'", [255, 10]],
 ] as const) {
   test(`envsubst preserves bytes from scoped exports: ${assignment}`, async t => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(envsubstCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands()).use(envsubstCommands());
     try {
       const result = await shell.exec(assignment);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -68,12 +71,12 @@ for (const [assignment, bytes] of [
 }
 
 for (const size of [5, 128, 65540]) test(`warm shell preserves binary output and retained results: ${size} bytes`, async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(textProgramCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(standardCommands()).use(textProgramCommands());
   const bytes = new Uint8Array(size).fill(65);
   bytes.set([128, 255, 254]);
   bytes[size - 1] = 10;
-  await fs.writeFile("/data.bin", bytes);
+  await writeFuseFile(fs, "/data.bin", bytes);
   try {
     await shell.exec("true");
     await Promise.resolve();
@@ -95,7 +98,7 @@ for (const [format, bytes] of [
   ["ASCII\\000\\n", Uint8Array.of(65, 83, 67, 73, 73, 0, 10)],
   ["\\357\\273\\277\\303\\251\\000", Uint8Array.of(239, 187, 191, 195, 169, 0)],
 ] as const) test(`warm shell preserves ASCII and valid UTF-8 output: ${format}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   try {
     await shell.exec("true");
     await Promise.resolve();
@@ -111,10 +114,10 @@ for (const [format, bytes] of [
 });
 
 test("plugin file commands receive admitted string paths for byte-valued arguments", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   const bytes = Uint8Array.of(0, 255, 65);
-  await fs.writeFile("/�", bytes);
+  await writeFuseFile(fs, "/�", bytes);
   try {
     const result = await shell.exec("cat $'\\377'");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -135,7 +138,7 @@ for (const [expression, expected] of [
 ] as const) test(`empty IFS preserves positional boundaries and bytes for ${expression}`, async () => {
   const { shell, fs } = fixture();
   const script = `owned=$(printf 'Changed\\377 A'); set -- "$owned" "" "Last Value"; IFS=""; measure() { printf 'COUNT:%s\\n' "$#"; for item in "$@"; do printf '<%s>\\n' "$item"; done; }; measure ${expression}`;
-  await fs.writeFile("/empty-ifs.sh", new TextEncoder().encode(script));
+  await writeFuseFile(fs, "/empty-ifs.sh", new TextEncoder().encode(script));
   try {
     const result = await shell.exec("sh /empty-ifs.sh");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -239,7 +242,7 @@ test("direct printf preserves ff0041 without substitution", async () => {
   const { shell, fs } = fixture();
   const result = await shell.exec("printf '\\377\\000A' > bytes");
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await fs.readFile("/bytes"), Uint8Array.of(255, 0, 65));
+  assert.deepEqual(await readFuseFile(fs, "/bytes"), Uint8Array.of(255, 0, 65));
 });
 
 for (const [name, script, expected] of [
@@ -269,7 +272,7 @@ for (const [name, script, expected] of [
     const { shell, fs } = fixture();
     const result = await shell.exec(script);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile("/bytes"), Uint8Array.from(expected));
+    assert.deepEqual(await readFuseFile(fs, "/bytes"), Uint8Array.from(expected));
   });
 }
 
@@ -277,7 +280,7 @@ test("ordinary Unicode text keeps its text semantics", async () => {
   const { shell, fs } = fixture();
   const result = await shell.exec("value='é🙂�'; printf '%s' \"$value\" > bytes");
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(await fs.readFile("/bytes"), new TextEncoder().encode("é🙂�"));
+  assert.deepEqual(await readFuseFile(fs, "/bytes"), new TextEncoder().encode("é🙂�"));
 });
 
 test("IFS byte runs preserve invalid bytes and UTF8 across scanner checkpoints", async () => {
@@ -478,7 +481,7 @@ test("text overwrite, unset and local restoration release execution quota", asyn
 
 test("source arguments retain the caller positional storage budget", async () => {
   const { shell, fs } = fixture({ limits: { maxExpansionBytes: 128 } });
-  await fs.writeFile("/inside", new TextEncoder().encode(`value=${"y".repeat(60)}`));
+  await writeFuseFile(fs, "/inside", new TextEncoder().encode(`value=${"y".repeat(60)}`));
   try {
     await assert.rejects(
       shell.exec(`set -- ${"x".repeat(60)}; . /inside short; args "$1" "$value"`),
@@ -489,8 +492,8 @@ test("source arguments retain the caller positional storage budget", async () =>
 
 test("source positional restoration releases snapshots and preserves set semantics", async () => {
   const { shell, fs } = fixture({ limits: { maxExpansionBytes: 128 } });
-  await fs.writeFile("/inside", new TextEncoder().encode('printf %s "$1"'));
-  await fs.writeFile("/replace", new TextEncoder().encode("set -- changed"));
+  await writeFuseFile(fs, "/inside", new TextEncoder().encode('printf %s "$1"'));
+  await writeFuseFile(fs, "/replace", new TextEncoder().encode("set -- changed"));
   try {
     const result = await shell.exec(`set -- original; ${". /inside short; ".repeat(10)}printf %s "$1"; . /replace short; printf %s "$1"`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -500,7 +503,7 @@ test("source positional restoration releases snapshots and preserves set semanti
 
 test("source arguments and restored positionals retain byte identity", async () => {
   const { shell, fs } = fixture();
-  await fs.writeFile("/inside", new TextEncoder().encode('printf %s "$1"'));
+  await writeFuseFile(fs, "/inside", new TextEncoder().encode('printf %s "$1"'));
   try {
     const result = await shell.exec("set -- $'\\xff'; . /inside $'\\xfe'; printf %s \"$1\"");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -624,7 +627,7 @@ for (const header of ["#!/usr/bin/env capture", "#!/usr/bin/env -S capture fixed
       await context.stdout.write(arguments_.bytes(arguments_.args.length - 1)!);
       return { exitCode: 0 };
     } });
-    await fs.writeFile("/program", new TextEncoder().encode(`${header}\n`), { mode: 0o755 });
+    await writeFuseFile(fs, "/program", new TextEncoder().encode(`${header}\n`), { mode: 0o755 });
     try {
       const result = await shell.exec("/program $'\\xff' $'\\xfe'");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -643,7 +646,7 @@ test("env shebang stages reject stale middleware argv before target effects", as
     if (context.command === "capture") Object.defineProperty(context, "args", { value: [...context.args] });
     return next();
   });
-  await fs.writeFile("/program", new TextEncoder().encode("#!/usr/bin/env capture\n"), { mode: 0o755 });
+  await writeFuseFile(fs, "/program", new TextEncoder().encode("#!/usr/bin/env capture\n"), { mode: 0o755 });
   try {
     const result = await shell.exec("/program $'\\xff'");
     assert.notEqual(result.exitCode, 0);
@@ -796,9 +799,9 @@ for (const expression of ["cat /raw", "cat </raw", "</raw", "cat /raw | tr A B",
       ["NUL and newline cleanup", Uint8Array.of(65, 0, 128, 10, 0, 10)],
       ["ASCII", Uint8Array.of(65, 90, 10, 10)],
     ] as const) test(`file substitution ${expression}: ${name}, saved=${saved}`, async () => {
-      const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
-      await fs.writeFile("/raw", payload);
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs }).use(standardCommands());
+      await writeFuseFile(fs, "/raw", payload);
       const script = `value=$(${expression}); printf '%s' "$value"`;
       const expected = payload.filter(byte => byte !== 0);
       let end = expected.length;
@@ -807,7 +810,7 @@ for (const expression of ["cat /raw", "cat </raw", "</raw", "cat /raw | tr A B",
         for (let i = 0; i < end; i++) if (expected[i] === 65) expected[i] = 66;
       }
       try {
-        if (saved) await fs.writeFile("/check.sh", new TextEncoder().encode(script));
+        if (saved) await writeFuseFile(fs, "/check.sh", new TextEncoder().encode(script));
         const result = await shell.exec(saved ? "sh /check.sh" : script);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.deepEqual(result.stdoutBytes, expected.subarray(0, end));
@@ -818,9 +821,9 @@ for (const expression of ["cat /raw", "cat </raw", "</raw", "cat /raw | tr A B",
 
 for (const expression of ["cat /raw", "cat </raw", "</raw", "cat /raw | tr A B"]) {
   test(`binary file substitution keeps output admission: ${expression}`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
-    await fs.writeFile("/raw", Uint8Array.of(128, 255, 10));
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(standardCommands());
+    await writeFuseFile(fs, "/raw", Uint8Array.of(128, 255, 10));
     try {
       await assert.rejects(shell.exec(`value=$(${expression})`, { limits: { maxOutputBytes: 1 } }),
         error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
@@ -836,7 +839,7 @@ for (const [format, value, expected] of [
   ["%4s", "é", Uint8Array.of(32, 32, 195, 169)],
   ["%.3s", "🙂", Uint8Array.of(240, 159, 153)],
 ] as const) test(`UTF-8 printf uses byte precision and padding: ${format}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   try {
     const result = await shell.exec(`printf '${format}' '${value}'`);
     assert.equal(result.exitCode, 0, result.stderr);

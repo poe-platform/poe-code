@@ -1,8 +1,10 @@
-import assert from "node:assert/strict";
-import { Shell, MemoryFileSystem, readBytes, writeBytes, writeText } from "virtual-bash";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
-const fs = new MemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! });
+import assert from "node:assert/strict";
+import { Shell, createMemoryFuseFileSystem, readBytes, writeBytes, writeText } from "virtual-bash";
+
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs: fs });
 shell.register({ name: "record", async execute(context) {
   await writeText(context.stdout, JSON.stringify(context.args) + "\n");
   return { exitCode: 0 };
@@ -35,8 +37,8 @@ try {
   assert.equal(splice.stdout, '["A","B:C","D"]\n');
   const bytes = await shell.exec('a=(binary); emit "${a[@]}" | copy > /bytes');
   assert.equal(bytes.exitCode, 0);
-  assert.deepEqual(await fs.readFile("/bytes"), new Uint8Array([0, 255, 10, 127]));
-  await fs.writeFile("/script", new TextEncoder().encode('a[7]=sourced; record "${a[@]}"'));
+  assert.deepEqual(await readFuseFile(fs, "/bytes"), new Uint8Array([0, 255, 10, 127]));
+  await writeFuseFile(fs, "/script", new TextEncoder().encode('a[7]=sourced; record "${a[@]}"'));
   assert.equal((await shell.exec('a=(start); source /script')).stdout, '["start","sourced"]\n');
   assert.equal((await shell.exec('record "${a-unset}"')).stdout, '["unset"]\n');
   process.stdout.write(JSON.stringify({ publicFlows: 6, binaryVfsPipe: true, dependencies: 0 }) + "\n");

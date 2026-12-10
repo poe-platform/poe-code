@@ -1,15 +1,17 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { concatShellValues, type ShellValue } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError, type ShellLimits } from "../../../../src/shell/types.js";
 import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, limits: ShellLimits = {}) {
-  const fs = createMemoryFileSystem();
-  return { fs, shell: new Shell({ fs: fs.fuse!, limits, extensions: [{ name: "diagnostic-review", create: () => ({ builtins: [{ name: "report", execute }] }) }] }) };
+  const fs = createMemoryFuseFileSystem();
+  return { fs, shell: new Shell({ fs: fs, limits, extensions: [{ name: "diagnostic-review", create: () => ({ builtins: [{ name: "report", execute }] }) }] }) };
 }
 
 for (const entry of [
@@ -54,7 +56,7 @@ test("canonical diagnostic: memory-file stderr receives canonical bytes", async 
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
-  assert.deepEqual(Buffer.from(await subject.fs.readFile("/diagnostic")), Buffer.concat([Buffer.from("shell: line 1: "), Buffer.from([255, 10])]));
+  assert.deepEqual(Buffer.from(await readFuseFile(subject.fs, "/diagnostic")), Buffer.concat([Buffer.from("shell: line 1: "), Buffer.from([255, 10])]));
 });
 
 test("canonical diagnostic: exact byte budget includes prefix and newline, not object display", async context => {

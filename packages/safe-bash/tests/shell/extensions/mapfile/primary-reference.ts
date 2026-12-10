@@ -1,3 +1,4 @@
+import { reconstructPreFuseFixture } from "../../fuse-fixture-revision.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
@@ -39,7 +40,7 @@ for (const fixture of reference.fixtures) {
   const stat = lstatSync(file);
   assert.ok(stat.isFile() && stat.size <= 64 * 1024, "Primary fixture must be a bounded regular file");
   const current = readFileSync(file);
-  if (fixture.file !== "native.test.ts") verifyMapfileFixtureRevision(fixture, current, referenceSHA256, revisionBytes);
+  if (fixture.file !== "native.test.ts") verifyMapfileFixtureRevision(fixture, reconstructPreFuseFixture(`extensions/mapfile/${fixture.file}`, current), referenceSHA256, revisionBytes);
   else assert.equal(createHash("sha256").update(current).digest("hex"), fixture.sha256);
 }
 

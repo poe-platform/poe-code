@@ -1,20 +1,23 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 for (const middleware of [false, true]) {
   for (const builtin of ["source", "."]) {
     test(`${builtin} honors sourcepath without changing explicit paths, middleware=${middleware}`, async t => {
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/work/one", { recursive: true });
-      await fs.mkdir("/work/two");
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work/one", { recursive: true });
+      await mkdirFusePath(fs, "/work/two");
       for (const [path, value] of [["helper", "cwd"], ["one/helper", "one"], ["two/helper", "two"]]) {
-        await fs.writeFile(`/work/${path}`, new TextEncoder().encode(`value=${value}:$1`), { mode: 0o644 });
+        await writeFuseFile(fs, `/work/${path}`, new TextEncoder().encode(`value=${value}:$1`), { mode: 0o644 });
       }
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+      const shell = new Shell({ fs: fs }).use(standardCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec(`
@@ -38,11 +41,11 @@ for (const middleware of [false, true]) {
   }
 
   test(`sourcepath survives snapshots and subshell changes stay isolated, middleware=${middleware}`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/one");
-    await fs.writeFile("/helper", new TextEncoder().encode("echo cwd"));
-    await fs.writeFile("/one/helper", new TextEncoder().encode("echo path"));
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/one");
+    await writeFuseFile(fs, "/helper", new TextEncoder().encode("echo cwd"));
+    await writeFuseFile(fs, "/one/helper", new TextEncoder().encode("echo path"));
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     t.after(() => shell.dispose());
     if (middleware) shell.use((_context, next) => next());
     const initial = await shell.exec(":", { onState() {} });
@@ -78,10 +81,10 @@ for (const middleware of [false, true]) {
     [":", " outer", " temp", "outer", "entry"],
   ]) {
     test(`nested source positionals: ${inner}, outer args=${outerArgs}, inner args=${innerArgs}, middleware=${middleware}`, async t => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/inner", new TextEncoder().encode(inner));
-      await fs.writeFile("/outer", new TextEncoder().encode(`. /inner${innerArgs}; echo "outer=<$1>"`));
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/inner", new TextEncoder().encode(inner));
+      await writeFuseFile(fs, "/outer", new TextEncoder().encode(`. /inner${innerArgs}; echo "outer=<$1>"`));
+      const shell = new Shell({ fs: fs }).use(standardCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec(`set -- entry; . /outer${outerArgs}; echo "caller=<$1>"`);
@@ -100,10 +103,10 @@ for (const middleware of [false, true]) {
     [":", "set -- inner", " temp", "set -- after", "after", "after"],
   ]) {
     test(`source positional changes around nesting: ${before}, ${inner}, args=${innerArgs}, ${after}, middleware=${middleware}`, async t => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/inner", new TextEncoder().encode(inner));
-      await fs.writeFile("/outer", new TextEncoder().encode(`${before}; . /inner${innerArgs}; ${after}; echo "outer=<$1>"`));
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/inner", new TextEncoder().encode(inner));
+      await writeFuseFile(fs, "/outer", new TextEncoder().encode(`${before}; . /inner${innerArgs}; ${after}; echo "outer=<$1>"`));
+      const shell = new Shell({ fs: fs }).use(standardCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec('set -- entry; . /outer outer; echo "caller=<$1>"');
@@ -114,15 +117,15 @@ for (const middleware of [false, true]) {
   }
 
   test(`BASH_SOURCE loads siblings and retains function definition paths, middleware=${middleware}`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work/lib", { recursive: true });
-    await fs.writeFile("/work/lib/defaults.sh", new TextEncoder().encode("answer=42"));
-    await fs.writeFile("/work/lib/load.sh", new TextEncoder().encode(`
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/lib", { recursive: true });
+    await writeFuseFile(fs, "/work/lib/defaults.sh", new TextEncoder().encode("answer=42"));
+    await writeFuseFile(fs, "/work/lib/load.sh", new TextEncoder().encode(`
       here=\${BASH_SOURCE[0]%/*}; . "$here/defaults.sh"
       load() { local here=\${BASH_SOURCE[0]%/*}; . "$here/defaults.sh"; echo "$FUNCNAME:\${BASH_SOURCE[0]}:$answer"; }
       printf 'source=%s\\n' "\${BASH_SOURCE[0]}"
     `));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(standardCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(standardCommands());
     t.after(() => shell.dispose());
     if (middleware) shell.use((_context, next) => next());
     const result = await shell.exec(`
@@ -137,17 +140,17 @@ for (const middleware of [false, true]) {
   });
 
   test(`BASH_SOURCE restores nested sources and persists with session functions, middleware=${middleware}`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/lib", { recursive: true });
-    await fs.writeFile("/main", new TextEncoder().encode('source /lib/outer; echo "main:${BASH_SOURCE[*]}"'));
-    await fs.writeFile("/lib/outer", new TextEncoder().encode(`
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/lib", { recursive: true });
+    await writeFuseFile(fs, "/main", new TextEncoder().encode('source /lib/outer; echo "main:${BASH_SOURCE[*]}"'));
+    await writeFuseFile(fs, "/lib/outer", new TextEncoder().encode(`
       echo "outer:\${BASH_SOURCE[*]}"
       . /lib/inner
       echo "returned:$?:\${BASH_SOURCE[*]}"
       retained() { echo "retained:\${BASH_SOURCE[*]}"; }
     `));
-    await fs.writeFile("/lib/inner", new TextEncoder().encode('echo "inner:${BASH_SOURCE[*]}"; return 3'));
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    await writeFuseFile(fs, "/lib/inner", new TextEncoder().encode('echo "inner:${BASH_SOURCE[*]}"; return 3'));
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     t.after(() => shell.dispose());
     if (middleware) shell.use((_context, next) => next());
     const session = shell.createSession();
@@ -185,8 +188,8 @@ for (const middleware of [false, true]) {
       const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", nativeSource], { encoding: "utf8", timeout: 2000 });
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stderr, "");
-      const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse!, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(standardCommands());
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs, limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(standardCommands());
       t.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
       const result = await shell.exec(source, { stdin: input });

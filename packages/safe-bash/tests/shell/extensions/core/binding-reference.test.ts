@@ -3,7 +3,7 @@ import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes, shellValueFromBytes, shellValueText } from "../../../../src/contracts/value.js";
 import type { ShellValue } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { ArrayFailure } from "../../../../src/shell/arrays/ledger.js";
@@ -14,7 +14,7 @@ import { ShellLimitError, ShellSyntaxError } from "../../../../src/shell/types.j
 import { ValueArena } from "../../../../src/shell/value-state.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, arrays = true) {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [
     ...(arrays ? [arraysExtension()] : []),
     { name: "reference-contract", create: () => ({ builtins: [{ name: "reference", execute }] }) },
   ] });

@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
@@ -8,7 +10,7 @@ import { streamCommands } from "../../src/commands/streams.js";
 
 for (const opening of ["((", "( ("]) test(`nested subshell file effects with ${opening}`, async () => {
   const { shell, fs } = setup({ cwd: "/work" });
-  await fs.mkdir("/work");
+  await mkdirFusePath(fs, "/work");
   shell.register(printfCommand);
   shell.register(streamCommands().find(command => command.name === "cat")!);
   try {
@@ -16,8 +18,8 @@ for (const opening of ["((", "( ("]) test(`nested subshell file effects with ${o
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "innerouter");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/inner.txt")), "inner");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/outer.txt")), "outer");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/inner.txt")), "inner");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/outer.txt")), "outer");
   } finally { await shell.dispose(); }
 });
 
@@ -79,7 +81,7 @@ test("continuations preserve keyword, operator and descriptor recognition", asyn
   const result = await shell.exec("both 2\\\n>errors");
   assert.equal(result.stdout, "out\n");
   assert.equal(result.stderr, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/errors")), "err\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/errors")), "err\n");
   assert.equal((await shell.exec("args 'a\\\nb' \"c\\\nd\" e\\\nf")).stdout, '["a\\\\\\nb","cd","ef"]');
 });
 
@@ -178,7 +180,7 @@ test("compound commands require separators before quoted and expanded words with
       assert.equal(result.stdout, "", source);
       assert.match(result.stderr, /Expected command separator/u, source);
       assert.equal(calls, 0, source);
-      await assert.rejects(() => fs.stat("/effect"), { code: "ENOENT" }, source);
+      await assert.rejects(() => statFusePath(fs, "/effect"), { code: "ENOENT" }, source);
     }
   }
 });
@@ -192,7 +194,7 @@ test("missing compound separators reject recursively in skipped branches and fun
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 2, source);
       assert.equal(result.stdout, "", source);
-      await assert.rejects(() => fs.stat("/effect"), { code: "ENOENT" }, source);
+      await assert.rejects(() => statFusePath(fs, "/effect"), { code: "ENOENT" }, source);
     }
   }
 });

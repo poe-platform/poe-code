@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
@@ -28,7 +28,7 @@ const cases = [
 
 for (const [command, stdout] of cases) {
   test(`speculative expansion executes side effects once: ${command}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([
       ...basicCommands(), ...predicateCommands(), ...streamCommands(),
     ]) });
     try {

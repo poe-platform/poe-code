@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
@@ -32,7 +34,7 @@ test("synchronous cancellation observes already-rejected input promises", async 
 test("blocked upstream reads require caller cancellation, not consumer completion", { timeout: 2000 }, async () => {
   for (const script of ["pass | true", "pass | pass < input", "pass | pass | true"]) {
     const { shell, fs } = setup();
-    await fs.writeFile("/input", new TextEncoder().encode("file\n"));
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("file\n"));
     let returned = 0;
     const stdin: ByteSource = {
       [Symbol.asyncIterator]() {
@@ -70,12 +72,12 @@ test("broken-pipe writes cancel signal-waiting upstream commands", { timeout: 20
 test("redirected input resources close after partial, zero and failed consumption", async () => {
   for (const script of ["first < input", "true < input", "true < input < missing", "true < input 0<&-"]) {
     const { shell, fs, commands } = setup();
-    await fs.writeFile("/input", new Uint8Array([1, 2, 3]));
+    await writeFuseFile(fs, "/input", new Uint8Array([1, 2, 3]));
     let returned = 0;
-    const release = fs.fuse!.release;
-    fs.fuse!.fileInfo = async () => ({ seekable: false });
-    fs.fuse!.read = async () => Uint8Array.of(1);
-    fs.fuse!.release = async (...args) => { returned++; await release(...args); };
+    const release = fs.release;
+    fs.fileInfo = async () => ({ seekable: false });
+    fs.read = async () => Uint8Array.of(1);
+    fs.release = async (...args) => { returned++; await release(...args); };
     commands.register({ name: "first", async execute({ stdin }) { for await (const ignoredChunk of stdin) break; return { exitCode: 0 }; } });
     await shell.exec(script);
     assert.equal(returned, 1, script);
@@ -85,8 +87,8 @@ test("redirected input resources close after partial, zero and failed consumptio
 for (const script of ["first < input", "true < input", "true < input < missing", "true < input 0<&-"]) {
   test(`canonical redirected input closes its sole descriptor: ${script}`, async () => {
     const { shell, fs, commands } = setup();
-    await fs.writeFile("/input", Uint8Array.of(1, 2, 3));
-    const core = fs.fuse!;
+    await writeFuseFile(fs, "/input", Uint8Array.of(1, 2, 3));
+    const core = fs;
     const { open, read, release } = core;
     let opens = 0, reads = 0, closes = 0;
     core.open = async (...args) => { opens++; return open(...args); };
@@ -113,7 +115,7 @@ test("independent truncate descriptors maintain offsets, duplicated descriptors 
     await writeText(stderr, "Z");
     return { exitCode: 0 };
   } });
-  const read = async () => new TextDecoder().decode(await fs.readFile("/same"));
+  const read = async () => new TextDecoder().decode(await readFuseFile(fs, "/same"));
   await shell.exec("both >same 2>same");
   assert.equal(await read(), "err\n");
   await shell.exec("mixed >same 2>same");
@@ -126,18 +128,18 @@ test("independent truncate descriptors maintain offsets, duplicated descriptors 
 
 test("redirection failure diagnostics honor descriptors already established", async () => {
   const { shell, fs } = setup();
-  await fs.writeFile("/keep", new TextEncoder().encode("keep"));
+  await writeFuseFile(fs, "/keep", new TextEncoder().encode("keep"));
   const result = await shell.exec('DIAGNOSTIC=$(pass 2>&1 <missing >keep); args "$?" "$DIAGNOSTIC"');
   const values = JSON.parse(result.stdout) as string[];
   assert.equal(values[0], "1");
   assert.match(values[1]!, /missing/u);
   assert.equal(result.stderr, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/keep")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/keep")), "keep");
   const observed: unknown[] = [];
   const invalid = await shell.exec("status 999 2>errors", { onInternalError(error) { observed.push(error); } });
   assert.equal(invalid.exitCode, 1);
   assert.equal(invalid.stderr, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/errors")), "shell: line 1: internal error\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/errors")), "shell: line 1: internal error\n");
   assert.equal(observed.length, 1);
   assert.ok(observed[0] instanceof RangeError);
   assert.equal(observed[0].message, "Exit status must be an integer between 0 and 255");
@@ -153,7 +155,7 @@ test("declarations preserve expanded whitespace and functions export prefix valu
 
 test("builtins honor middleware cwd and environment overlays", async () => {
   const { shell, fs } = setup();
-  await fs.mkdir("/other");
+  await mkdirFusePath(fs, "/other");
   shell.use(async (context, next) => {
     context.cwd = "/other";
     context.env.HOME = "/other";

@@ -1,13 +1,16 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, MemoryFileSystem, ReadOnlyFileSystem, CommandRegistry, standardCommands, ShellLimitError, FsError } from "../../../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem, CommandRegistry, standardCommands, ShellLimitError, FsError } from "../../../../src/index.js";
 import type { ShellOptions, ShellExecOptions } from "../../../../src/index.js";
 import { Runtime } from "../../../../src/shell/runtime.js";
 
 async function fixture(options: Partial<ShellOptions> = {}) {
-  const fs = new MemoryFileSystem();
-  for (const directory of ["/dev", "/c/a", "/a", "/b", "/old", "/borrowed", "/search/target", "/c/+1", "/c/-dash"]) await fs.mkdir(directory, { recursive: true });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/c", env: { HOME: "/home", OLDPWD: "/old", PATH: "" }, limits: { maxCdPathBytes: 65536, maxDirectoryStackEntries: 4096 }, ...options }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  for (const directory of ["/dev", "/c/a", "/a", "/b", "/old", "/borrowed", "/search/target", "/c/+1", "/c/-dash"]) await mkdirFusePath(fs, directory, { recursive: true });
+  const shell = new Shell({ fs: fs, cwd: "/c", env: { HOME: "/home", OLDPWD: "/old", PATH: "" }, limits: { maxCdPathBytes: 65536, maxDirectoryStackEntries: 4096 }, ...options }).use(standardCommands());
   return { fs, shell };
 }
 
@@ -84,7 +87,7 @@ test("failure publication is not generic rollback", async () => {
 test("fresh exec and shared function/source versus process and cloned contexts", async () => {
   const { fs, shell } = await fixture();
   try {
-    await fs.writeFile("/script", new TextEncoder().encode("pushd -n /b >/dev/null"));
+    await writeFuseFile(fs, "/script", new TextEncoder().encode("pushd -n /b >/dev/null"));
     const result = await shell.exec("f(){ pushd -n /a >/dev/null; }; f; . /script; (dirs -c); x=$(dirs -c); dirs -c | true; sh -c 'dirs -l -p'; dirs -l -p");
     assert.equal(result.stdout, "/c\n/c\n/b\n/a\n");
     assert.equal((await shell.exec("dirs -l -p")).stdout, "/c\n");
@@ -152,7 +155,7 @@ for (const beforeTail of [true, false]) test(`output failure ${beforeTail ? "req
 test("no-cd operations require neither metadata nor writable filesystem", async () => {
   const { fs, shell: setup } = await fixture();
   await setup.dispose();
-  const native = new ReadOnlyFileSystem(fs).fuse!;
+  const native = createReadOnlyFuseFileSystem(fs);
   const { shell } = await fixture({ fs: native });
   shell.use(async (context, next) => {
     if (!["pushd", "popd", "dirs"].includes(context.command)) return next();
@@ -198,7 +201,7 @@ test("inclusive raw UTF8 cap and 16KiB scalar-safe output", async () => {
 for (const reason of [false, 0, "", new FsError("ENOENT")]) test(`exact caller cancellation ${String(reason)}`, async () => {
   const { fs, shell } = await fixture();
   const controller = new AbortController();
-  fs.fuse!.access = async () => { controller.abort(reason); throw new FsError("EACCES"); };
+  fs.access = async () => { controller.abort(reason); throw new FsError("EACCES"); };
   try { await assert.rejects(shell.exec("pushd /a", { signal: controller.signal }), error => Object.is(error, reason)); }
   finally { await shell.dispose(); }
 });
@@ -208,7 +211,7 @@ test("long helper scans yield to cancellation without provider effects", async (
   let called = false;
   shell.use(async (context, next) => {
     if (context.command !== "pushd") return next();
-    const native = fs.fuse!, getattr = native.getattr;
+    const native = fs, getattr = native.getattr;
     native.getattr = async () => { called = true; throw new Error("unexpected"); };
     try { return await next(); } finally { native.getattr = getattr; }
   });

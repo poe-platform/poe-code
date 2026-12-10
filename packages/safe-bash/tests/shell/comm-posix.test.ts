@@ -1,8 +1,11 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import "../../src/shell/sync-extra-evaluators.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { commCommands } from "../../src/commands/comm/index.js";
 
@@ -10,10 +13,10 @@ for (const input of ["one\ntwo\nthree\n", "one\n"]) {
   for (const operand of ["missing", "directory"]) {
     for (const reverse of [false, true]) {
       test(`comm reads one initial record before ${operand} fails, reversed=${reverse}, input=${JSON.stringify(input)}`, async context => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/records", new TextEncoder().encode(input));
-        await fs.mkdir("/directory");
-        const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(commCommands());
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/records", new TextEncoder().encode(input));
+        await mkdirFusePath(fs, "/directory");
+        const shell = new Shell({ fs: fs }).use(standardCommands()).use(commCommands());
         context.after(() => shell.dispose());
         const result = await shell.exec(`exec 3<records
 comm ${reverse ? `${operand} -` : `- ${operand}`} <&3 2>/dev/null; rc=$?
@@ -31,10 +34,10 @@ for (const [operands, output, status] of [
   ["- -", "one\n\ttwo\n", 1],
 ] as const) {
   test(`comm ${operands} consumes stdin normally`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/records", new TextEncoder().encode("one\ntwo\n"));
-    await fs.writeFile("/empty", new Uint8Array());
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(commCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/records", new TextEncoder().encode("one\ntwo\n"));
+    await writeFuseFile(fs, "/empty", new Uint8Array());
+    const shell = new Shell({ fs: fs }).use(standardCommands()).use(commCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`exec 3<records
 comm ${operands} <&3 2>/dev/null; rc=$?
@@ -64,11 +67,11 @@ for (const [environment, posix] of [
     ["comm - -1 < one", "a\n\tx\n", undefined],
   ] as const) {
     test(`comm operand ordering: ${environment}; ${source}`, async context => {
-      const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(commCommands());
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs }).use(standardCommands()).use(commCommands());
       context.after(() => shell.dispose());
       for (const [path, content] of [["/one", "a\n"], ["/two", "x\n"], ["/-1", "x\n"]] as const) {
-        await fs.writeFile(path, new TextEncoder().encode(content));
+        await writeFuseFile(fs, path, new TextEncoder().encode(content));
       }
       const expected = posix ? posixOutput : defaultOutput;
       for (const body of [

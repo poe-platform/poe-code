@@ -3,7 +3,7 @@ import test from "node:test";
 import { MapfileArgumentError, mapfileExtension, parseMapfileArguments } from "../../../../src/shell/extensions/mapfile/index.js";
 import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/value.js";
 import { primaryReference } from "./primary-reference.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 const defaults = { array: "MAPFILE", clear: true, count: 0, delimiter: 10, descriptor: 0, origin: 0, quantum: 5000, skip: 0, trim: false };
@@ -110,7 +110,7 @@ test("pinned native confirms parser diagnostic and help status expectations", {}
 });
 
 test("actual Shell option refusals match the authenticated native parser", {}, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });
   context.after(() => shell.dispose());
   for (const [args] of invalid) {
     const script = `mapfile ${args.map(argument => `'${argument.replaceAll("'", "'\\''")}'`).join(" ")}`;

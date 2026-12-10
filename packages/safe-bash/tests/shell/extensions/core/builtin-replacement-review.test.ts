@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { commandRuntimeIdentity } from "../../../../src/contracts/command.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { extensionState, type ShellExtension, type ShellExtensionBuiltin } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 function setup(extensions: readonly ShellExtension[]) {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }

@@ -1,9 +1,12 @@
+import { openFuseFile, setattrFusePath, removeFusePath, renameFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { FsError } from "../../../../src/contracts/errors.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { prepareFileInput, ShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 
@@ -18,11 +21,11 @@ function intercept<Target extends object>(target: Target, overrides: Partial<Tar
 async function fixture(initial = "one\n", maxInputBytes = defaultLimits.maxInputBytes) {
   const controller = new AbortController();
   const budget = new Budget({ ...defaultLimits, maxInputBytes, maxWallClockMs: 1000 }, controller.signal);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from(initial));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from(initial));
   let opens = 0, reads = 0, closes = 0;
   const cleanups: (() => void | Promise<void>)[] = [];
-  const core = fs.fuse!;
+  const core = fs;
   const observed: FuseFileSystem = intercept(core, {
     async open(...args) { opens++; return core.open(...args); },
     async read(...args) { reads++; return core.read(...args); },
@@ -59,7 +62,7 @@ test("retained file EOF: canonical source retries the same descriptor after appe
     const iterator = subject.prepared.source[Symbol.asyncIterator]();
     assert.deepEqual((await iterator.next()).value, new TextEncoder().encode("one\n"));
     assert.equal((await iterator.next()).done, true);
-    await subject.fs.appendFile("/input", Buffer.from("two\n"));
+    await writeFuseFile(subject.fs, "/input", Buffer.from("two\n"), {flag:'a'});
     const next = await iterator.next();
     assert.equal(next.done, false, "EOF terminates a read operation, not the retained regular descriptor");
     assert.deepEqual(next.value, new TextEncoder().encode("two\n"));
@@ -80,7 +83,7 @@ for (const operation of ["line", "record"] as const) test(`retained file EOF: ${
     assert.equal(shellValueBytes(eof.shellValue).length, 0);
     await eof.release();
     assert.ok(["ready", "eof"].includes(subject.input.readiness()));
-    await subject.fs.appendFile("/input", Uint8Array.of(255, 0, 10));
+    await writeFuseFile(subject.fs, "/input", Uint8Array.of(255, 0, 10), {flag:'a'});
     const next = await read();
     try {
       assert.equal(next.reason, "delimiter");
@@ -97,7 +100,7 @@ test("retained file EOF: empty operations are bounded and retry once on the next
       await expectRecord(subject.input, "", "eof");
       assert.equal(subject.reads, count, "one zero-byte descriptor result ends this operation without spinning");
     }
-    await subject.fs.appendFile("/input", Buffer.from("later\n"));
+    await writeFuseFile(subject.fs, "/input", Buffer.from("later\n"), {flag:'a'});
     await expectRecord(subject.input, "later\n", "delimiter");
     assert.equal(subject.opens, 1);
   } finally { await subject.close(); }
@@ -110,7 +113,7 @@ test("retained file EOF: borrowed aliases share the offset and cannot retire the
     await expectRecord(subject.input, "one\n", "delimiter");
     await expectRecord(alias, "", "eof");
     await alias.close();
-    await subject.fs.appendFile("/input", Buffer.from("two\nthree\n"));
+    await writeFuseFile(subject.fs, "/input", Buffer.from("two\nthree\n"), {flag:'a'});
     const laterAlias = new ShellInput(subject.input, subject.budget);
     try {
       await expectRecord(laterAlias, "two\n", "delimiter");
@@ -126,9 +129,9 @@ test("retained file EOF: rename and pathname replacement cannot change the retai
   try {
     await expectRecord(subject.input, "one\n", "delimiter");
     await expectRecord(subject.input, "", "eof");
-    await subject.fs.rename("/input", "/retained");
-    await subject.fs.writeFile("/input", Buffer.from("wrong\n"));
-    await subject.fs.appendFile("/retained", Buffer.from("two\n"));
+    await renameFusePath(subject.fs, "/input", "/retained");
+    await writeFuseFile(subject.fs, "/input", Buffer.from("wrong\n"));
+    await writeFuseFile(subject.fs, "/retained", Buffer.from("two\n"), {flag:'a'});
     await expectRecord(subject.input, "two\n", "delimiter");
     assert.equal(subject.opens, 1);
   } finally { await subject.close(); }
@@ -136,15 +139,15 @@ test("retained file EOF: rename and pathname replacement cannot change the retai
 
 test("retained file EOF: unlinked node grows through its independently retained writer", { timeout: 1500 }, async () => {
   const subject = await fixture();
-  const writer = await subject.fs.open("/input", { access: "write", append: true });
+  const writer = await openFuseFile(subject.fs, "/input", {flag:"a",writeOperation:"append"});
   try {
     await expectRecord(subject.input, "one\n", "delimiter");
     await expectRecord(subject.input, "", "eof");
-    await subject.fs.rm("/input");
-    assert.equal(await writer.write(Buffer.from("two\n"), null), 4);
+    await removeFusePath(subject.fs, "/input");
+    assert.deepEqual(await subject.fs.append!(writer.ino, writer.fh, Buffer.from("two\n")), {count:4,position:8n});
     await expectRecord(subject.input, "two\n", "delimiter");
     assert.equal(subject.opens, 1);
-  } finally { await writer.close(); await subject.close(); }
+  } finally { await writer.release(); await subject.close(); }
 });
 
 test("retained file EOF: truncation never rewinds the shared offset", { timeout: 1500 }, async () => {
@@ -152,10 +155,10 @@ test("retained file EOF: truncation never rewinds the shared offset", { timeout:
   try {
     await expectRecord(subject.input, "one\n", "delimiter");
     await expectRecord(subject.input, "", "eof");
-    await subject.fs.truncate("/input", 0);
-    await subject.fs.appendFile("/input", Buffer.from("x\n"));
+    await setattrFusePath(subject.fs, "/input", {size:0n});
+    await writeFuseFile(subject.fs, "/input", Buffer.from("x\n"), {flag:'a'});
     await expectRecord(subject.input, "", "eof");
-    await subject.fs.appendFile("/input", Buffer.from("ABtwo\n"));
+    await writeFuseFile(subject.fs, "/input", Buffer.from("ABtwo\n"), {flag:'a'});
     await expectRecord(subject.input, "two\n", "delimiter");
     assert.equal(subject.opens, 1);
   } finally { await subject.close(); }
@@ -166,7 +169,7 @@ test("retained file EOF: input-byte allowance remains cumulative across empty re
   try {
     await expectRecord(subject.input, "one\n", "delimiter");
     await expectRecord(subject.input, "", "eof");
-    await subject.fs.appendFile("/input", Buffer.from("two\n"));
+    await writeFuseFile(subject.fs, "/input", Buffer.from("two\n"), {flag:'a'});
     await assert.rejects(subject.input.record(), error => error instanceof FsError && error.code === "EFBIG");
   } finally { await subject.close(); }
 });
@@ -186,7 +189,7 @@ for (const reason of [false, null, 0, ""]) test(`retained file EOF: root cancell
   try {
     await expectRecord(subject.input, "one\n", "delimiter");
     await expectRecord(subject.input, "", "eof");
-    await subject.fs.appendFile("/input", Buffer.from("two\n"));
+    await writeFuseFile(subject.fs, "/input", Buffer.from("two\n"), {flag:'a'});
     const reads = subject.reads;
     subject.controller.abort(reason);
     await assert.rejects(subject.input.record(), error => Object.is(error, reason));

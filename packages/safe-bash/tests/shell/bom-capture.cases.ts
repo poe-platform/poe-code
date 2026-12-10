@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pipeBytes } from "../../src/contracts/index.js";
 import { structuredCommands } from "../../src/commands/structured/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
 const channels = ["stdout", "stderr"] as const;
@@ -22,7 +22,7 @@ const fixtures = [
 ] as const;
 
 async function capture(channel: typeof channels[number], chunks: readonly string[]) {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   const external: Buffer[] = [];
   shell.register({
     name: "emit-bom-fixture",
@@ -75,7 +75,7 @@ for (const fixture of fixtures) {
 
 for (const channel of channels) {
   test(`${channel} repeated execs preserve independent BOMs`, bounded, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     shell.register({ name: "emit", async execute(context) { await context[channel].write(Buffer.from("efbbbf41", "hex")); return { exitCode: 0 }; } });
     try {
       const results = [];
@@ -85,7 +85,7 @@ for (const channel of channels) {
     } finally { await shell.dispose(); }
   });
   test(`${channel} string and byte stdin retain the same decoded BOM`, bounded, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     shell.register({ name: "forward", async execute(context) { await pipeBytes(context.stdin, context[channel], context.signal); return { exitCode: 0 }; } });
     try {
       const stringResult = await shell.exec("forward", { stdin: "\uFEFFé" });
@@ -101,7 +101,7 @@ for (const channel of channels) {
 
 for (const maxOutputBytes of [5, 6]) {
   test(`combined output cap counts all six BOM bytes: cap=${maxOutputBytes}`, bounded, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     shell.register({ name: "both", async execute(context) {
       for (const channel of channels) await context[channel].write(Buffer.from("efbbbf", "hex"));
       return { exitCode: 0 };
@@ -119,7 +119,7 @@ for (const maxOutputBytes of [5, 6]) {
 }
 
 test("pre-aborted capture does not enter the command or external sinks", bounded, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   let calls = 0;
   shell.register({ name: "emit", execute() { calls++; return { exitCode: 0 }; } });
   const reason = new Error("bounded BOM capture cancellation control");
@@ -139,7 +139,7 @@ test("JSON.parse control distinguishes parser input from decoder BOM policy", bo
 });
 
 test("existing jq plugin retains its own JSON input decoding", bounded, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(structuredCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(structuredCommands());
   try {
     for (const stdin of ['{"ok":1}', "\uFEFF{\"ok\":1}", Buffer.from("efbbbf7b226f6b223a317d", "hex")]) {
       const stdoutChunks: Uint8Array[] = [];

@@ -1,3 +1,5 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -5,7 +7,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { join } from "node:path";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 const profiles = [
@@ -52,11 +54,11 @@ for (const profile of profiles) {
       assert.equal(native.error, undefined, native.error?.message);
       assert.equal(native.signal, null);
       const nativeResult = { stdoutBase64: native.stdout.toString("base64"), stderrBase64: native.stderr.toString("base64"), exitCode: native.status, files: Object.fromEntries(readdirSync(directory).sort().map(name => [name, readFileSync(join(directory, name)).toString("base64")])) };
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/program", new TextEncoder().encode(fixture.body), { mode: 0o600 });
-      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()), env: { LC_ALL: "C", LANG: "C", TZ: "UTC", PUBLIC: "exported" } });
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/program", new TextEncoder().encode(fixture.body), { mode: 0o600 });
+      const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()), env: { LC_ALL: "C", LANG: "C", TZ: "UTC", PUBLIC: "exported" } });
       const virtual = await shell.exec(`bash -- program ${fixture.args.map(quote).join(" ")}`, { stdin: fixture.input, signal: AbortSignal.timeout(2000) });
-      const virtualResult = { stdoutBase64: Buffer.from(virtual.stdoutBytes).toString("base64"), stderrBase64: Buffer.from(virtual.stderrBytes).toString("base64"), exitCode: virtual.exitCode, files: Object.fromEntries(await Promise.all((await fs.readdir("/")).sort((left, right) => left.name.localeCompare(right.name)).map(async entry => [entry.name, Buffer.from(await fs.readFile(`/${entry.name}`)).toString("base64")]))) };
+      const virtualResult = { stdoutBase64: Buffer.from(virtual.stdoutBytes).toString("base64"), stderrBase64: Buffer.from(virtual.stderrBytes).toString("base64"), exitCode: virtual.exitCode, files: Object.fromEntries(await Promise.all((await readFuseDirectory(fs, "/")).sort((left, right) => new TextDecoder().decode(left.name).localeCompare(new TextDecoder().decode(right.name))).map(async entry => [new TextDecoder().decode(entry.name), Buffer.from(await readFuseFile(fs, `/${new TextDecoder().decode(entry.name)}`)).toString("base64")]))) };
       comparisons.push({ name: fixture.name, native: nativeResult, virtual: virtualResult });
     } finally { rmSync(directory, { recursive: true, force: true }); }
   }

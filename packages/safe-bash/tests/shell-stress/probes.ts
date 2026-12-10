@@ -1,9 +1,10 @@
+import { readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { CommandRegistry } from "../../src/contracts/command.js";
 import { pipeBytes } from "../../src/contracts/io.js";
 import { createStandardCommands } from "../../src/commands/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/node.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 import type { ByteSource, ShellLimits } from "../../src/index.js";
@@ -35,9 +36,9 @@ export const probeNames = [
 ] as const;
 
 export function runtime() {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry(createStandardCommands());
-  const shell = new Shell({ fs: fs.fuse!, commands });
+  const shell = new Shell({ fs: fs, commands });
   return { fs, commands, shell };
 }
 
@@ -62,7 +63,7 @@ export async function runProbe(name: string): Promise<void> {
       await rejectsReason(shell.exec("mark >output", { stdin, signal: controller.signal }));
       assert.equal(acquired, 0);
       assert.equal(marks, 0);
-      assert.deepEqual(await fs.readdir("/"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/"), []);
     } else if (name === "cancel-blocked-input-preserves-reason-and-returns-once") {
       let returned = 0;
       let reads = 0;
@@ -148,7 +149,7 @@ export async function runProbe(name: string): Promise<void> {
       assert.notEqual(result.stderr, "");
       assert.equal(acquired, 0);
       assert.equal(marks, 0);
-      assert.deepEqual(await fs.readdir("/"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/"), []);
     } else if (name === "max-source-bytes-counts-utf8-before-effects") {
       const script = "mark #é";
       await rejectsLimit(script, { maxSourceBytes: Buffer.byteLength(script) - 1 }, "maxSourceBytes");
@@ -161,7 +162,7 @@ export async function runProbe(name: string): Promise<void> {
     } else if (name === "zero-command-budget-prevents-redirection-side-effects") {
       await rejectsLimit("mark >output", { maxCommands: 0 }, "maxCommands");
       assert.equal(marks, 0);
-      assert.deepEqual(await fs.readdir("/"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/"), []);
     } else if (name === "max-loop-iterations-stops-before-next-side-effect") {
       await rejectsLimit("for value in a b c d; do mark; done; mark", { maxLoopIterations: 2 }, "maxLoopIterations");
       assert.equal(marks, 2);
@@ -174,19 +175,19 @@ export async function runProbe(name: string): Promise<void> {
     } else if (name === "max-output-includes-file-redirection") {
       await rejectsLimit("printf 12345678 >output; mark", { maxOutputBytes: 7 }, "maxOutputBytes");
       assert.equal(marks, 0);
-      assert.equal((await fs.readFile("/output")).byteLength, 0);
+      assert.equal((await readFuseFile(fs, "/output")).byteLength, 0);
     } else if (name === "max-substitution-depth-stops-before-inner-command") {
       await rejectsLimit('value=$(printf "%s" "$(mark)"); mark', { maxSubstitutionDepth: 1 }, "maxSubstitutionDepth");
       assert.equal(marks, 0);
     } else if (name === "max-expansion-fields-stops-before-command") {
-      for (const file of ["a", "b", "c", "d"]) await fs.writeFile(`/${file}`, new Uint8Array());
+      for (const file of ["a", "b", "c", "d"]) await writeFuseFile(fs, `/${file}`, new Uint8Array());
       await rejectsLimit("mark *", { maxExpansionFields: 3 }, "maxExpansionFields");
       assert.equal(marks, 0);
     } else if (name === "max-expansion-bytes-stops-before-command") {
       await rejectsLimit("mark ééé", { maxExpansionBytes: 5 }, "maxExpansionBytes");
       assert.equal(marks, 0);
     } else if (name === "max-expansion-bytes-includes-glob-result-filenames") {
-      await fs.writeFile("/sixteen-letters-long", new Uint8Array());
+      await writeFuseFile(fs, "/sixteen-letters-long", new Uint8Array());
       await rejectsLimit("mark *", { maxExpansionBytes: 8 }, "maxExpansionBytes");
       assert.equal(marks, 0);
     } else if (name === "budget-is-fresh-for-next-exec-after-rejection") {

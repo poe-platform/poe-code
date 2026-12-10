@@ -1,7 +1,10 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { primaryReference } from "./function-origin-primary-reference.js";
 
@@ -10,12 +13,12 @@ function quote(source: string): string {
 }
 
 async function setup(source?: string) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   if (source !== undefined) {
-    await fs.mkdir("/dev/fd", { recursive: true });
-    await fs.writeFile("/dev/fd/3", Buffer.from(source));
+    await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+    await writeFuseFile(fs, "/dev/fd/3", Buffer.from(source));
   }
-  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "function-provenance-review", create: () => ({ builtins: [{
+  const shell = new Shell({ fs: fs, extensions: [{ name: "function-provenance-review", create: () => ({ builtins: [{
     name: "origin_named",
     execute(context) { return context.evaluate(context.argumentValues[0]!, { name: context.args[1]! }); },
   }] }) }] });

@@ -1,7 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../../src/contracts/errors.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../../src/plugins/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
@@ -20,13 +23,13 @@ function deferred() {
 }
 
 async function setup(close?: () => void | Promise<void>) {
-  const memory = createMemoryFileSystem();
+  const memory = createMemoryFuseFileSystem();
   const bytes = new Uint8Array(256 * 1024);
   for (let index = 0; index < bytes.length; index++) bytes[index] = [255, 0, 10, 65][index % 4]!;
-  await memory.writeFile("/input", bytes);
+  await writeFuseFile(memory, "/input", bytes);
   let opens = 0;
   let closes = 0;
-  const core = memory.fuse!;
+  const core = memory;
   const input = await core.lookup(core.root, new TextEncoder().encode("input"));
   const fs = intercept(core, {
     async open(ino, options) {
@@ -48,7 +51,7 @@ for (const scriptFile of [false, true]) {
       const { shell, memory, bytes, cleanup, counts } = await setup();
       context.after(async () => { await shell.dispose(); await cleanup(); });
       const script = `${pipefail ? "set -o pipefail; " : ""}cat </input | head -c32`;
-      await memory.writeFile("/workflow.sh", new TextEncoder().encode(script));
+      await writeFuseFile(memory, "/workflow.sh", new TextEncoder().encode(script));
       const result = await shell.exec(scriptFile ? "bash /workflow.sh" : script);
       assert.equal(result.exitCode, pipefail ? 141 : 0);
       assert.deepEqual(result.stdoutBytes, bytes.slice(0, 32));
@@ -61,7 +64,7 @@ for (const scriptFile of [false, true]) {
     const { shell, memory, bytes, cleanup, counts } = await setup();
     context.after(async () => { await shell.dispose(); await cleanup(); });
     const script = "set -e; cat </input | head -c32; printf '%s\\n' \"${PIPESTATUS[@]}\"; printf done";
-    await memory.writeFile("/workflow.sh", new TextEncoder().encode(script));
+    await writeFuseFile(memory, "/workflow.sh", new TextEncoder().encode(script));
     const result = await shell.exec(scriptFile ? "bash /workflow.sh" : script);
     assert.equal(result.exitCode, 0);
     assert.deepEqual(result.stdoutBytes, new Uint8Array([...bytes.slice(0, 32), ...new TextEncoder().encode("141\n0\ndone")]));

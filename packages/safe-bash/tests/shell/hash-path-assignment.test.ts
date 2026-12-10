@@ -1,6 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 
@@ -18,13 +21,13 @@ for (const assignment of [
   "f() { local PATH=$PATH; }; f",
 ]) {
   test(`PATH assignment clears the command hash table: ${assignment}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/a");
-    await fs.mkdir("/b");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/a");
+    await mkdirFusePath(fs, "/b");
     for (const directory of ["a", "b"]) {
-      await fs.writeFile(`/${directory}/tool`, new TextEncoder().encode("#!/bin/sh\n"), { mode: 0o755 });
+      await writeFuseFile(fs, `/${directory}/tool`, new TextEncoder().encode("#!/bin/sh\n"), { mode: 0o755 });
     }
-    const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/a" } }).use(standardCommands());
+    const shell = new Shell({ fs: fs, env: { PATH: "/a" } }).use(standardCommands());
     const result = await shell.exec(`hash -p /b/tool tool; ${assignment}; hash -l; hash -t tool; echo "after=$?"`);
     assert.equal(result.stdout, "after=1\n");
     assert.match(result.stderr, /hash: tool: not found\n$/);
@@ -33,7 +36,7 @@ for (const assignment of [
 }
 
 test("PATH assignment in a subshell clears only the child hash table", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { PATH: "/a" } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { PATH: "/a" } });
   const result = await shell.exec("hash -p /b/tool tool; (PATH=$PATH; hash -l); hash -t tool");
   assert.equal(result.stdout, "/b/tool\n");
   assert.equal(result.stderr, "");
@@ -41,7 +44,7 @@ test("PATH assignment in a subshell clears only the child hash table", async () 
 });
 
 test("unrelated assignments and export without assignment preserve pinned commands", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { PATH: "/a" } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { PATH: "/a" } });
   const result = await shell.exec("hash -p /b/tool tool; other=value; export PATH; hash -t tool");
   assert.equal(result.stdout, "/b/tool\n");
   assert.equal(result.stderr, "");
@@ -49,7 +52,7 @@ test("unrelated assignments and export without assignment preserve pinned comman
 });
 
 test("rejected readonly PATH assignments preserve pinned commands", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { PATH: "/a" } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { PATH: "/a" } });
   const result = await shell.exec("hash -p /b/tool tool; readonly PATH; export PATH=/other; hash -t tool");
   assert.equal(result.stdout, "/b/tool\n");
   assert.match(result.stderr, /PATH: readonly variable\n$/);

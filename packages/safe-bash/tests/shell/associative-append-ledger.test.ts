@@ -3,11 +3,11 @@ import test from "node:test";
 import { Runtime } from "../../src/shell/runtime.js";
 import { stateMonitor } from "../../src/shell/arrays/state.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 for (const suffix of ["efgh", "é", "abcdef"]) {
   test(`associative append charges full value bytes with ${suffix}`, async context => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     shell.commands.register({ name: "inspect", execute() { return { exitCode: 0 }; } });
     const observed: Array<{ value: string; bytes: number; payload: number }> = [];
     const simple = Runtime.prototype.simple;

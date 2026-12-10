@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { InvocationScope } from "../../src/shell/cleanup.js";
 import { resolveLimits } from "../../src/shell/runtime.js";
 
 test("warmed invocations restore the default OPTIND integer attribute", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   t.after(() => shell.dispose());
   for (const source of ["", "declare +i OPTIND", "unset OPTIND"]) {
     await shell.exec(source);
@@ -19,7 +19,7 @@ test("warmed invocations restore the default OPTIND integer attribute", async t 
 
 for (const registration of ["shell", "registry"] as const) {
   test(`registration through ${registration} after warming supplies a native signal`, async t => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     t.after(() => shell.dispose());
     await shell.exec("");
     let signal: AbortSignal | undefined;
@@ -41,7 +41,7 @@ for (const discard of ["dispose", "shell", "registry", "options", "execute"] as 
     owners.push(owner);
     return original.call(this, owner);
   });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   await shell.exec("");
   let finalized = false;
   const owner = owners[0]!;
@@ -62,7 +62,7 @@ for (const discard of ["dispose", "shell", "registry", "options", "execute"] as 
 });
 
 test("empty invocations leave finite clocks idle", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxWallClockMs: 50, maxCpuMs: 50 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxWallClockMs: 50, maxCpuMs: 50 } });
   t.after(() => shell.dispose());
   let elapsed = 0;
   t.mock.method(performance, "now", () => elapsed);
@@ -81,14 +81,14 @@ test("resource ceilings accept Infinity and ignore undefined overrides", async t
     assert.equal(resolveLimits({ [key]: Infinity })[key as keyof ReturnType<typeof resolveLimits>], Infinity);
     assert.equal(resolveLimits({ [key]: 7 }, { [key]: undefined })[key as keyof ReturnType<typeof resolveLimits>], 7);
   }
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxWallClockMs: 0 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxWallClockMs: 0 } });
   t.after(() => shell.dispose());
   assert.equal((await shell.exec(":", { limits: { maxWallClockMs: Infinity } })).exitCode, 0);
 });
 
 for (const source of ["", ":"]) test(`repeated stateless calls retire distinct invocation scopes: ${source}`, async t => {
   const owners = t.mock.method(InvocationScope.prototype, "setOwner");
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   t.after(() => shell.dispose());
   await shell.exec("");
   await shell.exec(source);
@@ -103,7 +103,7 @@ for (const source of ["", ":"]) test(`repeated stateless calls retire distinct i
 });
 
 test("an empty bounded invocation clears its deadline timer", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxWallClockMs: 1000 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxWallClockMs: 1000 } });
   t.after(() => shell.dispose());
   const timers = t.mock.method(globalThis, "setTimeout");
   const clears = t.mock.method(globalThis, "clearTimeout");

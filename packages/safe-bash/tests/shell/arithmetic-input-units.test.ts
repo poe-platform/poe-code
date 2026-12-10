@@ -1,7 +1,10 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import {basicCommands} from "../../src/commands/basic.js";
-import {createMemoryFileSystem} from "../../src/fs/memory/index.js";
+import {createMemoryFuseFileSystem} from "../../src/fs/memory/index.js";
 import {trapExtension} from "../../src/shell/extensions/trap/index.js";
 import {Shell} from "../../src/shell/shell.js";
 
@@ -33,12 +36,12 @@ const cases = [
 ];
 for (const entry of cases) {
   test(`arithmetic expansion input-unit recovery: ${entry.name}`, async context => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     if (entry.stdin) {
-      await fs.mkdir("/dev");
-      await fs.writeFile("/dev/stdin", new TextEncoder().encode(entry.stdin));
+      await mkdirFusePath(fs, "/dev");
+      await writeFuseFile(fs, "/dev/stdin", new TextEncoder().encode(entry.stdin));
     }
-    const shell = new Shell({fs: fs.fuse!, extensions: entry.name === "exit-trap" ? [trapExtension()] : []});
+    const shell = new Shell({fs: fs, extensions: entry.name === "exit-trap" ? [trapExtension()] : []});
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(entry.source, {stdin: entry.stdin, env: {LC_ALL: "C"}});

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { extensionState, type ShellExtension } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
@@ -18,7 +18,7 @@ for (const prefix of ["", "command ", "builtin "]) test(`extension declaration e
         return 0;
       },
     }] }) };
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension] });
   context.after(() => shell.dispose());
   const result = await shell.exec(`value=$'\\xff z'; ${prefix}record name=$value; ordinary name=$value`);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -35,7 +35,7 @@ test("captured builtin declaration metadata preserves its original receiver", as
     execute() { return this.#status; }
   }
   const builtin = new Builtin();
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "captured", create: () => ({ builtins: [builtin] }) }] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "captured", create: () => ({ builtins: [builtin] }) }] });
   context.after(() => shell.dispose());
   const result = await shell.exec("record; record");
   assert.equal(result.exitCode, 3, result.stderr);
@@ -47,7 +47,7 @@ test("invalid builtin expansion metadata is rejected", () => {
 });
 
 test("default declaration behavior and absence of optional builtins remain intact", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(`value='a b'; export name=$value; printf '<%s>' "$name"; command -v record`);

@@ -1,3 +1,5 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -27,8 +29,8 @@ for (const [pattern, expected] of [["@(a){1..2}", ["a1"]], ["!(a){1..2}", ["b1"]
   for (const loop of [false, true]) test(`brace ranges preserve extglob expansion: ${pattern}, loop=${loop}`, async context => {
     const { shell, fs } = setup();
     context.after(() => shell.dispose());
-    await fs.writeFile("/a1", new Uint8Array());
-    await fs.writeFile("/b1", new Uint8Array());
+    await writeFuseFile(fs, "/a1", new Uint8Array());
+    await writeFuseFile(fs, "/b1", new Uint8Array());
     const result = await shell.exec(`shopt -s extglob nullglob\n${loop ? `for i in ${pattern}; do args "$i"; done` : `args ${pattern}`}`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, JSON.stringify(expected));
@@ -95,8 +97,8 @@ test("brace expansion drives filesystem workflows and precedes pathname expansio
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, '["/left/*.txt","/right/a.txt","/right/b.txt"]done ready\n');
-  assert.deepEqual((await fs.readdir("/right")).map(entry => entry.name), ["a.txt", "b.txt"]);
-  assert.deepEqual(await fs.readdir("/left"), []);
+  assert.deepEqual((await readFuseDirectory(fs, "/right")).map(entry => new TextDecoder().decode(entry.name)), ["a.txt", "b.txt"]);
+  assert.deepEqual(await readFuseDirectory(fs, "/left"), []);
 });
 
 test("literal argv invocation never performs shell brace expansion", async () => {
@@ -111,7 +113,7 @@ test("ambiguous brace redirects have no file effects", async () => {
   const { shell, fs } = setup();
   const result = await shell.exec("say value >{left,right}");
   assert.equal(result.exitCode, 1);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("here-document operands omit unused brace provenance and its parse charge", () => {

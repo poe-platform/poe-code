@@ -1,3 +1,5 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ShellLimitError } from "../../src/shell/index.js";
@@ -27,8 +29,8 @@ for (const [source, status, stdout = "", files = []] of [
     const result = await shell.exec(source, { signal: AbortSignal.timeout(2000) });
     assert.equal(result.exitCode, status);
     assert.equal(result.stdout, stdout);
-    assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), files);
-    if (files.some((file) => file === "marker")) assert.equal(new TextDecoder().decode(await fs.readFile("/marker")), "ran\n");
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)), files);
+    if (files.some((file) => file === "marker")) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/marker")), "ran\n");
   });
 }
 

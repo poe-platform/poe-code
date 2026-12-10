@@ -1,9 +1,12 @@
+import { type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { FsError } from "../../../../src/contracts/errors.js";
 import { openCommandFile } from "../../../../src/contracts/filesystem-descriptor.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { inputBufferUsage, prepareFileInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 
@@ -18,11 +21,11 @@ function intercept<Target extends object>(target: Target, overrides: Partial<Tar
 async function fixture(reason: unknown, explicitPriority: boolean, options: { stream?: boolean; fails?: boolean } = {}) {
   const root = new AbortController(), parent = new AbortController();
   const budget = new Budget({ ...defaultLimits, maxWallClockMs: 1000 }, root.signal);
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/input", Uint8Array.of(255, 0, 10));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Uint8Array.of(255, 0, 10));
   let closes = 0;
   const cleanups: (() => void | Promise<void>)[] = [];
-  const core = memory.fuse!;
+  const core = memory;
   const fs = intercept<FuseFileSystem>(core, {
     ...(options.stream ? { async fileInfo() { return { seekable: false }; } } : {}),
     async release(...args) {

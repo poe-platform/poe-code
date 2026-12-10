@@ -1,3 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultMaxParseUnits, ParseBudget } from "../../src/shell/parse-budget.js";
@@ -48,10 +51,10 @@ test("omitted shell quotas stay unlimited when an individual limit is supplied",
 
 test("unconfigured shell accepts pipelines beyond the old default", async () => {
   const { Shell } = await import("../../src/shell/shell.js");
-  const { MemoryFileSystem } = await import("@poe-code/safe-fs");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/script", new TextEncoder().encode(":"));
-  const shell = new Shell({ fs: fs.fuse! });
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/script", new TextEncoder().encode(":"));
+  const shell = new Shell({ fs: fs });
   try {
     assert.equal((await shell.exec("sh /script; source /script")).exitCode, 0);
     const source = Array(65).fill(":").join(" | ");
@@ -90,14 +93,14 @@ test("job quotas are opt-in and accept limits above former defaults", async () =
 
 
 test("unlimited redirected input uses bounded native read requests", async context => {
-  const { MemoryFileSystem } = await import("@poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const { prepareFileInput } = await import("../../src/shell/input.js");
   const { Budget, defaultLimits } = await import("../../src/shell/runtime.js");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new Uint8Array([65]));
-  const read = context.mock.method(fs.fuse!, "read");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new Uint8Array([65]));
+  const read = context.mock.method(fs, "read");
   const budget = new Budget(defaultLimits);
-  const input = await prepareFileInput({ fs: fs.fuse!, signal: budget.signal, registerCleanup() {} }, "/input", budget);
+  const input = await prepareFileInput({ fs: fs, signal: budget.signal, registerCleanup() {} }, "/input", budget);
   try {
     const bytes: number[] = [];
     for await (const chunk of input.source) bytes.push(...chunk);

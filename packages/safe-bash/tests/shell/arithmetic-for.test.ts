@@ -1,3 +1,5 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
@@ -47,7 +49,7 @@ for (const argument of ["", " 0", " 7"]) {
 test("return remains valid in functions and sourced scripts, then rejects top-level use", async () => {
   const { shell, fs } = setup();
   try {
-    await fs.writeFile("/return.sh", new TextEncoder().encode('return 7; say WRONG'));
+    await writeFuseFile(fs, "/return.sh", new TextEncoder().encode('return 7; say WRONG'));
     const result = await shell.exec('f() { return 7; say WRONG; }; f; say "FUNCTION:$?"; . /return.sh; say "SOURCE:$?"; return 0; say "AFTER:$?"');
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "FUNCTION:7\nSOURCE:7\nAFTER:2\n");
@@ -293,7 +295,7 @@ test("bounded arithmetic loops preserve redirects with variable values and targe
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "3\n");
-    for (let i = 0; i < 3; i++) assert.equal(new TextDecoder().decode(await fs.readFile(`/file${i}`)), `value${i}\n`);
+    for (let i = 0; i < 3; i++) assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/file${i}`)), `value${i}\n`);
   } finally { await shell.dispose(); }
 });
 
@@ -305,8 +307,8 @@ test("bounded arithmetic loops preserve literal and quoted-variable redirects", 
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "3\n");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/literal")), "literal\nliteral\nliteral\n");
-    for (let i = 0; i < 3; i++) assert.equal(new TextDecoder().decode(await fs.readFile(`/file${i}`)), `value${i}\n`);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/literal")), "literal\nliteral\nliteral\n");
+    for (let i = 0; i < 3; i++) assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/file${i}`)), `value${i}\n`);
   } finally { await shell.dispose(); }
 });
 
@@ -314,24 +316,24 @@ for (const header of ["for ((i=0;i<2;i++))", "for i in {1..2}"]) {
   for (const [word, expected] of [["val{a,b}", "vala valb\n"], ["/val*", "/value\n"], ["~", "/home\n"]]) test(`redirected loop expands ${word}: ${header}`, async () => {
     const { shell, fs } = setup({ env: { HOME: "/home" } });
     shell.register(basicCommands().find(command => command.name === "echo")!);
-    await fs.writeFile("/value", new Uint8Array());
+    await writeFuseFile(fs, "/value", new Uint8Array());
     try {
       const result = await shell.exec(`${header}; do echo ${word} > /file; done`);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/file")), expected);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), expected);
     } finally { await shell.dispose(); }
   });
 
   test(`redirected loop expands glob targets and reports ambiguous brace targets: ${header}`, async () => {
     const { shell, fs } = setup();
     shell.register(basicCommands().find(command => command.name === "echo")!);
-    await fs.writeFile("/file-a", new Uint8Array());
+    await writeFuseFile(fs, "/file-a", new Uint8Array());
     try {
       const result = await shell.exec(`${header}; do echo x > /file-*; done`);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/file-a")), "x\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file-a")), "x\n");
       const ambiguous = await shell.exec(`${header}; do echo x > /file{a,b}; done`);
       assert.equal(ambiguous.exitCode, 1);
       assert.match(ambiguous.stderr, /Ambiguous redirect/);
@@ -345,7 +347,7 @@ for (const header of ["for ((i=0;i<2;i++))", "for i in {1..2}"]) {
       const result = await shell.exec(`${header}; do echo "val{a,b}*~" > "/file{a,b}*"; done`);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/file{a,b}*")), "val{a,b}*~\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file{a,b}*")), "val{a,b}*~\n");
     } finally { await shell.dispose(); }
   });
 }
@@ -358,12 +360,12 @@ for (const [source, path, expected] of [
 ]) test(`redirected brace loops preserve full expansion: ${source}`, async () => {
   const { shell, fs } = setup();
   shell.register(basicCommands().find(command => command.name === "echo")!);
-  await fs.writeFile("/item", new Uint8Array());
+  await writeFuseFile(fs, "/item", new Uint8Array());
   try {
     const result = await shell.exec(source!);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile(path!)), expected);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, path!)), expected);
   } finally { await shell.dispose(); }
 });
 

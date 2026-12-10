@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { IndexedBinding } from "../../../../src/shell/arrays/bindings.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, maxExpansionBytes?: number) {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, ...(maxExpansionBytes === undefined ? {} : { limits: { maxExpansionBytes } }), extensions: [{ name: "bindings", create: () => ({ builtins: [{ name: "operate", execute }] }) }] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), ...(maxExpansionBytes === undefined ? {} : { limits: { maxExpansionBytes } }), extensions: [{ name: "bindings", create: () => ({ builtins: [{ name: "operate", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }

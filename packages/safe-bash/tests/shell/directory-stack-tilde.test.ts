@@ -1,14 +1,17 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { standardCommands } from "../../src/commands/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { bashExecutable } from "../helpers/bash-oracle.js";
 
 test("directory stack tildes expand arguments and cd destinations", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { HOME: "/", LC_ALL: "C" }, extensions: [arraysExtension()] })
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { HOME: "/", LC_ALL: "C" }, extensions: [arraysExtension()] })
     .use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(`mkdir -p a b; pushd a >/dev/null; pushd ../b >/dev/null; printf '%s\\n' ~1 ~+1 ~-0 '~1' ~9; cd ~1 && echo "\${PWD##*/}"`);
@@ -37,9 +40,9 @@ for (const ordinary of [false, true]) {
       assert.ifError(expected.error);
       assert.equal(expected.signal, null);
       assert.equal(expected.status, 0, expected.stderr);
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/usr");
-      const shell = new Shell({ fs: fs.fuse!, env }).use(standardCommands());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/usr");
+      const shell = new Shell({ fs: fs, env }).use(standardCommands());
       if (ordinary) shell.use(async (_context, next) => next());
       context.after(() => shell.dispose());
       const actual = await shell.exec(source);

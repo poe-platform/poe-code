@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setup } from "./helpers.js";
@@ -88,7 +90,7 @@ for (const command of ["sh", "bash"]) {
     const { fs, shell, commands } = setup();
     for (const definition of basicCommands()) commands.register(definition);
     context.after(() => shell.dispose());
-    await fs.writeFile("/case.sh", new TextEncoder().encode(`a=("" $'\\xff' ""); IFS='|'; f(){ printf '%s:' "$#"; printf '<%s>' "$@"; }; f \${a[@]}; f \${a[*]}`));
+    await writeFuseFile(fs, "/case.sh", new TextEncoder().encode(`a=("" $'\\xff' ""); IFS='|'; f(){ printf '%s:' "$#"; printf '<%s>' "$@"; }; f \${a[@]}; f \${a[*]}`));
     const result = await shell.exec(`${command} /case.sh`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");

@@ -1,9 +1,12 @@
+import { setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { createCommandArguments, getCommandArguments } from "../../../../src/contracts/command.js";
 import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 import { nativeOptions, runNative } from "../trap/oracle.js";
@@ -23,10 +26,10 @@ const cases: readonly [string, string, string?][] = [
 ];
 
 for (const [name, source, stdin] of cases) test(`process positional bytes: ${name}`, async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/child.sh", Buffer.from('#!/bin/bash\nprintf "<%s>" "$@"\n'));
-  await fs.chmod!("/child.sh", 0o755);
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/child.sh", Buffer.from('#!/bin/bash\nprintf "<%s>" "$@"\n'));
+  await setattrFusePath(fs, "/child.sh", { mode: 0o755 });
+  const shell = new Shell({ fs: fs });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(prefix + source, { ...(stdin === undefined ? {} : { stdin }), env: { LC_ALL: "C" } });
@@ -43,7 +46,7 @@ test("pinned Bash child positional byte witness uses explicit interpreter bindin
 });
 
 test("child positional replacement cannot mutate parent bytes", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(prefix + `set -- "\${a[@]}"; bash -c 'shift; set -- changed; a=(changed)' child "$@"; printf '<%s>' "$@" "\${a[@]}"`);
@@ -52,7 +55,7 @@ test("child positional replacement cannot mutate parent bytes", async context =>
 });
 
 test("literal invoke preserves owned argv identity through process positionals", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   context.after(() => shell.dispose());
   const input = Uint8Array.of(255);
   const value = shellValueFromBytes(input);
@@ -75,7 +78,7 @@ test("literal invoke preserves owned argv identity through process positionals",
 });
 
 for (const reason of [false, 0, "", null]) test(`raw child cancellation retains falsey identity: ${String(reason)}`, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   context.after(() => shell.dispose());
   const controller = new AbortController();
   let cleaned = false;
@@ -90,7 +93,7 @@ for (const reason of [false, 0, "", null]) test(`raw child cancellation retains 
 });
 
 test("raw child argv respects the shared expansion budget before dispatch", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxExpansionBytes: 128 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxExpansionBytes: 128 } });
   context.after(() => shell.dispose());
   let dispatched = false;
   shell.register({ name: "inspect", execute() { dispatched = true; return { exitCode: 0 }; } });
@@ -110,7 +113,7 @@ const zeroCases = [
 ] as const;
 
 for (const [body, output] of zeroCases) test(`raw child zero survives positional scopes: ${body}`, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(`bash -c '${body}' $'\\xff' argument`);

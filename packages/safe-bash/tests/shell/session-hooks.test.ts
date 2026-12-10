@@ -1,10 +1,13 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import type { ShellSessionState } from "../../src/index.js";
 
 test("sessions preserve aliases and positional parameters, including empty and quoted arguments", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const session = shell.createSession();
     await session.exec('shopt -s expand_aliases; alias greet="echo hello_from_alias"; set -- alpha "beta gamma" ""');
@@ -18,7 +21,7 @@ test("sessions preserve aliases and positional parameters, including empty and q
 });
 
 test("session background jobs survive turns without blocking foreground completion", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, backgroundJobs: true }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), backgroundJobs: true }).use(agentCommands());
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   shell.register({ name: "hold", async execute() { await gate; return { exitCode: 7 }; } });
@@ -36,7 +39,7 @@ test("session background jobs survive turns without blocking foreground completi
 });
 
 test("disown and disown -h preserve distinct wait behavior across session turns", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, backgroundJobs: true }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), backgroundJobs: true }).use(agentCommands());
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   shell.register({ name: "hold", async execute() { await gate; return { exitCode: 7 }; } });
@@ -59,7 +62,7 @@ test("disown and disown -h preserve distinct wait behavior across session turns"
 
 for (const target of ["%1", "$!"]) {
   test(`disown -r keeps completed explicit target ${target}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, backgroundJobs: true }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), backgroundJobs: true }).use(agentCommands());
     try {
       const session = shell.createSession();
       await session.exec("true &");
@@ -73,7 +76,7 @@ for (const target of ["%1", "$!"]) {
 }
 
 test("session disposal cancels and cleans up active children, including disowned jobs", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, backgroundJobs: true }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), backgroundJobs: true }).use(agentCommands());
   let cleaned = 0;
   shell.register({ name: "hold", async execute(context) {
     context.registerCleanup?.(() => { cleaned++; });
@@ -94,7 +97,7 @@ test("session disposal cancels and cleans up active children, including disowned
 });
 
 test("session job tables are isolated and concurrent turns retain submission order", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, backgroundJobs: true }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), backgroundJobs: true }).use(agentCommands());
   try {
     const first = shell.createSession();
     const second = shell.createSession();
@@ -108,8 +111,8 @@ test("session job tables are isolated and concurrent turns retain submission ord
 });
 
 test("background execution retains its runtime and output sinks after a session turn returns", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, backgroundJobs: true }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, backgroundJobs: true }).use(agentCommands());
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   shell.register({ name: "hold", async execute() { await gate; return { exitCode: 0 }; } });
@@ -128,7 +131,7 @@ test("background execution retains its runtime and output sinks after a session 
 });
 
 test("a launch turn's cancellation still reaches its child after foreground completion", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, backgroundJobs: true }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), backgroundJobs: true }).use(agentCommands());
   const controller = new AbortController();
   const reason = new Error("cancel background owner");
   let cleaned = 0;
@@ -153,7 +156,7 @@ test("a launch turn's cancellation still reaches its child after foreground comp
 });
 
 test("shell disposal reports a background cleanup failure after its turn has returned", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, backgroundJobs: true }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), backgroundJobs: true }).use(agentCommands());
   let disposed = false;
   shell.use({ name: "disposal-observer", setup() {}, dispose() { disposed = true; } });
   let release!: () => void;
@@ -172,9 +175,9 @@ test("shell disposal reports a background cleanup failure after its turn has ret
 });
 
 test("default shell.exec remains stateless when no session hooks or state are supplied", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     await shell.exec("cd /work && FOO=local && export BAR=exported && umask 0077");
     const next = await shell.exec("pwd; printf '<%s><%s>\\n' \"$FOO\" \"$BAR\"; umask");
@@ -186,11 +189,11 @@ test("default shell.exec remains stateless when no session hooks or state are su
 });
 
 test("per-call state and onState hooks preserve cwd, env, scalars, attributes, arrays, functions, umask, directory stack, and options", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.mkdir("/work/a");
-  await fs.mkdir("/work/b");
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await mkdirFusePath(fs, "/work/a");
+  await mkdirFusePath(fs, "/work/b");
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     let saved: ShellSessionState | undefined;
     const step1 = await shell.exec(
@@ -272,9 +275,9 @@ test("per-call state and onState hooks preserve cwd, env, scalars, attributes, a
 });
 
 test("ShellSessionState is JSON-serializable and restorable on a fresh Shell instance", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/project");
-  const shell1 = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/project");
+  const shell1 = new Shell({ fs: fs }).use(agentCommands());
   let serialized = "";
   try {
     await shell1.exec(
@@ -297,7 +300,7 @@ test("ShellSessionState is JSON-serializable and restorable on a fresh Shell ins
   }
 
   const restoredState = JSON.parse(serialized) as ShellSessionState;
-  const shell2 = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const shell2 = new Shell({ fs: fs }).use(agentCommands());
   try {
     const res = await shell2.exec(
       `
@@ -315,12 +318,12 @@ test("ShellSessionState is JSON-serializable and restorable on a fresh Shell ins
 });
 
 test("Shell-level hooks (beforeExec / afterExec) and shell.createSession() chain state across turns", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/workspace");
-  await fs.mkdir("/workspace/pkg");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/workspace");
+  await mkdirFusePath(fs, "/workspace/pkg");
   let hookState: ShellSessionState | undefined;
   const shell = new Shell({
-    fs: fs.fuse!,
+    fs: fs,
     hooks: {
       beforeExec: () => hookState,
       afterExec: state => {

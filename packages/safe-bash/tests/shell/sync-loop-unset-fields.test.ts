@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { standardCommands } from "../../src/commands/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 const cases: [string, string][] = [
   ["unset loop variable removes export and cached value", 'export x=before; for x in {1..2}; do unset x; done; echo "${x-unset}"; x=after; export -p'],
@@ -45,7 +45,7 @@ for (const [name, source] of cases) test(name, async () => {
   const nativeScript = script.replace('printf \'%s\' "$v" > /fields', ":").replace("cat /fields", 'printf \'%s\' "$v"');
   const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", nativeScript], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
   assert.equal(native.error, undefined);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { PATH: "/usr/bin:/bin" } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { PATH: "/usr/bin:/bin" } });
   shell.use(standardCommands());
   try {
     const result = await shell.exec(script, { stdin: "" });

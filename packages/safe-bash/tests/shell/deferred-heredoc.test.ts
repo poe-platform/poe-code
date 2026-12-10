@@ -1,3 +1,5 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -11,7 +13,7 @@ for (const { name, source, ...expected } of evidence.records) {
     const { shell, fs, commands } = setup();
     for (const command of createStandardCommands()) commands.register(command);
     const result = await shell.exec(source, { env: { LC_ALL: "C", LANG: "C" } });
-    const files = Object.fromEntries(await Promise.all((await fs.readdir("/")).map(async (entry) => [entry.name, new TextDecoder().decode(await fs.readFile(`/${entry.name}`))])));
+    const files = Object.fromEntries(await Promise.all((await readFuseDirectory(fs, "/")).map(async (entry) => [new TextDecoder().decode(entry.name), new TextDecoder().decode(await readFuseFile(fs, `/${new TextDecoder().decode(entry.name)}`))])));
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode, files }, expected);
   });
 }
@@ -36,7 +38,7 @@ test("deferred heredoc keeps parser nesting bounded before redirected execution"
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /nesting exceeds 64/u);
   assert.equal(result.stdout, "");
-  assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), ["before"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)), ["before"]);
 });
 
 test("deferred heredoc cancellation retains earlier effects and stops later expansion", { timeout: 2000 }, async () => {
@@ -45,7 +47,7 @@ test("deferred heredoc cancellation retains earlier effects and stops later expa
   const reason = new Error("cancel deferred heredoc expansion");
   shell.register({ name: "blocked", execute() { controller.abort(reason); return new Promise(() => undefined); } });
   await assert.rejects(shell.exec("say before >before; pass <<EOF\n$(blocked) $(say wrong >wrong)\nEOF\nsay after >after", { signal: controller.signal }), (error) => error === reason);
-  assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), ["before"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)), ["before"]);
 });
 
 test("deferred nested heredoc warnings remain visible only when executed", async () => {
@@ -66,6 +68,6 @@ test("deferred body iteration yields to timer cancellation", { timeout: 2000 }, 
   const timer = setTimeout(() => controller.abort(reason), 1);
   try {
     await assert.rejects(shell.exec(`say before >before; pass <<EOF\n${"$VALUE".repeat(8192)}\nEOF\nsay after >after`, { env: { VALUE: "value" }, signal: controller.signal }), (error) => error === reason);
-    assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), ["before"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)), ["before"]);
   } finally { clearTimeout(timer); }
 });

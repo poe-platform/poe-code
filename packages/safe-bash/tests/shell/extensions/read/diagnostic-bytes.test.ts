@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { primaryReference } from "./primary-reference.js";
@@ -51,7 +51,7 @@ for (const entry of cases) {
     const source = `bad=$'\\xff'; value=OLD; values=(KEEP STAY); read ${entry.args}; status=$?; printf 'read:%s value:<%s> array:<' "$status" "$value"; printf '%s,' "\${values[@]}"; printf '>;'; read -r tail; printf 'next:%s:<%s>' "$?" "$tail"`;
     const expected = primaryReference("diagnostic-bytes.test.ts", source, "first word\nsecond tail\n");
     const shell = new Shell({
-      fs: (createMemoryFileSystem()).fuse!,
+      fs: (createMemoryFuseFileSystem()),
       extensions: [readExtension()],
       limits: { maxWallClockMs: 2000, maxInputBytes: 4096, maxOutputBytes: 65536, maxCommands: 64 },
     });

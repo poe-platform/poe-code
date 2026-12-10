@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { Shell, ShellLimitError, FsError, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, ShellLimitError, FsError, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { Budget, resolveLimits } from "../../src/shell/runtime.js";
 let checks = 0;
 const limited = (error: unknown) => error instanceof ShellLimitError && error.limit === "maxOutputBytes";
@@ -61,7 +61,7 @@ for (const abortChild of [false, true]) {
 }
 {
   const controller = new AbortController(); const reason = new FsError("ENOENT", { path: "actual-shell" });
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands()); let entered = 0;
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands()); let entered = 0;
   try {
     await assert.rejects(shell.exec("env -i printf 1234", { limits: { maxOutputBytes: 4 }, signal: controller.signal, stdout: { async write() {
       entered++; setTimeout(() => controller.abort(reason), 0);

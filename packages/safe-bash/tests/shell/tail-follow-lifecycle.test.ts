@@ -1,3 +1,6 @@
+import { renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { getEventListeners } from "node:events";
@@ -52,7 +55,7 @@ function fixture() {
 for (const flags of ["--follow", "--follow=descriptor", "--follow=name", "-F --follow=descriptor", "-F --follow", "--retry --follow=descriptor", "-f --retry", "-f -s 0.01", "-f -s0.01", "-fs0.01", "-f --sleep-interval=0.01", "-f --sleep-interval 0.01", "-f --max-unchanged-stats=1", "-f --max-unchanged-stats 1"]) {
   test(`Shell admits GNU tail follow options: ${flags}`, async () => {
     const { shell, fs } = fixture();
-    await fs.writeFile("/log", encode("first\nlast\n"));
+    await writeFuseFile(fs, "/log", encode("first\nlast\n"));
     try {
       const result = await shell.exec(`tail ${flags} --max-idle=0 -n1 /log`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -65,7 +68,7 @@ for (const flags of ["--follow", "--follow=descriptor", "--follow=name", "-F --f
 test("Shell tail honors polling interval and unchanged-stat reopening threshold", async context => {
   const clock = new Clock(context);
   const { shell, fs } = fixture();
-  await fs.writeFile("/log", encode("old\n"));
+  await writeFuseFile(fs, "/log", encode("old\n"));
   const controller = new AbortController();
   const chunks: Uint8Array[] = [];
   const running = shell.exec("tail --follow=name -s .25 --max-unchanged-stats=3 -n0 /log", { signal: controller.signal, stdout: { async write(chunk) { chunks.push(chunk.slice()); } } });
@@ -73,8 +76,8 @@ test("Shell tail honors polling interval and unchanged-stat reopening threshold"
   try {
     await until(() => clock.timers.size > 0);
     assert.equal([...clock.timers.values()][0]!.due, 250);
-    await fs.rename("/log", "/old");
-    await fs.writeFile("/log", encode("new\n"));
+    await renameFusePath(fs, "/log", "/old");
+    await writeFuseFile(fs, "/log", encode("new\n"));
     clock.advance(249);
     assert.equal(chunks.length, 0);
     clock.advance(1);
@@ -95,7 +98,7 @@ for (const mode of ["descriptor", "name"]) test(`Shell tail retries an initially
   const observed = assert.rejects(running, error => error === controller.signal.reason);
   try {
     await until(() => clock.timers.size > 0);
-    await fs.writeFile("/missing", encode("appeared\n"));
+    await writeFuseFile(fs, "/missing", encode("appeared\n"));
     clock.advance(10);
     await until(() => chunks.length > 0);
     assert.equal(Buffer.concat(chunks).toString(), "appeared\n");
@@ -120,7 +123,7 @@ for (const flags of ["--follow=invalid", "-f -s -1", "-f -s NaN", "-f -s 0X10", 
 for (const browser of [false, true]) test(`actual ${browser ? "browser" : "standard"} tail follow uses retained memory and initial-only output`, async () => {
   const { shell, fs } = setup();
   shell.use(browser ? agentCommands({ maxTailFollowHandles: 2 }) : standardCommands({ maxTailFollowHandles: 2 }));
-  await fs.writeFile("/log", new TextEncoder().encode("first\nlast\n"));
+  await writeFuseFile(fs, "/log", new TextEncoder().encode("first\nlast\n"));
   try {
     const result = await shell.exec("tail -F --max-idle=0 -n1 /log");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -135,10 +138,10 @@ test("Shell retains the original shared CPU checkpoint through follow reads", as
   let now = 0;
   context.mock.method(performance, "now", () => now);
   commands.register({ name: "spend", execute() { now += 3; return { exitCode: 0 }; } });
-  await fs.writeFile("/log", encode(""));
+  await writeFuseFile(fs, "/log", encode(""));
   let reads = 0;
   let closed = 0;
-  const core=fs.fuse!,bound={...core,async read(...args:Parameters<typeof core.read>){reads++;now+=3;return core.read(...args);},async release(...args:Parameters<typeof core.release>){closed++;await core.release(...args);}};
+  const core=fs,bound={...core,async read(...args:Parameters<typeof core.read>){reads++;now+=3;return core.read(...args);},async release(...args:Parameters<typeof core.release>){closed++;await core.release(...args);}};
   const controller = new AbortController();
   const running = shell.exec("spend; tail -f -n0 /log", { fs: bound, signal: controller.signal, limits: { maxCpuMs: 5 } });
   let settled = false;
@@ -146,7 +149,7 @@ test("Shell retains the original shared CPU checkpoint through follow reads", as
   const observed = assert.rejects(running, error => error instanceof ShellLimitError && error.limit === "maxCpuMs");
   try {
     await until(() => clock.timers.size > 0);
-    await fs.appendFile("/log", new Uint8Array(131073));
+    await writeFuseFile(fs, "/log", new Uint8Array(131073), {flag:'a'});
     clock.advance(100);
     await until(() => settled || clock.timers.size > 0);
     assert.equal(settled, true, `CPU budget did not stop follow: ${reads} reads, clock ${now}`);
@@ -161,11 +164,11 @@ test("Shell wall-clock cancellation drains held close without an idle timeout", 
   context.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
   const clock = new Clock(context);
   const { shell, fs } = fixture();
-  await fs.writeFile("/log", encode(""));
+  await writeFuseFile(fs, "/log", encode(""));
   const release = deferred();
   let closing = false;
   let settled = false;
-  const core=fs.fuse!,bound={...core,async release(...args:Parameters<typeof core.release>){closing = true; await release.promise; await core.release(...args);}};
+  const core=fs,bound={...core,async release(...args:Parameters<typeof core.release>){closing = true; await release.promise; await core.release(...args);}};
   const running = shell.exec("tail -f /log", { fs: bound, limits: { maxWallClockMs: 50 } });
   void running.then(() => { settled = true; }, () => { settled = true; });
   const observed = assert.rejects(running, error => error instanceof ShellLimitError && error.limit === "maxWallClockMs");
@@ -184,7 +187,7 @@ test("Shell wall-clock cancellation drains held close without an idle timeout", 
 test("Shell consumed stdin EOF retires only stdin, not named follow", async context => {
   const clock = new Clock(context);
   const { shell, fs } = fixture();
-  await fs.writeFile("/log", encode("file\n"));
+  await writeFuseFile(fs, "/log", encode("file\n"));
   const chunks: Uint8Array[] = [];
   let settled = false;
   const running = shell.exec("tail -q -f -n1 --max-idle=.2 - /log", { stdin: "first\nlast\n", stdout: { async write(chunk) { chunks.push(chunk.slice()); } } });
@@ -193,7 +196,7 @@ test("Shell consumed stdin EOF retires only stdin, not named follow", async cont
     await until(() => clock.timers.size > 0 || settled);
     assert.equal(settled, false);
     assert.equal(Buffer.concat(chunks).toString(), "last\nfile\n");
-    await fs.appendFile("/log", encode("appended\n"));
+    await writeFuseFile(fs, "/log", encode("appended\n"), {flag:'a'});
     clock.advance(100);
     await until(() => Buffer.concat(chunks).toString().endsWith("appended\n") && clock.timers.size > 0 || settled);
     assert.equal(settled, false);
@@ -207,14 +210,14 @@ test("Shell consumed stdin EOF retires only stdin, not named follow", async cont
 test("Shell implicit default stdin does not terminate named follow", async context => {
   const clock = new Clock(context);
   const { shell, fs } = fixture();
-  await fs.writeFile("/log", encode(""));
+  await writeFuseFile(fs, "/log", encode(""));
   const controller = new AbortController();
   const chunks: Uint8Array[] = [];
   const running = shell.exec("tail -f -n0 /log", { signal: controller.signal, stdout: { async write(chunk) { chunks.push(chunk.slice()); } } });
   const observed = assert.rejects(running, error => error === controller.signal.reason);
   try {
     await until(() => clock.timers.size > 0);
-    await fs.appendFile("/log", encode("appended\n"));
+    await writeFuseFile(fs, "/log", encode("appended\n"), {flag:'a'});
     clock.advance(100);
     await until(() => chunks.length > 0);
     assert.equal(Buffer.concat(chunks).toString(), "appended\n");
@@ -226,7 +229,7 @@ test("Shell implicit default stdin does not terminate named follow", async conte
 test("Shell output backpressure holds follow progress and raw-byte ownership", async context => {
   const clock = new Clock(context);
   const { shell, fs } = fixture();
-  await fs.writeFile("/log", Uint8Array.of(0, 255, 128));
+  await writeFuseFile(fs, "/log", Uint8Array.of(0, 255, 128));
   const release = deferred();
   let writing = false;
   let settled = false;
@@ -238,7 +241,7 @@ test("Shell output backpressure holds follow progress and raw-byte ownership", a
     clock.advance(10000);
     assert.equal(settled, false);
     assert.equal(clock.timers.size, 0);
-    await fs.writeFile("/log", Uint8Array.of(1, 2, 3));
+    await writeFuseFile(fs, "/log", Uint8Array.of(1, 2, 3));
     release.resolve();
     await until(() => clock.timers.size > 0 || settled);
     assert.deepEqual(chunks, [Uint8Array.of(0, 255, 128)]);
@@ -250,10 +253,10 @@ test("Shell output backpressure holds follow progress and raw-byte ownership", a
 test("Shell pipe consumer closure cancels owned follow output and joins its handle", async context => {
   const clock = new Clock(context);
   const { shell, fs } = fixture();
-  await fs.writeFile("/log", new Uint8Array(131073).fill(65));
+  await writeFuseFile(fs, "/log", new Uint8Array(131073).fill(65));
   let closed = 0;
   let reads = 0;
-  const core=fs.fuse!,bound={...core,async read(...args:Parameters<typeof core.read>){reads++;return core.read(...args);},async release(...args:Parameters<typeof core.release>){closed++;await core.release(...args);}};
+  const core=fs,bound={...core,async read(...args:Parameters<typeof core.read>){reads++;return core.read(...args);},async release(...args:Parameters<typeof core.release>){closed++;await core.release(...args);}};
   try {
     const result = await shell.exec("tail -f -c +1 /log | head -c1", { fs: bound, limits: { pipeHighWaterMark: 1 } });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -267,9 +270,9 @@ test("Shell pipe consumer closure cancels owned follow output and joins its hand
 
 for (const failure of [undefined, null, false, 0, ""]) test(`Shell sole retained close failure stays exact: ${String(failure)}`, async () => {
   const { shell, fs } = fixture();
-  await fs.writeFile("/log", encode(""));
+  await writeFuseFile(fs, "/log", encode(""));
   let closed = 0;
-  const core=fs.fuse!,bound={...core,async release(...args:Parameters<typeof core.release>){closed++; await core.release(...args); throw failure;}};
+  const core=fs,bound={...core,async release(...args:Parameters<typeof core.release>){closed++; await core.release(...args); throw failure;}};
   try {
     await assert.rejects(shell.exec("tail -f --max-idle=0 /log", { fs: bound }), error => Object.is(error, failure));
     assert.equal(closed, 1);
@@ -278,14 +281,14 @@ for (const failure of [undefined, null, false, 0, ""]) test(`Shell sole retained
 
 for (const reason of [undefined, null, false, 0, ""]) test(`Shell late open and held close drain before caller cancellation: ${String(reason)}`, async () => {
   const { shell, fs } = fixture();
-  await fs.writeFile("/log", encode(""));
+  await writeFuseFile(fs, "/log", encode(""));
   const acquired = deferred();
   const release = deferred();
   const controller = new AbortController();
   let opened = 0;
   let closing = 0;
   let settled = false;
-  const core=fs.fuse!,bound={...core,
+  const core=fs,bound={...core,
     async open(...args:Parameters<typeof core.open>){const fh=await core.open(...args);opened++;await acquired.promise;return fh;},
     async release(...args:Parameters<typeof core.release>){closing++;await release.promise;await core.release(...args);throw "secondary";},
   };
@@ -308,12 +311,12 @@ for (const reason of [undefined, null, false, 0, ""]) test(`Shell late open and 
 
 test("Shell output budget failure drains every reader and keeps its fatal reason", async () => {
   const { shell, fs } = fixture();
-  await fs.writeFile("/one", encode("ab"));
-  await fs.writeFile("/two", encode("cd"));
+  await writeFuseFile(fs, "/one", encode("ab"));
+  await writeFuseFile(fs, "/two", encode("cd"));
   const release = deferred();
   let closing = 0;
   let settled = false;
-  const core=fs.fuse!,bound={...core,async release(...args:Parameters<typeof core.release>){closing++; await release.promise; await core.release(...args); throw false;}};
+  const core=fs,bound={...core,async release(...args:Parameters<typeof core.release>){closing++; await release.promise; await core.release(...args); throw false;}};
   const running = shell.exec("tail -q -f --max-idle=0 /one /two", { fs: bound, limits: { maxOutputBytes: 3 } });
   void running.then(() => { settled = true; }, () => { settled = true; });
   const observed = assert.rejects(running, error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
@@ -356,8 +359,8 @@ test("Shell explicit stdin idle flushes suffix and drains iterator return", asyn
 test("Shell retains ordinary VFS diagnostics instead of retrying operational errors", async () => {
   const { shell, fs } = fixture();
   let opened = 0;
-  await fs.writeFile("/log", encode(""));
-  const bound={...fs.fuse!,async open(){opened++;throw new FsError("EIO",{path:"/log"});}};
+  await writeFuseFile(fs, "/log", encode(""));
+  const bound={...fs,async open(){opened++;throw new FsError("EIO",{path:"/log"});}};
   try {
     const result = await shell.exec("tail -F --max-idle=0 /log", { fs: bound });
     assert.equal(result.exitCode, 1);

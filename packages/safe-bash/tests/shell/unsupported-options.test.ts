@@ -1,11 +1,13 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawnSync } from "node:child_process";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { setup } from "./helpers.js";
 
 test("standard compatibility set options succeed", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('set -m; echo "m=$?"; set -o posix; echo "posix=$?"; set -v; echo "v=$?"; set +H; echo "H=$?"; set -o emacs; echo "emacs=$?"');
   assert.equal(result.stdout, "m=0\nposix=0\nv=0\nH=0\nemacs=0\n");
@@ -28,9 +30,9 @@ for (const option of ["v", "m", "b", "k", "p", "t", "H", "E", "T",
 }
 
 test("standard compatibility options succeed without aborting errexit scripts", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const source = 'set -m; echo "m=$?"; set -o posix; echo "posix=$?"; set -v; echo "v=$?"; set +H; echo "H=$?"; set -o emacs; echo "emacs=$?"';
   for (const prefix of ["", "set -e; "]) {
@@ -44,7 +46,7 @@ for (const [name, flag] of [
   ["privileged", "p"], ["onecmd", "t"], ["histexpand", "H"],
   ["posix"], ["vi"], ["emacs"], ["history"], ["ignoreeof"], ["interactive-comments"], ["nolog"],
 ] as const) test(`compatibility option ${name} supports toggling, queries and local restoration`, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const option of [`o ${name}`, ...(flag ? [flag] : [])]) {
     const result = await shell.exec(`set -e; set -${option}; [[ -o ${name} ]]; test -o ${name}; shopt -oq ${name};
@@ -66,7 +68,7 @@ for (const [name, flag] of [
 });
 
 test("compatibility option clusters preserve positional arguments and reject unknown options", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('set -evmbkptH -- one "two words"; set +vmbkptH; printf "<%s>" "$@"');
   assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["<one><two words>", "", 0]);
@@ -77,31 +79,29 @@ test("compatibility option clusters preserve positional arguments and reject unk
 });
 
 test("compatibility options survive session snapshots", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const enabled = await shell.exec("set -mv -o posix", { onState() {} });
   const restored = await shell.exec("[[ -o monitor ]] && [[ -o verbose ]] && [[ -o posix ]]", { state: enabled.state });
   assert.deepEqual([restored.stdout, restored.stderr, restored.exitCode], ["", "", 0]);
 });
 
-for (const canonical of [true, false]) for (const option of ["-C", "-o noclobber", "-uC"]) {
-  test(`noclobber ${option} preserves existing output with descriptor API ${canonical}`, async () => {
-    const fs = createMemoryFileSystem();
-    if (!canonical) Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
-    await fs.writeFile("/output", new TextEncoder().encode("old"));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+for (const option of ["-C", "-o noclobber", "-uC"]) {
+  test(`noclobber ${option} preserves existing output with native FUSE`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/output", new TextEncoder().encode("old"));
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     const result = await shell.exec(`set ${option}; printf new > output; printf 'status=%s' "$?"; cat output`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "status=1old");
     assert.ok(result.stderr.includes("output: cannot overwrite existing file"));
-    assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "old");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "old");
   });
 }
 
-for (const canonical of [true, false]) test(`noclobber permits creation, append, override and disabling with descriptor API ${canonical}`, async () => {
-  const fs = createMemoryFileSystem();
-  if (!canonical) Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, open: false } });
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+test(`noclobber permits creation, append, override and disabling with native FUSE`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   const result = await shell.exec("set -C; printf old > output; printf more >> output; cat output; printf forced >| output; cat output; set +C; printf short > output; cat output; set -o noclobber; set +o noclobber; printf final > output; cat output");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
@@ -109,9 +109,9 @@ for (const canonical of [true, false]) test(`noclobber permits creation, append,
 });
 
 test("noclobber covers stderr and combined redirects and is inherited only by shell scopes", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/output", new TextEncoder().encode("old"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/output", new TextEncoder().encode("old"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   const result = await shell.exec('set -C; (printf new > output); printf "%s" "$?"; printf new 2> output; printf "%s" "$?"; printf new &> output; printf "%s" "$?"; f() { printf new > output; }; f; printf "%s" "$?"; bash -c \'printf child > output\'; cat output');
   assert.equal(result.stdout, "1111child");
   assert.equal(result.exitCode, 0);
@@ -143,7 +143,7 @@ for (const [source, expectedStdout] of [
 ] as const) {
   test(`automatic export matches Bash: ${source}`, async context => {
     const env = { PATH: "/usr/bin:/bin", LC_ALL: "C", TZ: "UTC" };
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env }).use(agentCommands());
     context.after(() => shell.dispose());
     const actual = await shell.exec(source);
     assert.deepEqual({ stdout: actual.stdout, stderr: actual.stderr, exitCode: actual.exitCode },
@@ -152,7 +152,7 @@ for (const [source, expectedStdout] of [
 }
 
 test("set lists the automatic export option", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   assert.ok((await shell.exec("set -o")).stdout.startsWith("allexport\toff\n"));
   assert.ok((await shell.exec("set -a; set +o")).stdout.startsWith("set -o allexport\n"));
@@ -171,7 +171,7 @@ test("native-backed errexit forms stop before subsequent commands and file effec
     assert.equal(result.stdoutBytes.length, 0);
     assert.equal(result.stderr, "");
     assert.equal(result.stderrBytes.length, 0);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   }
 });
 
@@ -181,14 +181,14 @@ test("combined errexit and nounset options succeed without taking the failure br
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   for (const source of ["set -eu; false; say unsafe >after", "set -eu; say \"$missing\"; say unsafe >after"]) {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     if (source.includes("$missing")) assert.match(result.stderr, /missing: unbound variable/u);
     else assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   }
 });
 
@@ -200,7 +200,7 @@ test("supported set forms still execute normally", async () => {
 });
 
 test("set with no arguments lists shell variables and functions and exits 0", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   const result = await shell.exec("x=hello; myfn() { echo hi; }; set");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
@@ -209,7 +209,7 @@ test("set with no arguments lists shell variables and functions and exits 0", as
 });
 
 test("$_ tracks last argument of previous command, $LINENO tracks current line, $FUNCNAME tracks function stack, and let expands $var", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   const lastArg = await shell.exec('echo hello; echo "$_"; echo first second third; echo "$_"');
   assert.equal(lastArg.exitCode, 0);
   assert.equal(lastArg.stdout, "hello\nhello\nfirst second third\nthird\n");

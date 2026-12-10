@@ -1,8 +1,11 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { handoffCases, handoffFiles } from "./handoff-cases.js";
 
@@ -14,14 +17,14 @@ const supportedCases = [
 
 for (const fixture of supportedCases) {
   test(`native raw handoff after yield: ${fixture.name}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
     for (const [name, source] of Object.entries(handoffFiles)) {
-      await fs.writeFile(`/work/${name}`, Buffer.from(source), { mode: 0o755 });
+      await writeFuseFile(fs, `/work/${name}`, Buffer.from(source), { mode: 0o755 });
     }
-    await fs.writeFile("/work/review.sh", Buffer.from(fixture.script));
-    await fs.writeFile("/work/sentinel", Uint8Array.of(128, 255, 0));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(agentCommands());
+    await writeFuseFile(fs, "/work/review.sh", Buffer.from(fixture.script));
+    await writeFuseFile(fs, "/work/sentinel", Uint8Array.of(128, 255, 0));
+    const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(agentCommands());
     let yields = 0;
     shell.use(async (_context, next) => { yields++; await setImmediate(); return next(); });
     try {
@@ -30,17 +33,17 @@ for (const fixture of supportedCases) {
       assert.equal(result.exitCode, fixture.status, result.stderr);
       assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), fixture.stdoutHex);
       assert.equal(Buffer.from(result.stderrBytes).toString("hex"), fixture.stderrHex);
-      assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["child.sh", "env-child.sh", "review.sh", "sentinel"]);
-      assert.deepEqual(await fs.readFile("/work/sentinel"), Uint8Array.of(128, 255, 0));
+      assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["child.sh", "env-child.sh", "review.sh", "sentinel"]);
+      assert.deepEqual(await readFuseFile(fs, "/work/sentinel"), Uint8Array.of(128, 255, 0));
       for (const [name, source] of Object.entries(handoffFiles)) {
-        assert.equal(Buffer.from(await fs.readFile(`/work/${name}`)).toString(), source);
+        assert.equal(Buffer.from(await readFuseFile(fs, `/work/${name}`)).toString(), source);
       }
     } finally { await shell.dispose(); }
   });
 }
 
 test("plain declare assignment retains the final brace-expanded argument", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec("raw=X; declare value={left,right}\"$raw\"; printf '%s' \"$value\"");
     assert.equal(result.exitCode, 0);

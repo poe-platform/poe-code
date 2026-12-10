@@ -1,9 +1,11 @@
+import { setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { commandRuntimeIdentity } from "../../../../src/contracts/command.js";
 import { readBytes } from "../../../../src/contracts/io.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
 import { captureShellSyntax, parseShell } from "../../../../src/shell/parser.js";
@@ -12,8 +14,8 @@ import { ShellLimitError } from "../../../../src/shell/types.js";
 import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(extensions: readonly ShellExtension[] = [arraysExtension()]) {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" }, extensions });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" }, extensions });
   for (const command of basicCommands()) shell.register(command);
   shell.register({ name: "emit", async execute(context) {
     for await (const chunk of readBytes(context.stdin, context.signal)) await context.stdout.write(chunk);
@@ -85,8 +87,8 @@ for (const route of ["exec", "eval", "extension evaluate", "function", "source",
   test(`captured key syntax reaches ${route}`, async context => {
     const extensions: ShellExtension[] = [arraysExtension(), { name: "evaluate", create: () => ({ builtins: [{ name: "evaluate", execute: invocation => invocation.evaluate(invocation.argumentValues[0]!) }] }) }];
     const subject = setup(extensions); context.after(() => subject.shell.dispose());
-    await subject.fs.writeFile("/script", Buffer.from(`#!/bin/bash\n${body}`));
-    await subject.fs.chmod("/script", 0o755);
+    await writeFuseFile(subject.fs, "/script", Buffer.from(`#!/bin/bash\n${body}`));
+    await setattrFusePath(subject.fs, "/script", {mode:0o755});
     const source = route === "exec" ? body : route === "eval" ? `eval ${quote(body)}` : route === "extension evaluate" ? `evaluate ${quote(body)}`
       : route === "function" ? `fn() { ${body}; }; fn` : route === "source" ? ". /script" : route === "bash -c" ? `bash -c ${quote(body)}`
       : route === "sh file" ? "sh /script" : route === "executable" ? "/script" : route === "substitution" ? `printf '%s' "$(${body})"`

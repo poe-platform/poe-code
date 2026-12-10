@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
@@ -14,7 +14,7 @@ for (const entry of [
 ]) test(`descriptor selection acquisition lifecycle: ${entry.args}`, async context => {
   const events: string[] = [];
   const definition = readExtension();
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       let registered = false;
@@ -51,7 +51,7 @@ for (const stage of ["validate", "borrow"] as const) for (const reason of [false
     const builtin = readExtension().create().builtins[0]!;
     const events: string[] = [];
     let observed: { reason: unknown } | undefined;
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "selection-failure", create: () => ({ builtins: [{ name: "probe", async execute(invocation) {
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "selection-failure", create: () => ({ builtins: [{ name: "probe", async execute(invocation) {
       try {
         await builtin.execute({ ...invocation, argumentValues: ["-u0", "value"], input: {
           observe() { throw new Error("Unexpected descriptor observation"); },
@@ -70,7 +70,7 @@ for (const stage of ["validate", "borrow"] as const) for (const reason of [false
 }
 
 test("write-only readiness refuses without claiming a readable cursor or blocked result", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [readExtension()] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [readExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec("value=OLD; read -t0 -u3 value 3>&1; printf '%s:<%s>' \"$?\" \"$value\"");

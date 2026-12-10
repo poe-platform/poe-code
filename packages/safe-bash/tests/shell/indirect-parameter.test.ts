@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands, printfCommand } from "../../src/commands/basic.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 import { setup } from "./helpers.js";
@@ -91,7 +91,7 @@ for (const [source, expected] of [
 });
 
 test("minimal indirect expansion works in the default Shell", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.register(printfCommand);
   try {
     const result = await shell.exec('x=value; name=x; printf "%s\\n" "${!name}"');
@@ -114,7 +114,7 @@ for (const source of ['args "${!missing}"', 'name=; args "${!name}"', 'name="x; 
 }
 
 test("indirect expansion preserves raw value bytes", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.register(printfCommand);
   try {
     const result = await shell.exec("x=$'\\377'; name=x; printf '%s' \"${!name}\"");

@@ -1,3 +1,5 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ShellLimitError } from "../../src/shell/index.js";
@@ -25,11 +27,11 @@ test("consumer work budgets reject before a later mutation and allow another inv
   );
   // The loop command and each condition also consume the command budget.
   assert.equal(completed, 4_999);
-  await assert.rejects(fs.stat("/after"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
   const settled = completed;
   assert.equal((await shell.exec("completed; : > /healthy")).exitCode, 0);
   assert.equal(completed, settled + 1);
-  assert.equal((await fs.stat("/healthy")).size, 0);
+  assert.equal((await statFusePath(fs, "/healthy")).size, 0n);
 });
 
 test("consumer work budgets admit a thousand arithmetic loop iterations", async (t) => {

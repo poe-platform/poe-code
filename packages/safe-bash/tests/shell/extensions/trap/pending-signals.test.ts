@@ -1,9 +1,12 @@
+import { type FuseFileHandle, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { Shell } from "../../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import type { FuseFileHandle, FuseInode } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
+
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import { createJobState } from "../../../../src/shell/extensions/jobs/state.js";
@@ -48,10 +51,10 @@ async function control(context: TestContext, scenario: Scenario) {
   const completed = new Set<number>();
   let negativeRelease = false;
   let observed: { outer: number; first: number; second: number; nested: string; chosen: string; firstLive: boolean; secondLive: boolean } | undefined;
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/first", Buffer.from("first\n"));
-  await memory.writeFile("/second", Buffer.from("second\n"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/first", Buffer.from("first\n"));
+  await writeFuseFile(memory, "/second", Buffer.from("second\n"));
+  const fs = memory;
   const paths = new Map<FuseInode, string>();
   const lookup = fs.lookup;
   fs.lookup = async (...args) => {
@@ -193,7 +196,7 @@ function signalFixture(context: TestContext, options: { readonly extensions?: re
   const owner: { shell?: Shell } = {};
   context.after(async () => { await owner.shell?.dispose().catch(() => undefined); });
   const subscriptions: { deliver(signal: string): boolean; closes: number }[] = [];
-  owner.shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [trapExtension({
+  owner.shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [trapExtension({
     signalNames: { SIGUSR1: 30, SIGUSR2: 31 },
     signalHost: { subscribe(deliver) {
       const entry = { deliver, closes: 0 };

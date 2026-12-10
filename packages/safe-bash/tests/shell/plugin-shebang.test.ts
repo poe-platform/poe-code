@@ -1,6 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
+
 import { setup } from './helpers.js';
 import { writeBytes, writeText } from '../../src/contracts/io.js';
 
@@ -9,7 +11,7 @@ for (const header of ['#!/usr/bin/python3 -u', '#!/bin/python3 -u', '#!/usr/bin/
     const { fs, shell, commands } = setup();
     t.after(() => shell.dispose());
     const content = Buffer.concat([Buffer.from(`${header}\n# coding: latin-1\n`), Buffer.from([0xe9])]);
-    await fs.writeFile('/program', content, { mode: 0o755 });
+    await writeFuseFile(fs, '/program', content, { mode: 0o755 });
     commands.register({ name: 'python3', async execute(context) {
       assert.deepEqual(context.args, ['-u', './program', 'two words']);
       assert.equal(context.cwd, '/');
@@ -29,7 +31,7 @@ for (const header of ['#!/usr/bin/python3 -u', '#!/bin/python3 -u', '#!/usr/bin/
 test('env shell interpreter still validates source bytes', async t => {
   const { fs, shell } = setup();
   t.after(() => shell.dispose());
-  await fs.writeFile('/program', Buffer.concat([Buffer.from('#!/usr/bin/env sh\n'), Buffer.from([0xff])]), { mode: 0o755 });
+  await writeFuseFile(fs, '/program', Buffer.concat([Buffer.from('#!/usr/bin/env sh\n'), Buffer.from([0xff])]), { mode: 0o755 });
   const result = await shell.exec('/program');
   assert.equal(result.exitCode, 126);
   assert.match(result.stderr, /non-UTF-8/);

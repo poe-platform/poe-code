@@ -1,9 +1,11 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { streamCommands } from "../../../../src/commands/streams.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import { ShellInput } from "../../../../src/shell/input.js";
@@ -17,11 +19,11 @@ function deferred() {
 }
 
 function setup(hooks: { beforeProbe?: () => Promise<void>; beforeWait?: () => Promise<void> } = {}) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const trace = { borrows: 0, observations: 0, probes: 0, waits: 0, releases: 0, indexedWrites: 0, assignments: [] as string[], deadlines: [] as number[] };
   const definition = readExtension();
   const failures: unknown[] = [];
-  const shell = new Shell({ fs: fs.fuse!, onInternalError: reason => { failures.push(reason); }, limits: { maxWallClockMs: 2000 }, extensions: [arraysExtension(), { ...definition, create() {
+  const shell = new Shell({ fs: fs, onInternalError: reason => { failures.push(reason); }, limits: { maxWallClockMs: 2000 }, extensions: [arraysExtension(), { ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       return builtin.execute({ ...invocation,
@@ -95,12 +97,12 @@ for (const provenance of ["stream", "unknown"] as const) test(`read observer rev
 test("read observer review: positive timeout on a regular write-only descriptor ignores waiting and preserves raw values", async context => {
   const subject = setup();
   context.after(() => subject.shell.dispose());
-  await subject.fs.writeFile("/out", Uint8Array.of(255, 0, 10));
+  await writeFuseFile(subject.fs, "/out", Uint8Array.of(255, 0, 10));
   const result = await subject.shell.exec("value=$'\\xff'; values=($'\\xfe' keep); read -t.003 -u3 value 3>>/out; printf '%s|%s|%s|' \"$?\" \"$value\" \"${values[0]}\"");
   assert.equal(result.exitCode, 0);
   assert.deepEqual(Buffer.from(result.stdoutBytes), Buffer.from([49, 124, 255, 124, 254, 124]));
   assert.equal(result.stderr, "shell: line 1: read: 3: read error: Bad file descriptor\n");
-  assert.deepEqual(await subject.fs.readFile("/out"), Uint8Array.of(255, 0, 10));
+  assert.deepEqual(await readFuseFile(subject.fs, "/out"), Uint8Array.of(255, 0, 10));
   assert.deepEqual(subject.trace, { borrows: 1, observations: 1, probes: 1, waits: 0, releases: 1, indexedWrites: 0, assignments: [], deadlines: [] });
 });
 

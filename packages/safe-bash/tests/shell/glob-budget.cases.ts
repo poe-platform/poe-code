@@ -1,3 +1,5 @@
+import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ShellLimitError } from "../../src/shell/index.js";
@@ -16,18 +18,18 @@ for (const fixture of [
     const { shell, fs } = setup({ limits: { maxExpansionBytes: fixture.limit }, ...(fixture.env ? { env: fixture.env } : {}) });
     for (const path of fixture.paths) {
       const parent = path.slice(0, path.lastIndexOf("/"));
-      if (path.includes("/")) await fs.mkdir(`/${parent}`, { recursive: true });
-      await fs.writeFile(`/${path}`, new Uint8Array());
+      if (path.includes("/")) await mkdirFusePath(fs, `/${parent}`, { recursive: true });
+      await writeFuseFile(fs, `/${path}`, new Uint8Array());
     }
     await assert.rejects(shell.exec(fixture.source), (error) => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
-    await assert.rejects(fs.stat("/after"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
   });
 }
 
 test("glob results preserve sorted arguments with token storage admitted", async () => {
   const { shell, fs } = setup({ limits: { maxExpansionBytes: 4096 } });
-  await fs.writeFile("/aaaaaa", new Uint8Array());
-  await fs.writeFile("/bbbbbb", new Uint8Array());
+  await writeFuseFile(fs, "/aaaaaa", new Uint8Array());
+  await writeFuseFile(fs, "/bbbbbb", new Uint8Array());
   try {
     const result = await shell.exec("args *");
     assert.equal(result.exitCode, 0);
@@ -38,13 +40,13 @@ test("glob results preserve sorted arguments with token storage admitted", async
 
 test("tiny glob token budgets refuse before enumeration and redirect effects", async context => {
   const { shell, fs } = setup({ limits: { maxExpansionBytes: 12 } });
-  await fs.writeFile("/aaaaaa", new Uint8Array());
-  await fs.writeFile("/bbbbbb", new Uint8Array());
-  const enumeration = context.mock.method(fs.fuse!, "opendir");
+  await writeFuseFile(fs, "/aaaaaa", new Uint8Array());
+  await writeFuseFile(fs, "/bbbbbb", new Uint8Array());
+  const enumeration = context.mock.method(fs, "opendir");
   try {
     await assert.rejects(shell.exec("args * >after"), error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
     assert.equal(enumeration.mock.callCount(), 0);
-    await assert.rejects(fs.stat("/after"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });
 
@@ -55,10 +57,10 @@ for (const extra of [false, true]) {
     for (let index = 0; index < 64; index++) names.push(String(index).padStart(index === 0 ? 64 - Buffer.byteLength("dev") : 64, "x"));
     if (extra) names.push("z");
     assert.equal(names.reduce((bytes, name) => bytes + Buffer.byteLength(name), Buffer.byteLength("dev")), extra ? 4097 : 4096);
-    for (const name of names) await fs.writeFile(`/${name}`, new Uint8Array());
-    const enumeration = context.mock.method(fs.fuse!, "opendir");
-    const entries = context.mock.method(fs.fuse!, "lookup");
-    const creation = context.mock.method(fs.fuse!, "create", {});
+    for (const name of names) await writeFuseFile(fs, `/${name}`, new Uint8Array());
+    const enumeration = context.mock.method(fs, "opendir");
+    const entries = context.mock.method(fs, "lookup");
+    const creation = context.mock.method(fs, "create", {});
     let argumentsSeen: readonly string[] | undefined;
     shell.register({ name: "capture", execute(command) {
       argumentsSeen = [...command.args];
@@ -69,7 +71,7 @@ for (const extra of [false, true]) {
         await assert.rejects(shell.exec(": * >after"), error => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
         assert.deepEqual(entries.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])).filter(name => names.includes(name)), []);
         assert.equal(creation.mock.callCount(), 0);
-        await assert.rejects(fs.stat("/after"), { code: "ENOENT" });
+        await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
       } else {
         const result = await shell.exec("capture * >after");
         assert.equal(result.exitCode, 0);
@@ -79,8 +81,8 @@ for (const extra of [false, true]) {
         // Glob checks entries without following links; redirect acquisition validates its parent.
         assert.deepEqual(entries.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])).filter(name => names.includes(name)).toSorted(), names.toSorted());
         assert.equal(creation.mock.callCount(), 1);
-        const created = await fs.stat("/after");
-        assert.equal(created.size, 0);
+        const created = await statFusePath(fs, "/after");
+        assert.equal(created.size, 0n);
         assert.equal(created.mode! & 0o777, 0o644);
       }
       assert.equal(enumeration.mock.callCount(), 1);

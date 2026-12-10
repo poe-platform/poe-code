@@ -1,7 +1,10 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createDiffPatchCommands } from "../../src/commands/diff-patch/index.js";
@@ -9,7 +12,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 
 function createShell(): Shell {
   return new Shell({
-    fs: new MemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     commands: new CommandRegistry([...createStandardCommands(), ...createDiffPatchCommands()]),
   });
 }
@@ -23,7 +26,7 @@ describe("process substitution", () => {
     ["exec 3> >(tr a-z A-Z); echo replaced >&3; exec 3>/dev/null; echo done", "REPLACED\ndone\n"],
   ] as const) {
     it(`retains process substitutions for exec descriptors: ${script}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem().fuse!, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/work" }).use(agentCommands());
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, stdout);
@@ -32,14 +35,14 @@ describe("process substitution", () => {
   }
 
   it("logs later stdout and stderr through exec tee redirection", async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec('echo previous >log; exec > >(tee -a log) 2>&1; echo hello; echo err >&2');
     assert.equal(result.stdout, "hello\nerr\n");
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/log")), "previous\nhello\nerr\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/log")), "previous\nhello\nerr\n");
   });
 
   for (const [script, stdout] of [
@@ -55,7 +58,7 @@ describe("process substitution", () => {
     ["exec > >(tr a-z A-Z); echo first; exec > >(tr A-Z a-z); echo SECOND", "FIRST\nSECOND\n"],
   ] as const) {
     it(`retains exec process substitutions until their descriptors close: ${script}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem().fuse!, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/work" }).use(agentCommands());
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, stdout);
@@ -64,7 +67,7 @@ describe("process substitution", () => {
   }
 
   it("flushes exec process substitutions on explicit shell exit", async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
     const result = await shell.exec("exec > >(tr a-z A-Z); echo before; exit 7");
     assert.equal(result.stdout, "BEFORE\n");
     assert.equal(result.stderr, "");
@@ -72,16 +75,16 @@ describe("process substitution", () => {
   });
 
   it("logs later stdout and stderr through exec and tee", async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work", { recursive: true });
-    await fs.writeFile("/work/log", new TextEncoder().encode("existing\n"));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work", { recursive: true });
+    await writeFuseFile(fs, "/work/log", new TextEncoder().encode("existing\n"));
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     const result = await shell.exec('exec > >(tee -a log) 2>&1; echo hello; echo err >&2');
     assert.equal(result.stdout, "hello\nerr\n");
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/log")), "existing\nhello\nerr\n");
-    await assert.rejects(fs.stat("/tmp"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/log")), "existing\nhello\nerr\n");
+    await assert.rejects(statFusePath(fs, "/tmp"), { code: "ENOENT" });
   });
 
   for (const [script, stdout] of [
@@ -89,7 +92,7 @@ describe("process substitution", () => {
     ["echo a | tee >(sed s/a/b/) >/dev/null | cat; echo st=$?", "b\nst=0\n"],
   ] as const) {
     it(`preserves inherited pipeline output: ${script}`, async () => {
-      const shell = new Shell({ fs: new MemoryFileSystem().fuse!, cwd: "/work" }).use(agentCommands());
+      const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/work" }).use(agentCommands());
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, stdout);

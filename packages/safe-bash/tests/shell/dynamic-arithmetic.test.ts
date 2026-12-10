@@ -1,8 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 const bashExecutable = process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash";
@@ -140,15 +143,15 @@ for (const header of ["for i in 1 2", "for ((i=1;i<=2;i++))", "i=0; while ((i++<
 for (const [name, source] of cases) {
   for (const invocation of ["inline", "script"] as const) {
     test(`dynamic arithmetic ${name}: ${invocation}`, nativeComparison, async context => {
-      const fs = new MemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse! });
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs });
       for (const command of basicCommands()) shell.commands.register(command);
       context.after(() => shell.dispose());
       const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stderr, "");
       if (source === reproduction) assert.equal(native.stdout, "sub_lineno=56\narr_lineno=g\nsub_expr=89\narr_expr=j\narith_expr=19\neq0=NO\n");
-      if (invocation === "script") await fs.writeFile("/program", new TextEncoder().encode(source));
+      if (invocation === "script") await writeFuseFile(fs, "/program", new TextEncoder().encode(source));
       for (const run of ["cold", "warm"]) {
         const result = await shell.exec(invocation === "script" ? "bash /program" : source);
         assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }, { stdout: native.stdout, stderr: native.stderr, exitCode: native.status }, run);

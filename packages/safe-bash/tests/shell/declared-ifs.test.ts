@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {Shell, createMemoryFileSystem, agentCommands} from "../../src/index.js";
+import {Shell, createMemoryFuseFileSystem, agentCommands} from "../../src/index.js";
 
 // GNU Bash 5.3 controls for explicit array declarations.
 const cases = [
@@ -84,8 +84,8 @@ const cases = [
 ];
 for (const entry of cases) {
   test(`declared array IFS: ${entry.name}`, async context => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({fs: fs.fuse!, cwd:"/"}).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({fs: fs, cwd:"/"}).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(entry.source, {env:{LC_ALL:"C"}});
     assert.deepEqual([result.stdout,result.stderr,result.exitCode], [entry.stdout,entry.stderr,entry.exitCode]);

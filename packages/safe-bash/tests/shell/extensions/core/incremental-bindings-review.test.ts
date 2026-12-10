@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { IndexedBinding } from "../../../../src/shell/arrays/bindings.js";
 import type { ShellExtensionContext, ShellIndexedWriter } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -10,7 +10,7 @@ import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, maxExpansionBytes?: number) {
   const shell = new Shell({
-    fs: (createMemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     ...(maxExpansionBytes === undefined ? {} : { limits: { maxExpansionBytes } }),
     extensions: [{ name: "writer-review", create: () => ({ builtins: [{ name: "records", execute }] }) }],
   });

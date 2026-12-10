@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -9,7 +9,7 @@ import { primaryReference } from "./primary-reference.js";
 
 function createShell() {
   const shell = new Shell({
-    fs: (createMemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     extensions: [arraysExtension(), readExtension()],
     limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 },
   });

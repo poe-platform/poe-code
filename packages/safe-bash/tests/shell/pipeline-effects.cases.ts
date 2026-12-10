@@ -1,7 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { writeText } from "../../src/contracts/index.js";
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { setup } from "./helpers.js";
 
 test("downstream exit does not interrupt an upstream asynchronous effect", { timeout: 3000 }, async () => {
@@ -17,7 +19,7 @@ test("downstream exit does not interrupt an upstream asynchronous effect", { tim
   } });
   commands.register({ name: "consumer", execute() { finish(); return { exitCode: 0 }; } });
   assert.equal((await shell.exec("set -o pipefail; producer | consumer", { signal: AbortSignal.timeout(2000) })).exitCode, 7);
-  assert.deepEqual(await fs.readFile("/after"), new Uint8Array([65]));
+  assert.deepEqual(await readFuseFile(fs, "/after"), new Uint8Array([65]));
 });
 
 test("a producer that writes a broken pipe cannot continue later effects", { timeout: 3000 }, async () => {
@@ -27,5 +29,5 @@ test("a producer that writes a broken pipe cannot continue later effects", { tim
   } });
   const result = await shell.exec("set -o pipefail; { producer; : >after; } | true", { signal: AbortSignal.timeout(2000) });
   assert.equal(result.exitCode, 141);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

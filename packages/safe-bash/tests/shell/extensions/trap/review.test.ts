@@ -1,7 +1,10 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
 import { trapExtension, type TrapSignalHost } from "../../../../src/shell/extensions/trap/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -31,12 +34,12 @@ for (const [name, source, input] of nativeCases) {
     assert.equal(expected.error, undefined);
     assert.equal(expected.signal, null);
     if (!name.startsWith("EXIT evaluation")) assert.equal(expected.status, 0, expected.stderr.toString());
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     if (input !== undefined) {
-      await fs.mkdir("/dev");
-      await fs.writeFile("/dev/stdin", Buffer.from(input));
+      await mkdirFusePath(fs, "/dev");
+      await writeFuseFile(fs, "/dev/stdin", Buffer.from(input));
     }
-    const shell = new Shell({ fs: fs.fuse!, extensions: [trapExtension()], limits: { maxWallClockMs: 1500 } });
+    const shell = new Shell({ fs: fs, extensions: [trapExtension()], limits: { maxWallClockMs: 1500 } });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const actual = await shell.exec(source, input === undefined ? {} : { stdin: input });
@@ -52,7 +55,7 @@ test("independent duplicate extension registrations reject before startup side e
     const extensions: ShellExtension[] = ["first", duplicateName ? "first" : "second"].map(name => ({
       name, create: () => ({ builtins: [{ name: "probe", execute: () => 0 }], start() { started++; } }),
     }));
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions });
     context.after(() => shell.dispose());
     await assert.rejects(shell.exec(":"), TypeError);
     assert.equal(started, 0);
@@ -68,7 +71,7 @@ test("independent extension startup cannot hide the original EXIT event failure 
     start(context) { context.registerCleanup(() => { cleanups++; throw secondary; }); },
     event(event) { if (event === "exit") throw primary; },
   }) };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension] });
   context.after(() => shell.dispose());
   const containsPrimary = (error: unknown): boolean => error === primary
     || error instanceof AggregateError && error.errors.some(containsPrimary);
@@ -86,7 +89,7 @@ test("independent EXIT completion waits for host teardown and closes delivery ad
     deliver = receiver;
     return async () => { cleanups++; closing(); await gate; };
   } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [trapExtension({ signalHost: host })] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [trapExtension({ signalHost: host })] });
   context.after(() => { release(); return shell.dispose(); });
   for (const command of basicCommands()) shell.register(command);
   let settled = false;
@@ -116,7 +119,7 @@ test("independent active disposal suppresses EXIT and awaits registered extensio
   const extension: ShellExtension = { name: "disposal-review", create: () => ({
     builtins: [], start(context) { context.registerCleanup(async () => { cleanups++; closing(); await gate; }); },
   }) };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [trapExtension(), extension] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [trapExtension(), extension] });
   context.after(() => { release(); return shell.dispose(); });
   for (const command of basicCommands()) shell.register(command);
   shell.register({ name: "hold", async execute(command) {

@@ -1,11 +1,14 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 
 test("checkhash defaults off and survives snapshots with isolated subshell changes", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   t.after(() => shell.dispose());
   const initial = await shell.exec("shopt -p checkhash", { onState() {} });
   assert.equal(initial.stdout, "shopt -u checkhash\n");
@@ -24,13 +27,13 @@ test("checkhash defaults off and survives snapshots with isolated subshell chang
 for (const option of ["", "shopt -u checkhash;", "shopt -s checkhash;"]) {
   for (const invocation of ["tool", "command tool"]) {
     test(`removed cached executable: ${option || "default"} ${invocation}`, async t => {
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/a");
-      await fs.mkdir("/b");
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/a");
+      await mkdirFusePath(fs, "/b");
       for (const directory of ["a", "b"]) {
-        await fs.writeFile(`/${directory}/tool`, new TextEncoder().encode(`#!/bin/sh\necho ${directory.toUpperCase()}\n`), { mode: 0o755 });
+        await writeFuseFile(fs, `/${directory}/tool`, new TextEncoder().encode(`#!/bin/sh\necho ${directory.toUpperCase()}\n`), { mode: 0o755 });
       }
-      const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/a" } }).use(standardCommands());
+      const shell = new Shell({ fs: fs, env: { PATH: "/a" } }).use(standardCommands());
       t.after(() => shell.dispose());
       const result = await shell.exec(`hash -p /b/tool tool; rm /b/tool; ${option} ${invocation}; echo "tool=$?"; hash -t tool`);
       const enabled = option === "shopt -s checkhash;";
@@ -45,12 +48,12 @@ for (const option of ["", "shopt -u checkhash;", "shopt -s checkhash;"]) {
 for (const enabled of [false, true]) {
   for (const mode of [0o755, 0o644]) {
     test(`cached executable mode ${mode.toString(8)} with checkhash ${enabled}`, async t => {
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/a");
-      await fs.mkdir("/b");
-      await fs.writeFile("/a/tool", new TextEncoder().encode("#!/bin/sh\necho A\n"), { mode: 0o755 });
-      await fs.writeFile("/b/tool", new TextEncoder().encode("#!/bin/sh\necho B\n"), { mode });
-      const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/a" } }).use(standardCommands());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/a");
+      await mkdirFusePath(fs, "/b");
+      await writeFuseFile(fs, "/a/tool", new TextEncoder().encode("#!/bin/sh\necho A\n"), { mode: 0o755 });
+      await writeFuseFile(fs, "/b/tool", new TextEncoder().encode("#!/bin/sh\necho B\n"), { mode });
+      const shell = new Shell({ fs: fs, env: { PATH: "/a" } }).use(standardCommands());
       t.after(() => shell.dispose());
       const result = await shell.exec(`hash -p /b/tool tool; shopt -${enabled ? "s" : "u"} checkhash; tool; echo "tool=$?"; hash -t tool`);
       const fallback = enabled && mode === 0o644;
@@ -63,7 +66,7 @@ for (const enabled of [false, true]) {
 }
 
 test("checkhash removes a stale entry even when PATH has no replacement", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { PATH: "/missing" } }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { PATH: "/missing" } }).use(standardCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec('hash -p /missing/tool tool; shopt -s checkhash; tool; echo "tool=$?"; hash -l');
   assert.equal(result.stdout, "tool=127\n");
@@ -73,12 +76,12 @@ test("checkhash removes a stale entry even when PATH has no replacement", async 
 
 for (const enabled of [false, true]) {
   test(`automatically cached executable with checkhash ${enabled}`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/a");
-    await fs.mkdir("/b");
-    await fs.writeFile("/a/tool", new TextEncoder().encode("#!/bin/sh\necho A\n"), { mode: 0o755 });
-    await fs.writeFile("/b/tool", new TextEncoder().encode("#!/bin/sh\necho B\n"), { mode: 0o755 });
-    const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/a:/b" } }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/a");
+    await mkdirFusePath(fs, "/b");
+    await writeFuseFile(fs, "/a/tool", new TextEncoder().encode("#!/bin/sh\necho A\n"), { mode: 0o755 });
+    await writeFuseFile(fs, "/b/tool", new TextEncoder().encode("#!/bin/sh\necho B\n"), { mode: 0o755 });
+    const shell = new Shell({ fs: fs, env: { PATH: "/a:/b" } }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`tool; rm /a/tool; shopt -${enabled ? "s" : "u"} checkhash; tool; echo "tool=$?"; hash -t tool`);
     assert.equal(result.stdout, enabled ? "A\nB\ntool=0\n/b/tool\n" : "A\ntool=127\n/a/tool\n");

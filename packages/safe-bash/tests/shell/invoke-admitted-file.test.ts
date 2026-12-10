@@ -1,8 +1,11 @@
+import { openFuseFile, readFuseFile, resolveFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { openFuseFile, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import { CommandRegistry, FsError, toByteSource } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { descriptorFileSystem } from "../../src/shell/descriptor-filesystem.js";
 
@@ -35,7 +38,7 @@ test("invoke exposes borrowed admitted files as seekable /dev/fd operands", asyn
       return { exitCode: 0 };
     } },
   ]);
-  const shell = new Shell({ fs: new MemoryFileSystem().fuse!, commands });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands });
   t.after(() => shell.dispose());
   const result = await shell.exec("parent");
   assert.equal(result.exitCode, 0, result.stderr);
@@ -46,9 +49,9 @@ test("invoke exposes borrowed admitted files as seekable /dev/fd operands", asyn
 
 for (const seekable of [true, false]) {
   test(`admitted descriptors preserve native ${seekable ? "seekable character" : "nonseekable regular"} metadata`, async t => {
-    const memory = new MemoryFileSystem();
-    await memory.writeFile("/source", Uint8Array.of(1, 2, 3));
-    const backing = memory.fuse!;
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/source", Uint8Array.of(1, 2, 3));
+    const backing = memory;
     const fs = { ...backing,
       async lookup(...args: Parameters<typeof backing.lookup>) {
         const entry = await backing.lookup(...args);
@@ -108,7 +111,7 @@ for (const phase of [1, 2]) {
       const cleanup = new Error("lease cleanup failed");
       const failures: unknown[] = [];
       let observations = 0;
-      const fs = descriptorFileSystem(new MemoryFileSystem().fuse!, {
+      const fs = descriptorFileSystem(createMemoryFuseFileSystem(), {
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
         admittedHandles: { async acquire() {
           let failed = false;
@@ -137,7 +140,7 @@ for (const phase of ["inspection", "inspection-close", "lease"] as const) {
     const cancelled = new Error("cancel metadata acquisition");
     const failures: unknown[] = [];
     let acquired = 0, released = 0, observations = 0;
-    const fs = descriptorFileSystem(new MemoryFileSystem().fuse!, {
+    const fs = descriptorFileSystem(createMemoryFuseFileSystem(), {
       stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
       admittedHandles: { async acquire() {
         controller.signal.throwIfAborted();
@@ -168,7 +171,7 @@ for (const phase of ["inspection", "inspection-close", "lease"] as const) {
 
 test("admitted I/O uses metadata from its retained lease when discovery metadata changes", async () => {
   const failures: unknown[] = [];
-  const fs = descriptorFileSystem(new MemoryFileSystem().fuse!, {
+  const fs = descriptorFileSystem(createMemoryFuseFileSystem(), {
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     admittedHandles: { async acquire(_fd, rights) {
       const retained = rights.includes("read");
@@ -220,7 +223,7 @@ for (const readiness of [undefined, "unknown", "ready"] as const) {
         return { exitCode: 0 };
       } },
     ]);
-    const shell = new Shell({ fs: new MemoryFileSystem().fuse!, commands });
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands });
     t.after(() => shell.dispose());
     const result = await shell.exec("parent");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -229,9 +232,9 @@ for (const readiness of [undefined, "unknown", "ready"] as const) {
 }
 
 test("/dev/stdout append preserves the writer receipt across a concurrent append", async t => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/file", new TextEncoder().encode("old"));
-  const backing = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/file", new TextEncoder().encode("old"));
+  const backing = memory;
   let entered!: () => void, resume!: () => void;
   const appended = new Promise<void>(resolve => { entered = resolve; });
   const held = new Promise<void>(resolve => { resume = resolve; });
@@ -258,5 +261,5 @@ test("/dev/stdout append preserves the writer receipt across a concurrent append
   t.after(() => shell.dispose());
   const result = await shell.exec("append >> /file");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await memory.readFile("/file")), "oldabb");
+  assert.equal(new TextDecoder().decode(await readFuseFile(memory, "/file")), "oldabb");
 });

@@ -3,10 +3,10 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 async function execute(source: string) {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) shell.commands.register(command);
   try { return await shell.exec(source, { stdin: "" }); }
   finally { await shell.dispose(); }

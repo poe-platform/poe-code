@@ -1,14 +1,17 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createTextProgramCommands } from "../../src/commands/text-programs/index.js";
 import { bashExecutable } from "../helpers/bash-oracle.js";
 
-function createShell(fs = createMemoryFileSystem()) {
-  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } });
+function createShell(fs = createMemoryFuseFileSystem()) {
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } });
   for (const command of [...createStandardCommands(), ...createTextProgramCommands()]) {
     shell.commands.register(command, { replace: true });
   }
@@ -81,8 +84,8 @@ const cases = [
 ];
 
 for (const separator of ["", '-F" "']) test(`awk file substitution retains zero-field records with ${separator || "default FS"}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode(" \t \nx y\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode(" \t \nx y\n"));
   const shell = createShell(fs);
   try {
     const result = await shell.exec(`x=$(awk ${separator} '{print $NF, $1}' /input); printf "[%s]\\n" "$x"`);

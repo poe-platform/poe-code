@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, createMemoryFileSystem, standardCommands, agentCommands, type CommandDefinition } from "../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, standardCommands, agentCommands, type CommandDefinition } from "../../src/index.js";
 import { Shell as NodeShell } from "../../src/shell/node.js";
 
 function replacement(name: string): CommandDefinition {
@@ -19,7 +19,7 @@ test("both shell constructors require an explicit filesystem", () => {
 
 for (const plugin of [standardCommands, agentCommands]) {
   test(`${plugin.name} installation precedes chained replacement`, async t => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(plugin()).register(replacement("cat"), { replace: true });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(plugin()).register(replacement("cat"), { replace: true });
     t.after(() => shell.dispose());
     const result = await shell.exec("cat");
     assert.equal(result.stdout, "custom cat\n");
@@ -28,7 +28,7 @@ for (const plugin of [standardCommands, agentCommands]) {
 }
 
 test("async plugins and registrations preserve call order", async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   t.after(() => shell.dispose());
   const definition = replacement("custom");
   shell.use({ name: "async", async setup(host) {
@@ -42,7 +42,7 @@ test("async plugins and registrations preserve call order", async t => {
 });
 
 test("registration remains synchronous when no plugin is pending", async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   t.after(() => shell.dispose());
   const definition = replacement("custom");
   shell.register(definition);
@@ -51,7 +51,7 @@ test("registration remains synchronous when no plugin is pending", async t => {
 });
 
 test("queued registration still rejects duplicates without replace", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands()).register(replacement("cat"));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands()).register(replacement("cat"));
   await assert.rejects(shell.exec("cat"), /Command already registered: cat/);
   await shell.dispose();
 });
@@ -60,7 +60,7 @@ for (const name of ["true", "false", "pwd"]) {
   for (const mode of ["default", "unbounded", "middleware"] as const) {
     for (const source of [name, `${name} arg`, `command ${name}`, `"${name}"`, `x=1 ${name}`, `f() { ${name}; }; f`, `(${name})`, `set -o pipefail; ${name} | cat`, `for i in 1; do ${name}; done`, `${name} > /result; status=$?; cat /result; exit "$status"`]) {
       test(`custom registration dispatch (${mode}): ${source}`, async t => {
-        const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, ...(mode === "unbounded" ? { limits: { maxExpansionFields: Infinity, maxExpansionBytes: Infinity, maxParseUnits: Infinity } } : {}) }).use(standardCommands());
+        const shell = new Shell({ fs: (createMemoryFuseFileSystem()), ...(mode === "unbounded" ? { limits: { maxExpansionFields: Infinity, maxExpansionBytes: Infinity, maxParseUnits: Infinity } } : {}) }).use(standardCommands());
         if (mode === "middleware") shell.use((_context, next) => next());
         t.after(() => shell.dispose());
         await shell.exec(":");

@@ -1,15 +1,18 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FsError, type FuseFileSystem } from "../../src/contracts/index.js";
-import { statFusePath } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 for (const source of ["probe; probe", "probe | probe", "(probe); probe", "probe & wait; probe", "invoke; probe"]) {
   test(`native filesystem scopes isolate command lifetimes: ${source}`, async context => {
-    const backing = new MemoryFileSystem();
-    await backing.writeFile("/file", new Uint8Array([1]));
-    const shell = new Shell({ fs: backing.fuse!, backgroundJobs: true });
+    const backing = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/file", new Uint8Array([1]));
+    const shell = new Shell({ fs: backing, backgroundJobs: true });
     context.after(() => shell.dispose());
     const scopes: FuseFileSystem[] = [];
     shell.register({ name: "probe", async execute({ fs, signal }) {
@@ -23,14 +26,14 @@ for (const source of ["probe; probe", "probe | probe", "(probe); probe", "probe 
     assert.equal(scopes.length, 2);
     assert.notEqual(scopes[0], scopes[1]);
     for (const fs of scopes) await assert.rejects(fs.getattr(fs.root), error => error instanceof FsError && error.code === "EBADF");
-    assert.deepEqual(await backing.readFile("/file"), new Uint8Array([1]));
+    assert.deepEqual(await readFuseFile(backing, "/file"), new Uint8Array([1]));
   });
 }
 
 for (const failure of [undefined, false, new Error("command failed")]) {
   test(`retired scopes cannot affect a later invocation after ${String(failure)}`, async context => {
-    const backing = new MemoryFileSystem();
-    const shell = new Shell({ fs: backing.fuse! });
+    const backing = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: backing });
     context.after(() => shell.dispose());
     const scopes: FuseFileSystem[] = [];
     let first = true;
@@ -49,8 +52,8 @@ for (const failure of [undefined, false, new Error("command failed")]) {
 }
 
 test("one completed invocation cannot retire another invocation's active native scope", async context => {
-  const backing = new MemoryFileSystem();
-  const shell = new Shell({ fs: backing.fuse! });
+  const backing = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: backing });
   context.after(() => shell.dispose());
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });

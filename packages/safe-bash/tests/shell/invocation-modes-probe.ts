@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ByteSource } from "../../src/contracts/index.js";
@@ -11,7 +13,7 @@ if (scenario?.startsWith("recursive-")) {
   let stdin = "";
   if (scenario === "recursive-c") source = `export CODE='bash -c "$CODE"'; bash -c "$CODE"`;
   else if (scenario === "recursive-stdin") { source = "bash -s"; stdin = "bash -s\n".repeat(20); }
-  else { source = "PATH=; tool"; await fs.writeFile("/tool", Buffer.from("#!/bin/bash\nPATH=; tool"), { mode: 0o755 }); }
+  else { source = "PATH=; tool"; await writeFuseFile(fs, "/tool", Buffer.from("#!/bin/bash\nPATH=; tool"), { mode: 0o755 }); }
   await assert.rejects(shell.exec(source, { stdin, limits: { maxSubstitutionDepth: 6 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
 } else if (scenario === "cancel-empty-chunks" || scenario === "cancel-incomplete-unit") {
   const controller = new AbortController();
@@ -57,7 +59,7 @@ if (scenario?.startsWith("recursive-")) {
     },
     async return() { return { done: true, value: undefined }; },
   }; } };
-  if (scenario === "cancel-lookup") { source = "PATH=/blocked; tool"; fs.fuse!.lookup = async (_parent, _name, options) => { assert.ok(options?.signal); return block(options.signal); }; }
+  if (scenario === "cancel-lookup") { source = "PATH=/blocked; tool"; fs.lookup = async (_parent, _name, options) => { assert.ok(options?.signal); return block(options.signal); }; }
   else if (scenario === "cancel-command") commands.register({ name: "block", execute: async context => block(context.signal) });
   else assert.ok(["cancel-source", "cancel-drain", "late-source"].includes(scenario ?? ""));
   await assert.rejects(shell.exec(source, { stdin, signal: controller.signal }), error => error === reason);

@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setup } from './helpers.js';
@@ -11,8 +13,8 @@ test('shell diff uses the asynchronous document path for files and pipelines', a
   const { fs, shell, commands } = setup();
   context.after(() => shell.dispose());
   for (const command of [...basicCommands(), ...streamCommands(), ...createDiffPatchCommands()]) commands.register(command);
-  await fs.writeFile('/left', new TextEncoder().encode('same\nold\n'));
-  await fs.writeFile('/right', new TextEncoder().encode('same\nnew\n'));
+  await writeFuseFile(fs, '/left', new TextEncoder().encode('same\nold\n'));
+  await writeFuseFile(fs, '/right', new TextEncoder().encode('same\nnew\n'));
   for (const source of ['diff /left /right', 'diff /left /right | cat', 'cat /left | diff - /right', 'diff - /right < /left']) {
     const result = await shell.exec(source);
     assert.equal(result.stdout, '2c2\n< old\n---\n> new\n');
@@ -35,8 +37,8 @@ test('diff retains full basic regex behavior through the shared matcher', async 
   const {fs,shell,commands} = setup();
   context.after(() => shell.dispose());
   for (const command of [...basicCommands(),...streamCommands(),...createDiffPatchCommands()]) commands.register(command);
-  await fs.writeFile('/left',new TextEncoder().encode('stable\nignored one\n'));
-  await fs.writeFile('/right',new TextEncoder().encode('stable\nignored two\n'));
+  await writeFuseFile(fs, '/left', new TextEncoder().encode('stable\nignored one\n'));
+  await writeFuseFile(fs, '/right', new TextEncoder().encode('stable\nignored two\n'));
   const result = await shell.exec("diff -I '^ignored.*' /left /right | cat");
   assert.equal(result.exitCode,0,result.stderr);
   assert.equal(result.stdout,'');
@@ -53,8 +55,8 @@ test('ignored regex lines cannot suppress nonmatching changes in a shell pipelin
   const {fs,shell,commands} = setup();
   context.after(() => shell.dispose());
   for (const command of [...basicCommands(),...streamCommands(),...createDiffPatchCommands()]) commands.register(command);
-  await fs.writeFile('/left',new TextEncoder().encode('stable\nignored one\nreal-left\n'));
-  await fs.writeFile('/right',new TextEncoder().encode('stable\nignored two\nreal-right\n'));
+  await writeFuseFile(fs, '/left', new TextEncoder().encode('stable\nignored one\nreal-left\n'));
+  await writeFuseFile(fs, '/right', new TextEncoder().encode('stable\nignored two\nreal-right\n'));
   const result = await shell.exec("set -o pipefail; diff -I '^ignored.*' /left /right | cat");
   assert.equal(result.exitCode,1,result.stderr);
   assert.ok(result.stdout.includes('real-left') && result.stdout.includes('real-right'));

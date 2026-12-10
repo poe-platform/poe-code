@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
@@ -28,7 +30,7 @@ for (const [source, expected] of cases) test(`quoted patterns and replacement es
 test("filename globbing preserves quoted bracket operators", async () => {
   const { shell, fs } = setup();
   try {
-    for (const name of ["!", "z", "b", "5", "d", ":", "d]", ":]"]) await fs.writeFile(`/${name}`, new Uint8Array());
+    for (const name of ["!", "z", "b", "5", "d", ":", "d]", ":]"]) await writeFuseFile(fs, `/${name}`, new Uint8Array());
     const result = await shell.exec('c="!"; cls=":digit:"; args ["$c"z] [["$cls"]]');
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");

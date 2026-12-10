@@ -1,9 +1,12 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { shellValueBytes, shellValueFromBytes, type ShellValue } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { mapfileExtension } from "../../../../src/shell/extensions/mapfile/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -45,8 +48,8 @@ const nativeCases = [
 
 for (const entry of nativeCases) test(`mapfile independent native: ${entry.name}`, {}, async context => {
   const native = primaryReference(import.meta.url, entry.script, entry.input);
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, extensions: [mapfileExtension({ replace: true })] });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(entry.script, { stdin: Buffer.from(entry.input) });
@@ -191,7 +194,7 @@ const contextCases = [
 for (const entry of contextCases) test(`mapfile callback diagnostic context: ${entry.name}`, {}, async context => {
   const script = `${entry.script}; printf 'a=<%s>;b=<%s>;c=<%s>' "\${a[*]}" "\${b[*]}" "\${c[*]}"`;
   const native = primaryReference(import.meta.url, script, "one\ntwo\nthree\nfour\n");
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(script, { stdin: "one\ntwo\nthree\nfour\n" });
@@ -207,10 +210,10 @@ for (const [name, body] of [
   const definition = `callback() {\n${body}\n}\n`;
   const script = `. /dev/fd/3 3<<'MAPFILE_REVIEW_END'\n${definition}MAPFILE_REVIEW_END\nmapfile -tn1 -c1 -C callback a; printf 'status=%s;a=<%s>;b=<%s>' "$?" "\${a[*]}" "\${b[*]}"`;
   const native = primaryReference(import.meta.url, script, "one\ntwo\nthree\n");
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dev/fd", { recursive: true });
-  await fs.writeFile("/dev/fd/3", Buffer.from(definition));
-  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+  await writeFuseFile(fs, "/dev/fd/3", Buffer.from(definition));
+  const shell = new Shell({ fs: fs, extensions: [mapfileExtension({ replace: true })] });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(script, { stdin: "one\ntwo\nthree\n" });
@@ -239,7 +242,7 @@ for (const entry of [
     });
     return instance;
   };
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension], limits: {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension], limits: {
     maxSourceBytes: Buffer.byteLength(script) + Buffer.byteLength(entry.callback) + delta,
   } });
   context.after(() => shell.dispose());
@@ -261,7 +264,7 @@ for (const origin of [0, 2147483648]) test(`mapfile callback diagnostic output b
     } } });
     return instance;
   };
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension], limits: { maxOutputBytes: 1 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension], limits: { maxOutputBytes: 1 } });
   context.after(() => shell.dispose());
   const script = `mapfile -tn1 -O${origin} -c1 -C ${origin ? ":" : "')'"} a`;
   await assert.rejects(shell.exec(script, { stdin: "x\n", stderr: { async write() { writes++; } } }),
@@ -273,7 +276,7 @@ for (const origin of [0, 2147483648]) test(`mapfile callback diagnostic output b
 test("mapfile diagnostic control: direct function without mapfile retains native source name", {}, async context => {
   const script = "cb() { missing_callback_command; }; cb; printf 'status=%s' \"$?\"";
   const native = primaryReference(import.meta.url, script);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(script);
@@ -286,10 +289,10 @@ for (const invoke of ["callback", "eval callback"]) test(`mapfile diagnostic con
   const definition = "callback() {\nmissing_callback_command;\n}\n";
   const script = `. /dev/fd/3 3<<'MAPFILE_REVIEW_END'\n${definition}MAPFILE_REVIEW_END\n${invoke}; printf 'status=%s' "$?"`;
   const native = primaryReference(import.meta.url, script);
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dev/fd", { recursive: true });
-  await fs.writeFile("/dev/fd/3", Buffer.from(definition));
-  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+  await writeFuseFile(fs, "/dev/fd/3", Buffer.from(definition));
+  const shell = new Shell({ fs: fs, extensions: [mapfileExtension({ replace: true })] });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(script);

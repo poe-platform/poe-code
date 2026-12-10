@@ -1,10 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createNumfmtCommands } from "../../src/commands/numfmt/index.js";
 import { createNlCommands } from "../../src/commands/nl/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 const cases: ReadonlyArray<readonly [string, string, string]> = [
   ["IEC down", "numfmt --to=iec --round=down 1599", "1.5K\n"],
@@ -23,11 +26,11 @@ const cases: ReadonlyArray<readonly [string, string, string]> = [
 
 for (const [name, source, expected] of cases) {
   test(`issue 4089: ${name}`, async context => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs });
     for (const command of [...createNumfmtCommands(), ...createNlCommands(), ...basicCommands()]) shell.commands.register(command);
     context.after(() => shell.dispose());
-    await fs.writeFile("/f", new TextEncoder().encode("file_line\n"));
+    await writeFuseFile(fs, "/f", new TextEncoder().encode("file_line\n"));
     for (const script of [
       source,
       `x=$(${source}); printf '%s\\n' "$x"`,
@@ -45,7 +48,7 @@ for (const [option, delimiter] of [["-b", ""], ["-h", "\\:\\:\\:\n"], ["-f", "\\
   for (const byte of [128, 255]) {
     for (const pipeline of [false, true]) {
       test(`nl preserves raw ${option} patterns through substitution (byte=${byte}, pipeline=${pipeline})`, async context => {
-        const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+        const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
         for (const command of [...createNlCommands(), ...basicCommands()]) shell.commands.register(command);
         context.after(() => shell.dispose());
         const escaped = `\\x${byte.toString(16)}`;

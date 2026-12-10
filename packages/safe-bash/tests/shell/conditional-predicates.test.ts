@@ -1,3 +1,6 @@
+import { linkFusePath, mkdirFusePath, readFuseFile, renameFusePath, setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -11,11 +14,11 @@ import { setup } from "./helpers.js";
 
 test("conditional file comparisons follow metadata, aliases and missing-file rules", async () => {
   const { fs, shell } = setup();
-  await fs.writeFile("/old file", new Uint8Array([1]));
-  await fs.writeFile("/new", new Uint8Array([2]));
-  await fs.utimes("/old file", 1, 1);
-  await fs.utimes("/new", 2, 2);
-  await fs.link("/old file", "/alias");
+  await writeFuseFile(fs, "/old file", new Uint8Array([1]));
+  await writeFuseFile(fs, "/new", new Uint8Array([2]));
+  await setattrFusePath(fs, "/old file", {atimeNs:BigInt(1)*1000000n,mtimeNs:BigInt(1)*1000000n});
+  await setattrFusePath(fs, "/new", {atimeNs:BigInt(2)*1000000n,mtimeNs:BigInt(2)*1000000n});
+  await linkFusePath(fs, "/old file", "/alias");
   for (const expression of ['"old file" -ef alias', 'new -nt "old file"', '"old file" -ot new', 'new -nt missing', 'missing -ot new']) {
     const result = await shell.exec(`[[ ${expression} ]]`);
     assert.equal(result.exitCode, 0, expression);
@@ -38,8 +41,8 @@ test("conditional nameref checks inspect attributes rather than dereferencing", 
 
 test("conditional special-file and mode predicates use reported metadata", async () => {
   const { fs, shell } = setup();
-  await fs.writeFile("/file", new Uint8Array([1]));
-  const core = fs.fuse!, lookup = core.lookup, getattr = core.getattr;
+  await writeFuseFile(fs, "/file", new Uint8Array([1]));
+  const core = fs, lookup = core.lookup, getattr = core.getattr;
   let observedMode = 0o100600;
   const observedType = () => (observedMode & 0o170000) === 0o010000 ? "fifo" as const
     : (observedMode & 0o170000) === 0o140000 ? "socket" as const : "file" as const;
@@ -65,7 +68,7 @@ test("conditional special-file and mode predicates use reported metadata", async
 test("conditional ownership uses explicit caller identity", async () => {
   for (const id of [0, 123]) {
     const { fs, shell } = setup({ capabilities: { predicateIdentity: { effectiveUid: id, effectiveGid: id } } });
-    await fs.writeFile("/file", new Uint8Array([1]));
+    await writeFuseFile(fs, "/file", new Uint8Array([1]));
     for (const definition of predicateCommands()) shell.commands.register(definition);
     for (const operator of ["-O", "-G"]) {
       const result = await shell.exec(`[[ ${operator} file ]]`);
@@ -84,7 +87,7 @@ test("conditional ownership uses explicit caller identity", async () => {
 
 test("conditional ownership refuses unknown identity without treating it as false", async () => {
   const { fs, shell } = setup();
-  await fs.writeFile("/file", new Uint8Array([1]));
+  await writeFuseFile(fs, "/file", new Uint8Array([1]));
   for (const operator of ["-O", "-G"]) {
     const result = await shell.exec(`[[ ${operator} file ]]`);
     assert.equal(result.exitCode, 2);
@@ -99,7 +102,7 @@ test("conditional file predicates do not swallow cancellation", async () => {
   const { fs, shell } = setup();
   const controller = new AbortController();
   const reason = new FsError("ENOENT");
-  fs.fuse!.lookup = async () => { controller.abort(reason); throw reason; };
+  fs.lookup = async () => { controller.abort(reason); throw reason; };
   await assert.rejects(shell.exec('[[ a -ef b ]]', { signal: controller.signal }), error => error === reason);
 });
 
@@ -119,7 +122,7 @@ test("conditional virtual terminal predicates match native bash", async () => {
 
 test("conditional file predicates preserve short circuiting", async () => {
   const { fs, shell } = setup();
-  fs.fuse!.lookup = async () => { throw new Error("unexpected metadata read"); };
+  fs.lookup = async () => { throw new Error("unexpected metadata read"); };
   const result = await shell.exec('[[ yes || missing -ef other ]] && [[ "" && -p missing ]] || say done');
   assert.equal(result.stdout, "done\n");
   assert.equal(result.stderr, "");
@@ -132,7 +135,7 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     const { fs, shell } = setup();
     t.after(() => shell.dispose());
     for (const definition of predicateCommands()) shell.commands.register(definition);
-    await fs.writeFile("/sample", new Uint8Array([1]));
+    await writeFuseFile(fs, "/sample", new Uint8Array([1]));
     for (const redirect of ["", "3<<<data", "3<&0", "3>&1"]) {
       const path = redirect ? "/dev/fd/3" : "/dev/stdin";
       for (const operator of ["-ef", "-nt", "-ot"]) {
@@ -153,13 +156,13 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     const { fs, shell } = setup();
     t.after(() => shell.dispose());
     for (const definition of predicateCommands()) shell.commands.register(definition);
-    await fs.writeFile("/sample", new Uint8Array([1]));
-    await fs.writeFile("/newer", new Uint8Array([2]));
-    await fs.utimes("/sample", 1000, 1000);
-    await fs.utimes("/newer", 2000, 2000);
-    await fs.link("/sample", "/alias");
-    await fs.mkdir("/dev/fd", { recursive: true });
-    await fs.link("/sample", "/dev/fd/9");
+    await writeFuseFile(fs, "/sample", new Uint8Array([1]));
+    await writeFuseFile(fs, "/newer", new Uint8Array([2]));
+    await setattrFusePath(fs, "/sample", {atimeNs:BigInt(1000)*1000000n,mtimeNs:BigInt(1000)*1000000n});
+    await setattrFusePath(fs, "/newer", {atimeNs:BigInt(2000)*1000000n,mtimeNs:BigInt(2000)*1000000n});
+    await linkFusePath(fs, "/sample", "/alias");
+    await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+    await linkFusePath(fs, "/sample", "/dev/fd/9");
     const cases: [string, number][] = [
       ["/dev/fd/3 -ef sample", 0], ["sample -ef /dev/fd/3", 0],
       ["/dev/fd/4 -ef /dev/fd/3", 0], ["/dev/fd/3 -ef alias", 0],
@@ -178,12 +181,12 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
       const result = await shell.exec(source);
       assert.equal(result.exitCode, expected, source);
       assert.equal(result.stderr, "", source);
-      assert.deepEqual(await fs.readFile("/sample"), new Uint8Array([1]), source);
+      assert.deepEqual(await readFuseFile(fs, "/sample"), new Uint8Array([1]), source);
     }
     // Descriptor metadata belongs to the open file even after its name is replaced.
     shell.commands.register({ name: "replace", async execute() {
-      await fs.rename("/sample", "/retained");
-      await fs.writeFile("/sample", new Uint8Array([3]));
+      await renameFusePath(fs, "/sample", "/retained");
+      await writeFuseFile(fs, "/sample", new Uint8Array([3]));
       return { exitCode: 0 };
     } });
     const replaced = await shell.exec(`exec 3<sample; replace; ${expression("/dev/fd/3 -ef retained")}; say $?; ${expression("/dev/fd/3 -ef sample")}; say $?; exec 3<&-; ${expression("/dev/fd/3 -ef retained")}; say $?`);
@@ -195,10 +198,10 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     const { fs, shell } = setup();
     t.after(() => shell.dispose());
     for (const definition of predicateCommands()) shell.commands.register(definition);
-    await fs.symlink("loop", "/loop");
-    await fs.symlink("cycle-b", "/cycle-a");
-    await fs.symlink("cycle-a", "/cycle-b");
-    await fs.symlink("missing", "/dangling");
+    await symlinkFusePath(fs, "loop", "/loop");
+    await symlinkFusePath(fs, "cycle-b", "/cycle-a");
+    await symlinkFusePath(fs, "cycle-a", "/cycle-b");
+    await symlinkFusePath(fs, "missing", "/dangling");
     for (const path of ["loop", "cycle-a", "loop/child", "dangling"]) {
       for (const operator of ["-e", "-a", "-f", "-d", "-c", "-s", "-L", "-h", "-r", "-w", "-x", "-N"]) {
         const isLink = (operator === "-L" || operator === "-h") && path !== "loop/child";
@@ -220,10 +223,10 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     const { fs, shell } = setup();
     t.after(() => shell.dispose());
     for (const definition of predicateCommands()) shell.commands.register(definition);
-    await fs.writeFile("/file", new Uint8Array());
-    const access = fs.fuse!.access!;
-    fs.fuse!.access = async (...args) => {
-      if (args[0] !== fs.fuse!.root) throw new FsError("EPERM");
+    await writeFuseFile(fs, "/file", new Uint8Array());
+    const access = fs.access!;
+    fs.access = async (...args) => {
+      if (args[0] !== fs.root) throw new FsError("EPERM");
       return access(...args);
     };
     for (const operator of ["-r", "-w", "-x"]) {
@@ -246,7 +249,7 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
         for (const definition of predicateCommands()) shell.commands.register(definition);
         const controller = new AbortController();
         const reason = new FsError(code);
-        fs.fuse!.lookup = async () => { controller.abort(reason); throw reason; };
+        fs.lookup = async () => { controller.abort(reason); throw reason; };
         await assert.rejects(shell.exec(expression(`${operator} file`), { signal: controller.signal }), error => error === reason);
       });
     }
@@ -256,10 +259,10 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     const { fs, shell } = setup();
     t.after(() => shell.dispose());
     for (const definition of predicateCommands()) shell.commands.register(definition);
-    await fs.writeFile("/file", new Uint8Array([1]));
-    await fs.symlink("file", "/link");
+    await writeFuseFile(fs, "/file", new Uint8Array([1]));
+    await symlinkFusePath(fs, "file", "/link");
     for (const [access, modified, expected] of [[1000, 2000, 0], [2000, 2000, 1], [3000, 2000, 1]] as const) {
-      await fs.utimes("/file", access, modified);
+      await setattrFusePath(fs, "/file", {atimeNs:BigInt(access)*1000000n,mtimeNs:BigInt(modified)*1000000n});
       for (const path of ["file", "link"]) {
         const source = expression(`-N ${path}`);
         const result = await shell.exec(source);
@@ -277,7 +280,7 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     shell.use(async (_context, next) => next());
     t.after(() => shell.dispose());
     for (const definition of predicateCommands()) shell.commands.register(definition);
-    await fs.writeFile("/sample", new TextEncoder().encode("data\n"));
+    await writeFuseFile(fs, "/sample", new TextEncoder().encode("data\n"));
     const result = await shell.exec(`
       exec 3<sample
       ${command} -f /dev/fd/3${closing}; say "file=$?"
@@ -304,7 +307,7 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     const { fs, shell } = setup();
     t.after(() => shell.dispose());
     for (const definition of [...predicateCommands(), ...filesystemCommands()]) shell.commands.register(definition);
-    await fs.writeFile("/sample", new TextEncoder().encode("data\n"));
+    await writeFuseFile(fs, "/sample", new TextEncoder().encode("data\n"));
     const result = await shell.exec(`
       exec 3<>sample
       mv sample moved
@@ -327,7 +330,7 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     t.after(() => shell.dispose());
     for (const definition of [...predicateCommands(), ...basicCommands()]) shell.commands.register(definition);
     const fixture = fileURLToPath(new URL("./helpers.ts", import.meta.url));
-    await fs.writeFile("/sample", readFileSync(fixture));
+    await writeFuseFile(fs, "/sample", readFileSync(fixture));
     const source = `
       exec 3<"$1"
       ${command} -f /dev/fd/3${closing}; echo "file=$?"
@@ -348,8 +351,8 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     assert.equal(oracle.signal, null);
     assert.equal(oracle.status, 0);
     assert.equal(oracle.stderr, "");
-    const lookup = fs.fuse!.lookup;
-    fs.fuse!.lookup = (...args) => {
+    const lookup = fs.lookup;
+    fs.lookup = (...args) => {
       assert.notEqual(new TextDecoder().decode(args[1]), "dev", "unexpected filesystem lookup of /dev");
       return lookup(...args);
     };

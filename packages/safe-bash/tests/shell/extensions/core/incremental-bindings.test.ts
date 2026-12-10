@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { IndexedBinding } from "../../../../src/shell/arrays/bindings.js";
 import type { ShellExtensionContext, ShellIndexedWriter } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { nativeOptions, runNative } from "../trap/oracle.js";
 
 function setup(execute: (command: ShellExtensionContext) => Promise<number>, maxExpansionBytes?: number) {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, ...(maxExpansionBytes === undefined ? {} : { limits: { maxExpansionBytes } }), extensions: [{ name: "incremental-probe", create: () => ({ builtins: [{ name: "records", execute }] }) }] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), ...(maxExpansionBytes === undefined ? {} : { limits: { maxExpansionBytes } }), extensions: [{ name: "incremental-probe", create: () => ({ builtins: [{ name: "records", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }

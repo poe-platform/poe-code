@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -38,7 +38,7 @@ for (let id = 1; id <= 8; id++) {
         return builtin.execute.call(builtin, invocation);
       } })) };
     } } : definition;
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension], env: { LC_ALL: "C" },
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension], env: { LC_ALL: "C" },
       limits: { maxWallClockMs: 2000, maxOutputBytes: 65536 },
     });
     context.after(() => shell.dispose());
@@ -67,7 +67,7 @@ test("case1 PID mapping rejects line, prefix, count and cross-line identity chan
 
 for (const flags of ["-f", "-ff -f --"]) {
   test(`termination-only profile control: ${flags} retains child status and bare wait`, async context => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()] });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [jobsExtension()] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(`{ exit 7; } & child=$!; wait ${flags} "$child"; printf 'child:%s\n' "$?"; wait ${flags}; printf 'bare:%s\n' "$?"`);
@@ -79,7 +79,7 @@ for (const flags of ["-f", "-ff -f --"]) {
 
 for (const operand of [{ source: "$'1\\t2'", bytes: Buffer.from("1\t2") }, { source: "$'1\\xa0'", bytes: Buffer.from([49, 160]) }]) {
   test(`source-backed numeric boundary control: ${operand.source} stops before later operand`, async context => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [jobsExtension()], env: { LC_ALL: "C" } });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [jobsExtension()], env: { LC_ALL: "C" } });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(`wait ${operand.source} 0; printf '%s' "$?"`);

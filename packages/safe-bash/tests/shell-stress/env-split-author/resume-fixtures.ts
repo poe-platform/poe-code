@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
-import { Shell, agentCommands, createMemoryFileSystem, writeText } from "../../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, writeText } from "../../../src/index.js";
 
 export interface Tuple {
   status: number;
@@ -36,10 +37,10 @@ export const quote = (value: string): string => `'${value.replaceAll("'", "'\\''
 export async function observeCase(name: string) {
   const scenario = allScenarios.find(candidate => candidate.name === name);
   if (!scenario) throw new Error(`Missing author scenario: ${name}`);
-  const fs = createMemoryFileSystem();
-  for (const directory of scenario.directories ?? []) await fs.mkdir(`/${directory}`);
+  const fs = createMemoryFuseFileSystem();
+  for (const directory of scenario.directories ?? []) await mkdirFusePath(fs, `/${directory}`);
   const calls: string[] = [];
-  const shell = new Shell({ fs: fs.fuse!, env: { PATH: "", LC_ALL: "C", LANG: "C", TZ: "UTC", ...original.environment, ...scenario.extraEnv } }).use(agentCommands());
+  const shell = new Shell({ fs: fs, env: { PATH: "", LC_ALL: "C", LANG: "C", TZ: "UTC", ...original.environment, ...scenario.extraEnv } }).use(agentCommands());
   shell.use(async (context, next) => { calls.push(context.command); return next(); });
   shell.register({ name: "rec", async execute(context) {
     const argv = [context.command, ...context.args];
@@ -54,6 +55,6 @@ export async function observeCase(name: string) {
   try {
     const result = await shell.exec(["env", ...scenario.args].map(quote).join(" "));
     const observed: Tuple = { status: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex") };
-    return { name, observed, calls, entries: (await fs.readdir("/")).map(entry => entry.name).sort() };
+    return { name, observed, calls, entries: (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() };
   } finally { await shell.dispose(); }
 }

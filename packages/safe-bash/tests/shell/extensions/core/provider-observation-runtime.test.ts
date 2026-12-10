@@ -1,6 +1,9 @@
+import { mkdirFusePath, readFuseFile, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, type FuseFileSystem, type FuseFileHandle, type FsOptions } from "poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, type FuseFileSystem, type FuseFileHandle, type FsOptions } from "poe-code/safe-fs";
 import { openCommandFile } from "../../../../src/contracts/filesystem-descriptor.js";
 import { openFileOutput } from "../../../../src/contracts/filesystem-output.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
@@ -25,9 +28,9 @@ async function provider(options: {
   bytes?: Uint8Array;
   probe?: (resource: Resource, options: FsOptions) => Promise<Readiness>;
 } = {}) {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/resource", options.bytes ?? Uint8Array.of(255, 0, 97));
-  const native = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/resource", options.bytes ?? Uint8Array.of(255, 0, 97));
+  const native = backing;
   const entry = await native.lookup(native.root, new TextEncoder().encode("resource"));
   const resourceInode = entry.ino;
   const resources: Resource[] = [];
@@ -168,8 +171,8 @@ for (const readable of [false, true]) test(`provider observation retains ${reada
   const subject = await provider();
   const shell = setup(subject.fs, async invocation => {
     const observer = invocation.input.observe(readable ? 0 : 1);
-    await subject.backing.rename("/resource", "/moved");
-    await subject.backing.mkdir("/resource");
+    await renameFusePath(subject.backing, "/resource", "/moved");
+    await mkdirFusePath(subject.backing, "/resource");
     const beforeStats = subject.pathnameStats();
     assert.deepEqual(await observer.probeRead(), { readiness: "ready", timeout: readable ? "honor" : "unknown" });
     assert.equal(subject.resources.length, 1);
@@ -182,7 +185,7 @@ for (const readable of [false, true]) test(`provider observation retains ${reada
   const result = await shell.exec(readable ? "inspect <resource" : "inspect >resource");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(subject.resources[0]!.closes, 1);
-  assert.deepEqual(await subject.backing.readFile("/moved"), Uint8Array.of(255, 0, 97));
+  assert.deepEqual(await readFuseFile(subject.backing, "/moved"), Uint8Array.of(255, 0, 97));
 });
 
 for (const readiness of ["ready", "blocked", "unknown"] as const) test(`nonregular EOF retains input identity and provider readiness: ${readiness}`, async context => {

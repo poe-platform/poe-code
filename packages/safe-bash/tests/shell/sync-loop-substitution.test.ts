@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { streamCommands } from "../../src/commands/streams.js";
@@ -20,7 +20,7 @@ for (const loop of ["for ((i=0;i<3;i++))", "for i in {0..2}"]) {
     ["later pipeline status", 'g="$(printf "item_%d\\n" "$i" | grep item_0 | wc -l)"; echo "$?:$g"', "0:1\n0:0\n0:0\n"],
   ]) {
     test(`${loop} preserves grep ${name}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...grepCommands()]) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...grepCommands()]) });
       try {
         const result = await shell.exec(`acc=""; ${loop}; do ${body}; done`);
         assert.equal(result.stdout, expected);
@@ -32,7 +32,7 @@ for (const loop of ["for ((i=0;i<3;i++))", "for i in {0..2}"]) {
 }
 
 test("arithmetic loop substitutions cross command checkpoints without corruption", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
   try {
     const result = await shell.exec('out=""; for ((i=1;i<=1800;i++)); do a=$(printf "%d" "$i"); b=$(printf "%d" "$i"); c=$(printf "%d" "$i"); d=$(printf "%d" "$i"); out+="$(printf "%d," "$i")"; done; echo "$a:$b:$c:$d"; echo "$out"');
     assert.equal(result.stdout, `1800:1800:1800:1800\n${Array.from({ length: 1800 }, (_, i) => `${i + 1},`).join("")}\n`);
@@ -43,7 +43,7 @@ test("arithmetic loop substitutions cross command checkpoints without corruption
 
 for (const flag of ["-q", "-v"]) {
   test(`grep ${flag} without a pattern rejects the invocation`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...grepCommands()]) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...grepCommands()]) });
     try {
       const result = await shell.exec(`for ((i=0;i<2;i++)); do g="$(printf '%s\\n' '${flag}' | grep ${flag})"; echo "$?:$g"; done`);
       assert.equal(result.stdout, "2:\n2:\n");
@@ -59,7 +59,7 @@ for (const loop of ["for ((i=0;i<3;i++))", "for i in {0..2}"]) {
     ['g="$(printf "item_%d\\n" "$i" | grep -c item_0)"; acc="${acc}[$i:$g]"', 'echo "$acc"', "[0:1][1:0][2:0]\n"],
   ]) {
     test(`${loop} retains assignment output after synchronous execution: ${body}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...grepCommands()]) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...grepCommands()]) });
       try {
         const result = await shell.exec(`acc=""; ${loop}; do ${body}; done; ${tail}`);
         assert.equal(result.stdout, expected);
@@ -72,7 +72,7 @@ for (const loop of ["for ((i=0;i<3;i++))", "for i in {0..2}"]) {
 
 for (const pipefail of [false, true]) {
   test(`zero-match grep pipeline preserves status with pipefail=${pipefail}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...grepCommands()]) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...grepCommands()]) });
     try {
       const result = await shell.exec(`${pipefail ? "set -o pipefail;" : ""} g="$(printf 'x\\n' | grep missing | wc -l)"; echo "$?:$g"`);
       assert.equal(result.stdout, `${pipefail ? 1 : 0}:0\n`);
@@ -82,7 +82,7 @@ for (const pipefail of [false, true]) {
 }
 
 test("ordinary for loop substitutions cross a pre-existing command checkpoint", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
   try {
     const result = await shell.exec('a=x; for ((j=0;j<1600;j++)); do a=x; b=x; c=x; d=x; e=x; done; out=""; for i in {1..150}; do a=$(printf "%d" "$i"); b=$(printf "%d" "$i"); c=$(printf "%d" "$i"); d=$(printf "%d" "$i"); out+="$a:$b:$c:$d:$(printf "%d," "$i")"; done; echo "$out"');
     assert.equal(result.stdout, `${Array.from({ length: 150 }, (_, i) => `${i + 1}:${i + 1}:${i + 1}:${i + 1}:${i + 1},`).join("")}\n`);
@@ -108,7 +108,7 @@ for (const [name, values, command] of [
         const source = `out=""; for p in ${values}; do ${assignment.replace("COMMAND", command + suffix)}; done; printf '[%s]\\n' "$out"`;
         const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
         assert.equal(oracle.error, undefined);
-        const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
+        const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
         try {
           const result = await shell.exec(source);
           if (name.startsWith("printf")) {
@@ -140,7 +140,7 @@ for (const [pipeline, expected] of [
   ['head -c 0 <<< "ab" | tac', ""],
 ] as const) {
   test(`sync pipeline preserves partial tac records: ${pipeline}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...createStreamInspectionCommands()]) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...createStreamInspectionCommands()]) });
     try {
       const result = await shell.exec(`for i in 1 2; do echo "$( ${pipeline} )"; done`);
       assert.equal(result.stdout, `${expected}\n`.repeat(2));
@@ -153,7 +153,7 @@ for (const [pipeline, expected] of [
 test("sync pipeline retains expanded stages beyond shared buffer capacity", async () => {
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   for (const suffix of ["", " | head -c 70000", " | tr a b", " | base64 | base64 -d"]) {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...createTextProgramCommands(), ...createByteCommands()]) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...streamCommands(), ...createTextProgramCommands(), ...createByteCommands()]) });
     try {
       const source = `s=${"a".repeat(4000)}; for i in 1 2; do echo "$(echo "x$s" | sed 's/a/aaaaaaaaaaaaaaaaaaaa/g'${suffix})"; done`;
       const result = await shell.exec(source);

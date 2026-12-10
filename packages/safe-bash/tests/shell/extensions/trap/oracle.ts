@@ -80,7 +80,7 @@ export function authenticateOracle(env: NodeJS.ProcessEnv = process.env, source:
     if (source.now() - started > 2000) throw new Error("Bash oracle exceeded hashing deadline");
   };
   const validate = (stat: OracleStat): void => {
-    if (!stat.isFile() || !Number.isSafeInteger(stat.size) || stat.size <= 0 || stat.size > maximum || (stat.mode & 0o111) === 0) throw new Error("Bash oracle must be a bounded regular executable");
+    if (!stat.isFile() || !Number.isSafeInteger(stat.size) || stat.size <= 0 || stat.size > maximum || (stat.mode! & 0o111) === 0) throw new Error("Bash oracle must be a bounded regular executable");
   };
   validate(source.lstat(executable));
   checkDeadline();

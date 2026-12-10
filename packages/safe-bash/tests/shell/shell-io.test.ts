@@ -1,3 +1,6 @@
+import { renameFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import "./bom-capture.cases.js";
 import "./here-string.cases.js";
 import "./pipeline-effects.cases.js";
@@ -7,12 +10,12 @@ import "./read-options.cases.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { standardCommands } from "../../src/commands/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 for (const move of ['mv "$base/active" "$base/active-moved"', ':']) {
   test(`relative operands and redirections retain the working directory: ${move}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     const destination = move === ':' ? 'active' : 'active-moved';
     const result = await shell.exec(`
       base=$PWD
@@ -32,7 +35,7 @@ for (const move of ['mv "$base/active" "$base/active-moved"', ':']) {
 }
 
 test("ancestor renames retain cwd independently of logical PWD and reused paths", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   const result = await shell.exec(`
     mkdir -p /parent/active
     echo original > /parent/active/marker
@@ -56,11 +59,11 @@ test("ancestor renames retain cwd independently of logical PWD and reused paths"
 });
 
 for (const prefix of ["", "command ", "builtin command "]) test(`a host rename and repeated moves preserve a symlink-entered cwd: ${prefix}`, async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   shell.commands.register({ name: "host-move", async execute() {
-    await fs.rename("/active", "/moved");
-    await fs.rename("/moved", "/final");
+    await renameFusePath(fs, "/active", "/moved");
+    await renameFusePath(fs, "/moved", "/final");
     return { exitCode: 0 };
   } });
   const result = await shell.exec(`
@@ -80,7 +83,7 @@ for (const prefix of ["", "command ", "builtin command "]) test(`a host rename a
 });
 
 test("explicit cd rebinds a moved cwd even when the pathname matches the saved path", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   const result = await shell.exec(`
     mkdir /active
     cd /active
@@ -100,7 +103,7 @@ test("explicit cd rebinds a moved cwd even when the pathname matches the saved p
 });
 
 test("directory tracking preserves missing and virtual cwd behavior and pure builtin budgets", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   for (const [source, options, expected] of [
     ["pwd", { cwd: "/missing" }, "/missing\n"],
     ["cd /dev; pwd; echo hi > null; pwd -P", {}, "/dev\n/dev\n"],

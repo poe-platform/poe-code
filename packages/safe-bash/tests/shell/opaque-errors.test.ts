@@ -1,9 +1,12 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { gzipSync } from "node:zlib";
 import { EventEmitter } from "node:events";
 import { CommandRegistry, FsError, readBytes, writeBytes, type CommandDefinition } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError, type ShellOptions } from "../../src/shell/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createTextProgramCommands } from "../../src/commands/text-programs/index.js";
@@ -50,7 +53,7 @@ function grepConstructorFixture(context: TestContext, injected?: { reason: unkno
     queueMicrotask(() => worker.emit("message", { ready: true }));
     return worker;
   } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createGrepCommands(executor)), onInternalError(reason) { seen.push(reason); } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createGrepCommands(executor)), onInternalError(reason) { seen.push(reason); } });
   context.after(async () => { await shell.dispose(); await executor.dispose(); });
   return { shell, seen };
 }
@@ -80,7 +83,7 @@ test("grep constructor retains genuine SyntaxError as public usage diagnostic", 
 });
 
 function fixture(context: TestContext, definitions: readonly CommandDefinition[] = [], options: Partial<ShellOptions> = {}) {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry([
     ...createStandardCommands(), ...createTextProgramCommands(), createTarCommand(),
     createColumnCommand(), createTreeCommand(), createDuCommand(), ...createSplitCommands(),
@@ -91,7 +94,7 @@ function fixture(context: TestContext, definitions: readonly CommandDefinition[]
     } },
     ...definitions,
   ]);
-  const shell = new Shell({ fs: fs.fuse!, commands, ...options });
+  const shell = new Shell({ fs: fs, commands, ...options });
   context.after(() => shell.dispose());
   return { shell, fs, commands };
 }
@@ -148,10 +151,10 @@ for (const [source, prefix, exitCode] of [
 ] as const) {
   test(`RED family-local FS formatter ${prefix}`, async context => {
     const { fs, shell } = fixture(context);
-    await fs.writeFile("/victim", encoder.encode("hello\n"));
-    await fs.writeFile("/other", encoder.encode("other\n"));
-    const lookup = fs.fuse!.lookup;
-    context.mock.method(fs.fuse!, "lookup", (...args: Parameters<typeof lookup>) => {
+    await writeFuseFile(fs, "/victim", encoder.encode("hello\n"));
+    await writeFuseFile(fs, "/other", encoder.encode("other\n"));
+    const lookup = fs.lookup;
+    context.mock.method(fs, "lookup", (...args: Parameters<typeof lookup>) => {
       if (new TextDecoder().decode(args[1]) === "victim") throw new TypeError(secret);
       return lookup(...args);
     });
@@ -166,8 +169,8 @@ for (const [source, prefix, exitCode] of [
 for (const source of ["tree /victim", "du /victim"] as const) {
   test(`RED traversal diagnostic remains useful without host text: ${source}`, async context => {
     const { shell, fs } = fixture(context);
-    const lookup = fs.fuse!.lookup;
-    context.mock.method(fs.fuse!, "lookup", (...args: Parameters<typeof lookup>) => {
+    const lookup = fs.lookup;
+    context.mock.method(fs, "lookup", (...args: Parameters<typeof lookup>) => {
       if (new TextDecoder().decode(args[1]) === "victim") throw new TypeError(secret);
       return lookup(...args);
     });
@@ -269,7 +272,7 @@ test("RED native errno mappings retain safe text without reading native message"
   const failure = Object.assign(new TypeError(), { code: "EACCES" });
   Object.defineProperty(failure, "message", { get() { messageReads++; return secret; } });
   const { shell, fs } = fixture(context);
-  context.mock.method(fs.fuse!, "lookup", () => { throw failure; });
+  context.mock.method(fs, "lookup", () => { throw failure; });
   const result = await shell.exec("cat < /victim");
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, "shell: line 1: /victim: Permission denied\n");
@@ -333,9 +336,9 @@ test("HOST native compression publication retains original aggregate causes", as
   const cleanupFailure = new Error(`cleanup ${secret}`);
   const seen: unknown[] = [];
   const { shell, fs } = fixture(context, [], { onInternalError(error) { seen.push(error); } });
-  await fs.writeFile("/input", encoder.encode("retained input"));
+  await writeFuseFile(fs, "/input", encoder.encode("retained input"));
   const aggregate = new AggregateError([failure, cleanupFailure], secret);
-  context.mock.method(fs.fuse!, "publish", async () => { throw aggregate; }, {});
+  context.mock.method(fs, "publish", async () => { throw aggregate; }, {});
   const result = await shell.exec("gzip /input");
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
@@ -346,8 +349,8 @@ test("HOST native compression publication retains original aggregate causes", as
   assert.equal(seen[0].errors.length, 2);
   assert.equal(seen[0].errors[0], failure);
   assert.equal(seen[0].errors[1], cleanupFailure);
-  assert.deepEqual(await fs.readFile("/input"), encoder.encode("retained input"));
-  await assert.rejects(fs.stat("/input.gz"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/input"), encoder.encode("retained input"));
+  await assert.rejects(statFusePath(fs, "/input.gz"), { code: "ENOENT" });
 });
 
 for (const [command, input, message] of [
@@ -422,7 +425,7 @@ test("HOST safe errno text still reports original native error once", async cont
   const failure = Object.assign(new TypeError(secret), { code: "EACCES" });
   const seen: unknown[] = [];
   const { shell, fs } = fixture(context, [], { onInternalError(reason) { seen.push(reason); } });
-  context.mock.method(fs.fuse!, "lookup", () => { throw failure; });
+  context.mock.method(fs, "lookup", () => { throw failure; });
   const result = await shell.exec("cat < /victim");
   assert.deepEqual(seen, [failure]);
   assert.equal(result.stderr, "shell: line 1: /victim: Permission denied\n");
@@ -470,8 +473,8 @@ for (const source of ["cat /victim", "sed '' /victim", "awk '{print}' /victim", 
     const seen: unknown[] = [];
     const failure = new TypeError(secret);
     const { shell, fs } = fixture(context, [], { onInternalError(reason) { seen.push(reason); } });
-    const lookup = fs.fuse!.lookup;
-    context.mock.method(fs.fuse!, "lookup", (...args: Parameters<typeof lookup>) => {
+    const lookup = fs.lookup;
+    context.mock.method(fs, "lookup", (...args: Parameters<typeof lookup>) => {
       if (new TextDecoder().decode(args[1]) === "victim") throw failure;
       return lookup(...args);
     });

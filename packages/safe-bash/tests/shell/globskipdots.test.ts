@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
@@ -29,9 +31,9 @@ for (const recursive of [false, true]) {
   ] as const) {
     test(`globskipdots off matches ${pattern} (recursive=${recursive})`, async () => {
       const { fs, shell } = setup({ cwd: "/work" });
-      await fs.mkdir("/work/d", { recursive: true });
-      await fs.writeFile("/work/d/.env", new Uint8Array());
-      await fs.writeFile("/work/d/plain", new Uint8Array());
+      await mkdirFusePath(fs, "/work/d", { recursive: true });
+      await writeFuseFile(fs, "/work/d/.env", new Uint8Array());
+      await writeFuseFile(fs, "/work/d/plain", new Uint8Array());
       const prefix = recursive ? "d/**/" : "d/";
       try {
         const result = await shell.exec(`shopt -u globskipdots; ${recursive ? "shopt -s globstar; " : ""}args ${prefix}${pattern}`);
@@ -44,9 +46,9 @@ for (const recursive of [false, true]) {
 
   test(`globskipdots off respects dotglob and GLOBIGNORE (recursive=${recursive})`, async () => {
     const { fs, shell } = setup();
-    await fs.mkdir("/d");
-    await fs.writeFile("/d/.env", new Uint8Array());
-    await fs.writeFile("/d/plain", new Uint8Array());
+    await mkdirFusePath(fs, "/d");
+    await writeFuseFile(fs, "/d/.env", new Uint8Array());
+    await writeFuseFile(fs, "/d/plain", new Uint8Array());
     const prefix = recursive ? "d/**/" : "d/";
     try {
       const result = await shell.exec(`shopt -u globskipdots; shopt -s dotglob globstar; args ${prefix}*; GLOBIGNORE=nomatch; args ${prefix}.*`);
@@ -59,8 +61,8 @@ for (const recursive of [false, true]) {
 
 test("sessions retain globskipdots and subshells inherit it without changing the parent", async () => {
   const { shell, fs } = setup();
-  await fs.mkdir("/d");
-  await fs.writeFile("/d/.env", new Uint8Array());
+  await mkdirFusePath(fs, "/d");
+  await writeFuseFile(fs, "/d/.env", new Uint8Array());
   try {
     const session = shell.createSession();
     assert.equal((await session.exec("shopt -p globskipdots")).stdout, "shopt -s globskipdots\n");
@@ -76,8 +78,8 @@ test("sessions retain globskipdots and subshells inherit it without changing the
 test("cached loops and independent executions honor globskipdots changes", async () => {
   const { shell, fs } = setup({ extensions: [arraysExtension()] });
   shell.use(standardCommands());
-  await fs.mkdir("/d");
-  await fs.writeFile("/d/.env", new Uint8Array());
+  await mkdirFusePath(fs, "/d");
+  await writeFuseFile(fs, "/d/.env", new Uint8Array());
   try {
     const result = await shell.exec(`f() { for ((i=0; i<2; i++)); do for x in d/.*; do printf '<%s>' "$x"; done; done; }
 f
@@ -107,8 +109,8 @@ for (const [pattern, names] of [
 ] as const) {
   test(`globskipdots off requires an explicit dot in ${pattern}`, async () => {
     const { shell, fs } = setup();
-    await fs.mkdir("/d");
-    await fs.writeFile("/d/plain", new Uint8Array());
+    await mkdirFusePath(fs, "/d");
+    await writeFuseFile(fs, "/d/plain", new Uint8Array());
     try {
       const result = await shell.exec(`shopt -s extglob\nshopt -u globskipdots\nargs d/${pattern}`);
       assert.equal(result.stderr, "");

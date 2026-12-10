@@ -1,15 +1,17 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { shellValueFromBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext, ShellExtensionInput } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>) {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "diagnostic-descriptor", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, extensions: [{ name: "diagnostic-descriptor", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return { fs, shell };
 }
@@ -29,7 +31,7 @@ for (const prefix of ["", "command ", "builtin "]) {
     assert.equal(result.exitCode, 7);
     assert.deepEqual(result.stderrBytes, new Uint8Array());
     assert.deepEqual(result.stdoutBytes, new Uint8Array());
-    assert.deepEqual(await subject.fs.readFile("/output"), new Uint8Array([...Buffer.from("shell: line 2: "), ...message, 10]));
+    assert.deepEqual(await readFuseFile(subject.fs, "/output"), new Uint8Array([...Buffer.from("shell: line 2: "), ...message, 10]));
   });
 }
 
@@ -96,7 +98,7 @@ for (const reason of [null, false, 0, ""]) test(`descriptor validation preserves
 test("startup descriptor validation uses standard sources without opening or pulling them", async context => {
   let input: ShellExtensionInput | undefined;
   let pulls = 0;
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "startup-descriptors", create: () => ({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "startup-descriptors", create: () => ({
     start(invocation) {
       input = invocation.input;
       for (const descriptor of [0, 1, 2]) input.validateOpen(descriptor);

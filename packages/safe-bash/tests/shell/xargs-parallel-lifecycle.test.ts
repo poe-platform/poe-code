@@ -1,3 +1,6 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { standardCommands } from "../../src/commands/index.js";
@@ -220,7 +223,7 @@ for (const cancel of [false, true]) test(`parallel inline input joins delayed fi
   let finishing = false;
   let settled = false;
   let signal: AbortSignal | undefined;
-  const core = fs.fuse!;
+  const core = fs;
   const write = core.write!.bind(core);
   context.mock.method(core, "write", (...args: Parameters<typeof write>) => {
     signal = args[4]?.signal;
@@ -245,7 +248,7 @@ for (const cancel of [false, true]) test(`parallel inline input joins delayed fi
     if (cancel) await assert.rejects(running, error => error === false);
     else {
       assert.equal((await running).exitCode, 0);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "one\ntwo\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "one\ntwo\n");
     }
   } finally { release.resolve(); await running.catch(() => {}); await shell.dispose(); }
 });
@@ -397,6 +400,6 @@ for (const input of ["<<<'one two'", "<<EOF\none two\nEOF"]) test(`inline input 
     const result = await shell.exec(`xargs -P2 -n1 say >out ${input}`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "one\ntwo\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "one\ntwo\n");
   } finally { await shell.dispose(); }
 });

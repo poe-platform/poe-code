@@ -1,3 +1,5 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ShellLimitError } from "../../src/shell/index.js";
@@ -44,7 +46,7 @@ for (const limit of [0, 127, 128, 129, 256]) {
       await assert.rejects(shell.exec(`${"count;".repeat(limit)} : >after`, { limits: { maxCommands: limit } }),
         error => error instanceof ShellLimitError && error.limit === "maxCommands");
       assert.equal(executed, limit);
-      assert.deepEqual(await fs.readdir("/"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/"), []);
     } finally { await shell.dispose(); }
   });
 }

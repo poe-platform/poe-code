@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem, Shell, standardCommands } from "../../src/index.js";
+import { createMemoryFuseFileSystem, Shell, standardCommands } from "../../src/index.js";
 
 function deferred() {
   let resolve!: () => void;
@@ -27,7 +27,7 @@ for (const scope of ["root", "subshell"] as const) {
       ["first-localized", firstLocalized],
     ]);
     const shells = ["first", "second"].map(() => {
-      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
       shell.commands.register({
         name: "pause",
         async execute({ args, signal }) {

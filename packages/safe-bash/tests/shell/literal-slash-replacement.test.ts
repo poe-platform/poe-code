@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { agentCommands } from "../../src/plugins/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 for (const [source, stdout] of [
@@ -14,7 +14,7 @@ for (const [source, stdout] of [
   ['t=/a/b; echo "${t/#//x}" "${t/%//x}"', "/x/a/b /a/b/x\n"],
 ] as const) {
   test(`literal slash replacement: ${source}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, result.stderr);

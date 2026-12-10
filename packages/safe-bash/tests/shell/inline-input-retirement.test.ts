@@ -1,3 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { streamCommands } from "../../src/commands/streams.js";
@@ -27,7 +30,7 @@ for (const redirect of ["<<EOF\nx\nEOF", "<<<x"]) {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "after\n");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "x\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "x\n");
   });
 }
 
@@ -40,7 +43,7 @@ for (const expansion of ["${VALUE:?stop}", "$((1/0))"]) {
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, "after\n");
-      assert.match(new TextDecoder().decode(await fs.readFile("/errors")), expansion === "$((1/0))" ? /division by 0/u : /VALUE: stop/u);
+      assert.match(new TextDecoder().decode(await readFuseFile(fs, "/errors")), expansion === "$((1/0))" ? /division by 0/u : /VALUE: stop/u);
     });
   }
 }
@@ -54,7 +57,7 @@ for (const cancellation of [undefined, null, false, 0, ""]) {
     let outputSignal: AbortSignal | undefined;
     let settled = false;
     let consumed = false;
-    const core = fs.fuse!;
+    const core = fs;
     const flush = core.flush!.bind(core);
     context.mock.method(core, "flush", async (...args: Parameters<typeof flush>) => {
       outputSignal = args[2]?.signal;
@@ -81,7 +84,7 @@ for (const cancellation of [undefined, null, false, 0, ""]) {
       assert.equal(outcome.result.exitCode, 0, outcome.result.stderr);
       assert.equal(outcome.result.stderr, "");
       assert.equal(outcome.result.stdout, "after\n");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "x\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "x\n");
     } else {
       assert.ok("error" in outcome);
       assert.equal(outcome.error, cancellation);
@@ -99,7 +102,7 @@ for (const route of ["heredoc", "builtin", "file"]) {
         return Reflect.apply(reserve, this, args);
       });
       const { shell, commands, fs } = fixture();
-      await fs.writeFile("/f", new TextEncoder().encode("x\n"));
+      await writeFuseFile(fs, "/f", new TextEncoder().encode("x\n"));
       const samples: number[][] = [];
       commands.register({ name: "sample", execute() {
         samples.push([0, 1, 2, 3].map(counter => [...ledgers].reduce((sum, ledger) => sum + ledger.snapshot().used[counter]!, 0)));

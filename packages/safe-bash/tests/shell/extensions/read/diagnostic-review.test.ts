@@ -1,7 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
@@ -25,7 +28,7 @@ const operands = [
 for (const [name, args] of operands) test(`diagnostic review native: ${name}`, async context => {
   const source = `value=OLD; values=(KEEP); read ${args}; status=$?; printf 'status:<%s> value:<%s> array:<' "$status" "$value"; printf '<%s>' "\${values[@]}"; printf '>'; read -r rest; printf ' rest:<%s>' "$rest"`;
   const expected = primaryReference("diagnostic-review.test.ts", source, "first word\nremaining\n");
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [readExtension()], limits: { maxWallClockMs: 1500 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [readExtension()], limits: { maxWallClockMs: 1500 } });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(source, { stdin: "first word\nremaining\n", env: { LC_ALL: "C" } });
@@ -38,7 +41,7 @@ for (const delta of [0, -1]) test(`diagnostic review: usage and prior stdout sha
   const diagnostic = Buffer.concat([Buffer.from("shell: line 1: read: -"), Buffer.from([255]), Buffer.from(": invalid option\n")]);
   const usage = Buffer.from("read: usage: read [-Eers] [-a array] [-d delim] [-i text] [-n nchars] [-N nchars] [-p prompt] [-t timeout] [-u fd] [name ...]\n");
   const writes: Uint8Array[] = [];
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [readExtension()], limits: { maxOutputBytes: 3 + diagnostic.length + usage.length + delta } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [readExtension()], limits: { maxOutputBytes: 3 + diagnostic.length + usage.length + delta } });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const execution = shell.exec("printf pre; read -$'\\xff'", { stderr: { async write(bytes) { writes.push(bytes.slice()); } } });
@@ -58,7 +61,7 @@ for (const delta of [0, -1]) test(`diagnostic review: usage and prior stdout sha
 for (const maximum of [640, 1024]) test(`diagnostic review: raw diagnostic participates in expansion admission, limit=${maximum}`, async context => {
   let entered = 0; let diagnostics = 0; let writes = 0;
   const definition = readExtension();
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxExpansionBytes: maximum }, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxExpansionBytes: maximum }, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(command) {
       entered++;
@@ -93,15 +96,15 @@ function intercept<Target extends object>(subject: Target, overrides: Partial<Ta
 }
 
 for (const cancel of [false, true]) for (const reason of [false, 0, "", null]) test(`diagnostic review: ${cancel ? "root cancellation" : "leaf stderr failure"} drains actual owned input (${String(reason)})`, { timeout: 2500 }, async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("unread\n"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("unread\n"));
   const closing = deferred();
   const release = deferred();
   const controller = new AbortController();
   let reads = 0; let closes = 0;
   let observed: { failure: unknown } | undefined;
   const writes: Uint8Array[] = [];
-  const native = memory.fuse!;
+  const native = memory;
   const fs = intercept(native, {
     async read(...args) { reads++; return native.read(...args); },
     async release(...args) { closes++; closing.resolve(); await release.promise; await native.release(...args); },

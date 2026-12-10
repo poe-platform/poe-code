@@ -1,15 +1,18 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { IndexedBinding } from "../../../../src/shell/arrays/bindings.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>) {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "mapfile-prerequisite-probe", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, extensions: [{ name: "mapfile-prerequisite-probe", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return { fs, shell };
 }
@@ -93,8 +96,8 @@ test("borrowed VFS record loses the embedded-NUL truncation boundary needed by m
     return 0;
   });
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Buffer.from("a\0b\nc\n"));
-  await fs.writeFile("/script", Buffer.from(`{ probe; read -r tail <&4; printf '%s' "$tail"; } 3</input 4<&3`));
+  await writeFuseFile(fs, "/input", Buffer.from("a\0b\nc\n"));
+  await writeFuseFile(fs, "/script", Buffer.from(`{ probe; read -r tail <&4; printf '%s' "$tail"; } 3</input 4<&3`));
   const result = await shell.exec("source /script");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "c");

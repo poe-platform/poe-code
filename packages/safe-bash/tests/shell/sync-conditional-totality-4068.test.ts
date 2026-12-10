@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 import { basicCommands } from "../../src/commands/basic.js";
 
@@ -28,7 +28,7 @@ const cases = [
 for (const [condition, expected] of cases) {
   for (const substitution of [false, true]) {
     test(`total conditional (${substitution ? 'substitution' : 'loop'}): ${condition}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
       for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
       const body = `if ${condition}; then echo yes; else echo no; fi`;
       try {

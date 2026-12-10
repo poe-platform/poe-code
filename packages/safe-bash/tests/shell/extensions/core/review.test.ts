@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellBindingTransaction, ShellExtensionBuiltin, ShellExtensionContext, ShellInputBorrow } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { nativeOptions, runNative } from "../trap/oracle.js";
@@ -15,7 +15,7 @@ const positionalCases = [
 
 for (const locale of ["C", "en_US.UTF-8"]) for (const entry of positionalCases) {
   test(`review: ${locale}: ${entry.name}`, async context => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const result = await shell.exec(entry.source, { env: { LC_ALL: locale } });
@@ -35,8 +35,8 @@ test("review: pinned native confirms zero-prefixed and unset positional expectat
 });
 
 function extensionShell(execute: (context: ShellExtensionContext) => Promise<number>) {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "review-core", create: () => ({ builtins: [{ name: "inspect", execute }] }) }] });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, extensions: [{ name: "review-core", create: () => ({ builtins: [{ name: "inspect", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return { fs, shell };
 }
@@ -172,7 +172,7 @@ test("review: declaration metadata and receiver remain captured through all exis
     }
   }
   const builtin = new MutableBuiltin();
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "captured-review", create: () => ({ builtins: [builtin] }) }] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "captured-review", create: () => ({ builtins: [builtin] }) }] });
   context.after(() => shell.dispose());
   const prefixes = ["", "command ", "builtin ", "command -- ", "builtin -- ", "command builtin -- "];
   const result = await shell.exec(`value=$'\\xff z'; ${prefixes.map(prefix => `${prefix}record name=$value`).join("; ")}`);

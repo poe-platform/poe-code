@@ -1,17 +1,24 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import "../../src/shell/sync-extra-evaluators.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
 
 async function run(source: string, permissions = true) {
-  const fs = new MemoryFileSystem();
-  if (!permissions) Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, permissions: false } });
-  await fs.writeFile("/file", new TextEncoder().encode("hello"));
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
+  const fs = createMemoryFuseFileSystem();
+  if (!permissions) {
+    const getattr = fs.getattr, lookup = fs.lookup;
+    fs.getattr = async (...args) => ({...await getattr(...args), permissions: false});
+    fs.lookup = async (...args) => { const entry = await lookup(...args); return {...entry, attr: {...entry.attr, permissions: false}}; };
+  }
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("hello"));
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]) });
   try { return await shell.exec(source); }
   finally { await shell.dispose(); }
 }

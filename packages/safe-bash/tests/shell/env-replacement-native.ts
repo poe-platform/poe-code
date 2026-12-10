@@ -1,8 +1,10 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
 const quote = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
 const hash = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
@@ -43,8 +45,8 @@ function bounded(executable: string, args: string[]) {
 const before = Object.fromEntries(await Promise.all(["src/shell/runtime.ts", "src/shell/types.ts", "src/shell/shell.ts", "src/contracts/command.ts", "src/commands/execution.ts", "tests/shell/env-replacement-native.ts"].map(async path => [path, hash(await readFile(path))])));
 const observations = [];
 try {
-  const fs = createMemoryFileSystem(); await fs.mkdir(cwd + "/other", { recursive: true });
-  const shell = new Shell({ fs: fs.fuse!, cwd, env: environment }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, cwd + "/other", { recursive: true });
+  const shell = new Shell({ fs: fs, cwd, env: environment }).use(agentCommands());
   try {
     for (const fixture of cases) {
       const source = fixture.source({ env: "env", bash: "bash", sh: "sh", cat: "cat", cwd });

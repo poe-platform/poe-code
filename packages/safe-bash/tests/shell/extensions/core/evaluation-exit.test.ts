@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { trapExtension } from "../../../../src/shell/extensions/trap/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -55,7 +55,7 @@ function setup(options: { readonly held?: boolean; readonly cleanupFailure?: Err
       events.push(`unwind:${owner}`);
     }
   };
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 1500 }, extensions: [
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxWallClockMs: 1500 }, extensions: [
     trapExtension(),
     { name: "evaluation-exit-review", create: () => ({ builtins: ["probe", "nested"].map(name => ({ name, execute })) }) },
   ] });

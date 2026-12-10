@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -18,7 +20,7 @@ for (const entry of reference.profiles[0]!.observations) test(`assignment native
 for (const mode of ["bash", "sh"] as const) for (const input of ["file", "stdin", "command"]) test(`explicit ${mode} profile through ${input}`, async () => {
   const { shell, fs } = setup();
   const source = 'VALUE=old; VALUE=new :; args "$VALUE"';
-  await fs.writeFile("/script", Buffer.from(source));
+  await writeFuseFile(fs, "/script", Buffer.from(source));
   const command = input === "file" ? `${mode} /script` : input === "stdin" ? `${mode} -s` : `${mode} -c ${quote(source)}`;
   const result = await shell.exec(command, { stdin: source });
   assert.equal(result.stdout, mode === "sh" ? '["new"]' : '["old"]');

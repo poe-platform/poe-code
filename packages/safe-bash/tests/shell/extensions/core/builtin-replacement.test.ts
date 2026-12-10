@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { extensionState, type ShellExtensionBuiltin } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 function setup(builtins: readonly ShellExtensionBuiltin[]) {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "replacement", create: () => ({ builtins }) }] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "replacement", create: () => ({ builtins }) }] });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }
@@ -71,7 +71,7 @@ test("explicit replacement never permits duplicate extension builtins", () => {
 test("inherited replacement is snapshotted before later definition mutation", async context => {
   const prototype = { replace: true };
   const builtin = Object.assign(Object.create(prototype) as ShellExtensionBuiltin, { name: "read", execute: () => 5 });
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "snapshot", create: () => ({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "snapshot", create: () => ({
     builtins: [builtin], start() { prototype.replace = false; },
   }) }] });
   context.after(() => shell.dispose());

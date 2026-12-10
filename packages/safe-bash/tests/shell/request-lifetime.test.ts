@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, createOverlayFileSystem, createMountFileSystem, createReadOnlyFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, createOverlayFuseFileSystem, createMountFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../src/shell/shell.js";
 import { structuredCommands } from "../../src/commands/structured/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
@@ -20,8 +20,8 @@ test("concurrent shells retain their own results across asynchronous root cleanu
     enter();
     return released.then(() => close.call(this));
   });
-  const first = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
-  const second = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(standardCommands());
+  const first = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
+  const second = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   const pending = first.exec("echo first; echo first-error >&2; exit 7");
   try {
     await entered;
@@ -44,9 +44,9 @@ test("concurrent shells retain their own results across asynchronous root cleanu
 
 for (const source of ["mkdir /d1", "find / -size 0", "rm -rf /d1", "mkdir /d1 | head -n 1", "find / -size 0 | sed s/a/b/", "rm -rf /d1 | head -n 1"]) {
   test(`host filesystem receives native signals: ${source}`, async () => {
-    const backing = createMemoryFileSystem();
+    const backing = createMemoryFuseFileSystem();
     let checked = 0;
-    const fs = new Proxy(backing.fuse!, {
+    const fs = new Proxy(backing, {
       get(target, property) {
         const member = Reflect.get(target, property, target);
         if (typeof member !== "function") return member;
@@ -72,8 +72,8 @@ for (const source of ["mkdir /d1", "find / -size 0", "rm -rf /d1", "mkdir /d1 | 
 }
 
 async function completedRequest(source: string, captureState: boolean, memory: boolean): Promise<WeakRef<object>[]> {
-  const backing = createMemoryFileSystem();
-  const fs = memory ? backing.fuse! : new Proxy(backing.fuse!, {
+  const backing = createMemoryFuseFileSystem();
+  const fs = memory ? backing : new Proxy(backing, {
     get(target, property) {
       const member = Reflect.get(target, property, target);
       return typeof member === "function" ? member.bind(target) : member;
@@ -103,13 +103,13 @@ for (const source of ["echo $TENANT_SECRET", "echo one | cat", "mkdir /d1", "mkd
 }
 
 test("fast pipeline native host signal propagates caller cancellation", async () => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const reason = new Error("synthetic cancellation");
   let admit!: () => void;
   const admitted = new Promise<void>(resolve => { admit = resolve; });
   let hostSignal: AbortSignal | undefined;
-  const fs = new Proxy(backing.fuse!, {
+  const fs = new Proxy(backing, {
     get(target, property) {
       if (property === "mkdir") return async (_ino: unknown, _name: Uint8Array, _mode: number, options: { signal: AbortSignal }) => {
         hostSignal = options.signal;
@@ -137,12 +137,12 @@ test("fast pipeline native host signal propagates caller cancellation", async ()
 for (const kind of ["overlay", "mount", "readonly"] as const) {
   for (const cancel of [false, true]) test(`awk completion releases ${kind} filesystem, state and output (cancel=${cancel})`, { skip: !globalThis.gc }, async () => {
     const refs = await (async () => {
-      const backing = createMemoryFileSystem();
-      const fs = kind === "overlay" ? createOverlayFileSystem({ lower: backing, upper: createMemoryFileSystem() })
-        : kind === "mount" ? createMountFileSystem({ root: backing }) : createReadOnlyFileSystem(backing);
+      const backing = createMemoryFuseFileSystem();
+      const fs = kind === "overlay" ? createOverlayFuseFileSystem({ lower: backing, upper: createMemoryFuseFileSystem() })
+        : kind === "mount" ? createMountFuseFileSystem([{path:'/',core:backing,readOnly:false}]) : createReadOnlyFuseFileSystem(backing);
       const controller = new AbortController();
       const references: WeakRef<object>[] = [new WeakRef(fs)];
-      const shell = new Shell({ fs: fs.fuse!, env: { SECRET: "synthetic-secret" } }).use(standardCommands()).use(textProgramCommands());
+      const shell = new Shell({ fs: fs, env: { SECRET: "synthetic-secret" } }).use(standardCommands()).use(textProgramCommands());
       const stdin = {
         async *[Symbol.asyncIterator]() {
           yield new TextEncoder().encode("private input\n");

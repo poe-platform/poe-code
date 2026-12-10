@@ -1,13 +1,16 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as turn, setTimeout as delay } from "node:timers/promises";
-import { Shell, ShellLimitError, agentCommands, createMemoryFileSystem, writeText } from "../../src/index.js";
+import { Shell, ShellLimitError, agentCommands, createMemoryFuseFileSystem, writeText } from "../../src/index.js";
 import { ArrayOwner, type Admission } from "../../src/shell/arrays/ledger.js";
 import { StateMonitor, type Restoration } from "../../src/shell/arrays/state.js";
 
 function setup() {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   const calls: string[] = [];
   shell.use(async (context, next) => { calls.push(context.command); return next(); });
   return { shell, fs, calls };
@@ -117,7 +120,7 @@ for (const source of ["opaque", "a=(owned); opaque"]) for (const reason of [fals
     const opaque = new Promise<number>((_resolve, reject) => { rejectHandler = reject; });
     let cleaned = false, settled = false;
     const controller = new AbortController();
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "opaque-cleanup", create: () => ({ builtins: [{
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "opaque-cleanup", create: () => ({ builtins: [{
       name: "opaque", execute(context) {
         context.registerCleanup(async () => { startCleanup(); await cleanup; cleaned = true; });
         enter();
@@ -181,11 +184,11 @@ test("failed redirected group stops but earlier file effect is retained", async 
   const { shell, fs } = setup();
   const result = await shell.exec("set -e; printf before > kept; { true; } > missing/out; printf BAD");
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
-  assert.equal(Buffer.from(await fs.readFile("/kept")).toString(), "before");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/kept")).toString(), "before");
 });
 
 test("source cleanup after errexit preserves parent literal caller", async () => {
-  const { shell, fs } = setup(); await fs.writeFile("/body", Buffer.from("set -e; false; printf BAD\n"));
+  const { shell, fs } = setup(); await writeFuseFile(fs, "/body", Buffer.from("set -e; false; printf BAD\n"));
   shell.register({ name: "choose", async execute(context) {
     assert.equal((await context.invoke!("bash", ["-c", ". /body", "child"])).exitCode, 1);
     return { exitCode: 0 };
@@ -205,14 +208,14 @@ test("binary stdin and default origin survive nested literal invocation", async 
 
 for (const header of ["#!/bin/bash -e", "#!/usr/bin/bash -ee"]) test(`single optional shebang argument ${header}`, async () => {
   const { shell, fs } = setup();
-  await fs.writeFile("/script", Buffer.from(`${header}\nprintf '[%s][%s]' "$1" "$2"; false; printf BAD\n`), { mode: 0o755 });
+  await writeFuseFile(fs, "/script", Buffer.from(`${header}\nprintf '[%s][%s]' "$1" "$2"; false; printf BAD\n`), { mode: 0o755 });
   const result = await shell.exec("/script '' 'a b'; printf after");
   assert.equal(result.exitCode, 0); assert.equal(result.stdout, "[][a b]after"); assert.equal(result.stderr, "");
 });
 
 test("explicit interpreter does not apply file header option twice", async () => {
   const { shell, fs } = setup();
-  await fs.writeFile("/script", Buffer.from("#!/bin/bash -e\nfalse; printf body\n"));
+  await writeFuseFile(fs, "/script", Buffer.from("#!/bin/bash -e\nfalse; printf body\n"));
   assert.equal((await shell.exec("bash +e /script")).stdout, "body");
   const result = await shell.exec("bash -e /script"); assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
 });
@@ -221,23 +224,23 @@ for (const [header, expected] of [
   ["#!/usr/bin/env bash -e", [127, "", "env: bash -e: command not found\n"]],
   ["#!/usr/bin/env -S bash -e", [0, "BAD", ""]],
 ] as const) test(`env shebang literal optional argument ${header}`, async () => {
-  const { shell, fs } = setup(); await fs.writeFile("/script", Buffer.from(`${header}\nprintf BAD\n`), { mode: 0o755 });
+  const { shell, fs } = setup(); await writeFuseFile(fs, "/script", Buffer.from(`${header}\nprintf BAD\n`), { mode: 0o755 });
   try {
     const result = await shell.exec("/script"); assert.deepEqual([result.exitCode, result.stdout, result.stderr], expected);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["script"]);
-    assert.deepEqual(Buffer.from(await fs.readFile("/script")), Buffer.from(`${header}\nprintf BAD\n`));
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["script"]);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/script")), Buffer.from(`${header}\nprintf BAD\n`));
   } finally { await shell.dispose(); }
 });
 
 for (const header of ["#!/bin/bash -e -e", "#!/bin/bash -c", "#!/bin/bash '-e'", "#!/unknown -e"]) test(`literal shebang refusal ${header}`, async () => {
-  const { shell, fs } = setup(); await fs.writeFile("/script", Buffer.from(`${header}\nprintf BAD\n`), { mode: 0o755 });
+  const { shell, fs } = setup(); await writeFuseFile(fs, "/script", Buffer.from(`${header}\nprintf BAD\n`), { mode: 0o755 });
   const result = await shell.exec("/script"); assert.equal(result.exitCode, 126); assert.equal(result.stdout, ""); assert.match(result.stderr, /unsupported interpreter/u);
 });
 
 test("direct permission and invalid UTF8 refusals remain", async () => {
-  const { shell, fs } = setup(); await fs.writeFile("/script", Buffer.from("#!/bin/bash -e\ntrue\n"), { mode: 0o644 });
+  const { shell, fs } = setup(); await writeFuseFile(fs, "/script", Buffer.from("#!/bin/bash -e\ntrue\n"), { mode: 0o644 });
   assert.equal((await shell.exec("/script")).exitCode, 126);
-  await fs.writeFile("/binary", Uint8Array.of(255), { mode: 0o755 }); assert.equal((await shell.exec("/binary")).exitCode, 126);
+  await writeFuseFile(fs, "/binary", Uint8Array.of(255), { mode: 0o755 }); assert.equal((await shell.exec("/binary")).exitCode, 126);
 });
 
 test("set -u enables nounset without a diagnostic", async () => {

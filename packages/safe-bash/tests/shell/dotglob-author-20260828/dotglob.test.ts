@@ -1,6 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, MemoryFileSystem, ShellLimitError, standardCommands, createAgentCommands, writeText } from "../../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, ShellLimitError, standardCommands, createAgentCommands, writeText } from "../../../src/index.js";
 import type { ShellOptions, ShellCommandContext } from "../../../src/index.js";
 
 const line = (enabled: boolean, print = false): string => print ? `shopt -${enabled ? "s" : "u"} dotglob\n` : `dotglob             \t${enabled ? "on" : "off"}\n`;
@@ -15,10 +18,10 @@ const diagnostic = (text: string): string => `shell: line 1: shopt: ${text}\n`;
 const unsupported = (name: string): string => diagnostic(`${name}: unsupported shell option name (supported: ${optionNames.join(", ")})`);
 
 async function fixture(options: Partial<ShellOptions> = {}) {
-  const fs = new MemoryFileSystem();
-  for (const directory of ["/work", "/work/.inner", "/work/outer", "/scripts", "/next", "/dev"]) await fs.mkdir(directory, { recursive: true });
-  for (const path of ["/work/visible", "/work/.hidden", "/work/..keep", "/work/.inner/.deep", "/work/.inner/plain", "/work/outer/.deep", "/work/outer/plain"]) await fs.writeFile(path, new Uint8Array());
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { HOME: "/", PATH: "/scripts" }, ...options }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  for (const directory of ["/work", "/work/.inner", "/work/outer", "/scripts", "/next", "/dev"]) await mkdirFusePath(fs, directory, { recursive: true });
+  for (const path of ["/work/visible", "/work/.hidden", "/work/..keep", "/work/.inner/.deep", "/work/.inner/plain", "/work/outer/.deep", "/work/outer/plain"]) await writeFuseFile(fs, path, new Uint8Array());
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { HOME: "/", PATH: "/scripts" }, ...options }).use(standardCommands());
   shell.register({ name: "argv", async execute({ args, stdout }) { await writeText(stdout, `${JSON.stringify(args)}\n`); return { exitCode: 0 }; } });
   return { shell, fs };
 }
@@ -115,10 +118,10 @@ for (const [pattern, off, on] of globs) test(`actual glob execution-time off/on/
 });
 
 for (const cwd of ["/", "/work"]) test(`native provider order is retained until final glob sort (${cwd})`, async () => {
-  const fs = new MemoryFileSystem(), native = fs.fuse!, probes: string[] = [];
+  const fs = createMemoryFuseFileSystem(), native = fs, probes: string[] = [];
   const prefix = cwd === "/" ? "" : cwd;
-  if (prefix) await fs.mkdir(prefix);
-  for (const path of ["/z", "/a", "/.z", "/.a"]) await fs.mkdir(`${prefix}${path}`);
+  if (prefix) await mkdirFusePath(fs, prefix);
+  for (const path of ["/z", "/a", "/.z", "/.a"]) await mkdirFusePath(fs, `${prefix}${path}`);
   const readdir = native.readdir;
   native.readdir = async (...args) => {
     assert(args[4]?.signal instanceof AbortSignal);
@@ -141,8 +144,8 @@ for (const cwd of ["/", "/work"]) test(`native provider order is retained until 
 });
 
 for (const name of [".", ".."]) test(`malformed native dot entry ${name} cannot become a wildcard candidate`, async () => {
-  const fs = new MemoryFileSystem(), native = fs.fuse!;
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem(), native = fs;
+  await mkdirFusePath(fs, "/work");
   let opened = 0, closed = 0;
   const opendir = native.opendir, releasedir = native.releasedir;
   native.opendir = async (...args) => { const handle = await opendir(...args); opened++; return handle; };
@@ -161,7 +164,7 @@ for (const name of [".", ".."]) test(`malformed native dot entry ${name} cannot 
 for (const statement of ["{ shopt -s dotglob; }", "eval 'shopt -s dotglob'", "enable() { shopt -s dotglob; }; enable", "source /scripts/enable", ". /scripts/enable"]) test(`shared state ${statement}`, async () => {
   const { shell, fs } = await fixture();
   try {
-    await fs.writeFile("/scripts/enable", new TextEncoder().encode("shopt -s dotglob\n"));
+    await writeFuseFile(fs, "/scripts/enable", new TextEncoder().encode("shopt -s dotglob\n"));
     const result = await shell.exec(`${statement}; argv *`);
     assert.equal(result.stdout, encode(all));
     assert.equal(result.stderr, "");
@@ -182,8 +185,8 @@ for (const statement of ["(argv *)", "argv * | cat", "printf '%s\\n' \"$(argv *)
 for (const statement of ["bash -c 'argv *'", "sh -c 'argv *'", "printf 'argv *\\n' | bash -s", "bash /scripts/check", "/scripts/check", "/scripts/env-check"]) test(`fresh interpreter ${statement}`, async () => {
   const { shell, fs } = await fixture();
   try {
-    await fs.writeFile("/scripts/check", new TextEncoder().encode("#!/bin/bash\nargv *\n"), { mode: 0o755 });
-    await fs.writeFile("/scripts/env-check", new TextEncoder().encode("#!/usr/bin/env bash\nargv *\n"), { mode: 0o755 });
+    await writeFuseFile(fs, "/scripts/check", new TextEncoder().encode("#!/bin/bash\nargv *\n"), { mode: 0o755 });
+    await writeFuseFile(fs, "/scripts/env-check", new TextEncoder().encode("#!/usr/bin/env bash\nargv *\n"), { mode: 0o755 });
     const result = await shell.exec(`shopt -s dotglob; ${statement}; argv *`);
     assert.equal(result.stdout, encode(visible, all));
     assert.equal(result.stderr, "");
@@ -337,7 +340,7 @@ test("env shebang registered target receives cloned private state", async () => 
     return { exitCode: 0 };
   } });
   try {
-    await fs.writeFile("/scripts/probe", new TextEncoder().encode("#!/usr/bin/env probe\n"), { mode: 0o755 });
+    await writeFuseFile(fs, "/scripts/probe", new TextEncoder().encode("#!/usr/bin/env probe\n"), { mode: 0o755 });
     const result = await shell.exec("shopt -s dotglob; /scripts/probe; argv *");
     assert.equal(result.stdout, encode(all));
     assert.equal(result.stderr, "");
@@ -354,7 +357,7 @@ test("shopt remains an ordinary rather than special builtin", async () => {
 test("scriptFile executes completed units before a later syntax error", async () => {
   const { shell, fs } = await fixture();
   try {
-    await fs.writeFile("/scripts/broken", new TextEncoder().encode("shopt -s dotglob; argv *\nif\n"));
+    await writeFuseFile(fs, "/scripts/broken", new TextEncoder().encode("shopt -s dotglob; argv *\nif\n"));
     const result = await shell.exec("bash /scripts/broken");
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, encode(all));

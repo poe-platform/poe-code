@@ -1,6 +1,9 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { Shell } from "../../src/shell/shell.js";
 import { tryExecFast } from "../../src/shell/sync-extra-evaluators.js";
 
@@ -22,8 +25,8 @@ for (const source of ["echo hi > /dev/null", 'x=$(( 1+1 )); echo "$x" > /dev/nul
 }
 
 test("loop redirects use the supplied inode filesystem", async context => {
-  const backing = new MemoryFileSystem();
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  const core = backing;
   const names: string[] = [];
   const shell = new Shell({ fs: {
     ...core,
@@ -36,5 +39,5 @@ test("loop redirects use the supplied inode filesystem", async context => {
   const result = await shell.exec('for target in one two three; do : > "$target"; done');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(names, ["one", "two", "three"]);
-  for (const name of names) assert.deepEqual(await backing.readFile(`/${name}`), new Uint8Array());
+  for (const name of names) assert.deepEqual(await readFuseFile(backing, `/${name}`), new Uint8Array());
 });

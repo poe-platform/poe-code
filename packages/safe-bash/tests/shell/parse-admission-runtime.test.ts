@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ShellLimitError } from "../../src/shell/types.js";
@@ -60,7 +62,7 @@ for (const source of [
   test(`runtime reparses share admission: ${source}`, async () => {
     const program = `say ${"w ".repeat(96)}`;
     const { shell, fs } = setup({ env: { program, expression: `1${"+1".repeat(96)}`, text: "abcdef" } });
-    await fs.writeFile("/program", new TextEncoder().encode(program));
+    await writeFuseFile(fs, "/program", new TextEncoder().encode(program));
     try {
       await assert.rejects(shell.exec(source, { stdin: program, limits: { maxParseUnits: 128 } }), parseLimit);
     } finally { await shell.dispose(); }
@@ -123,7 +125,7 @@ for (const source of ['eval "$program"', 'sh -c "$program"', "sh /program", ". /
     assert.doesNotThrow(() => parseShellUnit(source, 0, false, new ParseBudget(40)));
     assert.doesNotThrow(() => parseShellUnit(program, 0, false, new ParseBudget(40)));
     const { shell, fs } = setup({ env: { program, expression } });
-    await fs.writeFile("/program", new TextEncoder().encode(program));
+    await writeFuseFile(fs, "/program", new TextEncoder().encode(program));
     try {
       await assert.rejects(shell.exec(source, { stdin: program, limits: { maxParseUnits: 40 } }), parseLimit);
     } finally { await shell.dispose(); }

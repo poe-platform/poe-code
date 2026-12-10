@@ -1,8 +1,11 @@
+import { type FuseFileHandle, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { Shell } from "../../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import { createJobState } from "../../../../src/shell/extensions/jobs/state.js";
@@ -10,7 +13,7 @@ import type { JobState } from "../../../../src/shell/extensions/jobs/state.js";
 import { trapExtension } from "../../../../src/shell/extensions/trap/index.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
-import type { FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
+
 
 function deferred() {
   let resolve!: () => void;
@@ -94,9 +97,9 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
   let deadlineRelease = false;
   let delivered = false;
   const expectedChildren = form.second ? 2 : 1;
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/gate", Buffer.from("release\n"));
-  const filesystem = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/gate", Buffer.from("release\n"));
+  const filesystem = memory;
   const resources = new Map<FuseFileHandle, { record: { closed: number } }>();
   const nativeOpen = filesystem.open, nativeRead = filesystem.read, nativeRelease = filesystem.release;
   filesystem.open = async (...args) => {

@@ -3,14 +3,14 @@ import test from "node:test";
 import { portableRuntime } from "../helpers/portable-runtime.js";
 
 test("standalone shell runs without installing a global Buffer", async () => {
-  const { api: { Shell, MemoryFileSystem, CommandRegistry, createStandardCommands }, buffer } = await portableRuntime(`
+  const { api: { Shell, createMemoryFuseFileSystem, CommandRegistry, createStandardCommands }, buffer } = await portableRuntime(`
     export { Shell } from "./packages/safe-bash/src/shell/index.ts";
-    export { MemoryFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
+    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
     export { CommandRegistry } from "./packages/safe-bash/src/contracts/command.ts";
     export { createStandardCommands } from "./packages/safe-bash/src/commands/index.ts";
   `);
   assert.equal(buffer, undefined);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec('printf -v x "%04d" 7', { limits: { maxExpansionBytes: 4096 } });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -55,13 +55,13 @@ test("portable bootstrap preserves an existing native Buffer", async () => {
 });
 
 test("discarded synchronous loop output needs no ambient Buffer", async () => {
-  const { api: { Shell, MemoryFileSystem, CommandRegistry, createStandardCommands } } = await portableRuntime(`
+  const { api: { Shell, createMemoryFuseFileSystem, CommandRegistry, createStandardCommands } } = await portableRuntime(`
     export { Shell } from "./packages/safe-bash/src/shell/index.ts";
-    export { MemoryFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
+    export { createMemoryFuseFileSystem } from "./packages/safe-bash/src/fs/memory/index.ts";
     export { CommandRegistry } from "./packages/safe-bash/src/contracts/command.ts";
     export { createStandardCommands } from "./packages/safe-bash/src/commands/index.ts";
   `);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec('for ((i=0;i<100;i++)); do echo "héllo"; done > /dev/null');
     assert.equal(result.exitCode, 0, result.stderr);

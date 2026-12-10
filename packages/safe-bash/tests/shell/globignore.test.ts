@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { standardCommands } from "../../src/index.js";
@@ -25,8 +27,8 @@ for (const [ignore, extglob, expected] of [
 ] as const) {
   test(`GLOBIGNORE=${ignore} preserves pattern boundaries (extglob=${extglob})`, async () => {
     const { fs, shell } = setup({ cwd: "/files", env: { LC_ALL: "C", HOME: "/" } });
-    await fs.mkdir("/files");
-    for (const name of ["a", "a:b", "b", "keep"]) await fs.writeFile(`/files/${name}`, new Uint8Array());
+    await mkdirFusePath(fs, "/files");
+    for (const name of ["a", "a:b", "b", "keep"]) await writeFuseFile(fs, `/files/${name}`, new Uint8Array());
     try {
       const result = await shell.exec(`shopt -s dotglob; shopt ${extglob ? "-s" : "-u"} extglob; GLOBIGNORE='${ignore}'; args *`);
       assert.equal(result.exitCode, 0);
@@ -56,8 +58,8 @@ for (const recursive of [false, true]) {
       test(`GLOBIGNORE option transitions: ${source} (recursive=${recursive}, arrays=${arrays})`, async () => {
         const { fs, shell } = setup({ extensions: arrays ? [arraysExtension()] : [] });
         shell.use(standardCommands());
-        await fs.mkdir("/work");
-        for (const name of [".hidden", "visible"]) await fs.writeFile(`/work/${name}`, new Uint8Array());
+        await mkdirFusePath(fs, "/work");
+        for (const name of [".hidden", "visible"]) await writeFuseFile(fs, `/work/${name}`, new Uint8Array());
         try {
           const result = await shell.exec(`cd /work; ${recursive ? "shopt -s globstar; " : ""}${source}; shopt -q dotglob; echo option=$?; args ${recursive ? "**/*" : "*"}`);
           assert.equal(result.exitCode, 0);
@@ -100,9 +102,9 @@ for (const [ignore, pattern, expected] of [
 ] as const) {
   test(`GLOBIGNORE=${ignore} filters the expanded paths from ${pattern}`, async () => {
     const { fs, shell } = setup({ env: { LC_ALL: "C", HOME: "/" } });
-    await fs.mkdir("/logs");
-    await fs.writeFile("/logs/keep.txt", new Uint8Array());
-    await fs.writeFile("/logs/run.log", new Uint8Array());
+    await mkdirFusePath(fs, "/logs");
+    await writeFuseFile(fs, "/logs/keep.txt", new Uint8Array());
+    await writeFuseFile(fs, "/logs/run.log", new Uint8Array());
     try {
       const result = await shell.exec(`shopt -s extglob; GLOBIGNORE='${ignore}'; args ${pattern}`);
       assert.equal(result.exitCode, 0);

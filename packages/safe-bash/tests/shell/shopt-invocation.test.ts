@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -27,7 +29,7 @@ for (const mode of ["command", "stdin", "file"] as const) {
     assert.equal(native.status, "status" in entry ? entry.status : 0, native.stderr);
     assert.equal(native.stdout, entry.stdout);
     assert.equal(native.stderr, "");
-    if (mode === "file") await fs.writeFile("/script", new TextEncoder().encode(entry.source));
+    if (mode === "file") await writeFuseFile(fs, "/script", new TextEncoder().encode(entry.source));
     const operand = mode === "command" ? `-c '${entry.source}'` : mode === "file" ? "/script" : "-s";
     const result = await shell.exec(`bash --noprofile --norc ${entry.flags.join(" ")} ${operand}`, {
       ...(mode === "stdin" ? { stdin: new TextEncoder().encode(entry.source) } : {}),
@@ -43,7 +45,7 @@ test("startup shopt changes stay in the child and preserve positional arguments"
   shell.use(standardCommands());
   t.after(() => shell.dispose());
   const source = 'echo "$0:$1:$2"; shopt -p nullglob; echo done';
-  await fs.writeFile("/script", new TextEncoder().encode(source));
+  await writeFuseFile(fs, "/script", new TextEncoder().encode(source));
   const result = await shell.exec(`shopt -s nullglob
 bash +O nullglob -c '${source}' child first second
 bash +O nullglob /script first second

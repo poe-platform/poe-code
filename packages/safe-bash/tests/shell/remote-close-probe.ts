@@ -1,6 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createOutputOperation, pipeBytes, writeText } from "../../src/contracts/index.js";
-import { readFuseFileStream, writeFuseFile } from "@poe-code/safe-fs";
+import {readFuseFileStream} from "@poe-code/safe-fs";
 import { ShellLimitError } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
 
@@ -55,7 +57,11 @@ function pendingRead(signal: AbortSignal): Promise<never> {
   });
 }
 
-fs.fuse!.read = async (_ino, _fh, offset, maximum, options) => {
+await writeFuseFile(fs, "/input", new TextEncoder().encode("first\n"));
+const input = await fs.lookup(fs.root, new TextEncoder().encode("input"));
+const nativeRead = fs.read;
+fs.read = async (_ino, _fh, offset, maximum, options) => {
+  if (_ino !== input.ino) return nativeRead(_ino, _fh, offset, maximum, options);
   const signal = options!.signal!;
   observed = signal;
   if (offset < 6n) return new TextEncoder().encode("first\n").subarray(Number(offset), Number(offset) + maximum);
@@ -65,8 +71,8 @@ fs.fuse!.read = async (_ino, _fh, offset, maximum, options) => {
   }
   return await pendingRead(signal);
 };
-const release = fs.fuse!.release;
-fs.fuse!.release = async (...args) => {
+const release = fs.release;
+fs.release = async (...args) => {
   await release(...args);
   returned++;
 };
@@ -126,7 +132,6 @@ commands.register({ name: "first", async execute({ stdin, stdout, signal }) {
 commands.register({ name: "no-read", execute() { consumerFinished(); return { exitCode: 0 }; } });
 
 try {
-  await fs.writeFile("/input", new TextEncoder().encode("first\n"));
   let source = "stream | first";
   if (scenario === "middle") source = "stream | pass | first";
   if (scenario === "middle-status") source = "stream | first | pass";
@@ -176,13 +181,14 @@ try {
     assert.notEqual(observed, invokedContext);
     assert.equal(invokedContext?.aborted, false);
   }
-  if (scenario === "delayed-no-write" || scenario === "zero-byte-no-write") assert.deepEqual(await fs.readFile("/after"), new Uint8Array([65]));
+  if (scenario === "delayed-no-write" || scenario === "zero-byte-no-write") assert.deepEqual(await readFuseFile(fs, "/after"), new Uint8Array([65]));
   assert.equal((await shell.exec("say alive")).stdout, "alive\n");
   assert.deepEqual(unhandled, []);
 } finally {
   controller.abort(callerReason);
   releaseLate?.();
   await shell.dispose();
+  await fs.forget(input.ino, 1);
   process.removeListener("unhandledRejection", onUnhandled);
   clearInterval(keepAlive);
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { bashExecutable } from "../helpers/bash-oracle.js";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/core.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/core.js";
 
 const env = { HOME: "/home/alice", OLDPWD: "/var/log", PATH: "/usr/bin:/bin", LC_ALL: "C" };
 const cases = [
@@ -51,7 +51,7 @@ const legacyOracle = bashVersion.startsWith("3.2.");
 assert.ok(legacyOracle || Number(bashVersion.split(".")[0]) >= 5, `Unsupported Bash oracle dialect: ${bashVersion}`);
 
 test("assignment arguments expand home on repeated file redirection", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("for HOME in /first /second; do echo a=~ > /result; cat /result | grep a=~; done");
   assert.equal(result.stdout, "a=/first\na=/second\n");
@@ -76,7 +76,7 @@ for (const [name, script] of cases) {
       assert.equal(expected.stderr.length, 0);
       expectedStdout = Buffer.from(contract.modern.map(field => `<${field}>\n`).join(""), "latin1").toString("hex");
     }
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: caseEnv }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: caseEnv }).use(agentCommands());
     context.after(() => shell.dispose());
     const actual = await shell.exec(source);
     assert.deepEqual({ stdout: Buffer.from(actual.stdoutBytes).toString("hex"), stderr: Buffer.from(actual.stderrBytes).toString("hex"), status: actual.exitCode },

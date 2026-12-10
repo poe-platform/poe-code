@@ -3,7 +3,7 @@ import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { commandRuntimeIdentity } from "../../../../src/contracts/command.js";
 import type { ByteSource } from "../../../../src/contracts/io.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import { ShellInput, type InputClock, type InputReadiness } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
@@ -62,7 +62,7 @@ function fixture(initial: Uint8Array = new Uint8Array(), readiness?: InputReadin
     poll: () => readiness ?? (chunks.length ? "ready" : ended ? "eof" : "blocked"),
   });
   const failures: unknown[] = [];
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, onInternalError: reason => { failures.push(reason); }, extensions: [readExtension()] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), onInternalError: reason => { failures.push(reason); }, extensions: [readExtension()] });
   for (const command of basicCommands()) shell.register(command);
   function send(bytes?: Uint8Array): void {
     const receiver = pending;
@@ -96,7 +96,7 @@ for (const route of ["read", "builtin read", "command read"]) test(`timed review
   const definition = readExtension();
   assert.equal(definition.runtimeIdentity, commandRuntimeIdentity);
   assert.equal(definition.create().builtins[0]!.replace, true);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [definition] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [definition] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(`${route} -rt1 -a values; printf '%s:<%s>' "$?" "\${values[*]}"`, { stdin: Buffer.from("one two\n") });
@@ -114,7 +114,7 @@ const timeoutGrammar = [
 for (const value of timeoutGrammar) test(`timed review native grammar and unread tail: ${JSON.stringify(value)}`, async context => {
   const script = `value=OLD; read -t '${value}' -n0 value; printf '%s:<%s>;' "$?" "$value"; read -r tail; printf '<%s>' "$tail"`;
   const expected = primaryReference("timed-review.test.ts", script, "untouched\n");
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [readExtension()] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [readExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(script, { stdin: Buffer.from("untouched\n"), env: { LC_ALL: "C" } });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/shell.js";
 import { Runtime } from "../../src/shell/runtime.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { compilePattern, compilePatternBoundaries } from "../../src/shell/pattern.js";
 import { nextCodePointOffset, type StringWork } from "../../src/shell/string-operations.js";
 import { ValueArena } from "../../src/shell/value-state.js";
@@ -28,7 +28,7 @@ for (const operator of ["#*1", "##*1", "%*1", "%%*1", "/#*1/X", "/%*1/X", "/*1/X
     for (const length of [8, 16, 32]) {
       subject = "0".repeat(length);
       visits = 0;
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: subject } });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { VALUE: subject } });
       let observed: readonly string[] | undefined;
       shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
       try {
@@ -56,7 +56,7 @@ for (const [value, operation, expected] of [
   ["🙂a🙂", "/#/X", "X🙂a🙂"], ["🙂a🙂", "/%/X", "🙂a🙂X"],
   ["🙂a🙂", "///X", "🙂a🙂"], ["", "//*/X", "X"],
 ] as const) test(`boundary semantics control: ${JSON.stringify(value)} ${operation}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: value, LC_ALL: "C.UTF-8" } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { VALUE: value, LC_ALL: "C.UTF-8" } });
   let observed: readonly string[] | undefined;
   shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
   try {
@@ -163,7 +163,7 @@ test("global replacement computes one endpoint table for multiple matches", asyn
     if (args[0] === 6) tables++;
     return Reflect.construct(target, args);
   } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { VALUE: "ababa" } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { VALUE: "ababa" } });
   let observed: readonly string[] | undefined;
   shell.register({ name: "observe", execute(command) { observed = command.args; return { exitCode: 0 }; } });
   try {

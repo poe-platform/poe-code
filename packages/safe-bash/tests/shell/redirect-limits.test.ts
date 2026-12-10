@@ -1,9 +1,12 @@
+import { mkdirFusePath, readFuseFile, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { cloudflareWorkerLimits, ShellLimitError, type ShellLimits } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
-import { createMountFileSystem } from "poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "poe-code/safe-fs/core";
 import { streamCommands } from "../../src/commands/streams.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
@@ -35,12 +38,12 @@ test("synchronous null redirects count Unicode output bytes without a host Buffe
 
 for (const command of ["sort -o /out /input", "uniq /input /out"]) {
   test(`${command} shares the output budget`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode("a\nb\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("a\nb\n"));
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     t.after(() => shell.dispose());
     assert.equal((await shell.exec(command, { limits: { maxOutputBytes: 4 } })).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "a\nb\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "a\nb\n");
     await assert.rejects(shell.exec(command, { limits: { maxOutputBytes: 3 } }),
       error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
     await assert.rejects(shell.exec(`printf x; ${command}`, { limits: { maxOutputBytes: 4 } }),
@@ -62,17 +65,17 @@ for (const name of ["fd-writer", "wc"]) {
       return { exitCode: 0 };
     } });
     await assert.rejects(shell.exec(`{ ${name} > /out; }`), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/out")), "abcde");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out")), "abcde");
   });
 }
 
 for (const options of ["--parents", "-p"]) {
   test(`mkdir ${options} does not double charge completed operands on failure`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/file", new TextEncoder().encode("preserved"));
-    const mkdir = t.mock.method(fs.fuse!, "mkdir", {});
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 64 } }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/file", new TextEncoder().encode("preserved"));
+    const mkdir = t.mock.method(fs, "mkdir", {});
+    const shell = new Shell({ fs: fs, limits: { maxFileSystemOperations: 64 } }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`mkdir ${options} /work/one /work/two /work/three /work/file`);
     assert.equal(result.exitCode, 1);
@@ -83,21 +86,21 @@ for (const options of ["--parents", "-p"]) {
       assert.ok(name instanceof Uint8Array);
       return new TextDecoder().decode(name);
     }), ["one", "two", "three"]);
-    for (const name of ["one", "two", "three"]) assert.equal((await fs.stat(`/work/${name}`)).type, "directory");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/file")), "preserved");
+    for (const name of ["one", "two", "three"]) assert.equal((await statFusePath(fs, `/work/${name}`)).type, "directory");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file")), "preserved");
   });
 }
 
 for (const options of ["--recursive --force", "-rf"]) {
   test(`rm ${options} does not double charge completed operands on failure`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/one", new Uint8Array(1));
-    await fs.writeFile("/two", new Uint8Array(1));
-    await fs.mkdir("/sealed");
-    await fs.writeFile("/sealed/keep", new TextEncoder().encode("preserved"));
-    await fs.chmod!("/sealed", 0o555);
-    const unlink = t.mock.method(fs.fuse!, "unlink", {});
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 64 } }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/one", new Uint8Array(1));
+    await writeFuseFile(fs, "/two", new Uint8Array(1));
+    await mkdirFusePath(fs, "/sealed");
+    await writeFuseFile(fs, "/sealed/keep", new TextEncoder().encode("preserved"));
+    await setattrFusePath(fs, "/sealed", { mode: 0o555 });
+    const unlink = t.mock.method(fs, "unlink", {});
+    const shell = new Shell({ fs: fs, limits: { maxFileSystemOperations: 64 } }).use(standardCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`rm ${options} /one /two /sealed/keep`);
     assert.equal(result.exitCode, 1);
@@ -108,19 +111,19 @@ for (const options of ["--recursive --force", "-rf"]) {
       assert.ok(name instanceof Uint8Array);
       return new TextDecoder().decode(name);
     }), ["one", "two", "keep"]);
-    for (const path of ["/one", "/two"]) await assert.rejects(fs.stat(path), { code: "ENOENT" });
-    assert.equal(new TextDecoder().decode(await fs.readFile("/sealed/keep")), "preserved");
+    for (const path of ["/one", "/two"]) await assert.rejects(statFusePath(fs, path), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/sealed/keep")), "preserved");
   });
 }
 
 for (const prefix of ["command ", ""]) {
   test(`${prefix}head redirect enforces the finite filesystem operation budget`, async t => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode("first\nsecond\n"));
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 5 } }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("first\nsecond\n"));
+    const shell = new Shell({ fs: fs, limits: { maxFileSystemOperations: 5 } }).use(standardCommands());
     t.after(() => shell.dispose());
     await assert.rejects(shell.exec(`${prefix}head -n 1 /input > /out`), error => error instanceof ShellLimitError && error.limit === "maxFileSystemOperations");
-    assert.equal((await fs.stat("/out")).size, 0);
+    assert.equal((await statFusePath(fs, "/out")).size, 0n);
   });
 }
 
@@ -135,19 +138,19 @@ for (const source of [
   test(`pathname component admission precedes optimized redirect effects: ${source}`, async t => {
     const { shell, fs } = fixture(t, { maxPathnameComponents: 2 });
     shell.use(standardCommands()).use(textProgramCommands());
-    await fs.mkdir("/a/b/c", { recursive: true });
-    await fs.writeFile("/input", new TextEncoder().encode("hello\n"));
+    await mkdirFusePath(fs, "/a/b/c", { recursive: true });
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("hello\n"));
     for (const path of ["/a/b/c/out", "/a/b/c/out0", "/a/b/c/out1"]) {
-      await fs.writeFile(path, new TextEncoder().encode("preserved\n"));
+      await writeFuseFile(fs, path, new TextEncoder().encode("preserved\n"));
     }
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /ENAMETOOLONG/u);
     for (const path of ["/a/b/c/out", "/a/b/c/out0", "/a/b/c/out1"]) {
-      assert.equal(new TextDecoder().decode(await fs.readFile(path)), "preserved\n");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, path)), "preserved\n");
     }
     assert.equal((await shell.exec("echo admitted > /a/out")).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/a/out")), "admitted\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/a/out")), "admitted\n");
   });
 }
 
@@ -163,18 +166,18 @@ test("zero redirect capacity rejects memory output before truncating or creating
   assert.ok(wc);
   commands.register(wc);
   const original = new TextEncoder().encode("preserved output\n");
-  await fs.writeFile("/existing", original);
+  await writeFuseFile(fs, "/existing", original);
 
   await assert.rejects(shell.exec("wc -l > /existing"), redirectLimit);
-  assert.deepEqual(await fs.readFile("/existing"), original);
+  assert.deepEqual(await readFuseFile(fs, "/existing"), original);
   await assert.rejects(shell.exec("wc -l > /created"), redirectLimit);
-  await assert.rejects(fs.stat("/created"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/created"), { code: "ENOENT" });
 });
 
 test("exact redirect capacity counts operations even when the descriptor and target repeat", async t => {
   const { shell, fs } = fixture(t, { maxRedirects: 2 });
-  await fs.writeFile("/input", new Uint8Array());
-  const open = t.mock.method(fs.fuse!, "open");
+  await writeFuseFile(fs, "/input", new Uint8Array());
+  const open = t.mock.method(fs, "open");
   assert.equal((await shell.exec(": 3<input 3<input")).exitCode, 0);
   assert.equal(open.mock.callCount(), 2);
   open.mock.resetCalls();
@@ -200,11 +203,11 @@ for (const command of [":", "", "{ :; }", "(:)", "if true; then :; fi", "while f
 for (const redirects of ["3<$(target) 4<input", ">$(target) >out", "<<<$(target) <<<word"]) {
   test(`over-cap rejection precedes target expansion and redirect IO: ${redirects}`, async t => {
     const { shell, fs, commands } = fixture(t, { maxRedirects: 1 });
-    await fs.writeFile("/input", new Uint8Array());
+    await writeFuseFile(fs, "/input", new Uint8Array());
     let expanded = 0, executed = 0;
     commands.register({ name: "target", async execute({ stdout }) { expanded++; await stdout.write(new TextEncoder().encode("input")); return { exitCode: 0 }; } });
     commands.register({ name: "body", execute() { executed++; return { exitCode: 0 }; } });
-    const open = t.mock.method(fs.fuse!, "open"), create = t.mock.method(fs.fuse!, "create", {}), write = t.mock.method(fs.fuse!, "write", {}), read = t.mock.method(fs.fuse!, "read");
+    const open = t.mock.method(fs, "open"), create = t.mock.method(fs, "create", {}), write = t.mock.method(fs, "write", {}), read = t.mock.method(fs, "read");
     await assert.rejects(shell.exec(`body ${redirects}`), redirectLimit);
     assert.equal(expanded, 0);
     assert.equal(executed, 0);
@@ -242,7 +245,7 @@ test("function-body redirects are admitted on invocation and eval retains the li
 
 test("source and sh command lists inherit redirect admission", async t => {
   const { shell, fs } = fixture(t, { maxRedirects: 1 });
-  await fs.writeFile("/script", new TextEncoder().encode(": 3<&0 3<&0"));
+  await writeFuseFile(fs, "/script", new TextEncoder().encode(": 3<&0 3<&0"));
   await assert.rejects(shell.exec(". /script"), redirectLimit);
   await assert.rejects(shell.exec("sh /script"), redirectLimit);
 });
@@ -275,19 +278,19 @@ test("execution overrides are local and redirect limits reject invalid numeric s
 test("below-cap redirects preserve left-to-right effects and stop after the first failure", async t => {
   const { shell, fs } = fixture(t, { maxRedirects: 3 });
   assert.equal((await shell.exec("say final >first >second")).exitCode, 0);
-  assert.equal((await fs.readFile("/first")).length, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/second")), "final\n");
+  assert.equal((await readFuseFile(fs, "/first")).length, 0);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/second")), "final\n");
   const result = await shell.exec(": >created 3<missing >never");
   assert.equal(result.exitCode, 1);
-  assert.equal((await fs.stat("/created")).type, "file");
-  await assert.rejects(fs.stat("/never"), { code: "ENOENT" });
+  assert.equal((await statFusePath(fs, "/created")).type, "file");
+  await assert.rejects(statFusePath(fs, "/never"), { code: "ENOENT" });
 });
 
 test("below-cap inputs acquire independent handles without reading before consumption", async t => {
   const { shell, fs } = fixture(t, { maxRedirects: 3, maxInputBytes: 8 });
-  await fs.writeFile("/input", new Uint8Array(8));
-  const open = t.mock.method(fs.fuse!, "open");
-  const read = t.mock.method(fs.fuse!, "read");
+  await writeFuseFile(fs, "/input", new Uint8Array(8));
+  const open = t.mock.method(fs, "open");
+  const read = t.mock.method(fs, "read");
   assert.equal((await shell.exec(": 3<input 3<input 3<input")).exitCode, 0);
   assert.equal(open.mock.callCount(), 3);
   assert.equal(read.mock.callCount(), 0);
@@ -299,53 +302,53 @@ test("below-cap inputs acquire independent handles without reading before consum
 
 test("native input acquisition survives nested execution and filesystem overrides", async t => {
   const { shell, fs } = fixture(t, { maxInputBytes: 8 });
-  const override = new MemoryFileSystem();
-  await override.writeFile("/input", new Uint8Array(8));
-  const open = t.mock.method(override.fuse!, "open");
-  const read = t.mock.method(override.fuse!, "read");
+  const override = createMemoryFuseFileSystem();
+  await writeFuseFile(override, "/input", new Uint8Array(8));
+  const open = t.mock.method(override, "open");
+  const read = t.mock.method(override, "read");
   for (const source of [": 3<input", "(: 3<input)", "f() { : 3<input; }; f", "bash -c ': 3<input'", "eval ': 3<input'", ": 3<input | :"]) {
     open.mock.resetCalls();
-    const result = await shell.exec(source, { fs: override.fuse! });
+    const result = await shell.exec(source, { fs: override });
     assert.equal(result.exitCode, 0, `${source}: ${result.stderr}`);
     assert.equal(open.mock.callCount(), 1, source);
     assert.equal(read.mock.callCount(), 0, source);
   }
-  await assert.rejects(fs.stat("/input"), { code: "ENOENT" });
-  assert.equal((await shell.exec(": 3<input", { fs: override.fuse!, limits: { maxInputBytes: 7 } })).exitCode, 0);
+  await assert.rejects(statFusePath(fs, "/input"), { code: "ENOENT" });
+  assert.equal((await shell.exec(": 3<input", { fs: override, limits: { maxInputBytes: 7 } })).exitCode, 0);
 });
 
 test("mounted and direct native inputs stay lazy", async t => {
   const { shell } = fixture(t);
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/input", new Uint8Array(8));
-  const open = t.mock.method(backing.fuse!, "open");
-  const read = t.mock.method(backing.fuse!, "read");
-  const mounted = createMountFileSystem({ root: new MemoryFileSystem(), mounts: { "/data": backing } });
-  assert.equal((await shell.exec(": 3</data/input", { fs: mounted.fuse! })).exitCode, 0);
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/input", new Uint8Array(8));
+  const open = t.mock.method(backing, "open");
+  const read = t.mock.method(backing, "read");
+  const mounted = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/data",core:backing,readOnly:false}]);
+  assert.equal((await shell.exec(": 3</data/input", { fs: mounted })).exitCode, 0);
   assert.equal(open.mock.callCount(), 1);
   assert.equal(read.mock.callCount(), 0);
-  assert.equal((await shell.exec(": 3<input", { fs: backing.fuse! })).exitCode, 0);
+  assert.equal((await shell.exec(": 3<input", { fs: backing })).exitCode, 0);
   assert.equal(open.mock.callCount(), 2);
-  assert.equal((await shell.exec("read -r value </dev/null", { fs: backing.fuse! })).exitCode, 1);
+  assert.equal((await shell.exec("read -r value </dev/null", { fs: backing })).exitCode, 1);
   assert.equal(read.mock.callCount(), 0);
 });
 
 test("input acquisition observes native seekability changes within one execution", async t => {
   const { shell, fs, commands } = fixture(t);
-  await fs.writeFile("/input", new Uint8Array(8));
-  const read = t.mock.method(fs.fuse!, "read");
-  const fileInfo = fs.fuse!.fileInfo!;
+  await writeFuseFile(fs, "/input", new Uint8Array(8));
+  const read = t.mock.method(fs, "read");
+  const fileInfo = fs.fileInfo!;
   const seekable: boolean[] = [];
   commands.register({ name: "inspect-reader", execute(context) {
     seekable.push(typeof context.stdinInput?.seek === "function");
     return { exitCode: 0 };
   } });
   commands.register({ name: "disable-seek", execute() {
-    fs.fuse!.fileInfo = async () => ({ seekable: false });
+    fs.fileInfo = async () => ({ seekable: false });
     return { exitCode: 0 };
   } });
   commands.register({ name: "restore-seek", execute() {
-    fs.fuse!.fileInfo = fileInfo;
+    fs.fileInfo = fileInfo;
     return { exitCode: 0 };
   } });
   const result = await shell.exec("inspect-reader <input; disable-seek; inspect-reader <input; restore-seek; inspect-reader <input");

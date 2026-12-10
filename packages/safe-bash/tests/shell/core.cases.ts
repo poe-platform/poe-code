@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseShell, ShellSyntaxError } from "../../src/shell/index.js";
@@ -38,7 +40,7 @@ for (const [name, separators, value, expected] of [
 
 test("IFS runs retain quoted glob boundaries and array member boundaries", async () => {
   const { shell, fs } = setup({ env: { value: "x y", tail: "*" } });
-  for (const name of ["/*x", "/prefixy", "/y*", "/yz"]) await fs.writeFile(name, new Uint8Array());
+  for (const name of ["/*x", "/prefixy", "/y*", "/yz"]) await writeFuseFile(fs, name, new Uint8Array());
   assert.equal((await shell.exec('args "*"${value}"*"')).stdout, '["*x","y*"]');
   assert.equal((await shell.exec('args "*"${value}${tail}')).stdout, '["*x","y*","yz"]');
   assert.equal((await shell.exec('values=(" a b " "c d" ""); args ${values[@]}')).stdout, '["a","b","c","d"]');
@@ -93,7 +95,7 @@ test("parse whole script including substitutions before any command or redirect"
     const result = await shell.exec(script);
     assert.equal(result.exitCode, 2, script);
     assert.equal(result.stdout, "", script);
-    await assert.rejects(fs.stat("/touched"));
+    await assert.rejects(statFusePath(fs, "/touched"));
   }
   const nested = await setup().shell.exec("say ran; say $(true &&)");
   assert.equal(nested.exitCode, 127);
@@ -107,29 +109,29 @@ test("redirects truncate, append, consume stdin and preserve byte data", async (
   const { shell, fs } = setup();
   assert.equal((await shell.exec("say first > file; say second >> file; pass < file")).stdout, "first\nsecond\n");
   await shell.exec("bytes > binary");
-  assert.deepEqual([...await fs.readFile("/binary")], [0, 255, 195, 169, 128, 10]);
+  assert.deepEqual([...await readFuseFile(fs, "/binary")], [0, 255, 195, 169, 128, 10]);
   assert.deepEqual([...(await shell.exec("pass < binary")).stdoutBytes], [0, 255, 195, 169, 128, 10]);
   await shell.exec("false > file");
-  assert.equal((await fs.readFile("/file")).length, 0);
+  assert.equal((await readFuseFile(fs, "/file")).length, 0);
 });
 
 test("descriptor duplicates are snapshots applied left to right", async () => {
   const { shell, fs } = setup();
   const together = await shell.exec("both > first 2>&1");
   assert.equal(together.stdout + together.stderr, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/first")), "out\nerr\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/first")), "out\nerr\n");
   const separate = await shell.exec("both 2>&1 > second");
   assert.equal(separate.stdout, "err\n");
   assert.equal(separate.stderr, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/second")), "out\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/second")), "out\n");
   assert.equal((await shell.exec("both 3>&1 1>&2 2>&3")).stdout, "err\n");
   assert.equal((await shell.exec("say 2 > spaced")).stdout, "");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/spaced")), "2\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/spaced")), "2\n");
 });
 
 test("cwd, environment and pipeline state isolate across executions", async () => {
   const { shell, fs } = setup({ env: { HOME: "/home", VALUE: "original" } });
-  await fs.mkdir("/home");
+  await mkdirFusePath(fs, "/home");
   assert.equal((await shell.exec('cd; pwd; VALUE=changed; (cd /; VALUE=child; pwd); pwd; say "$VALUE"')).stdout, "/home\n/\n/home\nchanged\n");
   assert.equal((await shell.exec('cd /home | pass; pwd; say "$VALUE"')).stdout, "/\noriginal\n");
   assert.equal((await shell.exec('VALUE=changed; say "$(VALUE=child; say "$VALUE")"; say "$VALUE"')).stdout, "child\nchanged\n");
@@ -158,7 +160,7 @@ test("functions, positional arguments, groups, returns and exits", async () => {
 
 test("pathname expansion respects quotes, hidden entries and missing patterns", async () => {
   const { shell, fs } = setup({ env: { HOME: "/home" } });
-  for (const file of ["/a.txt", "/b.txt", "/.hidden.txt"]) await fs.writeFile(file, new Uint8Array());
+  for (const file of ["/a.txt", "/b.txt", "/.hidden.txt"]) await writeFuseFile(fs, file, new Uint8Array());
   assert.equal((await shell.exec('args *.txt "*.txt" z* [ab].txt')).stdout, '["a.txt","b.txt","*.txt","z*","a.txt","b.txt"]');
   assert.equal((await shell.exec('args ~ ~/file "~"')).stdout, '["/home","/home/file","~"]');
 });

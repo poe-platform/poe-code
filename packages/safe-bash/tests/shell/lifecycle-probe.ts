@@ -1,3 +1,5 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import type { ByteSource } from "../../src/contracts/index.js";
 import { setup } from "./helpers.js";
@@ -92,20 +94,20 @@ if (scenario === "cleanup-abort" || scenario === "cleanup-late-rejection") {
       signal: controller.signal,
       limits: { maxCommands: 1_000_000_000, maxLoopIterations: 1_000_000_000 },
     }), (error) => error === reason);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   } finally {
     clearTimeout(timer);
     await shell.dispose();
   }
 } else if (scenario === "owned-cleanup-abort") {
   const { shell, fs } = setup();
-  await fs.writeFile("/input", new Uint8Array([65]));
+  await writeFuseFile(fs, "/input", new Uint8Array([65]));
   const controller = new AbortController();
   const reason = new Error("cancel owned input cleanup");
   let returns = 0;
   let retired = false;
-  const release = fs.fuse!.release;
-  fs.fuse!.release = async (...args) => {
+  const release = fs.release;
+  fs.release = async (...args) => {
     returns++;
     setTimeout(() => controller.abort(reason), 20);
     await new Promise<void>(resolve => controller.signal.addEventListener("abort", () => resolve(), { once: true }));

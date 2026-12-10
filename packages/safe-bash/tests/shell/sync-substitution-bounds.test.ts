@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createTextProgramCommands } from "../../src/commands/text-programs/index.js";
 import { createEncodingCommands } from "../../src/commands/bytes/encoding/index.js";
@@ -30,7 +30,7 @@ for (const [program, expected] of [['=;p', '3'], ['p;=', '4']]) {
 }
 for (const [original, expected] of cases) for (const source of new Set([original, original.replace("for i in 1 2", "for ((i=1;i<=2;i++))")])) {
   test(source, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createEncodingCommands()]) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createEncodingCommands()]) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stdout, expected);

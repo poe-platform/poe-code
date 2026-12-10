@@ -1,15 +1,18 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../src/core.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/core.js";
 import { bashExecutable, modernBashSkip } from "../helpers/bash-oracle.js";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
 
 for (const options of ["-e", "-e -i dflt -p '> '", "-eiattached", "-i ''", "-re -i ignored"]) {
   test(`read ${options} ignores readline options on piped input`, async t => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`printf 'line\\n' | { read ${options} value; echo "[$value] $?"; }`);
     assert.equal(result.stdout, "[line] 0\n");
@@ -19,7 +22,7 @@ for (const options of ["-e", "-e -i dflt -p '> '", "-eiattached", "-i ''", "-re 
 }
 
 test("read accepts readline prompt helpers with piped input", async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec(`printf 'line\\n' | { read -e x; echo "[$x] $?"; }; printf 'abc\\n' | { read -e -i dflt -p '> ' y; echo "[$y] $?"; }`);
   assert.equal(result.stdout, "[line] 0\n[abc] 0\n");
@@ -108,7 +111,7 @@ for (const option of ["-u0", "-t1"]) {
     test(`read ${option} accepts element destinations: ${destinations}`, async () => {
       const { shell, commands, fs } = setup();
       for (const command of basicCommands()) commands.register(command);
-      await fs.writeFile("/data", Buffer.from("one two\nthree\n"));
+      await writeFuseFile(fs, "/data", Buffer.from("one two\nthree\n"));
       const element = before === "declare -A a" ? "key" : before === "i=0" ? "0" : "1";
       try {
         const source = `${before ? `${before}; ` : ""}{ read ${option} ${destinations}; rc=$?; read rest; printf '%s|%s|%s|%s' "$rc" "\${a[${element}]-unset}" "$rest" "${before === "i=0" ? "$i" : "$first"}"; }`;
@@ -134,7 +137,7 @@ for (const [options, status] of [["", 2], ["-r", 2], ["-u0", 2], ["-t1", 2], ["R
       const { shell, fs, commands } = setup();
       t.after(() => shell.dispose());
       for (const command of basicCommands()) commands.register(command);
-      await fs.writeFile("/data", new TextEncoder().encode(input));
+      await writeFuseFile(fs, "/data", new TextEncoder().encode(input));
       const result = await shell.exec(`readonly REPLY=old; { read ${options}; rc=$?; read rest; printf '%s|%s|%s' "$rc" "$REPLY" "$rest"; exit "$rc"; } </data`);
       assert.equal(result.stdout, `${status}|old|${input.includes("\n") ? "three" : ""}`);
       assert.equal(result.stderr, "shell: line 1: REPLY: readonly variable\n");
@@ -294,9 +297,9 @@ test("default read nonterminal options preserve input on malformed or unsupporte
 });
 
 test("agentCommands default read assigns array fields in a VFS script", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/read.sh", new TextEncoder().encode('read -a a; printf "<%s>" "${a[@]}"'));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/read.sh", new TextEncoder().encode('read -a a; printf "<%s>" "${a[@]}"'));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec("bash /read.sh", { stdin: "a b:c\n" });
     assert.equal(result.stdout, "<a><b:c>");
@@ -374,7 +377,7 @@ for (const [options, status, rest, members, invalidName] of [
       assert.equal(native.status, 0);
       assert.equal(native.stdout, expected);
       assert.equal(native.stderr, diagnostic);
-      await fs.writeFile("/data", new TextEncoder().encode("one two\nthree\n"));
+      await writeFuseFile(fs, "/data", new TextEncoder().encode("one two\nthree\n"));
       const result = await shell.exec(`${source} <data`);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdout, expected);
@@ -416,7 +419,7 @@ test("default read array admits fields within a sufficient finite budget", async
 test("while IFS=: read -r fields work in synchronous ((...)) arithmetic on first and subsequent records", async () => {
   const { shell, fs: vfs } = setup();
   try {
-    await vfs.writeFile("/data.txt", Buffer.from("item_1:1:2\nitem_2:2:4\nitem_3:3:6\n"));
+    await writeFuseFile(vfs, "/data.txt", Buffer.from("item_1:1:2\nitem_2:2:4\nitem_3:3:6\n"));
     const result = await shell.exec("total=0; while IFS=: read -r k v1 v2; do ((total += v1 + v2)); done < /data.txt; args \"$total\"");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
@@ -427,7 +430,7 @@ test("while IFS=: read -r fields work in synchronous ((...)) arithmetic on first
 test("while IFS=, read -r -d \";\" and glob/bracket prefix/suffix trims match bash in tight loops", async () => {
   const { shell, fs: vfs } = setup();
   try {
-    await vfs.writeFile("/delim.txt", Buffer.from("123:alpha:abc,10;456:beta:xyz,20;789:gamma:def,30;"));
+    await writeFuseFile(vfs, "/delim.txt", Buffer.from("123:alpha:abc,10;456:beta:xyz,20;789:gamma:def,30;"));
     const result = await shell.exec(`
       total=0
       acc=""

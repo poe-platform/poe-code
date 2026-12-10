@@ -1,6 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 
@@ -21,9 +24,9 @@ for (const [name, script, stdout] of [
   ["disable enable itself", "enable -n enable; enable test 2>/dev/null; echo $?; builtin enable test 2>/dev/null; echo $?", "127\n1\n"],
 ] as const) {
   test(`enable: ${name}`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(script);
     assert.equal(result.stdout, stdout, result.stderr);
@@ -33,10 +36,10 @@ for (const [name, script, stdout] of [
 }
 
 test("enable: external PATH files take precedence over virtual commands", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/test", new TextEncoder().encode("#!/bin/sh\necho external"), { mode: 0o755 });
-  const shell = new Shell({ fs: fs.fuse!, env: { PATH: "/work:/bin" } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/test", new TextEncoder().encode("#!/bin/sh\necho external"), { mode: 0o755 });
+  const shell = new Shell({ fs: fs, env: { PATH: "/work:/bin" } }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("enable -n test; test x; enable test; test x; echo $?");
   assert.equal(result.stdout, "external\n0\n");
@@ -45,7 +48,7 @@ test("enable: external PATH files take precedence over virtual commands", async 
 });
 
 test("enable: session state persists without affecting other sessions", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const session = shell.createSession();
   assert.equal((await session.exec("enable -n test")).exitCode, 0);
@@ -56,7 +59,7 @@ test("enable: session state persists without affecting other sessions", async co
 
 test("enable: extension builtins can be disabled and restored", async context => {
   let calls = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [{ name: "sample",
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "sample",
     create: () => ({ builtins: [{ name: "sample", execute() { calls++; return 0; } }] }),
   }] }).use(agentCommands());
   context.after(() => shell.dispose());

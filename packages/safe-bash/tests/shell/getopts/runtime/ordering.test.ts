@@ -1,3 +1,5 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { setImmediate } from "node:timers/promises";
@@ -199,7 +201,7 @@ test("late name validation preserves OPTIND/OPTARG and does not execute name syn
   const result = await shell.exec('OPTARG=old; getopts a: "bad[1]" -a value; say "$?:$OPTIND:$OPTARG"; OPTIND=1; getopts a __proto__ -a; say "$__proto__"; OPTIND=1; getopts a "$(say bad-name)" -a; say "$?:$OPTIND"');
   assert.equal(result.stdout, "1:3:value\na\n1:2\n");
   assert.match(result.stderr, /bad\[1\].*not a valid identifier/u);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("readonly result name fails after checked index/argument, including EOF", async () => {

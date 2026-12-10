@@ -1,9 +1,12 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
@@ -25,12 +28,12 @@ const callback: ShellExtension = { name: "origin-callback", create: () => ({ bui
 }] }) };
 
 async function setup(file?: string, extensions: readonly ShellExtension[] = [callback]) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   if (file !== undefined) {
-    await fs.mkdir("/dev/fd", { recursive: true });
-    await fs.writeFile("/dev/fd/3", Buffer.from(file));
+    await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+    await writeFuseFile(fs, "/dev/fd/3", Buffer.from(file));
   }
-  const shell = new Shell({ fs: fs.fuse!, extensions, env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: fs, extensions, env: { LC_ALL: "C" } });
   for (const command of basicCommands()) shell.register(command);
   return shell;
 }

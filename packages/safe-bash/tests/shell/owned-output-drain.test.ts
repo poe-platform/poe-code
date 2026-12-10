@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Budget, resolveLimits } from "../../src/shell/runtime.js";
 import { createOutputOperation, type ByteSink, type CommandContext } from "../../src/contracts/index.js";
 
@@ -14,7 +14,7 @@ function deferred() {
 
 function fixture(observe: (signal: AbortSignal) => void = () => {}) {
   const errors: unknown[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError: error => { errors.push(error); } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), onInternalError: error => { errors.push(error); } });
   shell.commands.register({ name: "writer", async execute(context: CommandContext) {
     let pending: Promise<void> | undefined;
     const destination = context.stdout;

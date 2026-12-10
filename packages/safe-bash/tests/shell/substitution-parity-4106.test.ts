@@ -1,3 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { standardCommands } from "../../src/commands/index.js";
@@ -12,7 +15,7 @@ import { idCommands } from "../../src/commands/id/index.js";
 import { whoamiCommands } from "../../src/commands/whoami/index.js";
 import { fmtCommands } from "../../src/commands/fmt/index.js";
 import { nlCommands } from "../../src/commands/nl/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 for (const entry of [
   { input: "foo/bar\n--bad\n", args: "dirname", status: 123, output: "" },
@@ -25,7 +28,7 @@ for (const entry of [
   const { shell, fs } = setup();
   shell.use(standardCommands());
   try {
-    await fs.writeFile("/names", new TextEncoder().encode(entry.input));
+    await writeFuseFile(fs, "/names", new TextEncoder().encode(entry.input));
     const direct = await shell.exec(`xargs ${entry.args} < /names`);
     assert.equal(direct.exitCode, entry.status);
     const captured = await shell.exec(`v=$(xargs ${entry.args} < /names); r=$?; printf '%s|%s\\n' "$r" "$v"`);
@@ -37,7 +40,7 @@ for (const entry of [
 });
 
 function shell() {
-  return new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "basic", setup(host) {
+  return new Shell({ fs: (createMemoryFuseFileSystem()) }).use({ name: "basic", setup(host) {
     for (const command of [...basicCommands(), ...streamCommands()]) host.commands.register(command);
   } }).use(unameCommands()).use(nprocCommands()).use(hostnameCommands()).use(idCommands()).use(whoamiCommands()).use(fmtCommands()).use(nlCommands());
 }

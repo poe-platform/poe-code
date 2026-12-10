@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { CommandRegistry, toByteSource, writeText } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createRootCancellationLink } from "../../src/shell/cancellation.js";
 import { InvocationScope, invocationScope } from "../../src/shell/cleanup.js";
 import { parseShell } from "../../src/shell/parser.js";
@@ -23,7 +23,7 @@ function fixture(context: TestContext, depth: number, limits: ShellLimits = {}, 
   const admission = Runtime.rootCancellationAdmission(budget);
   const cancellation = createRootCancellationLink({ admission, callerSignal: signal, controls: [{ role: "budget-control", signal: budget.controller.signal }] });
   const commands = new CommandRegistry([{ name: "emit", async execute({ args, stdout }) { await writeText(stdout, `${args.join(" ")}\n`); return { exitCode: 0 }; } }]);
-  const runtime = new Runtime(new MemoryFileSystem().fuse!, commands, [], budget,
+  const runtime = new Runtime(createMemoryFuseFileSystem(), commands, [], budget,
     AbortSignal.any([cancellation.deliverySignal, scope.signal]), undefined, undefined,
     cancellation.deliverySignal, cancellation, cancellationState, undefined, 0, admission.maxDepth);
   const state: State = {

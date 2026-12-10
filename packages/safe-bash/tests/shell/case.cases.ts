@@ -1,3 +1,5 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ShellLimitError } from "../../src/shell/index.js";
@@ -31,7 +33,7 @@ for (const [source, status] of [
     const result = await shell.exec(source);
     assert.equal(result.exitCode, status);
     assert.equal(result.stdout, "");
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 }
 
@@ -43,7 +45,7 @@ test("case subject and patterns share expansion and command budgets", async () =
   await assert.rejects(shell.exec('case x in $(say x)) say bad >marker;; esac', {
     limits: { maxCommands: 1 },
   }), (error) => error instanceof ShellLimitError && error.limit === "maxCommands");
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("adversarial case matching has bounded work before any arm effects", { timeout: 2000 }, async () => {
@@ -52,5 +54,5 @@ test("adversarial case matching has bounded work before any arm effects", { time
     env: { VALUE: "a".repeat(1000), PATTERN: `*${"a".repeat(500)}b` },
     limits: { maxExpansionBytes: 4096 },
   }), (error) => error instanceof ShellLimitError && error.limit === "maxExpansionBytes");
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

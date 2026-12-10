@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { mapfileExtension } from "../../../../src/shell/extensions/mapfile/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -11,7 +11,7 @@ for (const extension of [false, true]) {
     for (const readonly of [false, true]) {
       test(`${command} ${extension ? "extension" : "builtin"} follows chained ${readonly ? "readonly" : "writable"} namerefs`, async context => {
         const shell = new Shell({
-          fs: (createMemoryFileSystem()).fuse!,
+          fs: (createMemoryFuseFileSystem()),
           extensions: [arraysExtension(), ...(extension ? [mapfileExtension()] : [])],
         });
         context.after(() => shell.dispose());

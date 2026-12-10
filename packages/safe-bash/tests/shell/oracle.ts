@@ -1,9 +1,11 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { readFile } from "node:fs/promises";
 import { isDeepStrictEqual } from "node:util";
 import { CommandRegistry, dirname, resolvePath } from "../../src/contracts/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createTextProgramCommands } from "../../src/commands/text-programs/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 interface Fixture {
@@ -22,25 +24,25 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const results: { name: string; tier: string; passed: boolean; differences: Record<string, unknown> }[] = [];
 
-async function snapshot(fs: MemoryFileSystem, directory = "/"): Promise<Record<string, string>> {
+async function snapshot(fs: ReturnType<typeof createMemoryFuseFileSystem>, directory = "/"): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
-  for (const entry of await fs.readdir(directory)) {
-    const path = resolvePath(directory, entry.name);
+  for (const entry of await readFuseDirectory(fs, directory)) {
+    const path = resolvePath(directory, new TextDecoder().decode(entry.name));
     if (entry.type === "directory") Object.assign(files, await snapshot(fs, path));
-    else files[path.slice(1)] = decoder.decode(await fs.readFile(path));
+    else files[path.slice(1)] = decoder.decode(await readFuseFile(fs, path));
   }
   return files;
 }
 
 for (const fixture of corpus.fixtures) {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [name, content] of Object.entries(fixture.initialFiles ?? {})) {
     const path = resolvePath("/", name);
-    await fs.mkdir(dirname(path), { recursive: true });
-    await fs.writeFile(path, encoder.encode(content));
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, encoder.encode(content));
   }
   const commands = new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]);
-  const shell = new Shell({ fs: fs.fuse!, commands });
+  const shell = new Shell({ fs: fs, commands });
   const differences: Record<string, unknown> = {};
   try {
     const result = await shell.exec(fixture.script, {

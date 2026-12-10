@@ -1,3 +1,5 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -25,7 +27,7 @@ test("independent inline source bytes reject before acquiring input", async () =
     await assert.rejects(shell.exec(script, { stdin, limits: { maxSourceBytes: bytes - 1 } }),
       (error) => error instanceof ShellLimitError && error.limit === "maxSourceBytes");
     assert.equal(acquired, 0);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
     assert.equal((await shell.exec(script, { limits: { maxSourceBytes: bytes } })).stdout, "é\n");
   }
 });
@@ -49,6 +51,7 @@ test("active input cancellation during inline substitution has a hard process de
   const code = `
     import assert from 'node:assert/strict';
     import { setup } from './tests/shell/helpers.ts';
+    import { readFuseDirectory } from '@poe-code/safe-fs/runtime-core';
     for (const redirect of ['<<EOF\\n$(read -r value)\\nEOF\\n', '<<<"$(read -r value)"\\n'].flatMap(value => ['pass ' + value, 'V=child pass ' + value])) {
       const { shell, fs } = setup();
       const controller = new AbortController();
@@ -69,7 +72,7 @@ test("active input cancellation during inline substitution has a hard process de
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(reads, 1);
       assert.equal(returned, 1);
-      assert.deepEqual(await fs.readdir('/'), []);
+      assert.deepEqual(await readFuseDirectory(fs, '/'), []);
     }
     console.log('active inline reads cancelled cleanly');
   `;

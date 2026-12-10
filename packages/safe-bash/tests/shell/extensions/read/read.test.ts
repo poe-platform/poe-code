@@ -1,7 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -9,10 +12,10 @@ import { ShellLimitError } from "../../../../src/shell/types.js";
 import { readCases, readErrors, readUsage } from "./cases.js";
 
 function setup(transform?: (context: ShellExtensionContext) => ShellExtensionContext) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const definition = readExtension();
   const failures: unknown[] = [];
-  const shell = new Shell({ fs: fs.fuse!, onInternalError: reason => { failures.push(reason); }, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: fs, onInternalError: reason => { failures.push(reason); }, extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, name: "read_probe", execute: (context: ShellExtensionContext) => builtin.execute(transform?.(context) ?? context) })) };
   } }] });
@@ -34,7 +37,7 @@ for (const command of ["read", "read_probe"]) {
     test(`${command} ${options} preserves associative targets after consuming input`, async context => {
       const { shell, fs } = setup();
       context.after(() => shell.dispose());
-      await fs.writeFile("/input", Buffer.from("one two\nthree\n"));
+      await writeFuseFile(fs, "/input", Buffer.from("one two\nthree\n"));
       const actual = await shell.exec(`declare -A a=([k]=old); { ${command} ${options} -a a; rc=$?; read rest; printf '%s|%s|' "$rc" "$rest"; declare -p a; } </input`);
       assert.equal(actual.exitCode, 0, actual.stderr);
       assert.equal(actual.stdout, '1|three|declare -A a=([k]="old" )\n');
@@ -44,7 +47,7 @@ for (const command of ["read", "read_probe"]) {
     test(`${command} ${options} still replaces indexed targets`, async context => {
       const { shell, fs } = setup();
       context.after(() => shell.dispose());
-      await fs.writeFile("/input", Buffer.from("one two\nthree\n"));
+      await writeFuseFile(fs, "/input", Buffer.from("one two\nthree\n"));
       const actual = await shell.exec(`a=(old stale extra); { ${command} ${options} -a a; rc=$?; read rest; printf '%s|%s|%s|%s' "$rc" "$rest" "\${#a[@]}" "\${a[*]}"; } </input`);
       assert.equal(actual.exitCode, 0, actual.stderr);
       assert.equal(actual.stdout, "0|three|2|one two");
@@ -56,7 +59,7 @@ for (const command of ["read", "read_probe"]) {
 for (const entry of readCases) test(`read leaf: ${entry.name}`, async context => {
   const { shell, fs } = setup();
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Buffer.from(entry.input));
+  await writeFuseFile(fs, "/input", Buffer.from(entry.input));
   const actual = await shell.exec(`{ ${"before" in entry ? entry.before : ""} read_probe ${entry.args}; printf '%s:' "$?"; ${entry.after}; } </input`, { env: { LC_ALL: "C" } });
   assert.equal(actual.exitCode, 0, actual.stderr);
   assert.equal(actual.stdout, entry.output);
@@ -66,7 +69,7 @@ for (const entry of readCases) test(`read leaf: ${entry.name}`, async context =>
 for (const entry of readErrors) test(`read leaf diagnostic: ${entry.args}`, async context => {
   const { shell, fs } = setup();
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Buffer.from("one\n"));
+  await writeFuseFile(fs, "/input", Buffer.from("one\n"));
   const actual = await shell.exec(`read_probe ${entry.args} </input`, { env: { LC_ALL: "C" } });
   assert.equal(actual.exitCode, entry.status);
   assert.equal(actual.stdout, "");
@@ -76,8 +79,8 @@ for (const entry of readErrors) test(`read leaf diagnostic: ${entry.args}`, asyn
 test("read leaf descriptor alias shares cursor through a VFS script", async context => {
   const { shell, fs } = setup();
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Buffer.from("one\ntwo\n"));
-  await fs.writeFile("/script", Buffer.from(`{ read_probe -u3 first; read -r second <&4; printf '<%s><%s>' "$first" "$second"; } 3</input 4<&3`));
+  await writeFuseFile(fs, "/input", Buffer.from("one\ntwo\n"));
+  await writeFuseFile(fs, "/script", Buffer.from(`{ read_probe -u3 first; read -r second <&4; printf '<%s><%s>' "$first" "$second"; } 3</input 4<&3`));
   const actual = await shell.exec("source /script");
   assert.equal(actual.exitCode, 0, actual.stderr);
   assert.equal(actual.stdout, "<one><two>");
@@ -87,7 +90,7 @@ test("read leaf descriptor alias shares cursor through a VFS script", async cont
 test("read replacement is explicit and disabling it preserves collision rejection", async context => {
   const definition = readExtension();
   assert.equal(definition.create().builtins[0]!.replace, true);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create: () => ({ builtins: definition.create().builtins.map(builtin => ({ ...builtin, replace: false })) }) }] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ ...definition, create: () => ({ builtins: definition.create().builtins.map(builtin => ({ ...builtin, replace: false })) }) }] });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("read -a values"), /Extension builtin conflicts with existing builtin: read/u);
 });
@@ -115,7 +118,7 @@ for (const args of ["-t0 value", "-t .01 -a values", "-t+1 value", "-t. value", 
 test("exported indexed promotion uses the generic admitted writer", async context => {
   const { shell, fs } = setup();
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Buffer.from("first second\ntail\n"));
+  await writeFuseFile(fs, "/input", Buffer.from("first second\ntail\n"));
   const actual = await shell.exec(`{ export values=old; read_probe -a values; printf '%s:' "$?"; read -r tail; printf '<%s><%s>' "$values" "$tail"; } </input`);
   assert.equal(actual.stdout, "0:<first><tail>");
   assert.equal(actual.stderr, "");
@@ -124,7 +127,7 @@ test("exported indexed promotion uses the generic admitted writer", async contex
 test("raw invalid UTF-8 array values retain distinct bytes", async context => {
   const { shell, fs } = setup();
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Uint8Array.of(255, 32, 254, 10));
+  await writeFuseFile(fs, "/input", Uint8Array.of(255, 32, 254, 10));
   const actual = await shell.exec(`read_probe -ra values </input; printf '%s' "\${values[@]}"`);
   assert.equal(actual.exitCode, 0, actual.stderr);
   assert.deepEqual(actual.stdoutBytes, Uint8Array.of(255, 254));
@@ -134,7 +137,7 @@ test("raw invalid UTF-8 array values retain distinct bytes", async context => {
 test("raw byte-valued IFS splits without reconstructing display strings", async context => {
   const { shell, fs } = setup();
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Uint8Array.of(254, 255, 253, 10));
+  await writeFuseFile(fs, "/input", Uint8Array.of(254, 255, 253, 10));
   const actual = await shell.exec(`IFS=$'\\xff'; read_probe -ra values </input; printf '<%s>' "\${values[@]}"`);
   assert.equal(actual.exitCode, 0, actual.stderr);
   assert.deepEqual(actual.stdoutBytes, Uint8Array.of(60, 254, 62, 60, 253, 62));
@@ -144,7 +147,7 @@ test("raw byte-valued IFS splits without reconstructing display strings", async 
 test("raw attached delimiter is its original byte, not display text", async context => {
   const { shell, fs } = setup();
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Uint8Array.of(97, 255, 98, 10));
+  await writeFuseFile(fs, "/input", Uint8Array.of(97, 255, 98, 10));
   const actual = await shell.exec(`read_probe -rd$'\\xff' value </input; printf '%s' "$value"`);
   assert.equal(actual.exitCode, 0, actual.stderr);
   assert.equal(actual.stdout, "a");
@@ -156,7 +159,7 @@ test("lookalike provider errors cannot masquerade as an already diagnosed status
   const events: string[] = [];
   let observed: unknown;
   const builtin = readExtension().create().builtins[0]!;
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "read-failure-probe", create: () => ({ builtins: [{ name: "probe", async execute(command) {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "read-failure-probe", create: () => ({ builtins: [{ name: "probe", async execute(command) {
     try { await builtin.execute({ ...command, argumentValues: ["-u3", "value"], input: {
       observe() { throw new Error("Unexpected descriptor observation"); },
       validateOpen(descriptor) { assert.equal(descriptor, 3); events.push("validate:3"); },
@@ -190,7 +193,7 @@ test("shared borrow does not guess unknown external stream provenance", async co
 for (const delta of [0, -1]) test(`raw read diagnostic uses the shared exact output budget delta=${delta}`, async context => {
   const expected = Buffer.concat([Buffer.from("shell: line 1: read: "), Buffer.from([255]), Buffer.from(": invalid timeout specification\n")]);
   const writes: Uint8Array[] = [];
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [readExtension()], limits: { maxOutputBytes: expected.length + delta } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [readExtension()], limits: { maxOutputBytes: expected.length + delta } });
   context.after(() => shell.dispose());
   const execution = shell.exec("read -t $'\\xff' value", { stderr: { async write(bytes) { writes.push(bytes.slice()); } } });
   if (delta === 0) {

@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -32,7 +34,7 @@ for (const command of ["bash /shift.sh", ". /shift.sh"]) {
   test(`${command} reports the script filename and source line`, async context => {
     const { shell, fs } = setup();
     context.after(() => shell.dispose());
-    await fs.writeFile("/shift.sh", new TextEncoder().encode("set -- a b\n\nshift -1"));
+    await writeFuseFile(fs, "/shift.sh", new TextEncoder().encode("set -- a b\n\nshift -1"));
     const result = await shell.exec(command);
     assert.equal(result.stderr, "/shift.sh: line 3: shift: -1: shift count out of range\n");
     assert.equal(result.exitCode, 1);

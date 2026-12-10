@@ -1,7 +1,10 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { streamCommands } from "../../../../src/commands/streams.js";
 import { trapExtension } from "../../../../src/shell/extensions/trap/index.js";
@@ -110,9 +113,9 @@ for (const [name, source, input, nativeBindingOverride] of cases) test(`native E
   const native = { ...captured, stdout: captured.stdout.toString(), stderr: captured.stderr.toString() };
   assert.ifError(native.error);
   assert.equal(native.signal, null);
-  const fs = new MemoryFileSystem();
-  if (input !== undefined) await fs.writeFile("/source", new TextEncoder().encode(input));
-  const shell = new Shell({ fs: fs.fuse!, extensions: [trapExtension()] });
+  const fs = createMemoryFuseFileSystem();
+  if (input !== undefined) await writeFuseFile(fs, "/source", new TextEncoder().encode(input));
+  const shell = new Shell({ fs: fs, extensions: [trapExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source.replaceAll("/dev/stdin", "/source"), { ...(input === undefined ? {} : { stdin: input }) });
@@ -132,8 +135,8 @@ for (const [name, options, pipeline, stdout, stderr, exitCode, actions] of [
   ["lastpipe runs final stage in parent", "-E", "shopt -s lastpipe; true | false", "pipeline=1\n", "err\nerr\n", 0, "recovered\nrecovered\n"],
 ] as const) {
   test(`ERR pipeline side effects: ${name}`, async context => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse!, extensions: [trapExtension()] });
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs, extensions: [trapExtension()] });
     context.after(() => shell.dispose());
     for (const command of [...basicCommands(), ...streamCommands()]) shell.register(command);
     const result = await shell.exec(`
@@ -146,12 +149,12 @@ for (const [name, options, pipeline, stdout, stderr, exitCode, actions] of [
     assert.equal(result.stdout, stdout);
     assert.equal(result.stderr, stderr);
     assert.equal(result.exitCode, exitCode);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/actions")), actions);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/actions")), actions);
   });
 }
 
 test("ERR pipeline handler output does not cause SIGPIPE", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [trapExtension()] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [trapExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(`set -Ee -o pipefail; trap 'echo err >&2; echo trap' ERR; false | true`);
@@ -161,7 +164,7 @@ test("ERR pipeline handler output does not cause SIGPIPE", async context => {
 });
 
 test("default shell supports trap builtin", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("command -v trap")).exitCode, 0);
   assert.equal((await shell.exec("trap '' EXIT")).exitCode, 0);

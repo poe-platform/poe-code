@@ -1,0 +1,246 @@
+{
+  "schemaVersion": 1,
+  "fixtures": [
+    {
+      "file": "extensions/mapfile/arguments.test.ts",
+      "previousSHA256": "5948bb4201f83fbd24d2536ae6df464c3575d6c6c0413ebce10f9a40fcb086a1",
+      "currentSHA256": "f2a5be42fefbc83660b7bd756bc63f3faa6127621535c0c5e0ae6fd5c82b57b7",
+      "replacements": [
+        {
+          "offset": 352,
+          "removed": "import { createMemoryFileSystem } from \"../../../../src/fs/memory/index.js\";\n",
+          "inserted": "import { createMemoryFuseFileSystem } from \"../../../../src/fs/memory/index.js\";\n"
+        },
+        {
+          "offset": 6695,
+          "removed": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n",
+          "inserted": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });\n"
+        }
+      ]
+    },
+    {
+      "file": "extensions/mapfile/behavior.test.ts",
+      "previousSHA256": "431d9320e319546032f3a379e2d6bcd29835c2e374adf3ef80e05297a483a616",
+      "currentSHA256": "b38f6da1321a53b0ba5c8dbaff26effea27b3265502dd19762ea443dfe96552b",
+      "replacements": [
+        {
+          "offset": 0,
+          "removed": "",
+          "inserted": "import { mkdirFusePath, writeFuseFile } from \"@poe-code/safe-fs/runtime-core\";\n\n\n"
+        },
+        {
+          "offset": 256,
+          "removed": "import { createMemoryFileSystem } from \"../../../../src/fs/memory/index.js\";\n",
+          "inserted": "import { createMemoryFuseFileSystem } from \"../../../../src/fs/memory/index.js\";\n"
+        },
+        {
+          "offset": 558,
+          "removed": "  const fs = createMemoryFileSystem();\n  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });\n",
+          "inserted": "  const fs = createMemoryFuseFileSystem();\n  const shell = new Shell({ fs: fs, extensions: [mapfileExtension({ replace: true })] });\n"
+        },
+        {
+          "offset": 3404,
+          "removed": "  await fs.writeFile(\"/input\", Buffer.from(entry.input));\n  await fs.writeFile(\"/script\", Buffer.from(`{ ${entry.source}; } </input`));\n",
+          "inserted": "  await writeFuseFile(fs, \"/input\", Buffer.from(entry.input));\n  await writeFuseFile(fs, \"/script\", Buffer.from(`{ ${entry.source}; } </input`));\n"
+        },
+        {
+          "offset": 4274,
+          "removed": "  await fs.writeFile(\"/input\", Buffer.from(\"one\\ntwo\\nthree\\n\"));\n",
+          "inserted": "  await writeFuseFile(fs, \"/input\", Buffer.from(\"one\\ntwo\\nthree\\n\"));\n"
+        },
+        {
+          "offset": 8305,
+          "removed": "  await fs.mkdir(\"/dev\");\n",
+          "inserted": "  await mkdirFusePath(fs, \"/dev\");\n"
+        }
+      ]
+    },
+    {
+      "file": "extensions/mapfile/review.test.ts",
+      "previousSHA256": "b81d91931f9af21506a734a3e982b64523d1b81123758634c1b7c1e3348a446e",
+      "currentSHA256": "9b5c8c6d833a7c8258d040228ada9b7f2cc1bf6eea952ce242e05a6543cf61db",
+      "replacements": [
+        {
+          "offset": 0,
+          "removed": "",
+          "inserted": "import { mkdirFusePath, writeFuseFile } from \"@poe-code/safe-fs/runtime-core\";\n\n\n"
+        },
+        {
+          "offset": 390,
+          "removed": "import { createMemoryFileSystem } from \"../../../../src/fs/memory/index.js\";\n",
+          "inserted": "import { createMemoryFuseFileSystem } from \"../../../../src/fs/memory/index.js\";\n"
+        },
+        {
+          "offset": 4245,
+          "removed": "  const fs = createMemoryFileSystem();\n  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });\n",
+          "inserted": "  const fs = createMemoryFuseFileSystem();\n  const shell = new Shell({ fs: fs, extensions: [mapfileExtension({ replace: true })] });\n"
+        },
+        {
+          "offset": 13019,
+          "removed": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n",
+          "inserted": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });\n"
+        },
+        {
+          "offset": 14057,
+          "removed": "  const fs = createMemoryFileSystem();\n  await fs.mkdir(\"/dev/fd\", { recursive: true });\n  await fs.writeFile(\"/dev/fd/3\", Buffer.from(definition));\n  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });\n",
+          "inserted": "  const fs = createMemoryFuseFileSystem();\n  await mkdirFusePath(fs, \"/dev/fd\", { recursive: true });\n  await writeFuseFile(fs, \"/dev/fd/3\", Buffer.from(definition));\n  const shell = new Shell({ fs: fs, extensions: [mapfileExtension({ replace: true })] });\n"
+        },
+        {
+          "offset": 15810,
+          "removed": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension], limits: {\n",
+          "inserted": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension], limits: {\n"
+        },
+        {
+          "offset": 17222,
+          "removed": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension], limits: { maxOutputBytes: 1 } });\n",
+          "inserted": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension], limits: { maxOutputBytes: 1 } });\n"
+        },
+        {
+          "offset": 17978,
+          "removed": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n",
+          "inserted": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });\n"
+        },
+        {
+          "offset": 18828,
+          "removed": "  const fs = createMemoryFileSystem();\n  await fs.mkdir(\"/dev/fd\", { recursive: true });\n  await fs.writeFile(\"/dev/fd/3\", Buffer.from(definition));\n  const shell = new Shell({ fs: fs.fuse!, extensions: [mapfileExtension({ replace: true })] });\n",
+          "inserted": "  const fs = createMemoryFuseFileSystem();\n  await mkdirFusePath(fs, \"/dev/fd\", { recursive: true });\n  await writeFuseFile(fs, \"/dev/fd/3\", Buffer.from(definition));\n  const shell = new Shell({ fs: fs, extensions: [mapfileExtension({ replace: true })] });\n"
+        }
+      ]
+    },
+    {
+      "file": "extensions/mapfile/evaluation-exit-review.test.ts",
+      "previousSHA256": "47626e371916c640296d3a4d16875d11aa358d363d91ebf339067a06eba2b97d",
+      "currentSHA256": "47bf404a4f907bd7dcf51d534813a7928040891245982b7ba1c05b62b052353e",
+      "replacements": [
+        {
+          "offset": 138,
+          "removed": "import { createMemoryFileSystem } from \"../../../../src/fs/memory/index.js\";\n",
+          "inserted": "import { createMemoryFuseFileSystem } from \"../../../../src/fs/memory/index.js\";\n"
+        },
+        {
+          "offset": 1563,
+          "removed": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxWallClockMs: 2000 }, extensions: [trapExtension(), {\n",
+          "inserted": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxWallClockMs: 2000 }, extensions: [trapExtension(), {\n"
+        }
+      ]
+    },
+    {
+      "file": "extensions/mapfile/callback-boundary.test.ts",
+      "previousSHA256": "65b0259813da32ef8ba1d2382a7d10ef7a71dab0323781d1eb3015a9b5739a21",
+      "currentSHA256": "713addb62009afcfc2f721ed503a265115236639f7b5d06c14bb07006a0a0ce7",
+      "replacements": [
+        {
+          "offset": 208,
+          "removed": "import { createMemoryFileSystem } from \"../../../../src/fs/memory/index.js\";\n",
+          "inserted": "import { createMemoryFuseFileSystem } from \"../../../../src/fs/memory/index.js\";\n"
+        },
+        {
+          "offset": 1408,
+          "removed": "    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n",
+          "inserted": "    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });\n"
+        },
+        {
+          "offset": 2495,
+          "removed": "    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension] });\n",
+          "inserted": "    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension] });\n"
+        }
+      ]
+    },
+    {
+      "file": "extensions/mapfile/syntax.test.ts",
+      "previousSHA256": "ccd4ac3d709884febbfa7dffdc26f328a41255ebf497240082154d09253f29f7",
+      "currentSHA256": "2f40347f4a67fcc0fef171e4b873bafcb18a701c9c2a9ecc65d8815243b3245b",
+      "replacements": [
+        {
+          "offset": 138,
+          "removed": "import { createMemoryFileSystem } from \"../../../../src/fs/memory/index.js\";\n",
+          "inserted": "import { createMemoryFuseFileSystem } from \"../../../../src/fs/memory/index.js\";\n"
+        },
+        {
+          "offset": 602,
+          "removed": "  const ordinary = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: false })] });\n",
+          "inserted": "  const ordinary = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: false })] });\n"
+        },
+        {
+          "offset": 873,
+          "removed": "  const replacement = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });\n",
+          "inserted": "  const replacement = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });\n"
+        },
+        {
+          "offset": 2885,
+          "removed": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: entry.extensions() });\n",
+          "inserted": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: entry.extensions() });\n"
+        },
+        {
+          "offset": 3528,
+          "removed": "  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });\n",
+          "inserted": "  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });\n"
+        }
+      ]
+    },
+    {
+      "file": "extensions/core/function-diagnostic-origin.test.ts",
+      "previousSHA256": "41aa802da6340f50c7a20426e9d0a1d2481b95fef86638c88c349af7d0f3c591",
+      "currentSHA256": "3432436f9e9aa5303e09a276da9dc4809751b9178861e357ff1fce4facaff352",
+      "replacements": [
+        {
+          "offset": 0,
+          "removed": "",
+          "inserted": "import { mkdirFusePath, writeFuseFile } from \"@poe-code/safe-fs/runtime-core\";\n\n\n"
+        },
+        {
+          "offset": 219,
+          "removed": "import { createMemoryFileSystem } from \"../../../../src/fs/memory/index.js\";\n",
+          "inserted": "import { createMemoryFuseFileSystem } from \"../../../../src/fs/memory/index.js\";\n"
+        },
+        {
+          "offset": 2692,
+          "removed": "  const fs = createMemoryFileSystem();\n",
+          "inserted": "  const fs = createMemoryFuseFileSystem();\n"
+        },
+        {
+          "offset": 2765,
+          "removed": "    await fs.mkdir(\"/dev/fd\", { recursive: true });\n    await fs.writeFile(\"/dev/fd/3\", Buffer.from(source));\n",
+          "inserted": "    await mkdirFusePath(fs, \"/dev/fd\", { recursive: true });\n    await writeFuseFile(fs, \"/dev/fd/3\", Buffer.from(source));\n"
+        },
+        {
+          "offset": 2893,
+          "removed": "  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: \"function-origin-review\", create: () => ({ builtins: [{\n",
+          "inserted": "  const shell = new Shell({ fs: fs, extensions: [{ name: \"function-origin-review\", create: () => ({ builtins: [{\n"
+        }
+      ]
+    },
+    {
+      "file": "extensions/core/function-origin-review.test.ts",
+      "previousSHA256": "2861df5f408af499f27c3853823b1332e4fae5fd7517c7596718b9760c58c79a",
+      "currentSHA256": "2ed912ee25a964f5ff231a5bcbd6597e4bde6f23e00443f41cc37e049ee34303",
+      "replacements": [
+        {
+          "offset": 0,
+          "removed": "",
+          "inserted": "import { mkdirFusePath, writeFuseFile } from \"@poe-code/safe-fs/runtime-core\";\n\n\n"
+        },
+        {
+          "offset": 219,
+          "removed": "import { createMemoryFileSystem } from \"../../../../src/fs/memory/index.js\";\n",
+          "inserted": "import { createMemoryFuseFileSystem } from \"../../../../src/fs/memory/index.js\";\n"
+        },
+        {
+          "offset": 565,
+          "removed": "  const fs = createMemoryFileSystem();\n",
+          "inserted": "  const fs = createMemoryFuseFileSystem();\n"
+        },
+        {
+          "offset": 638,
+          "removed": "    await fs.mkdir(\"/dev/fd\", { recursive: true });\n    await fs.writeFile(\"/dev/fd/3\", Buffer.from(source));\n",
+          "inserted": "    await mkdirFusePath(fs, \"/dev/fd\", { recursive: true });\n    await writeFuseFile(fs, \"/dev/fd/3\", Buffer.from(source));\n"
+        },
+        {
+          "offset": 766,
+          "removed": "  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: \"function-provenance-review\", create: () => ({ builtins: [{\n",
+          "inserted": "  const shell = new Shell({ fs: fs, extensions: [{ name: \"function-provenance-review\", create: () => ({ builtins: [{\n"
+        }
+      ]
+    }
+  ]
+}

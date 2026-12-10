@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem, Shell, standardCommands } from "../../src/index.js";
+import { createMemoryFuseFileSystem, Shell, standardCommands } from "../../src/index.js";
 
 // GNU Bash 5.3, LC_ALL=C; the host Bash may provide older help text.
 const help = [
@@ -52,7 +52,7 @@ for (const [script, exitCode, stdout] of [
   ["printf -v value -- --help; printf %s \"$value\"", 0, "--help"],
 ] as const) {
   test(`printf builtin help: ${script}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(standardCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, exitCode);

@@ -1,49 +1,51 @@
+import { createDeviceFuseFileSystem, mkdirFusePath, openFuseFile, readFuseFile, resolveFuseParent, resolveFusePath, scopeFuseFileSystem, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { createMemoryFileSystem, MemoryFileSystem } from "../../src/fs/memory/index.js";
+import {createMemoryFuseFileSystem} from "../../src/fs/memory/index.js";
 import { agentCommands } from "../../src/index.js";
 import { CommandRegistry, FsError } from "../../src/contracts/index.js";
-import { scopeFuseFileSystem, createDeviceFuseFileSystem, openFuseFile, writeFuseFile, readFuseFile,
-  mkdirFusePath, resolveFusePath, resolveFuseParent, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { createMountFuseFileSystem } from "@poe-code/safe-fs/core";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 
 for (const flag of ["w", "a", "wx", "ax"] as const) {
   test(`creation mask supplies defaults and preserves explicit modes: ${flag}`, async context => {
-    const backing = createMemoryFileSystem();
-    const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o077 });
+    const backing = createMemoryFuseFileSystem();
+    const core = scopeFuseFileSystem(backing, () => {}, new AbortController().signal, { creationMask: 0o077 });
     context.after(() => core.destroy());
     for (const mode of [undefined, 0o640, 0o755]) {
       const options = { flag, ...(mode === undefined ? {} : { mode }) };
       const path = `/file-${mode}`;
       await writeFuseFile(core, path, Uint8Array.of(1), options);
-      assert.equal((await backing.stat(path)).mode & 0o777, mode ?? 0o600);
+      assert.equal((await statFusePath(backing, path)).mode! & 0o777, mode ?? 0o600);
       assert.deepEqual(options, { flag, ...(mode === undefined ? {} : { mode }) });
-      await backing.chmod(path, 0o644);
+      await setattrFusePath(backing, path, { mode: 0o644 });
       if (flag === "wx" || flag === "ax") {
         await assert.rejects(writeFuseFile(core, path, Uint8Array.of(2), options), { code: "EEXIST" });
-        assert.deepEqual(await backing.readFile(path), Uint8Array.of(1));
+        assert.deepEqual(await readFuseFile(backing, path), Uint8Array.of(1));
       } else {
         await writeFuseFile(core, path, Uint8Array.of(2), options);
-        assert.deepEqual(await backing.readFile(path), flag === "a" ? Uint8Array.of(1, 2) : Uint8Array.of(2));
+        assert.deepEqual(await readFuseFile(backing, path), flag === "a" ? Uint8Array.of(1, 2) : Uint8Array.of(2));
       }
-      assert.equal((await backing.stat(path)).mode & 0o777, 0o644);
+      assert.equal((await statFusePath(backing, path)).mode! & 0o777, 0o644);
     }
   });
 }
 
 for (const access of ["read", "write", "readwrite"] as const) {
   test(`noncreating ${access} handles preserve existing file modes`, async context => {
-    const backing = createMemoryFileSystem();
-    await backing.writeFile("/file", Uint8Array.of(1), { mode: 0o644 });
-    const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o077 });
+    const backing = createMemoryFuseFileSystem();
+    await writeFuseFile(backing, "/file", Uint8Array.of(1), { mode: 0o644 });
+    const core = scopeFuseFileSystem(backing, () => {}, new AbortController().signal, { creationMask: 0o077 });
     context.after(() => core.destroy());
     const file = await openFuseFile(core, "/file", { flag: "r", access });
     assert.equal(file.attr.mode! & 0o777, 0o644);
     await file.release();
-    assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(1));
+    assert.deepEqual(await readFuseFile(backing, "/file"), Uint8Array.of(1));
   });
 }
 
@@ -57,12 +59,12 @@ for (const flag of ["w", "wx"] as const) {
     { path: "/dev/null/child", error: "ENOTDIR" },
   ]) {
     test(`scoped creation retains mount and device authority: ${flag}/${row.path}`, async context => {
-      const backing = createMemoryFileSystem();
-      const data = createMemoryFileSystem();
+      const backing = createMemoryFuseFileSystem();
+      const data = createMemoryFuseFileSystem();
       const mounted = createMountFuseFileSystem([
-        { path: "/", core: backing.fuse!, readOnly: false },
-        { path: "/data", core: data.fuse!, readOnly: false },
-        { path: "/readonly", core: createMemoryFileSystem().fuse!, readOnly: true },
+        { path: "/", core: backing, readOnly: false },
+        { path: "/data", core: data, readOnly: false },
+        { path: "/readonly", core: createMemoryFuseFileSystem(), readOnly: true },
       ]);
       const devices = createDeviceFuseFileSystem(mounted);
       const core = scopeFuseFileSystem(devices, () => {}, new AbortController().signal, { creationMask: 0o077 });
@@ -85,11 +87,11 @@ for (const flag of ["r", "w", "wx"] as const) {
   test(`scoped ${flag} acquisition preserves failures and falsey cancellation`, async () => {
     for (const reason of [new FsError("EACCES"), null, false, 0, "", Number.NaN]) {
       for (const preAbort of [false, true]) {
-        const backing = createMemoryFileSystem();
+        const backing = createMemoryFuseFileSystem();
         const controller = new AbortController();
         if (preAbort) controller.abort(reason);
         let creates = 0;
-        const host: FuseFileSystem = { ...backing.fuse!,
+        const host: FuseFileSystem = { ...backing,
           async lookup() {
             assert.equal(preAbort, false, "pre-abort must not reach the backend");
             if (reason instanceof FsError) throw reason;
@@ -104,7 +106,7 @@ for (const flag of ["r", "w", "wx"] as const) {
           : Object.is(error, reason)); }
         finally { await core.destroy(); }
         assert.equal(creates, 0);
-        await assert.rejects(backing.stat("/new"), { code: "ENOENT" });
+        await assert.rejects(statFusePath(backing, "/new"), { code: "ENOENT" });
       }
     }
   });
@@ -112,25 +114,25 @@ for (const flag of ["r", "w", "wx"] as const) {
 
 for (const mode of [0o755, 0o711]) for (const symlink of [false, true]) {
   test(`recursive mkdir preserves existing modes: ${mode.toString(8)}/${symlink}`, async context => {
-    const backing = createMemoryFileSystem();
-    await backing.mkdir("/existing", { mode });
-    if (symlink) await backing.symlink("/existing", "/alias");
-    const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o077 });
+    const backing = createMemoryFuseFileSystem();
+    await mkdirFusePath(backing, "/existing", { mode });
+    if (symlink) await symlinkFusePath(backing, "/existing", "/alias");
+    const core = scopeFuseFileSystem(backing, () => {}, new AbortController().signal, { creationMask: 0o077 });
     context.after(() => core.destroy());
     await mkdirFusePath(core, symlink ? "/alias" : "/existing", { recursive: true, mode: 0o700 });
-    assert.equal((await backing.stat("/existing")).mode & 0o777, mode);
+    assert.equal((await statFusePath(backing, "/existing")).mode! & 0o777, mode);
     await mkdirFusePath(core, "/new/child", { recursive: true, mode: 0o700 });
-    assert.equal((await backing.stat("/new/child")).mode & 0o777, 0o700);
+    assert.equal((await statFusePath(backing, "/new/child")).mode! & 0o777, 0o700);
     await mkdirFusePath(core, "/explicit", { mode: 0o755 });
-    assert.equal((await backing.stat("/explicit")).mode & 0o777, 0o755);
+    assert.equal((await statFusePath(backing, "/explicit")).mode! & 0o777, 0o755);
   });
 }
 
 test("recursive mkdir only treats typed ENOENT as absence", async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   for (const reason of [new FsError("EACCES"), { code: "ENOENT" }]) {
     let creates = 0;
-    const core = scopeFuseFileSystem({ ...backing.fuse!,
+    const core = scopeFuseFileSystem({ ...backing,
       async lookup() { throw reason; },
       async mkdir() { creates++; throw new Error("refused lookup cannot create"); },
     }, () => {}, new AbortController().signal, { creationMask: 0o077 });
@@ -141,11 +143,11 @@ test("recursive mkdir only treats typed ENOENT as absence", async context => {
 });
 
 test("recursive mkdir preserves falsey cancellation after a successful lookup", async () => {
-  const backing = createMemoryFileSystem();
-  await backing.mkdir("/existing", { mode: 0o711 });
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/existing", { mode: 0o711 });
   for (const reason of [null, false, 0, "", Number.NaN]) {
     const controller = new AbortController();
-    const host = backing.fuse!;
+    const host = backing;
     let creates = 0;
     const core = scopeFuseFileSystem({ ...host,
       async lookup(...args) {
@@ -159,28 +161,28 @@ test("recursive mkdir preserves falsey cancellation after a successful lookup", 
       await assert.rejects(mkdirFusePath(core, "/existing", { recursive: true, mode: 0o700 }), error => Object.is(error, reason));
     } finally { await core.destroy(); }
     assert.equal(creates, 0);
-    assert.equal((await backing.stat("/existing")).mode & 0o777, 0o711);
+    assert.equal((await statFusePath(backing, "/existing")).mode! & 0o777, 0o711);
   }
 });
 
 test("creation scopes retain final-symlink acquisition policy without changing existing modes", async context => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/file", Uint8Array.of(1), { mode: 0o644 });
-  await backing.symlink("file", "/alias");
-  const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o077 });
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(1), { mode: 0o644 });
+  await symlinkFusePath(backing, "file", "/alias");
+  const core = scopeFuseFileSystem(backing, () => {}, new AbortController().signal, { creationMask: 0o077 });
   context.after(() => core.destroy());
   await assert.rejects(openFuseFile(core, "/alias", { flag: "w", noFollow: true }), { code: "ELOOP" });
   await assert.rejects(openFuseFile(core, "/alias", { flag: "wx" }), { code: "EEXIST" });
-  assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(1));
+  assert.deepEqual(await readFuseFile(backing, "/file"), Uint8Array.of(1));
   await writeFuseFile(core, "/alias", Uint8Array.of(2));
-  assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(2));
-  assert.equal((await backing.stat("/file")).mode & 0o777, 0o644);
+  assert.deepEqual(await readFuseFile(backing, "/file"), Uint8Array.of(2));
+  assert.equal((await statFusePath(backing, "/file")).mode! & 0o777, 0o644);
 });
 
 test("nested creation scopes preserve revision authority and caller cancellation", async context => {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/file", Uint8Array.of(1));
-  const outer = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: 0o022 });
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(1));
+  const outer = scopeFuseFileSystem(backing, () => {}, new AbortController().signal, { creationMask: 0o022 });
   const inner = scopeFuseFileSystem(outer, () => {}, new AbortController().signal, { creationMask: 0o077 });
   context.after(async () => { await inner.destroy(); await outer.destroy(); });
   const before = await resolveFusePath(inner, "/file");
@@ -188,7 +190,7 @@ test("nested creation scopes preserve revision authority and caller cancellation
     { expected: before.attr.revision!, mode: before.attr.mode! & 0o7777 });
   await inner.forget(updated.ino, 1);
   await before.forget();
-  assert.deepEqual(await backing.readFile("/file"), Uint8Array.of(2));
+  assert.deepEqual(await readFuseFile(backing, "/file"), Uint8Array.of(2));
   await assert.rejects(inner.publish!(inner.root, encode("file"), (async function* () { yield Uint8Array.of(3); })(),
     { expected: before.attr.revision! }), { code: "EAGAIN" });
   for (const reason of [null, false, 0, "", NaN]) {
@@ -201,20 +203,20 @@ test("nested creation scopes preserve revision authority and caller cancellation
 import { spawnSync } from "node:child_process";
 
 test("umask masks new files, directories and redirects without changing existing modes", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   const result = await shell.exec("umask 077; touch file; mkdir dir; echo hi >redirect; echo hi >>append; umask");
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0077\n");
-  for (const path of ["/file", "/redirect", "/append"]) assert.equal((await fs.stat(path)).mode & 0o777, 0o600);
-  assert.equal((await fs.stat("/dir")).mode & 0o777, 0o700);
-  await fs.chmod("/file", 0o644);
+  for (const path of ["/file", "/redirect", "/append"]) assert.equal((await statFusePath(fs, path)).mode! & 0o777, 0o600);
+  assert.equal((await statFusePath(fs, "/dir")).mode! & 0o777, 0o700);
+  await setattrFusePath(fs, "/file", { mode: 0o644 });
   await shell.exec("umask 077; echo changed >file");
-  assert.equal((await fs.stat("/file")).mode & 0o777, 0o644);
+  assert.equal((await statFusePath(fs, "/file")).mode! & 0o777, 0o644);
 });
 
 test("umask is inherited by children and isolated between executions", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const result = await shell.exec("umask 077; (umask; umask 022); umask; sh -c 'umask'; echo \"$(umask)\"");
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0077\n0077\n0077\n0077\n");
@@ -222,7 +224,7 @@ test("umask is inherited by children and isolated between executions", async () 
 });
 
 test("umask supports symbolic modes and reusable output, and rejects invalid input", async () => {
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const result = await shell.exec("umask 077; umask -S; umask -p; umask u=rwx,g=rx,o=; umask");
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "u=rwx,g=,o=\numask 0077\n0027\n");
@@ -235,38 +237,38 @@ for (const [commands, mask, fileMode, directoryMode] of [
   ["umask g=u; umask o=g", "0000", 0o666, 0o777],
 ] as const) {
   test(`umask copies permissions from the start of each invocation: ${commands}`, async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     const result = await shell.exec(`umask 077; ${commands}; echo status:$?; umask; : > f; mkdir d`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, `status:0\n${mask}\n`);
-    assert.equal((await fs.stat("/f")).mode & 0o777, fileMode);
-    assert.equal((await fs.stat("/d")).mode & 0o777, directoryMode);
+    assert.equal((await statFusePath(fs, "/f")).mode! & 0o777, fileMode);
+    assert.equal((await statFusePath(fs, "/d")).mode! & 0o777, directoryMode);
   });
 }
 
 test("literal command invocation inherits the mask without affecting concurrent executions", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry();
   commands.register({ name: "child", async execute(context) {
     return context.invoke!("sh", ["-c", "touch child-file; umask 022"]);
   } });
-  const shell = new Shell({ fs: fs.fuse!, commands }).use(agentCommands());
+  const shell = new Shell({ fs: fs, commands }).use(agentCommands());
   const results = await Promise.all([
     shell.exec("umask 077; child; touch private-file; umask"),
     shell.exec("umask 002; touch shared-file; umask"),
   ]);
   assert.deepEqual(results.map(result => result.stderr), ["", ""]);
   assert.deepEqual(results.map(result => result.stdout), ["0077\n", "0002\n"]);
-  for (const path of ["/child-file", "/private-file"]) assert.equal((await fs.stat(path)).mode & 0o777, 0o600);
-  assert.equal((await fs.stat("/shared-file")).mode & 0o777, 0o664);
+  for (const path of ["/child-file", "/private-file"]) assert.equal((await statFusePath(fs, path)).mode! & 0o777, 0o600);
+  assert.equal((await statFusePath(fs, "/shared-file")).mode! & 0o777, 0o664);
 });
 
 test("umask controls new files, directories and redirections without changing existing modes", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/existing", new Uint8Array(), { mode: 0o640 });
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/existing", new Uint8Array(), { mode: 0o640 });
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec("umask 077; umask; touch created; mkdir directory; echo data > redirected; echo more >> appended; echo replace > existing; stat -c %a created directory redirected appended existing");
     assert.equal(result.stderr, "");
@@ -276,8 +278,8 @@ test("umask controls new files, directories and redirections without changing ex
 });
 
 test("umask is inherited by children and reset between concurrent invocations", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec("umask 077; (umask 027; umask); echo $(umask); bash -c 'umask; umask 002'; umask; umask 002 | cat; umask; f() { umask 007; }; f; umask");
     assert.equal(result.stderr, "");
@@ -285,13 +287,13 @@ test("umask is inherited by children and reset between concurrent invocations", 
     const results = await Promise.all([shell.exec("umask 077; touch private; umask"), shell.exec("umask; touch normal")]);
     assert.deepEqual(results.map(result => result.stdout), ["0077\n", "0022\n"]);
     assert.deepEqual(results.map(result => result.stderr), ["", ""]);
-    assert.equal((await fs.stat("/private")).mode & 0o777, 0o600);
-    assert.equal((await fs.stat("/normal")).mode & 0o777, 0o644);
+    assert.equal((await statFusePath(fs, "/private")).mode! & 0o777, 0o600);
+    assert.equal((await statFusePath(fs, "/normal")).mode! & 0o777, 0o644);
   } finally { await shell.dispose(); }
 });
 
 test("umask supports symbolic forms and printable output; invalid masks preserve state", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
   try {
     const result = await shell.exec("umask 077; umask -S; umask -p; umask u=rwx,g=rx,o=; umask; umask g+w,o+r; umask; umask 089; echo $?; umask");
     assert.equal(result.stdout, "u=rwx,g=,o=\numask 0077\n0027\n0003\n1\n0003\n");
@@ -307,21 +309,21 @@ for (const row of [
   { initial: "777", mask: "0777", file: 0o000, directory: 0o000 },
 ]) {
   test(`umask a+X accepts conditional execute with initial mask ${row.initial}`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(`umask ${row.initial}; umask a+X; echo status:$?; umask; : > f; mkdir d`);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, `status:0\n${row.mask}\n`);
-      assert.equal((await fs.stat("/f")).mode & 0o777, row.file);
-      assert.equal((await fs.stat("/d")).mode & 0o777, row.directory);
+      assert.equal((await statFusePath(fs, "/f")).mode! & 0o777, row.file);
+      assert.equal((await statFusePath(fs, "/d")).mode! & 0o777, row.directory);
     } finally { await shell.dispose(); }
   });
 }
 
 test("umask conditional execute uses permissions before the entire symbolic expression", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
   try {
     for (const [initial, operand, expected] of [
       ["077", "a-X", "0177"],
@@ -356,21 +358,21 @@ for (const row of [
   { operand: "u-st+rx,g+st+r,o=st", mask: "0037", file: 0o640, directory: 0o740 },
 ]) {
   test(`umask accepts symbolic special bits in ${row.operand} under errexit`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(`set -e; umask 077; umask ${row.operand}; echo status:$?; umask; : > f; mkdir d`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, `status:0\n${row.mask}\n`);
-      assert.equal((await fs.stat("/f")).mode & 0o7777, row.file);
-      assert.equal((await fs.stat("/d")).mode & 0o7777, row.directory);
+      assert.equal((await statFusePath(fs, "/f")).mode! & 0o7777, row.file);
+      assert.equal((await statFusePath(fs, "/d")).mode! & 0o7777, row.directory);
     } finally { await shell.dispose(); }
   });
 }
 
 test("umask rejects invalid permissions after special bits without changing the mask", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
   try {
     const result = await shell.exec('umask 077; umask a+r,a+stq; status=$?; umask; exit "$status"');
     assert.equal(result.exitCode, 1);
@@ -380,7 +382,7 @@ test("umask rejects invalid permissions after special bits without changing the 
 });
 
 test("umask output and symbolic operations agree with Bash", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
   try {
     for (const source of [
       "umask 022; umask; umask -S; umask -p; umask -pS",
@@ -415,7 +417,7 @@ for (const row of [
   { operand: "777777777777777777777777777777777777777777777777777777777777777", mask: "0022", status: 1 },
 ]) {
   test(`numeric umask ${row.operand} enforces the permission-bit range and preserves prior state`, async () => {
-    const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() });
     try {
       const result = await shell.exec(`umask 022; umask ${row.operand}; status=$?; umask; exit "$status"`);
       assert.equal(result.exitCode, row.status);
@@ -426,8 +428,8 @@ for (const row of [
 }
 
 test("nested SDK invocations inherit masks without changing the caller", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   shell.commands.register({ name: "child", async execute(context) {
     assert.ok(context.invoke);
     await context.invoke("touch", ["nested"]);
@@ -437,7 +439,7 @@ test("nested SDK invocations inherit masks without changing the caller", async (
     const result = await shell.exec("umask 077; child; umask");
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "0077\n");
-    assert.equal((await fs.stat("/nested")).mode & 0o777, 0o600);
+    assert.equal((await statFusePath(fs, "/nested")).mode! & 0o777, 0o600);
   } finally { await shell.dispose(); }
 });
 
@@ -455,21 +457,21 @@ for (const [operand, mask, fileMode, directoryMode] of [
   ["g+ou", "0007", 0o660, 0o770],
 ] as const) {
   test(`umask uses the last permission copy source: ${operand}`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(`umask 077; umask ${operand}; echo status:$?; umask; : > f; mkdir d`);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, `status:0\n${mask}\n`);
-      assert.equal((await fs.stat("/f")).mode & 0o777, fileMode);
-      assert.equal((await fs.stat("/d")).mode & 0o777, directoryMode);
+      assert.equal((await statFusePath(fs, "/f")).mode! & 0o777, fileMode);
+      assert.equal((await statFusePath(fs, "/d")).mode! & 0o777, directoryMode);
     } finally { await shell.dispose(); }
   });
 }
 
 test("umask retains symbolic permission copies and multiple operations", async () => {
-  const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
   try {
     const result = await shell.exec("umask 027; umask u=g,g=o,o=u; umask; umask u+rw-w+rx,g=r; umask");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -479,9 +481,9 @@ test("umask retains symbolic permission copies and multiple operations", async (
 });
 
 test("chmod, mktemp, truncate, and mkdir -m honor shell umask and symbolic modes", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     const r1 = await shell.exec("mkdir -m u=rwx,go=rx symdir && stat -c %a symdir");
     assert.equal(r1.exitCode, 0, r1.stderr);
@@ -514,23 +516,23 @@ test("chmod, mktemp, truncate, and mkdir -m honor shell umask and symbolic modes
 
 for (const mask of [0o077, 0o027, 0o002]) {
   test(`conditional publication applies default mask ${mask.toString(8)} and preserves explicit modes`, async context => {
-    const backing = createMemoryFileSystem();
-    const core = scopeFuseFileSystem(backing.fuse!, () => {}, new AbortController().signal, { creationMask: mask });
+    const backing = createMemoryFuseFileSystem();
+    const core = scopeFuseFileSystem(backing, () => {}, new AbortController().signal, { creationMask: mask });
     context.after(() => core.destroy());
     const created = await core.publish!(core.root, encode("new"), (async function* () { yield Uint8Array.of(1); })(), { expected: null });
     assert.equal(created.attr.mode! & 0o777, 0o666 & ~mask);
     await core.forget(created.ino, 1);
-    await backing.chmod("/new", 0o640);
+    await setattrFusePath(backing, "/new", { mode: 0o640 });
     const existing = await core.lookup(core.root, encode("new"));
     const updated = await core.publish!(core.root, encode("new"), (async function* () { yield Uint8Array.of(2); })(),
       { expected: existing.attr.revision!, mode: existing.attr.mode! & 0o7777 });
     await core.forget(updated.ino, 1);
     await core.forget(existing.ino, 1);
-    assert.equal((await backing.stat("/new")).mode & 0o777, 0o640);
-    assert.deepEqual(await backing.readFile("/new"), Uint8Array.of(2));
+    assert.equal((await statFusePath(backing, "/new")).mode! & 0o777, 0o640);
+    assert.deepEqual(await readFuseFile(backing, "/new"), Uint8Array.of(2));
     await assert.rejects(core.publish!(core.root, encode("new"), (async function* () { yield Uint8Array.of(3); })(),
       { expected: existing.attr.revision! }), { code: "EAGAIN" });
-    assert.deepEqual(await backing.readFile("/new"), Uint8Array.of(2));
+    assert.deepEqual(await readFuseFile(backing, "/new"), Uint8Array.of(2));
     const explicit = await core.publish!(core.root, encode("explicit"), (async function* () { yield Uint8Array.of(1); })(),
       { expected: null, mode: 0o644 });
     assert.equal(explicit.attr.mode! & 0o777, 0o644);
@@ -539,10 +541,10 @@ for (const mask of [0o077, 0o027, 0o002]) {
 }
 
 test("custom commands apply shell umask to conditional publication on mounted filesystems", async context => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const mounted = createMountFuseFileSystem([
-    { path: "/", core: createMemoryFileSystem().fuse!, readOnly: false },
-    { path: "/data", core: backing.fuse!, readOnly: false },
+    { path: "/", core: createMemoryFuseFileSystem(), readOnly: false },
+    { path: "/data", core: backing, readOnly: false },
   ]);
   const shell = new Shell({ fs: mounted });
   context.after(async () => { await shell.dispose(); await mounted.destroy(); });
@@ -556,5 +558,5 @@ test("custom commands apply shell umask to conditional publication on mounted fi
   } });
   const result = await shell.exec("umask 077; conditional-writer");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await backing.stat("/new")).mode & 0o777, 0o600);
+  assert.equal((await statFusePath(backing, "/new")).mode! & 0o777, 0o600);
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
@@ -29,7 +29,7 @@ const cases = [
 ] as const;
 
 for (const [source, stdout] of cases) test(`indexed array compatibility: ${source}`, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source);
@@ -49,7 +49,7 @@ for (const source of [
   'a=(x y); printf "%s" "${#a[4294967296]}"',
   'a=(x y); printf "%s" "${a[@]:0:-1}"',
 ]) test(`indexed array compatibility keeps bounds: ${source}`, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(source);
@@ -57,7 +57,7 @@ for (const source of [
 });
 
 test("an out-of-bounds negative read diagnoses the subscript without failing printf", async context => {
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec('a=(x y); printf "%s" "${a[-3]}"');
@@ -67,7 +67,7 @@ test("an out-of-bounds negative read diagnoses the subscript without failing pri
 });
 
 test("indexed slices preserve raw bytes and empty members", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [arraysExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec('a=(skip $\'\\xff\' "" end); printf "<%s>" "${a[@]:1:2}"');
@@ -76,7 +76,7 @@ test("indexed slices preserve raw bytes and empty members", async context => {
 });
 
 for (const extensions of [[], [arraysExtension()]]) test(`relative indexed reads and writes in ${extensions.length ? "extension" : "default"} profile`, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec('a=(x y); a[-1]=z; printf "%s:%s" "${a[1-1]}" "${a[-1]}"');

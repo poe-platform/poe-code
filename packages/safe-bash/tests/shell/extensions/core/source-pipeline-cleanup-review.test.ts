@@ -1,10 +1,13 @@
+import { createDeviceFuseFileSystem, type FuseFileSystem, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { streamCommands } from "../../../../src/commands/streams.js";
 import { FsError } from "../../../../src/contracts/errors.js";
-import { createDeviceFuseFileSystem, type FuseFileSystem, type FuseInode } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 function deferred() {
@@ -28,13 +31,13 @@ function setup(fs: FuseFileSystem) {
 }
 
 async function trackedInput(options: { read?: () => Promise<void>; close?: (path: string) => Promise<void> } = {}) {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", new Uint8Array());
-  await memory.writeFile("/unused", new Uint8Array());
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", new Uint8Array());
+  await writeFuseFile(memory, "/unused", new Uint8Array());
   const opened: string[] = [];
   const closed: string[] = [];
   const reads: string[] = [];
-  const core = memory.fuse!;
+  const core = memory;
   const names = new Map<FuseInode, string>();
   const fs = intercept(core, {
     async lookup(...args) { const entry = await core.lookup(...args); names.set(entry.ino, `/${new TextDecoder().decode(args[1])}`); return entry; },
@@ -65,10 +68,10 @@ const pipelines = [
 
 for (const pipeline of pipelines) for (const pipefail of [false, true]) for (const scriptFile of [false, true]) {
   test(`pipeline cleanup review: ${scriptFile ? "VFS script" : "direct"}, pipefail=${pipefail}, ${pipeline}`, { timeout: 2500 }, async context => {
-    const memory = createMemoryFileSystem();
-    const fs = createDeviceFuseFileSystem(memory.fuse!);
+    const memory = createMemoryFuseFileSystem();
+    const fs = createDeviceFuseFileSystem(memory);
     const source = `${pipefail ? "set -o pipefail; " : ""}${pipeline}`;
-    await memory.writeFile("/pipeline.sh", Buffer.from(source));
+    await writeFuseFile(memory, "/pipeline.sh", Buffer.from(source));
     const shell = setup(fs);
     context.after(() => shell.dispose());
     const result = await shell.exec(scriptFile ? "bash /pipeline.sh" : source);
@@ -81,7 +84,7 @@ for (const pipeline of pipelines) for (const pipefail of [false, true]) for (con
 }
 
 for (const pipefail of [false, true]) test(`pipeline cleanup review: PIPESTATUS survives handled cancellation, pipefail=${pipefail}`, { timeout: 2500 }, async context => {
-  const fs = createDeviceFuseFileSystem(createMemoryFileSystem().fuse!);
+  const fs = createDeviceFuseFileSystem(createMemoryFuseFileSystem());
   const shell = setup(fs);
   context.after(() => shell.dispose());
   const result = await shell.exec(`${pipefail ? "set -o pipefail; " : ""}cat </dev/zero | head -c 32; printf 'status:%s vector:%s,%s\\n' "$?" "\${PIPESTATUS[0]}" "\${PIPESTATUS[1]}"`);
@@ -92,10 +95,10 @@ for (const pipefail of [false, true]) test(`pipeline cleanup review: PIPESTATUS 
 
 for (const failure of [new FsError("EPIPE", { syscall: "close" }), new FsError("EIO", { syscall: "close" }), false]) {
   test(`pipeline cleanup review: genuine uncancelled adapter close failure is not normalized (${String(failure)})`, { timeout: 2500 }, async context => {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/input", new Uint8Array());
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/input", new Uint8Array());
     let closes = 0;
-    const fs = intercept(memory.fuse!, { async release(...args) { closes++; await memory.fuse!.release(...args); throw failure; } });
+    const fs = intercept(memory, { async release(...args) { closes++; await memory.release(...args); throw failure; } });
     const shell = setup(fs);
     context.after(() => shell.dispose());
     await assert.rejects(shell.exec(": 3</input | head -c 0"), error => Object.is(error, failure));
@@ -180,14 +183,14 @@ for (const identical of [false, true]) test(`pipeline cleanup review: separate p
 });
 
 for (const failure of [false, new FsError("EIO", { syscall: "return" })]) test(`pipeline cleanup review: native stream teardown failure survives consumer closure (${String(failure)})`, { timeout: 2500 }, async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", new Uint8Array());
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", new Uint8Array());
   let returned = 0;
-  const fs = intercept(memory.fuse!, {
+  const fs = intercept(memory, {
     async fileInfo() { return { seekable: false }; },
     async probeRead() { return "unknown"; },
     async read(_ino, _handle, _offset, size) { return new Uint8Array(size); },
-    async release(...args) { returned++; await memory.fuse!.release(...args); throw failure; },
+    async release(...args) { returned++; await memory.release(...args); throw failure; },
   });
   const shell = setup(fs);
   context.after(() => shell.dispose());

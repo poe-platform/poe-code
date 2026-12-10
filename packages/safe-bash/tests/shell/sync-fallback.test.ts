@@ -101,7 +101,7 @@ test("portable loops honor timer cancellation without Node globals", async conte
   const { api } = await portableRuntime('export * from "./packages/safe-bash/src/core.ts";');
   for (const kind of ["while", "until"] as const) {
     await context.test(kind, async context => {
-      const shell = new api.Shell({ fs: (new api.MemoryFileSystem()).fuse! }).use(api.agentCommands());
+      const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) }).use(api.agentCommands());
       context.after(() => shell.dispose());
       const controller = new AbortController();
       const reason = new Error("portable timer cancellation");

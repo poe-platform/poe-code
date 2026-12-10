@@ -1,11 +1,14 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { setup } from "./helpers.js";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
 test("unquoted alternate operands retain quoted arguments in commands, loops and functions", async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec('set -- "a b" c; printf \'<%s>\' ${1+"$@"}; echo; for x in ${1+"$@"}; do echo "[$x]"; done; f(){ echo $#; }; f ${1+"$@"}; v=1; f ${v:+"x y" z}');
   assert.equal(result.exitCode, 0, result.stderr);
@@ -123,7 +126,7 @@ for (const [prefix, word, expected, argumentsSource = "a b"] of [
 test("unquoted positional fallback protects glob characters with colon IFS", async t => {
   const { shell, fs } = setup();
   t.after(() => shell.dispose());
-  await fs.writeFile("/match", new Uint8Array());
+  await writeFuseFile(fs, "/match", new Uint8Array());
   const result = await shell.exec('IFS=:; set -- "*"; args ${v:-$@}');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -147,7 +150,7 @@ for (const word of ['"$@""$@"', '"$@$@"', '"${@}${@}"', '"$@""$@""$@"']) {
   test(`empty adjacent positional expansions disappear: ${word}`, async () => {
     const { shell, fs } = setup();
     try {
-      await fs.writeFile("/case.sh", new TextEncoder().encode(`set -- First Second; shift 2; args ${word}`));
+      await writeFuseFile(fs, "/case.sh", new TextEncoder().encode(`set -- First Second; shift 2; args ${word}`));
       for (const command of ["sh", "bash"]) {
         const result = await shell.exec(`${command} /case.sh`);
         assert.equal(result.exitCode, 0, result.stderr);

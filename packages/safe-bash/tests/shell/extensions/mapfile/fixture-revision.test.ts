@@ -1,3 +1,4 @@
+import { reconstructPreFuseFixture } from "../../fuse-fixture-revision.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -6,7 +7,7 @@ import { verifyMapfileFixtureRevision } from "./fixture-revision.js";
 
 const referenceSHA256 = "8b36b77a1a9e1d922dc7c69976c33da779a275251341bc5c8a96a532f48b3e6f";
 const fixture = { file: "review.test.ts", sha256: "c7945003e742e9062875ae64e8c3dfba73616bae71e0f7323419f30c4eb9e0e3" };
-const current = readFileSync(new URL("./review.test.ts", import.meta.url));
+const current = reconstructPreFuseFixture("extensions/mapfile/review.test.ts", readFileSync(new URL("./review.test.ts", import.meta.url)));
 const receipt = readFileSync(new URL("./fixture-revision.json", import.meta.url));
 const observerInsertion = '      observe() { throw new Error("Mapfile must not acquire a descriptor observer"); },\n';
 const referenceInsertion = '      async prepareReference() { throw new Error("unexpected reference binding"); },\n';
@@ -34,7 +35,7 @@ const expectedRevision = {
   ],
 };
 const syntaxFixture = { file: "syntax.test.ts", sha256: "0d4163923fced16800c991e8ba5d3079cd9262019801139f8e94aef32d5e5911" };
-const syntaxCurrent = readFileSync(new URL("./syntax.test.ts", import.meta.url));
+const syntaxCurrent = reconstructPreFuseFixture("extensions/mapfile/syntax.test.ts", readFileSync(new URL("./syntax.test.ts", import.meta.url)));
 const syntaxRevision = {
   fixture: syntaxFixture.file,
   originalSHA256: syntaxFixture.sha256,
@@ -81,7 +82,7 @@ test("replacement revision admits only six exact fixture updates with bounded re
     ["evaluation-exit-review.test.ts", 1], ["callback-boundary.test.ts", 3], ["syntax.test.ts", 8],
   ]);
   for (const revision of replacementReceipt.revisions) {
-    const bytes = readFileSync(new URL(revision.fixture, import.meta.url));
+    const bytes = reconstructPreFuseFixture(`extensions/mapfile/${revision.fixture}`, readFileSync(new URL(revision.fixture, import.meta.url)));
     const historical = predecessorBytes(revision.fixture, bytes);
     assert.equal(createHash("sha256").update(bytes).digest("hex"), revision.currentSHA256);
     assert.equal(createHash("sha256").update(historical).digest("hex"), revision.previousSHA256);

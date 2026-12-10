@@ -1,3 +1,5 @@
+import { readFuseDirectory, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseShellUnit } from "../../src/shell/parser.js";
@@ -86,7 +88,7 @@ for (const [source, exitCode] of [
     assert.notEqual(result.stderr, "");
     assert.equal(acquired, 0);
     assert.equal(invoked, 0);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 }
 
@@ -99,15 +101,15 @@ test("#614 successive units retain locale changes and earlier effects", async co
   const result = await shell.exec(": >before\nvalue=$(true |); : >after");
   assert.equal(result.exitCode, 127);
   assert.equal(result.stderr, "shell: -c: line 2: syntax error near unexpected token `)'\nshell: -c: line 2: `value=$(true |); : >after'\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["before"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["before"]);
 });
 
 for (const invocation of ["bash /program", "sh /program", "./program"]) {
   test(`#835 ${invocation} stops parsing after exit`, async context => {
     const { shell, fs } = setup();
     context.after(() => shell.dispose());
-    await fs.writeFile("/program", new TextEncoder().encode("#!/bin/bash\nsay done\nexit 7\n(((\n"));
-    await fs.chmod("/program", 0o755);
+    await writeFuseFile(fs, "/program", new TextEncoder().encode("#!/bin/bash\nsay done\nexit 7\n(((\n"));
+    await setattrFusePath(fs, "/program", {mode:0o755});
     const result = await shell.exec(invocation);
     assert.equal(result.stdout, "done\n");
     assert.equal(result.stderr, "");
@@ -117,20 +119,20 @@ for (const invocation of ["bash /program", "sh /program", "./program"]) {
   test(`#835 ${invocation} preserves effects before a syntax error`, async context => {
     const { shell, fs } = setup();
     context.after(() => shell.dispose());
-    await fs.writeFile("/program", new TextEncoder().encode("#!/bin/bash\nsay before; : >before\n)\n: >after\n"));
-    await fs.chmod("/program", 0o755);
+    await writeFuseFile(fs, "/program", new TextEncoder().encode("#!/bin/bash\nsay before; : >before\n)\n: >after\n"));
+    await setattrFusePath(fs, "/program", {mode:0o755});
     const result = await shell.exec(invocation);
     assert.equal(result.stdout, "before\n");
     assert.equal(result.exitCode, 2);
     assert.ok(result.stderr.startsWith(`${invocation === "./program" ? "./program" : "/program"}: line 3: syntax error:`), result.stderr);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["before", "program"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["before", "program"]);
   });
 
   test(`#835 ${invocation} parses each unit with the current child locale`, async context => {
     const { shell, fs } = setup({ env: { LC_ALL: "C.UTF-8" } });
     context.after(() => shell.dispose());
-    await fs.writeFile("/program", new TextEncoder().encode("#!/bin/bash\nLC_ALL=C\nargs $'\\u00e9'\nLC_ALL=C.UTF-8\nargs $'\\u00e9'\n"));
-    await fs.chmod("/program", 0o755);
+    await writeFuseFile(fs, "/program", new TextEncoder().encode("#!/bin/bash\nLC_ALL=C\nargs $'\\u00e9'\nLC_ALL=C.UTF-8\nargs $'\\u00e9'\n"));
+    await setattrFusePath(fs, "/program", {mode:0o755});
     const result = await shell.exec(invocation);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, '["\\\\u00E9"]["é"]');
@@ -143,7 +145,7 @@ for (const invocation of ['eval "$program"', 'sh -c "$program"', ". /program", "
     const program = "say first\nsay second\n";
     const { shell, fs } = setup({ env: { program } });
     context.after(() => shell.dispose());
-    await fs.writeFile("/program", new TextEncoder().encode(program));
+    await writeFuseFile(fs, "/program", new TextEncoder().encode(program));
     const matches = await observeNewlines(program, async () => {
       const result = await shell.exec(invocation);
       assert.equal(result.exitCode, 0, result.stderr);

@@ -1,10 +1,13 @@
+import { type FuseFileHandle, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { CommandRegistry } from "../../../../src/contracts/command.js";
-import type { FuseFileSystem, FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
@@ -19,9 +22,9 @@ import { nextJobReference } from "../jobs/next53-reference.js";
 function fixture(context: TestContext, extensions: readonly ShellExtension[] = [arraysExtension()]) {
   const owner: { shell?: Shell } = {};
   context.after(async () => { await owner.shell?.dispose(); });
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const commands = new CommandRegistry(basicCommands());
-  const shell = new Shell({ fs: fs.fuse!, extensions, commands });
+  const shell = new Shell({ fs: fs, extensions, commands });
   owner.shell = shell;
   return { shell, fs, commands };
 }
@@ -57,13 +60,13 @@ test("wait17 retains indexed source inside an explicit owned VFS descriptor enve
     await owner.running?.catch(() => undefined);
     await owner.shell?.dispose();
   });
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/gate3", Buffer.from(reference.request.gates[0]!.bytesHex, "hex"));
-  await memory.writeFile("/control", new Uint8Array());
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/gate3", Buffer.from(reference.request.gates[0]!.bytesHex, "hex"));
+  await writeFuseFile(memory, "/control", new Uint8Array());
   const resources: { closes: number }[] = [];
   let control = "";
   let released = false;
-  const native = memory.fuse!;
+  const native = memory;
   const gate = await native.lookup(native.root, Buffer.from("gate3"));
   const output = await native.lookup(native.root, Buffer.from("control"));
   context.after(async () => {

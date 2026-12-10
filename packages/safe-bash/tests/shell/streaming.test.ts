@@ -1,3 +1,6 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import { test } from "node:test";
@@ -8,7 +11,7 @@ import { setup } from "./helpers.js";
 import { Budget, Capture, Runtime } from "../../src/shell/runtime.js";
 import { standardCommands } from "../../src/index.js";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 for (const [source, stdout, exitCode] of [
   ["! false; echo rc:$?", "rc:0\n", 0],
@@ -43,7 +46,7 @@ for (const [source, stdout, exitCode] of [
 for (const lastpipe of [false, true]) for (const pipefail of [false, true]) {
   for (const stage of ["builtin", "function"]) for (const form of ["plain", "negated", "conditional"]) {
     test(`pipeline uses entry pipefail=${pipefail}: lastpipe=${lastpipe}, ${stage}, ${form}`, async t => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [arraysExtension()] });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [arraysExtension()] });
       shell.use(standardCommands());
       t.after(() => shell.dispose());
       const toggle = `set ${pipefail ? "+o" : "-o"} pipefail`;
@@ -476,11 +479,11 @@ test("middleware, asynchronous plugins and filesystem factories compose", async 
   shell.use({ name: "test", async setup(host) {
     await Promise.resolve();
     host.commands.register({ name: "plugin-command", async execute({ stdout }) { await writeText(stdout, "plugin"); return { exitCode: 4 }; } });
-    host.registerFileSystem("test", () => fs.fuse!);
+    host.registerFileSystem("test", () => fs);
   }, dispose() { events.push("dispose"); } });
   assert.equal((await shell.exec("plugin-command")).stdout, "plugin");
   assert.deepEqual(events, ["before:plugin-command", "after:4"]);
-  assert.equal(await shell.createFileSystem("test"), fs.fuse!);
+  assert.equal(await shell.createFileSystem("test"), fs);
   await shell.dispose();
   assert.equal(events.at(-1), "dispose");
   await assert.rejects(shell.exec("true"), /disposed/u);
@@ -488,7 +491,7 @@ test("middleware, asynchronous plugins and filesystem factories compose", async 
 
 test("parallel exec calls cannot leak environment, cwd or status", async () => {
   const { shell, fs } = setup();
-  await fs.mkdir("/other");
+  await mkdirFusePath(fs, "/other");
   const results = await Promise.all(Array.from({ length: 20 }, (_, index) => shell.exec('cd /other; VALUE=local; say "$VALUE"; pwd; status 7', { env: { VALUE: String(index) } })));
   assert.ok(results.every((result) => result.stdout === "local\n/other\n" && result.exitCode === 7));
   assert.equal((await shell.exec('args "$VALUE" "$?"; pwd')).stdout, '["","0"]/\n');
@@ -511,7 +514,7 @@ for (const source of ["generate", "generate | pass", "sh -c generate", "generate
     return { exitCode: 0 };
   } });
   for (const method of ["writeRawSync", "takeBytes"] as const) context.mock.method(Capture.prototype, method, () => { throw new Error(`unexpected capture ${method}`); });
-  for (const method of ["readFile", "writeFile", "appendFile", "open"] as const) context.mock.method(fs, method, () => { throw new Error(`unexpected storage ${method}`); });
+  for (const method of ["read", "write", "append", "open"] as const) Object.defineProperty(fs, method, {value() { throw new Error(`unexpected storage ${method}`); }});
   let errors = 0;
   try {
     const result = await shell.exec(source, {
@@ -555,7 +558,7 @@ for (const captureOutput of [false, true]) test(`capture mode preserves binary s
 
 test("noncapturing mode bypasses warm captures and discards omitted sinks with output accounting", async () => {
   const { fs } = setup();
-  const shell = new Shell({ fs: fs.fuse! });
+  const shell = new Shell({ fs: fs });
   try {
     await shell.exec("");
     const result = await shell.exec("pwd; pwd >&2", { captureOutput: false });

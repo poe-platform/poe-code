@@ -1,13 +1,15 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { setImmediate as turn } from "node:timers/promises";
 import { standardCommands } from "../../src/commands/index.js";
 import { createNodeHttpTransport } from "../../src/commands/network/transport.js";
 import { networkCommands } from "../../src/commands/network/public.js";
 import { createOutputOperation, pipeBytes } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/node.js";
 import type { ByteSource, ShellResult } from "../../src/index.js";
-import type { FileSystem } from "poe-code/safe-fs";
+import type { FuseFileSystem } from "poe-code/safe-fs";
 import { bounded, httpFixture, s3Fixture, Trace } from "../stress/remote-cancellation/helpers.js";
 import {
   FirstReadOwnedFixtures,
@@ -41,7 +43,7 @@ process.on("unhandledRejection", onUnhandled);
 fixture.watchSignal("caller", trace.controller.signal);
 fixture.installObservers();
 
-let fs: FileSystem = new MemoryFileSystem();
+let fs: FuseFileSystem = createMemoryFuseFileSystem();
 let url: string | undefined;
 let instance: Shell | undefined;
 let execution: Promise<ShellResult> | undefined;
@@ -130,7 +132,7 @@ try {
 
   // The process deadline includes startup; load the production stream commands
   // exercised here without the unrelated agent command families.
-  instance = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  instance = new Shell({ fs: fs }).use(standardCommands());
   if (scenario === "first-read-curl-body" || scenario === "first-read-curl-headers"
     || scenario === "first-read-curl-body-acquired" || scenario === "first-read-required-destinations") {
     assert.ok(url);
@@ -337,8 +339,8 @@ try {
       assert.equal(atPublic.counters.transportCleanupCompleted, 1);
       assert.equal(atPublic.counters.clientRequests, 1);
       assert.equal(atPublic.counters.clientCloses, 1);
-      assert.deepEqual(await fs.readFile("/body"), new TextEncoder().encode("first\nsecond\n"));
-      const headers = new TextDecoder().decode(await fs.readFile("/headers"));
+      assert.deepEqual(await readFuseFile(fs, "/body"), new TextEncoder().encode("first\nsecond\n"));
+      const headers = new TextDecoder().decode(await readFuseFile(fs, "/headers"));
       assert.match(headers, /^HTTP\/1\.1 200 /u);
       assert.match(headers, /content-length: 13/iu);
       assert.match(result.stderr, /< HTTP 200/u);

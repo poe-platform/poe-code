@@ -3,7 +3,7 @@ import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes, shellValueFromBytes, shellValueText } from "../../../../src/contracts/value.js";
 import type { ShellValue } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Runtime } from "../../../../src/shell/runtime.js";
@@ -12,7 +12,7 @@ import { ShellLimitError } from "../../../../src/shell/types.js";
 import { ValueArena } from "../../../../src/shell/value-state.js";
 
 function setup(execute: (command: ShellExtensionContext) => Promise<number>, arrays = true) {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [
     ...(arrays ? [arraysExtension()] : []),
     { name: "reference-independent", create: () => ({ builtins: [{ name: "reference", execute }] }) },
   ] });

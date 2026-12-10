@@ -1,13 +1,16 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
 for (const command of ["sh", "bash"]) {
   for (const flags of ["-u", "-eu", "-ue", "-o nounset"]) {
     test(`${command} ${flags} runs defined variables and preserves arguments`, async () => {
-      const fs = createMemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
-      await fs.writeFile("/owned.sh", Buffer.from('owned=Independent; printf "%s\\n" "$owned"; printf "<%s>" "$0" "$1" "$2"; printf "[%s]" "$-"'));
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs }).use(agentCommands());
+      await writeFuseFile(fs, "/owned.sh", Buffer.from('owned=Independent; printf "%s\\n" "$owned"; printf "<%s>" "$0" "$1" "$2"; printf "[%s]" "$-"'));
       try {
         const result = await shell.exec(`${command} ${flags} /owned.sh arg ''`);
         assert.equal(result.exitCode, 0);
@@ -17,11 +20,11 @@ for (const command of ["sh", "bash"]) {
     });
     for (const mode of ["file", "command", "stdin"]) {
       test(`${command} ${flags} enables nounset for ${mode}`, async () => {
-        const fs = createMemoryFileSystem();
-        const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+        const fs = createMemoryFuseFileSystem();
+        const shell = new Shell({ fs: fs }).use(agentCommands());
         const invoke = mode === "file" ? `${command} ${flags} /owned.sh arg` : mode === "command" ? `${command} ${flags} -c 'owned=Independent; printf "%s\\n" "$owned"; printf "%s" "$missing"; printf BAD' probe arg` : `${command} ${flags} -s arg`;
         const source = 'owned=Independent; printf "%s\\n" "$owned"; printf "%s" "$missing"; printf BAD';
-        await fs.writeFile("/owned.sh", Buffer.from(source));
+        await writeFuseFile(fs, "/owned.sh", Buffer.from(source));
         try {
           const result = await shell.exec(invoke, { stdin: source });
           assert.equal(result.stdout, "Independent\n");
@@ -33,7 +36,7 @@ for (const command of ["sh", "bash"]) {
   }
   for (const flags of ["-u +u", "-o nounset +o nounset", "-eu +eu"]) {
     test(`${command} ${flags} disables nounset without changing parent options`, async () => {
-      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
       try {
         const result = await shell.exec(`${command} ${flags} -c 'printf "<%s>" "$missing"'; printf "<%s>" "$missing"`);
         assert.equal(result.exitCode, 0);
@@ -43,7 +46,7 @@ for (const command of ["sh", "bash"]) {
     });
   }
   test(`${command} nounset does not leak into parent`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     try {
       const result = await shell.exec(`${command} -uc 'printf "%s" "$missing"'; printf '<%s>' "$missing"`);
       assert.equal(result.exitCode, 0);
@@ -64,7 +67,7 @@ for (const [invocation, status, diagnostic] of [
   [`bash -uc 'bash -uc "echo \\$MISSING_SAMPLE"'`, 127, "MISSING_SAMPLE"],
 ] as const) {
   test(`nounset reports the child status to its parent: ${invocation}`, async t => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`${invocation}; printf "status=%s\\n" "$?"; printf parent`);
     assert.equal(result.exitCode, 0);
@@ -74,7 +77,7 @@ for (const [invocation, status, diagnostic] of [
 }
 
 test("literal command invocation returns the nounset status", async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   t.after(() => shell.dispose());
   shell.register({ name: "child", async execute(context) {
     return context.invoke!("bash", ["-uc", 'echo "$1"; echo BAD']);
@@ -99,11 +102,11 @@ for (const mode of ["command", "file"] as const) {
     ["$(( ${1} + 0 ))", "1"],
   ]) {
     test(`nounset preserves parameter spelling in ${mode}: ${expansion}`, async t => {
-      const fs = createMemoryFileSystem();
-      const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+      const fs = createMemoryFuseFileSystem();
+      const shell = new Shell({ fs: fs }).use(agentCommands());
       t.after(() => shell.dispose());
       const source = `set -u; printf "[%s]" "${expansion}"; echo reached`;
-      await fs.writeFile("/noun.sh", Buffer.from(source));
+      await writeFuseFile(fs, "/noun.sh", Buffer.from(source));
       const result = await shell.exec(mode === "command" ? `bash -c '${source}' worker` : "bash /noun.sh");
       assert.equal(result.exitCode, mode === "command" ? 127 : 1);
       assert.equal(result.stdout, "");
@@ -114,11 +117,11 @@ for (const mode of ["command", "file"] as const) {
 
 for (const mode of ["command", "file", "stdin"] as const) {
   test(`multiline nounset retains ${mode} execution status`, async t => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     t.after(() => shell.dispose());
     const source = 'set -u\necho "$MISSING_SAMPLE"\necho BAD\n';
-    await fs.writeFile("/noun.sh", Buffer.from(source));
+    await writeFuseFile(fs, "/noun.sh", Buffer.from(source));
     const invocation = mode === "command" ? `bash -c '${source}'` : mode === "file" ? "bash /noun.sh" : "bash -s";
     const result = await shell.exec(invocation, { stdin: source });
     assert.equal(result.exitCode, mode === "command" ? 127 : 1);
@@ -136,11 +139,11 @@ for (const mode of ["command", "file"] as const) {
       ["unset i", "i", "i"],
     ]) {
       test(`array nounset preserves the written subscript: ${mode}, ${initialize}, ${setup}, ${subscript}`, async t => {
-        const fs = createMemoryFileSystem();
-        const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+        const fs = createMemoryFuseFileSystem();
+        const shell = new Shell({ fs: fs }).use(agentCommands());
         t.after(() => shell.dispose());
         const source = `${setup}; ${initialize}; set -u; printf "[%s]" "\${arr[${subscript}]}"; echo reached`;
-        await fs.writeFile("/noun.sh", Buffer.from(source));
+        await writeFuseFile(fs, "/noun.sh", Buffer.from(source));
         const result = await shell.exec(mode === "command"
           ? `bash --noprofile --norc -c '${source}' worker`
           : "bash --noprofile --norc /noun.sh");

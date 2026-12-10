@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtension, ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
@@ -21,7 +21,7 @@ for (const primary of [undefined, false, null, 0, "", new Error("EXIT event fail
     } }],
     event(event) { if (event === "exit") { exits++; throw primary; } },
   }) };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension], limits: { maxWallClockMs: 1200 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension], limits: { maxWallClockMs: 1200 } });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("callback() { exit 7; }; probe"), error => contains(error, primary) && contains(error, cleanupFailure));
   assert.equal(exits, 1);
@@ -43,7 +43,7 @@ for (const hook of ["start", "command"] as const) test(`extension ${hook} evalua
     builtins: [],
     ...(hook === "start" ? { start: evaluate } : { async event(event, command) { if (event === "command") await evaluate(command); } }),
   }) };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension], limits: { maxWallClockMs: 1200 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension], limits: { maxWallClockMs: 1200 } });
   context.after(() => shell.dispose());
   const result = await shell.exec(":");
   assert.equal(result.exitCode, 7, result.stderr);
@@ -64,7 +64,7 @@ test("child frame cleanup completes before its enclosing parent evaluation retur
       } finally { events.push(`unwind:${name}`); }
     } })),
   }) };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension], limits: { maxWallClockMs: 1200 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension], limits: { maxWallClockMs: 1200 } });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const result = await shell.exec("callback() { exit 7; }; outer; printf after");
@@ -83,7 +83,7 @@ for (const reason of [undefined, false, null, 0, ""]) test(`cached callback exit
       finally { events.push("unwind"); }
     } }],
   }) };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, extensions: [extension], limits: { maxWallClockMs: 1200 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension], limits: { maxWallClockMs: 1200 } });
   context.after(() => shell.dispose());
   await assert.rejects(shell.exec("callback() { exit 7; }; probe"), error => contains(error, reason));
   assert.deepEqual(events, ["unwind", "cleanup"]);

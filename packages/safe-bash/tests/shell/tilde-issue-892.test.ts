@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/core.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/core.js";
 
 const cases = [
   ["unset default operands", "unset x; printf '%s\\n' ${x-~/sub} ${x:-~/sub}", "/home/alice/sub\n/home/alice/sub\n"],
@@ -14,7 +14,7 @@ const cases = [
 
 for (const [name, source, stdout] of cases) {
   test(`issue 892: ${name}`, async context => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work", env: { HOME: "/home/alice", OLDPWD: "/old" } }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work", env: { HOME: "/home/alice", OLDPWD: "/old" } }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(source);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }, { stdout, stderr: "", exitCode: 0 });

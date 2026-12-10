@@ -40,7 +40,7 @@ test("R1 async admitted setup can register after acquisition without reopening e
     entered.resolve();
     await release.promise;
     host.commands.register({ name: "installed", execute() { return { exitCode: 0 }; } });
-    host.registerFileSystem("installed", () => fs.fuse!);
+    host.registerFileSystem("installed", () => fs);
     host.use(pass);
     installed = true;
   }, dispose() { ownedLease = false; } });
@@ -50,7 +50,7 @@ test("R1 async admitted setup can register after acquisition without reopening e
     assert.throws(() => shell.use(pass), /disposed/);
     assert.throws(() => shell.use({ name: "external", setup() { externalStarted = true; } }), /disposed/);
     assert.throws(() => shell.register({ name: "external", execute() { externalStarted = true; return { exitCode: 0 }; } }), /disposed/);
-    assert.throws(() => shell.registerFileSystem("external", () => fs.fuse!), /disposed/);
+    assert.throws(() => shell.registerFileSystem("external", () => fs), /disposed/);
     await assert.rejects(shell.exec("true"), /disposed/);
     await assert.rejects(shell.createFileSystem("installed"), /disposed/);
     await turn();
@@ -74,7 +74,7 @@ test("R1 multiple queued asynchronous setups finish before reverse plugin dispos
     leases.add(name);
     await release.promise;
     host.use(pass);
-    host.registerFileSystem(name, () => fs.fuse!);
+    host.registerFileSystem(name, () => fs);
     events.push(`${name}:ready`);
   }, dispose() { events.push(`${name}:dispose`); leases.delete(name); } });
   const disposal = shell.dispose();
@@ -91,7 +91,7 @@ test("R1 saved completed setup hosts do not borrow another setup's disposal admi
   shell.use({ name: "completed", setup(host) { saved = host; assert.equal(host.commands, shell.commands); } });
   await shell.exec(":");
   saved.use(async (context, next) => { middlewareCalls++; return next(); });
-  saved.registerFileSystem("before", () => fs.fuse!);
+  saved.registerFileSystem("before", () => fs);
   await shell.exec(":");
   assert.equal(middlewareCalls, 1);
   const entered = deferred();
@@ -107,7 +107,7 @@ test("R1 saved completed setup hosts do not borrow another setup's disposal admi
   await entered.promise;
   try {
     assert.throws(() => saved.use(pass), /disposed/);
-    assert.throws(() => saved.registerFileSystem("late", () => fs.fuse!), /disposed/);
+    assert.throws(() => saved.registerFileSystem("late", () => fs), /disposed/);
   } finally { release.resolve(); }
   await disposal;
   assert.equal(activeCompleted, true);

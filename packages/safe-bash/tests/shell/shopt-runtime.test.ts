@@ -1,8 +1,11 @@
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
 import { standardCommands } from "../../src/index.js";
-import { MemoryFileSystem, MountFileSystem, ReadOnlyFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, createReadOnlyFuseFileSystem } from "@poe-code/safe-fs/core";
 import { Shell } from "../../src/shell/shell.js";
 
 test("varredir_close survives snapshots and subshell option changes stay isolated", async t => {
@@ -163,8 +166,8 @@ test("process substitution keeps scratch paths out of root and cleans up", async
     assert.equal(result.stderr, "");
     const [path] = JSON.parse(result.stdout) as string[];
     assert.ok(path?.startsWith("/dev/fd/"), path);
-    await assert.rejects(fs.stat(path!), { code: "ENOENT" });
-    assert.ok((await fs.readdir("/")).every(entry => !entry.name.startsWith(".procsub-")));
+    await assert.rejects(statFusePath(fs, path!), { code: "ENOENT" });
+    assert.ok((await readFuseDirectory(fs, "/")).every(entry => !new TextDecoder().decode(entry.name).startsWith(".procsub-")));
   } finally { await shell.dispose(); }
 });
 
@@ -193,7 +196,7 @@ test("sessions retain aliases and options, including sourced scripts", async () 
   const { shell, fs } = setup();
   shell.use(standardCommands());
   try {
-    await fs.writeFile("/script", new TextEncoder().encode("hi\n"));
+    await writeFuseFile(fs, "/script", new TextEncoder().encode("hi\n"));
     const session = shell.createSession();
     assert.equal((await session.exec("shopt -s expand_aliases lastpipe failglob inherit_errexit\nalias hi='echo hello'")).exitCode, 0);
     for (const source of ["hi", "eval hi", "source /script", ". /script"]) {
@@ -234,18 +237,18 @@ test("failglob skips its parsed line and respects errexit", async () => {
 });
 
 test("process substitutions use writable tmp with a read-only root and preserve collisions", async () => {
-  const root = new MemoryFileSystem();
-  const tmp = new MemoryFileSystem();
-  await tmp.writeFile("/.procsub-1", new TextEncoder().encode("existing"));
-  const fs = new MountFileSystem({ root: new ReadOnlyFileSystem(root), mounts: { "/tmp": tmp } });
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const root = createMemoryFuseFileSystem();
+  const tmp = createMemoryFuseFileSystem();
+  await writeFuseFile(tmp, "/.procsub-1", new TextEncoder().encode("existing"));
+  const fs = createMountFuseFileSystem([{path:'/',core:createReadOnlyFuseFileSystem(root),readOnly:false},{path:"/tmp",core:tmp,readOnly:false}]);
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   try {
     const result = await shell.exec("cat <(echo input); echo output > >(cat)");
     assert.equal(result.stdout, "input\noutput\n");
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await tmp.readFile("/.procsub-1")), "existing");
-    assert.equal((await tmp.readdir("/")).length, 1);
-    assert.deepEqual(await root.readdir("/"), []);
+    assert.equal(new TextDecoder().decode(await readFuseFile(tmp, "/.procsub-1")), "existing");
+    assert.equal((await readFuseDirectory(tmp, "/")).length, 1);
+    assert.deepEqual(await readFuseDirectory(root, "/"), []);
   } finally { await shell.dispose(); }
 });

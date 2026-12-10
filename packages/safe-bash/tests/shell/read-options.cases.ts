@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ShellLimitError } from "../../src/shell/index.js";
@@ -25,7 +27,7 @@ for (const [options, input, value, rest, tail, status] of [
       const { shell, fs } = setup();
       context.after(() => shell.dispose());
       const bytes = new TextEncoder().encode(input);
-      await fs.writeFile("/record", bytes);
+      await writeFuseFile(fs, "/record", bytes);
       const stdin = streamed ? { async *[Symbol.asyncIterator]() { for (const byte of bytes) yield Uint8Array.of(byte); } } : undefined;
       const result = await shell.exec(`{ IFS= read ${options} value; rc=$?; IFS= read -r rest; args "$rc" "$value" "$rest"; pass; }${streamed ? "" : " < /record"}`, { ...(stdin && { stdin }), env: { LC_ALL: "C" } });
       assert.equal(result.stdout, JSON.stringify([status, value, rest]) + tail);

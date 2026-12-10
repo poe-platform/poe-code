@@ -1,14 +1,17 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>) {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "input", create: () => ({ builtins: [{ name: "consume", execute }] }) }] });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, extensions: [{ name: "input", create: () => ({ builtins: [{ name: "consume", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return { fs, shell };
 }
@@ -42,7 +45,7 @@ test("duplicated descriptors share one cursor across released borrows", async co
     return 0;
   });
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Buffer.from("one\ntwo\nthree\n"));
+  await writeFuseFile(fs, "/input", Buffer.from("one\ntwo\nthree\n"));
   const result = await shell.exec("consume 3</input 4<&3");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");

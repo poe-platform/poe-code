@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 for (const header of ["for i in {1..3}", "for ((i=0;i<3;i++))"]) {
   for (const [value, diagnostic] of [
@@ -11,7 +11,7 @@ for (const header of ["for i in {1..3}", "for ((i=0;i<3;i++))"]) {
     ["1 +", '1 +: arithmetic syntax error: operand expected (error token is "+")'],
   ]) {
     test(`loop arithmetic expansion failure: ${header}, ${value}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
       for (const command of basicCommands()) shell.commands.register(command);
       try {
         const result = await shell.exec(`s='${value}'; ${header}; do s=$((s + i)); done`);
@@ -22,7 +22,7 @@ for (const header of ["for i in {1..3}", "for ((i=0;i<3;i++))"]) {
     });
   }
   test(`loop expansion failure preserves completed effects: ${header}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     for (const command of basicCommands()) shell.commands.register(command);
     const session = shell.createSession();
     try {
@@ -58,7 +58,7 @@ for (const [source, stdout, diagnostic] of [
   ['d=1; for ((i=0;i<3;i++)); do echo "line:$i"; d=$((1-i)); y=$((10/$d)); done', 'line:0\nline:1\n', true],
 ] as const) {
   test(`batched loop output: ${source}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     for (const command of basicCommands()) shell.commands.register(command);
     try {
       const result = await shell.exec(source);
@@ -89,7 +89,7 @@ for (const [expansion, value] of expansions) {
     ['i=0; while ((i<2))', '((i++)); s="café🙂";'],
   ]) {
     test(`loop expansion ${expansion}: ${header}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
       for (const command of basicCommands()) shell.commands.register(command);
       try {
         const result = await shell.exec(`${header}; do ${assignment} echo "before"; x="${expansion}"; echo "$x"; done; echo "after:$x"`);
@@ -106,7 +106,7 @@ for (const [expansion, value] of [
   ["${s/#c/é}", "éafe"], ["${s/%e/é}", "café"],
 ]) {
   test(`non-ASCII pattern or replacement ${expansion}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     for (const command of basicCommands()) shell.commands.register(command);
     try {
       const result = await shell.exec(`s=cafe; for i in 1 2; do echo "${expansion}"; done`);
@@ -116,7 +116,7 @@ for (const [expansion, value] of [
 }
 
 test("loop assignment keeps a valid variable binding", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec('for i in 1 2; do s="café"; x="${s#c}"; done; declare -p x');
@@ -126,7 +126,7 @@ test("loop assignment keeps a valid variable binding", async () => {
 
 for (const length of ["-2", "$n"]) {
   test(`invalid substring length ${length} reports an error without replay`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     for (const command of basicCommands()) shell.commands.register(command);
     try {
       const result = await shell.exec(`s=ab; n=-2; for i in 1 2; do echo before; x="${'${s:1:' + length + '}'}"; done; echo after`);
@@ -145,7 +145,7 @@ for (const [source, stdout] of [
   ['s=abcdef; for i in 1 2; do echo "${s:1:-2}"; done', 'bcd\nbcd\n'],
 ] as const) {
   test(`parameter fallback preserves dynamic state: ${source}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     for (const command of basicCommands()) shell.commands.register(command);
     try {
       const result = await shell.exec(source);

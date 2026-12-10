@@ -1,12 +1,14 @@
+import { statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { CommandRegistry, FsError, pipeBytes, writeBytes } from "../../src/contracts/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
-const fs = new MemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 const commands = new CommandRegistry(basicCommands());
-const shell = new Shell({ fs: fs.fuse!, commands });
+const shell = new Shell({ fs: fs, commands });
 let checks = 0;
 async function limited(source: string, options: Parameters<Shell["exec"]>[1], name: string) {
   await assert.rejects(shell.exec(source, options), error => error instanceof ShellLimitError && error.limit === name);
@@ -42,19 +44,19 @@ let waits = 0;
 commands.register({ name: "waiter", execute() { waits++; setTimeout(() => controller.abort(reason), 5); return new Promise((_, reject) => setTimeout(() => reject(new Error("late substring rejection")), 20)); } });
 await assert.rejects(shell.exec('V=abc; : "${V:$(waiter):1}"', { signal: controller.signal }), error => error === reason);
 await new Promise(resolve => setTimeout(resolve, 35)); assert.equal(waits, 1); checks++;
-await fs.writeFile("/lib", Buffer.from('INDEX=1; RESULT=${VALUE:INDEX++:2}; export RESULT'));
+await writeFuseFile(fs, "/lib", Buffer.from('INDEX=1; RESULT=${VALUE:INDEX++:2}; export RESULT'));
 let exported: string | undefined;
 commands.register({ name: "observe", execute(context) { exported = context.env.RESULT; return { exitCode: 0 }; } });
 const sourced = await shell.exec('VALUE=abcdef; . /lib; observe; printf "%s:%s" "$INDEX" "$RESULT"');
 assert.equal(exported, "bc"); assert.equal(sourced.stdout, "2:bc"); checks++;
 for (const source of ['V=abc; printf before >marker; : "${V:$(true |):1}"', 'V=abc; printf before >marker; : "${V:1:2"']) {
   const result = await shell.exec(source); assert.notEqual(result.exitCode, 0); assert.equal(result.stdout, "");
-  await assert.rejects(fs.stat("/marker"), error => error instanceof FsError && error.code === "ENOENT"); checks++;
+  await assert.rejects(statFusePath(fs, "/marker"), error => error instanceof FsError && error.code === "ENOENT"); checks++;
 }
 for (const parameter of ["?", "#"]) {
   const result = await shell.exec(`printf before >marker; : "\${${parameter}:1:2}"`);
   assert.equal(result.exitCode, 2); assert.match(result.stderr, /Unsupported non-scalar substring expansion/u);
-  await assert.rejects(fs.stat("/marker"), error => error instanceof FsError && error.code === "ENOENT"); checks++;
+  await assert.rejects(statFusePath(fs, "/marker"), error => error instanceof FsError && error.code === "ENOENT"); checks++;
 }
 const readonly = await shell.exec('V=abcdef; readonly INDEX=1; : "${V:INDEX++:2}"; printf wrong');
 assert.notEqual(readonly.exitCode, 0); assert.equal(readonly.stdout, ""); assert.match(readonly.stderr, /readonly variable/u); checks++;

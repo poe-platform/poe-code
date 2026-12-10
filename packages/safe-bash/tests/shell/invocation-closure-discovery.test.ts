@@ -1,3 +1,6 @@
+import { mkdirFusePath, removeFusePath, setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -40,25 +43,25 @@ test("command bypasses functions but not registry, middleware or input origin", 
 
 test("discovery and dispatch refresh permissions, symlinks and cwd", async () => {
   const { shell, fs } = setup();
-  await fs.mkdir("/bin");
-  await fs.writeFile("/bin/tool", Buffer.from("#!/bin/bash\nsay live\n"), { mode: 0o755 });
-  await fs.symlink("tool", "/bin/link");
+  await mkdirFusePath(fs, "/bin");
+  await writeFuseFile(fs, "/bin/tool", Buffer.from("#!/bin/bash\nsay live\n"), { mode: 0o755 });
+  await symlinkFusePath(fs, "tool", "/bin/link");
   assert.equal((await shell.exec("PATH=/bin; command -v link; command link")).stdout, "/bin/link\nlive\n");
-  await fs.chmod("/bin/tool", 0o644);
+  await setattrFusePath(fs, "/bin/tool", { mode: 0o644 });
   const denied = await shell.exec("PATH=/bin; command -v link; type -ap link");
   assert.equal(denied.stdout, "/bin/link\n");
   assert.equal(denied.exitCode, 1);
   assert.equal((await shell.exec("PATH=/bin; command link")).exitCode, 126);
-  await fs.rm("/bin/tool");
+  await removeFusePath(fs, "/bin/tool");
   assert.equal((await shell.exec("PATH=/bin; command -v link")).exitCode, 1);
 });
 
 test("unsupported native permission checks never advertise executable availability", async () => {
   const { fs, commands } = setup();
-  await fs.writeFile("/tool", Buffer.from("#!/bin/bash\ntrue\n"), { mode: 0o755 });
-  const wrapped = { ...fs.fuse!, async access(...args: Parameters<NonNullable<typeof fs.fuse>["access"]>) {
-    if (args[1] === 1 && (await fs.fuse!.getattr(args[0])).type === "file") throw new FsError("ENOTSUP");
-    return fs.fuse!.access(...args);
+  await writeFuseFile(fs, "/tool", Buffer.from("#!/bin/bash\ntrue\n"), { mode: 0o755 });
+  const wrapped = { ...fs, async access(...args: Parameters<NonNullable<typeof fs>["access"]>) {
+    if (args[1] === 1 && (await fs.getattr(args[0])).type === "file") throw new FsError("ENOTSUP");
+    return fs.access!(...args);
   } };
   const shell = new Shell({ fs: wrapped, commands });
   const result = await shell.exec("PATH=/; command -v tool; type -t tool");
@@ -81,7 +84,7 @@ test("resolver cancellation retains errno-shaped reason identity", async () => {
   const { fs, commands } = setup();
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { path: "stop lookup" });
-  const wrapped = { ...fs.fuse!, async lookup() { controller.abort(reason); throw reason; } };
+  const wrapped = { ...fs, async lookup() { controller.abort(reason); throw reason; } };
   await assert.rejects(new Shell({ fs: wrapped, commands }).exec("command -v absent", { signal: controller.signal }), error => error === reason);
 });
 

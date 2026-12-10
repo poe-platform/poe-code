@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
@@ -30,9 +32,9 @@ for (const [source, stdout, exitCode] of [
   test(source, async () => {
     const { shell, fs } = setup();
     shell.use(standardCommands());
-    await fs.mkdir("/dir");
-    await fs.writeFile("/alpha.txt", new Uint8Array());
-    await fs.writeFile("/dir/beta.txt", new Uint8Array());
+    await mkdirFusePath(fs, "/dir");
+    await writeFuseFile(fs, "/alpha.txt", new Uint8Array());
+    await writeFuseFile(fs, "/dir/beta.txt", new Uint8Array());
     try {
       const result = await shell.exec(source);
       assert.equal(result.stderr, "");

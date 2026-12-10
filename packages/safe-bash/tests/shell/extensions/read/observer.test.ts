@@ -1,8 +1,11 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { FsError } from "../../../../src/contracts/errors.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellInputObserver } from "../../../../src/shell/extensions.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -15,10 +18,10 @@ function deferred<Value>() {
 
 for (const args of ["-t0 -u3 value", "-t0 -u3 bad-name", "-t0 -u3 -n0 value", "-N0 -u3 -t0 -a values"]) {
   test(`retained regular observer bypasses assignment and read acquisition: ${args}`, async context => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const definition = readExtension();
     const events: string[] = [];
-    const shell = new Shell({ fs: fs.fuse!, extensions: [{ ...definition, create() {
+    const shell = new Shell({ fs: fs, extensions: [{ ...definition, create() {
       const instance = definition.create();
       return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
         const input = invocation.input;
@@ -40,12 +43,12 @@ for (const args of ["-t0 -u3 value", "-t0 -u3 bad-name", "-t0 -u3 -n0 value", "-
     } }] });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
-    await fs.writeFile("/out", Uint8Array.of(255, 10));
+    await writeFuseFile(fs, "/out", Uint8Array.of(255, 10));
     const result = await shell.exec(`value=OLD; values=(old keep); readonly value values; read ${args} 3>>/out; printf '%s:<%s>:<%s>' "$?" "$value" "\${values[*]}"`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "0:<OLD>:<old keep>");
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/out"), Uint8Array.of(255, 10));
+    assert.deepEqual(await readFuseFile(fs, "/out"), Uint8Array.of(255, 10));
     assert.deepEqual(events, ["observe", "probe", "release"]);
   });
 }
@@ -58,7 +61,7 @@ for (const entry of [
 ]) test(`injected observer timeout assigns without fabricating a readable cursor: ${entry.args}`, async context => {
   const events: string[] = [];
   const definition = readExtension();
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       return builtin.execute({ ...invocation, input: {
@@ -94,7 +97,7 @@ test("observer diagnostic failure waits for release and retains false over a sec
   let observed: { reason: unknown } | undefined;
   let settled = false;
   let releases = 0;
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ name: "observer-failure", create: () => ({ builtins: [{ name: "probe", async execute(invocation) {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ name: "observer-failure", create: () => ({ builtins: [{ name: "probe", async execute(invocation) {
     try {
       await builtin.execute({ ...invocation, argumentValues: ["-t0"], diagnostic: async () => { throw diagnosticFailure; }, input: {
         validateOpen() { throw new Error("Unexpected explicit validation"); },
@@ -124,7 +127,7 @@ test("observer diagnostic failure waits for release and retains false over a sec
 for (const outcome of ["ready", "unknown"] as const) test(`observer wait ${outcome} does not perform timeout assignment`, async context => {
   const definition = readExtension();
   let releases = 0;
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       return builtin.execute({ ...invocation, input: {
@@ -156,7 +159,7 @@ test("root false cancellation drains an admitted observer wait without assigning
   let releases = 0;
   let assignments = 0;
   let settled = false;
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [{ ...definition, create() {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [{ ...definition, create() {
     const instance = definition.create();
     return { ...instance, builtins: instance.builtins.map(builtin => ({ ...builtin, execute(invocation) {
       return builtin.execute({ ...invocation,

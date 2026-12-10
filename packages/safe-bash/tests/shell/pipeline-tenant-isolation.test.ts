@@ -1,7 +1,10 @@
+import { mkdirFusePath, removeFusePath, renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { agentCommands } from "../../src/core.js";
 
@@ -12,12 +15,12 @@ for (const [producer, firstLine] of [
   ["nl f", "     1\t1\n"],
 ] as const) {
   test(`${producer} exits silently with SIGPIPE when head closes the reader`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/f", new TextEncoder().encode(
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/f", new TextEncoder().encode(
       Array.from({ length: 10000 }, (_, index) => `${index + 1}\n`).join(""),
     ));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     const result = await shell.exec(`${producer} | head -1; echo "\${PIPESTATUS[@]}"`);
     assert.equal(result.stdout, `${firstLine}141 0\n`);
@@ -31,15 +34,15 @@ for (const [producer, firstLine] of [
 }
 
 test("find counts follow middle filenames across tenants and in-place renames", async context => {
-  const tenants: { fs: MemoryFileSystem; shell: Shell }[] = [];
+  const tenants: { fs: ReturnType<typeof createMemoryFuseFileSystem>; shell: Shell }[] = [];
   for (const middleExtension of ["ts", "txt"]) {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work/sub", { recursive: true });
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/sub", { recursive: true });
     for (let index = 0; index < 32; index++) {
       const extension = index === 0 || index === 31 ? "ts" : middleExtension;
-      await fs.writeFile(`/work/sub/f${String(index).padStart(2, "0")}.${extension}`, new Uint8Array());
+      await writeFuseFile(fs, `/work/sub/f${String(index).padStart(2, "0")}.${extension}`, new Uint8Array());
     }
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     context.after(() => shell.dispose());
     tenants.push({ fs, shell });
   }
@@ -57,7 +60,7 @@ test("find counts follow middle filenames across tenants and in-place renames", 
   for (const [from, to, expected] of [["ts", "txt", 2], ["txt", "ts", 32]] as const) {
     for (let index = 1; index < 31; index++) {
       const stem = `/work/sub/f${String(index).padStart(2, "0")}`;
-      await fs.rename(`${stem}.${from}`, `${stem}.${to}`);
+      await renameFusePath(fs, `${stem}.${from}`, `${stem}.${to}`);
     }
     for (let run = 0; run < 3; run++) {
       const result = await shell.exec(command);
@@ -70,9 +73,9 @@ test("find counts follow middle filenames across tenants and in-place renames", 
 
 test("alternating tenants never replay another filesystem's pipeline output", async () => {
   const tenants = await Promise.all(["ALPHA", "BRAVO"].map(async secret => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/data.txt", new TextEncoder().encode(`foo:${secret}\n${secret === "BRAVO" ? "bar:ONLY_BRAVO\n" : ""}${"x".repeat(1200)}\n`));
-    return { fs, secret, shell: new Shell({ fs: fs.fuse! }).use(standardCommands()) };
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/data.txt", new TextEncoder().encode(`foo:${secret}\n${secret === "BRAVO" ? "bar:ONLY_BRAVO\n" : ""}${"x".repeat(1200)}\n`));
+    return { fs, secret, shell: new Shell({ fs: fs }).use(standardCommands()) };
   }));
   try {
     for (let round = 0; round < 4; round++) for (const { shell, secret } of tenants) {
@@ -90,7 +93,7 @@ test("alternating tenants never replay another filesystem's pipeline output", as
       assert.equal(alpha.stdout, "");
       assert.equal(alpha.exitCode, 0);
     }
-    await tenants[0]!.fs.writeFile("/data.txt", new TextEncoder().encode(`foo:CHANGED\n${"x".repeat(1200)}\n`));
+    await writeFuseFile(tenants[0]!.fs, "/data.txt", new TextEncoder().encode(`foo:CHANGED\n${"x".repeat(1200)}\n`));
     assert.equal((await tenants[0]!.shell.exec("grep foo /data.txt | cut -d: -f2 | sort")).stdout, "CHANGED\n");
   } finally {
     await Promise.all(tenants.map(({ shell }) => shell.dispose()));
@@ -105,9 +108,9 @@ for (const stages of ["sort | wc -c", "sort | cat | wc -c"]) {
         "alpha:1\n".repeat(200),
         "alpha:1\n".repeat(50) + "beta:2\n".repeat(150),
       ].map(async content => {
-        const fs = new MemoryFileSystem();
-        await fs.writeFile("/data.txt", encoder.encode(content));
-        const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/data.txt", encoder.encode(content));
+        const shell = new Shell({ fs: fs }).use(agentCommands());
         context.after(() => shell.dispose());
         return shell;
       }));
@@ -132,29 +135,29 @@ for (const stages of ["sort | wc -c", "sort | cat | wc -c"]) {
 }
 
 test("pipeline output follows A-B-A source buffer reuse", async context => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   context.after(() => shell.dispose());
   const encoder = new TextEncoder();
   const a = encoder.encode(`match:SECRET_A\n${"x\n".repeat(600)}`);
   const b = encoder.encode(`match:SECRET_B\n${"y\n".repeat(600)}`);
   for (const [bytes, expected] of [[a, "SECRET_A\n"], [b, "SECRET_B\n"], [a, "SECRET_A\n"]] as const) {
-    await fs.writeFile("/data.txt", bytes);
+    await writeFuseFile(fs, "/data.txt", bytes);
     await shell.exec("");
     const result = await shell.exec("grep match /data.txt | cut -d: -f2 | sort");
     assert.equal(result.stdout, expected);
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
-    await fs.rm("/data.txt");
+    await removeFusePath(fs, "/data.txt");
   }
 });
 
 for (const content of ["match:café\n", "match:value\n".repeat(4096)]) {
   test(`grep fallback preserves pipeline stages and filesystem accounting (${content.length} characters)`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/data.txt", new TextEncoder().encode(content));
-    const open = context.mock.method(fs.fuse!, "open");
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxFileSystemOperations: 32 } }).use(standardCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/data.txt", new TextEncoder().encode(content));
+    const open = context.mock.method(fs, "open");
+    const shell = new Shell({ fs: fs, limits: { maxFileSystemOperations: 32 } }).use(standardCommands());
     context.after(() => shell.dispose());
     for (let run = 0; run < 3; run++) {
       open.mock.resetCalls();
@@ -176,11 +179,11 @@ for (const content of ["match:café\n", "match:value\n".repeat(4096)]) {
 }
 
 test("recursive find pipelines continue after asynchronous traversal", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/sub/dir/z_nested", { recursive: true });
-  await fs.writeFile("/sub/dir/a.ts", new Uint8Array());
-  await fs.writeFile("/sub/dir/z_nested/b.ts", new Uint8Array());
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/sub/dir/z_nested", { recursive: true });
+  await writeFuseFile(fs, "/sub/dir/a.ts", new Uint8Array());
+  await writeFuseFile(fs, "/sub/dir/z_nested/b.ts", new Uint8Array());
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   context.after(() => shell.dispose());
   for (let run = 0; run < 3; run++) {
     await shell.exec("");
@@ -197,11 +200,11 @@ for (const [pipeline, expected] of [
   ["head -n 5 | wc -l", "2\n"],
 ] as const) {
   test(`recursive find completes downstream stages: ${pipeline}`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work/sub", { recursive: true });
-    await fs.writeFile("/work/a.txt", new TextEncoder().encode("alpha:1\n"));
-    await fs.writeFile("/work/sub/c.txt", new TextEncoder().encode("alpha:2\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/sub", { recursive: true });
+    await writeFuseFile(fs, "/work/a.txt", new TextEncoder().encode("alpha:1\n"));
+    await writeFuseFile(fs, "/work/sub/c.txt", new TextEncoder().encode("alpha:2\n"));
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     context.after(() => shell.dispose());
     for (let run = 0; run < 3; run++) {
       const result = await shell.exec(`find /work -name '*.txt' | ${pipeline}`);
@@ -213,15 +216,15 @@ for (const [pipeline, expected] of [
 }
 
 test("repeated command execution preserves complete patterns, AWK context and strict jq booleans", async context => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await fs.mkdir("/rgdir");
-  await fs.writeFile("/rgdir/item.txt", encoder.encode("foobar\n"));
+  await mkdirFusePath(fs, "/rgdir");
+  await writeFuseFile(fs, "/rgdir/item.txt", encoder.encode("foobar\n"));
   const data = encoder.encode(`a:b:10\n${"x:y:20\n".repeat(100)}`);
-  await fs.writeFile("/data.txt", data);
-  await fs.writeFile("/copy.txt", data);
-  await fs.writeFile("/in.jsonl", encoder.encode([0, 1, "false", "true", true, false, null].map((ok, a) => JSON.stringify({ ok, a })).join("\n") + "\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  await writeFuseFile(fs, "/data.txt", data);
+  await writeFuseFile(fs, "/copy.txt", data);
+  await writeFuseFile(fs, "/in.jsonl", encoder.encode([0, 1, "false", "true", true, false, null].map((ok, a) => JSON.stringify({ ok, a })).join("\n") + "\n"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   context.after(() => shell.dispose());
   for (let run = 0; run < 3; run++) {
     for (const [command, expected, status] of [
@@ -245,10 +248,10 @@ test("repeated command execution preserves complete patterns, AWK context and st
 
 test("find pipelines observe middle entry mutations and separate filesystems", async () => {
   const tenants = await Promise.all([32, 2].map(async count => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/data");
-    for (let i = 0; i < 32; i++) await fs.writeFile(`/data/${i === 0 || i === 31 || i < count - 1 ? "match" : "other"}${i}`, new Uint8Array());
-    return { fs, count, shell: new Shell({ fs: fs.fuse! }).use(standardCommands()) };
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/data");
+    for (let i = 0; i < 32; i++) await writeFuseFile(fs, `/data/${i === 0 || i === 31 || i < count - 1 ? "match" : "other"}${i}`, new Uint8Array());
+    return { fs, count, shell: new Shell({ fs: fs }).use(standardCommands()) };
   }));
   try {
     const command = "find /data -name 'match*' | wc -l";
@@ -257,7 +260,7 @@ test("find pipelines observe middle entry mutations and separate filesystems", a
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout.trim(), String(count));
     }
-    await tenants[0]!.fs.rename("/data/match10", "/data/other10");
+    await renameFusePath(tenants[0]!.fs, "/data/match10", "/data/other10");
     assert.equal((await tenants[0]!.shell.exec(command)).stdout.trim(), "31");
   } finally {
     await Promise.all(tenants.map(({ shell }) => shell.dispose()));
@@ -265,14 +268,14 @@ test("find pipelines observe middle entry mutations and separate filesystems", a
 });
 
 test("repeated find and grep pipelines enforce byte and filesystem limits", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir/sub/nested", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir/sub/nested", { recursive: true });
   for (let i = 0; i < 31; i++) {
-    await fs.writeFile(`/dir/sub/f${String(i).padStart(2, "0")}.txt`, new Uint8Array());
+    await writeFuseFile(fs, `/dir/sub/f${String(i).padStart(2, "0")}.txt`, new Uint8Array());
   }
-  await fs.writeFile("/dir/sub/nested/extra.txt", new Uint8Array());
-  await fs.writeFile("/data.txt", new TextEncoder().encode("match:value\n".repeat(128)));
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  await writeFuseFile(fs, "/dir/sub/nested/extra.txt", new Uint8Array());
+  await writeFuseFile(fs, "/data.txt", new TextEncoder().encode("match:value\n".repeat(128)));
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   context.after(() => shell.dispose());
   const find = "find /dir/sub -name '*.txt' | wc -l";
   for (let run = 0; run < 3; run++) {
@@ -284,9 +287,9 @@ test("repeated find and grep pipelines enforce byte and filesystem limits", asyn
     await assert.rejects(shell.exec(grep, { limits: { maxPipelineBytes: 5 } }), /maxPipelineBytes/);
     await assert.rejects(shell.exec(grep, { limits: { maxFileSystemOperations: 0 } }), /maxFileSystemOperations/);
   }
-  for (let i = 0; i < 10; i++) await fs.writeFile(`/dir/sub/nested/more_${i}.txt`, new Uint8Array());
+  for (let i = 0; i < 10; i++) await writeFuseFile(fs, `/dir/sub/nested/more_${i}.txt`, new Uint8Array());
   assert.equal((await shell.exec(find)).stdout, "42\n");
-  await fs.rm("/dir/sub/nested/extra.txt");
+  await removeFusePath(fs, "/dir/sub/nested/extra.txt");
   assert.equal((await shell.exec(find)).stdout, "41\n");
 });
 
@@ -299,7 +302,7 @@ for (const [command, bytes, output] of [
   ["(printf abc >&2) |& cat", 3, "abc"],
   ["printf abc | cat > /out; cat /out", 3, "abc"],
 ] as const) test(`pipeline byte limit charges every edge: ${command}`, async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   context.after(() => shell.dispose());
   for (let run = 0; run < 2; run++) {
     const result = await shell.exec(command, { limits: { maxPipelineBytes: bytes } });
@@ -314,11 +317,11 @@ for (const [command, bytes, output] of [
 for (const path of ["/large.txt", "/dir/large.txt"]) {
   for (const count of [8, 8192]) {
     for (const flag of ["-l", "-c"]) test(`pipeline preserves all stages: ${path}, ${count} lines, ${flag}`, async context => {
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/dir");
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/dir");
       const content = "match:value\n".repeat(count);
-      await fs.writeFile(path, new TextEncoder().encode(content));
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+      await writeFuseFile(fs, path, new TextEncoder().encode(content));
+      const shell = new Shell({ fs: fs }).use(standardCommands());
       context.after(() => shell.dispose());
       const command = `grep match ${path} | sort | wc ${flag}`;
       for (let run = 0; run < 2; run++) {
@@ -335,21 +338,21 @@ for (const path of ["/large.txt", "/dir/large.txt"]) {
 }
 
 for (const flag of ["-l", "-c"]) test(`warmed wc ${flag} enforces input admission`, async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir");
-  await fs.writeFile("/dir/file", new Uint8Array());
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  await writeFuseFile(fs, "/dir/file", new Uint8Array());
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   context.after(() => shell.dispose());
   await shell.exec("");
   await assert.rejects(shell.exec(`find /dir -name '*' | wc ${flag}`, { limits: { maxInputBytes: 1 } }), /maxInputBytes/);
 });
 
 test("warmed pipelines count newlines from each byte-producing stage", async context => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
-  await fs.writeFile("/data.txt", encoder.encode(Array.from({ length: 60 }, (_, i) =>
+  await writeFuseFile(fs, "/data.txt", encoder.encode(Array.from({ length: 60 }, (_, i) =>
     `${i % 3 === 0 ? "alpha" : "beta"}:val_${i}\n`).join("")));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   context.after(() => shell.dispose());
   const cases = [
     ["grep '^alpha' /data.txt | cut -d: -f2 | wc -l", 20],
@@ -363,7 +366,7 @@ test("warmed pipelines count newlines from each byte-producing stage", async con
     ["grep alpha /data.txt | wc -l", 20],
   ] as const;
   for (let run = 0; run < 3; run++) {
-    if (run === 1) await fs.writeFile("/data.txt", encoder.encode(Array.from({ length: 60 }, (_, i) =>
+    if (run === 1) await writeFuseFile(fs, "/data.txt", encoder.encode(Array.from({ length: 60 }, (_, i) =>
       `${i % 3 === 0 ? "alpha" : "beta"}:val_${i}\n`).join("") + "x".repeat(1200) + "\n"));
     for (const [command, expected] of cases) {
       await shell.exec("");
@@ -376,7 +379,7 @@ test("warmed pipelines count newlines from each byte-producing stage", async con
 });
 
 test("missing grep input still executes downstream pipeline stages", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   context.after(() => shell.dispose());
   for (let run = 0; run < 2; run++) {
     await shell.exec("");
@@ -389,9 +392,9 @@ test("missing grep input still executes downstream pipeline stages", async conte
 
 for (const producer of ["grep foo /work/sub/missing.txt", "find /work/sub/missing -name '*.txt'"]) {
   for (const pipefail of [false, true]) test(`missing nested input preserves pipeline statuses: ${producer}, pipefail=${pipefail}`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work/sub", { recursive: true });
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/sub", { recursive: true });
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     context.after(() => shell.dispose());
     const command = `set ${pipefail ? "-o" : "+o"} pipefail; ${producer} | sort | wc -l`;
     const producerStatus = producer.startsWith("grep") ? 2 : 1;
@@ -413,10 +416,10 @@ for (const [consumer, expected] of [
   ["cut -d: -f2 | wc -c", `${8192 * 6}\n`],
   ["tr : '\\n' | wc -l", "16384\n"],
 ] as const) test(`large nested grep completes downstream ${consumer}`, async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work/sub", { recursive: true });
-  await fs.writeFile("/work/sub/large.txt", new TextEncoder().encode("foo:value\n".repeat(8192)));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/sub", { recursive: true });
+  await writeFuseFile(fs, "/work/sub/large.txt", new TextEncoder().encode("foo:value\n".repeat(8192)));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   context.after(() => shell.dispose());
   for (let run = 0; run < 3; run++) {
     const result = await shell.exec(`grep foo /work/sub/large.txt | ${consumer}`);
@@ -430,13 +433,13 @@ for (const prefix of ["", "echo ready; "]) {
   for (const consumer of ["wc -l", "head -n 3"]) {
     for (const mutation of ["extensions", "names", "subdirectory"]) {
       test(`find pipeline observes recreated directory: ${prefix}${consumer}, ${mutation}`, async context => {
-        const fs = new MemoryFileSystem();
-        const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+        const fs = createMemoryFuseFileSystem();
+        const shell = new Shell({ fs: fs }).use(standardCommands());
         context.after(() => shell.dispose());
         const paths = Array.from({ length: 32 }, (_, index) =>
           `/work/dir/f${String(index + 1).padStart(2, "0")}.txt`);
-        await fs.mkdir("/work/dir", { recursive: true });
-        for (const path of paths) await fs.writeFile(path, new Uint8Array());
+        await mkdirFusePath(fs, "/work/dir", { recursive: true });
+        for (const path of paths) await writeFuseFile(fs, path, new Uint8Array());
         const command = `${prefix}find /work/dir -name '*.txt' | ${consumer}`;
         const check = async (matches: string[]) => {
           for (let run = 0; run < 3; run++) {
@@ -449,8 +452,8 @@ for (const prefix of ["", "echo ready; "]) {
           }
         };
         await check(paths);
-        await fs.rm("/work/dir", { recursive: true });
-        await fs.mkdir("/work/dir");
+        await removeFusePath(fs, "/work/dir", { recursive: true });
+        await mkdirFusePath(fs, "/work/dir");
         const matches: string[] = [];
         for (let index = 0; index < paths.length; index++) {
           let path = paths[index]!;
@@ -459,17 +462,17 @@ for (const prefix of ["", "echo ready; "]) {
             if (mutation === "names") path = path.replace("/f", "/g");
           }
           if (mutation === "subdirectory" && index === 1) {
-            await fs.mkdir(path);
+            await mkdirFusePath(fs, path);
             matches.push(path);
             path += "/nested.txt";
           }
-          await fs.writeFile(path, new Uint8Array());
+          await writeFuseFile(fs, path, new Uint8Array());
           if (path.endsWith(".txt")) matches.push(path);
         }
         await check(matches);
         if (mutation === "subdirectory") {
           const nested = `${paths[1]}/another.txt`;
-          await fs.writeFile(nested, new Uint8Array());
+          await writeFuseFile(fs, nested, new Uint8Array());
           matches.push(nested);
           await check(matches);
         }
@@ -479,7 +482,7 @@ for (const prefix of ["", "echo ready; "]) {
 }
 
 test("find pipeline observes directory recreation by shell write batches", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   context.after(() => shell.dispose());
   for (const extension of ["txt", "log", "txt"]) {
     const writes = Array.from({ length: 32 }, (_, index) =>

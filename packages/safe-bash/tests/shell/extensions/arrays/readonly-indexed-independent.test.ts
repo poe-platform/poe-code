@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { captureShellExtensions, extensionState, type ShellExtension } from "../../../../src/shell/extensions.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { captureShellSyntax, parseShell, type ShellSyntaxDeclarations } from "../../../../src/shell/parser.js";
@@ -9,8 +10,8 @@ import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 
 function fixture(context: TestContext, extensions: readonly ShellExtension[] = [arraysExtension()]) {
-  const filesystem = createMemoryFileSystem();
-  const shell = new Shell({ fs: filesystem.fuse!, extensions, limits: { maxWallClockMs: 2000, maxCommands: 128, maxOutputBytes: 65536 } });
+  const filesystem = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: filesystem, extensions, limits: { maxWallClockMs: 2000, maxCommands: 128, maxOutputBytes: 65536 } });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   return { shell, filesystem };
@@ -156,8 +157,8 @@ for (const route of ["eval-source", "source-eval", "bash", "sh"] as const) {
   test(`independent readonly raw-byte declaration and printing survive ${route}`, async context => {
     const { shell, filesystem } = fixture(context);
     const program = String.raw`readonly -a values=($'\xff' $'\t' '$x' '` + "`" + String.raw`' ''); readonly -ap; printf '<%s>' ` + '"${values[@]}"';
-    await filesystem.writeFile("/declaration.sh", Buffer.from(program));
-    await filesystem.writeFile("/eval.sh", Buffer.from("eval " + "'" + program.split("'").join("'\\''") + "'"));
+    await writeFuseFile(filesystem, "/declaration.sh", Buffer.from(program));
+    await writeFuseFile(filesystem, "/eval.sh", Buffer.from("eval " + "'" + program.split("'").join("'\\''") + "'"));
     const source = route === "eval-source" ? "eval 'source /declaration.sh'"
       : route === "source-eval" ? "source /eval.sh" : `${route} /declaration.sh`;
     const result = await shell.exec(source, { env: { LC_ALL: "C" } });

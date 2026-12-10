@@ -1,9 +1,12 @@
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, parseShell, ShellSyntaxError, ShellLimitError } from "../../src/index.js";
-import type { FileSystem } from "@poe-code/safe-fs";
-import { MockS3Client, S3FileSystem } from "poe-code/safe-fs";
+import { Shell, agentCommands, createMemoryFuseFileSystem, parseShell, ShellSyntaxError, ShellLimitError } from "../../src/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
+import { MockS3Client, createS3FuseFileSystem } from "poe-code/safe-fs";
 import { hereDocumentWords } from "../../src/shell/parser.js";
 
 const cases = [
@@ -48,9 +51,9 @@ for (const backend of ["memory", "s3"] as const) {
     const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C" } });
     assert.ifError(native.error);
     assert.equal(native.signal, null);
-    const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
-      : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
@@ -58,24 +61,24 @@ for (const backend of ["memory", "s3"] as const) {
     } finally { await shell.dispose(); }
   });
   for (const specimen of cases) test(`closed backtick compound EOF: ${backend}: ${specimen.name}`, async () => {
-    const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
-      : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
     const source = 'printf "BEFORE\\n"; value=`' + specimen.body + '`; code=$?; printf "STATUS:%s VALUE:<%s>\\n" "$code" "$value"; printf "AFTER\\n"';
     assert.doesNotThrow(() => parseShell(source));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdout, `BEFORE\nSTATUS:${specimen.status} VALUE:<${specimen.value}>\nAFTER\n`);
       if ("quiet" in specimen) assert.equal(result.stderr, "");
       else assert.match(result.stderr, /command substitution: line \d+: syntax error: unexpected end of file\n/u);
-      if ("before" in specimen) assert.equal(Buffer.from(await fs.readFile("/before")).toString(), "saved");
+      if ("before" in specimen) assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
     } finally { await shell.dispose(); }
   });
   test(`closed backtick compound EOF retains substitution depth: ${backend}`, async () => {
-    const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
-      : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       await assert.rejects(shell.exec('value=`if`', { limits: { maxSubstitutionDepth: 0 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
       await assert.rejects(shell.exec('value=`inner=\\`if\\``', { limits: { maxSubstitutionDepth: 1 } }), error => error instanceof ShellLimitError && error.limit === "maxSubstitutionDepth");
@@ -89,24 +92,24 @@ for (const backend of ["memory", "s3"] as const) {
     ['value=`printf prior\nif`', 4],
     ['value=`printf "%s" \\`if\\``', 2],
   ] as const) test(`compound EOF GNU 5.2 diagnostic line: ${backend}: ${line}: ${JSON.stringify(source)}`, async () => {
-    const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
-      : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.equal(result.stderr, `shell: command substitution: line ${line}: syntax error: unexpected end of file\n`);
     } finally { await shell.dispose(); }
   });
   test(`compound EOF retains cancellation and prior child effects: ${backend}`, async () => {
-    const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
-      : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
     const controller = new AbortController(), reason = new Error("cancel before deferred compound EOF");
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     shell.register({ name: "cancel", execute() { controller.abort(reason); return { exitCode: 0 }; } });
     try {
       await assert.rejects(shell.exec('value=`printf saved > /before; cancel\nif`; printf wrong > /after', { signal: controller.signal }), error => error === reason);
-      assert.equal(Buffer.from(await fs.readFile("/before")).toString(), "saved");
-      await assert.rejects(fs.stat("/after"), { code: "ENOENT" });
+      assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
+      await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
     } finally { await shell.dispose(); }
   });
 }

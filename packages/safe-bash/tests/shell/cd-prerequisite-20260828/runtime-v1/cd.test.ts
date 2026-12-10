@@ -1,16 +1,19 @@
+import { mkdirFusePath, type FuseFileSystem, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  Shell, MemoryFileSystem, ReadOnlyFileSystem, S3FileSystem, MockS3Client,
-  WebDavFileSystem, FsError, CommandRegistry, writeText, ShellLimitError, standardCommands,
+  Shell, createMemoryFuseFileSystem, createReadOnlyFuseFileSystem, createS3FuseFileSystem, MockS3Client,
+  createWebDavFuseFileSystem, FsError, CommandRegistry, writeText, ShellLimitError, standardCommands,
 } from "../../../../src/index.js";
-import type { FileSystem, FuseFileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
+
 import type { ShellOptions, ShellExecOptions } from "../../../../src/index.js";
 
 async function fixture() {
-  const memory = new MemoryFileSystem();
-  for (const directory of ["/work/target", "/one/target", "/two/target", "/work/rel/target"]) await memory.mkdir(directory, { recursive: true });
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  for (const directory of ["/work/target", "/one/target", "/two/target", "/work/rel/target"]) await mkdirFusePath(memory, directory, { recursive: true });
+  const fs = memory;
   const paths = new Map<FuseInode, string>([[fs.root, "/"]]);
   const calls: string[] = [];
   const hooks: { lookup?: (path: string) => void; access?: (path: string) => void } = {};
@@ -95,7 +98,8 @@ test("duck-typed errno is fatal, not a lookup miss", async () => {
 
 test("non-directory skips access and fallback error determines diagnostic", async () => {
   const { fs, memory, calls } = await fixture();
-  await memory.writeFile("/one/problem", new TextEncoder().encode("file"));
+  await writeFuseFile(memory, "/one/problem", new TextEncoder().encode("file"));
+  calls.length = 0;
   const result = await execute(fs, "CDPATH=/one; cd problem");
   assert.equal(result.exitCode, 1);
   assert.deepEqual(calls.filter(call => call.endsWith("/problem")), ["lookup:/one/problem", "lookup:/work/problem"]);
@@ -217,7 +221,7 @@ test("absolute 65536-byte target admitted, next byte refused", async () => {
     const { fs, memory, calls } = await fixture();
     const names = length - 300;
     const target = "/" + Array.from({ length: 300 }, (_, index) => "x".repeat(Math.floor(names / 300) + (index < names % 300 ? 1 : 0))).join("/");
-    await memory.mkdir(target, { recursive: true });
+    await mkdirFusePath(memory, target, { recursive: true });
     const result = await execute(fs, 'cd "$DEST"', { env: { DEST: target } });
     assert.equal(result.exitCode, length === 65_536 ? 0 : 1);
     assert.equal(calls.filter(call => call === `lookup:${target}`).length, length === 65_536 ? 3 : 0);
@@ -269,19 +273,19 @@ test("parent output budget remains authoritative for diagnostic writes", async (
 });
 
 for (const adapter of ["memory", "readonly", "s3", "webdav"] as const) test(`public ${adapter} cd search and metadata-only delegation`, async () => {
-  let backing: FileSystem;
+  let backing: FuseFileSystem;
   const requests: string[] = [];
-  if (adapter === "s3") backing = new S3FileSystem({ bucket: "cd", transport: new MockS3Client({ buckets: ["cd"] }) });
-  else if (adapter === "webdav") backing = new WebDavFileSystem({ baseUrl: "https://cd.invalid/dav/", fetch: async (url, init) => {
+  if (adapter === "s3") backing = createS3FuseFileSystem({ bucket: "cd", transport: new MockS3Client({ buckets: ["cd"] }) });
+  else if (adapter === "webdav") backing = createWebDavFuseFileSystem({ baseUrl: "https://cd.invalid/dav/", fetch: async (url, init) => {
     requests.push(`${init?.method}:${new Headers(init?.headers).get("depth")}:${new URL(url).pathname}`);
     const href = new URL(url).pathname;
     if (!new Set(["/dav", "/dav/work", "/dav/one", "/dav/one/target"]).has(href.replace(/\/$/, ""))) return new Response(null, { status: 404 });
     return new Response(`<d:multistatus xmlns:d="DAV:"><d:response><d:href>${href}</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`, { status: 207 });
   } });
-  else backing = new MemoryFileSystem();
-  if (adapter !== "webdav") { await backing.mkdir("/work", { recursive: true }); await backing.mkdir("/one/target", { recursive: true }); }
-  if (adapter === "readonly") backing = new ReadOnlyFileSystem(backing);
-  const fs = backing.fuse!;
+  else backing = createMemoryFuseFileSystem();
+  if (adapter !== "webdav") { await mkdirFusePath(backing, "/work", { recursive: true }); await mkdirFusePath(backing, "/one/target", { recursive: true }); }
+  if (adapter === "readonly") backing = createReadOnlyFuseFileSystem(backing);
+  const fs = backing;
   try {
     const result = await execute(fs, "CDPATH=/absent:/one; cd target; pwd");
     assert.equal(result.exitCode, 0);

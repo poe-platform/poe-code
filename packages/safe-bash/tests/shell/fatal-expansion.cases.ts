@@ -1,3 +1,5 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setup } from "./helpers.js";
@@ -17,7 +19,7 @@ for (const expansion of ['"${missing:?stop}"', '"$((1/0))"']) {
       assert.notEqual(actual.exitCode, 0);
       assert.match(actual.stderr, /stop|division by 0/u);
       assert.equal(actual.stderr.split("\n").length, 2);
-      assert.deepEqual(await fs.readdir("/"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/"), []);
     });
   }
   for (const source of [
@@ -30,7 +32,7 @@ for (const expansion of ['"${missing:?stop}"', '"$((1/0))"']) {
       const { shell, fs } = setup();
       const actual = await shell.exec(source);
       assert.match(actual.stderr, /stop|division by 0/u);
-      assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), ["after"]);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)), ["after"]);
     });
   }
 }
@@ -39,5 +41,5 @@ test("arithmetic command errors remain nonfatal command failures", async () => {
   const source = "((1/0)); status=$?; : >after; exit \"$status\"";
   const { shell, fs } = setup();
   await shell.exec(source);
-  assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), ["after"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)), ["after"]);
 });

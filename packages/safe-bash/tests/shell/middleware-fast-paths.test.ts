@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -24,7 +26,7 @@ for (const source of [":", "true", "false", "test value", "[ value ]", "echo val
       assert.equal(result.stderr, "");
       assert.deepEqual(observed, [source.split(" ")[0]]);
       assert.deepEqual(cleaned, observed);
-      if (source.includes(">")) assert.equal((await fs.readFile("/output")).byteLength, 0);
+      if (source.includes(">")) assert.equal((await readFuseFile(fs, "/output")).byteLength, 0);
     });
   }
 }

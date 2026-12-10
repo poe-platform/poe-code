@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -37,7 +39,7 @@ for (const builtin of ["mapfile", "readarray"]) {
       seen.push(arguments_.values.map((_value, index) => arguments_.bytes(index)!));
       return { exitCode: 0 };
     } });
-    await fs.writeFile("/input", Uint8Array.of(128, 255, 10, 97));
+    await writeFuseFile(fs, "/input", Uint8Array.of(128, 255, 10, 97));
     try {
       const result = await shell.exec(`cb() { :; }; ${builtin} -t -C cb -c 1 rows < /input; capture "\${rows[@]}"`);
       assert.equal(result.exitCode, 0, result.stderr);

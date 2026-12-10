@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../../src/index.js";
 import type { ShellExtension } from "../../../../src/shell/extensions.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
@@ -30,7 +30,7 @@ for (const reference of [
         },
       });
       const shell = new Shell({
-        fs: (createMemoryFileSystem()).fuse!,
+        fs: (createMemoryFuseFileSystem()),
         extensions: [jobsExtension(), { name: "completion-review", create: () => observer(false) }],
       }).use(agentCommands());
       context.after(() => shell.dispose());

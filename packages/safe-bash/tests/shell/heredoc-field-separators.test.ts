@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
@@ -19,7 +21,7 @@ pass <cfg`);
     const expected = new TextEncoder().encode(`args=preA B${ifs === ":" ? "  " : " "}preC D\ntrimmed=A B  C D\ntail= preC D\n`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/cfg"), expected);
+    assert.deepEqual(await readFuseFile(fs, "/cfg"), expected);
     assert.deepEqual(result.stdoutBytes, expected);
   });
 
@@ -35,7 +37,7 @@ pass <cfg`);
     const expected = new TextEncoder().encode("args=preA B  preC D\n");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/cfg"), expected);
+    assert.deepEqual(await readFuseFile(fs, "/cfg"), expected);
     assert.deepEqual(result.stdoutBytes, expected);
   });
 }
@@ -58,7 +60,7 @@ pass >cfg <<END
 END`);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readFile("/cfg"), new TextEncoder().encode("preA B  preC D\nA B  C D\npreA B  preC\nA B  C D\n preC D\n preC D\n'preA B' '' 'preC D'\npreA B::preC D\n"));
+  assert.deepEqual(await readFuseFile(fs, "/cfg"), new TextEncoder().encode("preA B  preC D\nA B  C D\npreA B  preC\nA B  C D\n preC D\n preC D\n'preA B' '' 'preC D'\npreA B::preC D\n"));
 });
 
 for (const [initial, body, expected] of [
@@ -83,7 +85,7 @@ for (const [initial, body, expected] of [
     const result = await shell.exec(`${initial}\npass >cfg <<END\n${body}\nEND`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/cfg"), new TextEncoder().encode(expected));
+    assert.deepEqual(await readFuseFile(fs, "/cfg"), new TextEncoder().encode(expected));
   });
 }
 
@@ -93,7 +95,7 @@ test("heredoc separators preserve raw array and positional bytes", async context
   const result = await shell.exec("IFS=:; set -- $'\\xff' '' $'\\xfe'; a=(\"$@\")\npass >cfg <<END\n$*\n${a[@]#pre}\n${a[@]:1}\nEND");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readFile("/cfg"), Uint8Array.from([255, 32, 32, 254, 10, 255, 32, 32, 254, 10, 32, 254, 10]));
+  assert.deepEqual(await readFuseFile(fs, "/cfg"), Uint8Array.from([255, 32, 32, 254, 10, 255, 32, 32, 254, 10, 32, 254, 10]));
 });
 
 test("quoted delimiters and ordinary quoted expansions retain their rules", async context => {

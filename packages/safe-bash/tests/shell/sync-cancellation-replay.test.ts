@@ -1,7 +1,10 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { agentCommands, MemoryFileSystem, Shell } from "../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
 
@@ -21,7 +24,7 @@ for (const [name, source, expected] of [
     [name.replace("while", "until"), source.replace("while [ $i -lt 5 ]", "until [ $i -ge 5 ]"), expected] as const),
 ]) {
   test(`original replay control: ${name}`, async context => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     context.after(() => shell.dispose());
     const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.ifError(native.error);
@@ -71,7 +74,7 @@ for (const terminator of [";&", ";;&"]) {
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, `${redirect ? "" : "prefix\ntail\n"}count=2:x=2\n`);
-      if (redirect) assert.equal(new TextDecoder().decode(await fs.readFile("/result")), "prefix\ntail\n");
+      if (redirect) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/result")), "prefix\ntail\n");
     });
   }
 }
@@ -151,7 +154,7 @@ for (const kind of ["while", "until"]) {
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, "");
         assert.equal(result.stdout, `${redirect ? "" : loopOutput}${summary}`);
-        if (redirect) assert.equal(new TextDecoder().decode(await fs.readFile("/result")), loopOutput);
+        if (redirect) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/result")), loopOutput);
       });
     }
   }

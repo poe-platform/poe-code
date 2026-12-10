@@ -1,15 +1,18 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { createBcCommands } from "../../src/commands/bc/index.js";
 import { createExprCommands } from "../../src/commands/expr/index.js";
 import { createOdCommands } from "../../src/commands/od/index.js";
 import { createXxdCommands } from "../../src/commands/xxd/index.js";
 
-function createShell(fs = new MemoryFileSystem()): Shell {
-  const shell = new Shell({ fs: fs.fuse! });
+function createShell(fs = createMemoryFuseFileSystem()): Shell {
+  const shell = new Shell({ fs: fs });
   for (const command of [...basicCommands(), ...createBcCommands(), ...createExprCommands(), ...createOdCommands(), ...createXxdCommands()]) shell.commands.register(command);
   return shell;
 }
@@ -56,8 +59,8 @@ for (const operand of ["00", "-0", "000"]) {
 }
 for (const options of ["-tx1 -tu1", "-t x1 -t u1", "-c -tx1", "-b -tu1"]) {
   test(`od additive formats: ${options}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode("AB"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("AB"));
     const shell = createShell(fs);
     try {
       const ordinary = await shell.exec(`od -An ${options} /input`);

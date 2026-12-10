@@ -1,6 +1,9 @@
+import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, MemoryFileSystem, standardCommands, agentCommands } from "../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, standardCommands, agentCommands } from "../../src/index.js";
 
 const setup = `
 base=$PWD
@@ -17,7 +20,7 @@ ln -s two "$base/retarget/alias"
 for (const middleware of [false, true]) {
   for (const mode of ["", "-L", "-P"]) {
     test(`cd ${mode || "default"} retains relative I/O after symlink retargeting (middleware=${middleware})`, async t => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
       if (middleware) shell.use(async (_context, next) => next());
       t.after(() => shell.dispose());
       const result = await shell.exec(`${setup}
@@ -41,8 +44,8 @@ printf '%s\\n' "$(pwd)"
 
 for (const middleware of [false, true]) {
   test(`relative expansion, predicates and child execution retain the entered directory (middleware=${middleware})`, async t => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     if (middleware) shell.use(async (_context, next) => next());
     shell.register({ name: "read-marker", execute: context => context.invoke!("cat", ["marker"]) });
     t.after(() => shell.dispose());
@@ -73,7 +76,7 @@ printf '%s\\n' "$(PWD=elsewhere pwd)"
 }
 
 test("removing the cd symlink preserves relative reads and writes", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec(`${setup}
 cd retarget/alias
@@ -90,7 +93,7 @@ pwd -P
 });
 
 test("serialized sessions preserve logical and physical directories after retargeting", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   t.after(() => shell.dispose());
   const session = shell.createSession();
   const entered = await session.exec(`${setup}\ncd retarget/alias\n${retarget}`);
@@ -109,7 +112,7 @@ test("serialized sessions preserve logical and physical directories after retarg
 });
 
 test("logical cd and directory stacks retain their spelling while physical cd uses the entered directory", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   t.after(() => shell.dispose());
   const result = await shell.exec(`${setup}
 cd retarget/alias
@@ -131,9 +134,9 @@ pwd
 });
 
 test("warm invocations do not retain the previous logical directory", async t => {
-  const fs = new MemoryFileSystem();
-  await fs.symlink("/", "/alias");
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await symlinkFusePath(fs, "/", "/alias");
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   t.after(() => shell.dispose());
   const first = await shell.exec("cd /alias; pwd");
   assert.equal(first.exitCode, 0);
@@ -143,7 +146,7 @@ test("warm invocations do not retain the previous logical directory", async t =>
 });
 
 test("middleware preserves logical cd changes between aliases of the same directory", async t => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   shell.use(async (_context, next) => next());
   t.after(() => shell.dispose());
   const result = await shell.exec(`

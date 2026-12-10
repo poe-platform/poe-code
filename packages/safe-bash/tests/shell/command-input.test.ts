@@ -1,17 +1,19 @@
+import { renameFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CommandRegistry, FsError, toByteSource, writeText } from "../../src/contracts/index.js";
 import type { ByteSource, FuseStat } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
 test("file operands enforce the shell input limit across standard and table commands", async () => {
   const { agentCommands } = await import("../../src/plugins/index.js");
-  for (const streamed of [true, false]) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/data", new TextEncoder().encode("a b\nc d\n"));
-    if (!streamed) Object.defineProperty(fs, "capabilities", { value: { ...fs.capabilities, streamingRead: false } });
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/data", new TextEncoder().encode("a b\nc d\n"));
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const repeated = await shell.exec("cat /data /data", { limits: { maxInputBytes: 8 } });
       assert.equal(repeated.stdout, "a b\nc d\na b\nc d\n");
@@ -20,15 +22,15 @@ test("file operands enforce the shell input limit across standard and table comm
         const allowed = await shell.exec(script, { limits: { maxInputBytes: 16 } });
         assert.equal(allowed.exitCode, 0, `${script}: ${allowed.stderr}`);
         await assert.rejects(shell.exec(script, { limits: { maxInputBytes: 3 } }),
-          error => error instanceof ShellLimitError && error.limit === "maxInputBytes", `${script}, streamingRead=${streamed}`);
+          error => error instanceof ShellLimitError && error.limit === "maxInputBytes", `${script}`);
       }
     } finally { await shell.dispose(); }
-  }
+
 });
 
 async function fixture(contents = "abcdef\n") {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/left", new TextEncoder().encode(contents));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new TextEncoder().encode(contents));
   const commands = new CommandRegistry([
     { name: "cat", async execute(context) {
       for await (const chunk of context.stdin) await context.stdout.write(chunk);
@@ -52,7 +54,7 @@ async function fixture(contents = "abcdef\n") {
       return { exitCode: 0 };
     } },
   ]);
-  return { fs, commands, shell: new Shell({ fs: fs.fuse!, commands }) };
+  return { fs, commands, shell: new Shell({ fs: fs, commands }) };
 }
 
 for (const script of ["{ take 1; cat; } <left", "cat <left | { take 1; cat; }"]) {
@@ -83,9 +85,9 @@ test("line and source reads advance by raw consumed bytes", async () => {
 
 test("file seeking works backward, forward, after EOF and past EOF without reopening", async () => {
   const { shell, fs } = await fixture();
-  const open = fs.fuse!.open!;
+  const open = fs.open!;
   let opens = 0;
-  fs.fuse!.open = (...args) => { opens++; return open(...args); };
+  fs.open = (...args) => { opens++; return open(...args); };
   try {
     const result = await shell.exec("{ take 2; seek 4; take 1; seek 0; cat; seek 2; take 2; seek 20; inspect; cat; seek 6; cat; } <left");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "abeabcdef\ncdfile:7:20:function\n\n", ""]);
@@ -135,9 +137,9 @@ test("bounded reads fill across producer chunks and retain producer-owned remain
 
 test("sequential redirect retains its admitted stat without additional stat calls", async () => {
   const { shell, fs, commands } = await fixture();
-  const getattr = fs.fuse!.getattr;
+  const getattr = fs.getattr;
   const admitted: FuseStat[] = [];
-  fs.fuse!.getattr = async (...args) => {
+  fs.getattr = async (...args) => {
     const result = await getattr(...args);
     if (args[1] !== undefined) admitted.push(result);
     return result;
@@ -155,7 +157,7 @@ test("sequential redirect retains its admitted stat without additional stat call
 test("unsupported native open is refused without a pathname read fallback", async () => {
   const { shell, fs } = await fixture();
   let opens = 0;
-  fs.fuse!.open = async () => { opens++; throw new FsError("ENOTSUP"); };
+  fs.open = async () => { opens++; throw new FsError("ENOTSUP"); };
   try {
     const result = await shell.exec("{ take 1; inspect; cat; } <left");
     assert.equal(result.exitCode, 1);
@@ -167,8 +169,8 @@ test("unsupported native open is refused without a pathname read fallback", asyn
 test("retained seek keeps the opened inode after pathname replacement", async () => {
   const { shell, commands, fs } = await fixture();
   commands.register({ name: "replace", async execute() {
-    await fs.rename("/left", "/old");
-    await fs.writeFile("/left", new TextEncoder().encode("replacement"));
+    await renameFusePath(fs, "/left", "/old");
+    await writeFuseFile(fs, "/left", new TextEncoder().encode("replacement"));
     return { exitCode: 0 };
   } });
   try {
@@ -206,14 +208,14 @@ for (const reason of [false, 0, "", null]) {
     let finishClose!: () => void;
     const closeWait = new Promise<void>(resolve => { finishClose = resolve; });
     let closes = 0;
-    const open = fs.fuse!.open!, close = fs.fuse!.release;
-    fs.fuse!.open = async (...args) => {
+    const open = fs.open!, close = fs.release;
+    fs.open = async (...args) => {
       const handle = await open(...args);
       acquired(); await wait;
       return handle;
     };
-    fs.fuse!.read = async () => { throw new Error("read after cancellation"); };
-    fs.fuse!.release = async (...args) => { closes++; closeEntered(); await closeWait; await close(...args); };
+    fs.read = async () => { throw new Error("read after cancellation"); };
+    fs.release = async (...args) => { closes++; closeEntered(); await closeWait; await close(...args); };
     let settled = false;
     const execution = shell.exec("inspect <left", { signal: controller.signal }).finally(() => { settled = true; });
     const rejected = assert.rejects(execution, error => Object.is(error, reason));
@@ -319,21 +321,21 @@ test("local read cancellation restores staged bytes without advancing logical po
 
 test("invalid retained read payloads are not coerced into EOF", async () => {
   const { shell, fs } = await fixture();
-  fs.fuse!.read = async () => undefined as unknown as Uint8Array;
+  fs.read = async () => undefined as unknown as Uint8Array;
   try { assert.equal((await shell.exec("take 1 <left")).exitCode, 1); }
   finally { await shell.dispose(); }
 });
 
 test("pending locally cancelled handle reads settle before a shared seek", { timeout: 2000 }, async () => {
   const { shell, fs, commands } = await fixture();
-  const read = fs.fuse!.read;
+  const read = fs.read;
   const controller = new AbortController();
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });
   let reading!: () => void;
   const started = new Promise<void>(resolve => { reading = resolve; });
   let reads = 0;
-  fs.fuse!.read = async (...args) => {
+  fs.read = async (...args) => {
     if (++reads === 1) { reading(); await wait; }
     return read(...args);
   };
@@ -364,9 +366,9 @@ test("retained read cancellation waits for admitted read and final close", { tim
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });
   let closed = false;
-  const close = fs.fuse!.release;
-  fs.fuse!.read = async () => { reading(); await wait; assert.equal(closed, false); return new Uint8Array([97]); };
-  fs.fuse!.release = async (...args) => { closed = true; await close(...args); };
+  const close = fs.release;
+  fs.read = async () => { reading(); await wait; assert.equal(closed, false); return new Uint8Array([97]); };
+  fs.release = async (...args) => { closed = true; await close(...args); };
   let settled = false;
   const execution = shell.exec("take 1 <left", { signal: controller.signal }).finally(() => { settled = true; });
   const rejected = assert.rejects(execution, error => error === 0);
@@ -422,18 +424,18 @@ test("bounded requests do not send new arguments into generic byte producers", a
 
 test("retained input metadata describes the admitted inode across pathname replacements", async () => {
   const { shell, fs, commands } = await fixture("a");
-  const open = fs.fuse!.open!, getattr = fs.fuse!.getattr;
+  const open = fs.open!, getattr = fs.getattr;
   let handleStats = 0;
   let bound: FuseStat | undefined;
-  fs.fuse!.open = async (...args) => {
-    await fs.rename("/left", "/before");
-    await fs.writeFile("/left", new TextEncoder().encode("x".repeat(100)));
+  fs.open = async (...args) => {
+    await renameFusePath(fs, "/left", "/before");
+    await writeFuseFile(fs, "/left", new TextEncoder().encode("x".repeat(100)));
     const handle = await open(...args);
-    await fs.rename("/left", "/replacement");
-    await fs.writeFile("/left", new TextEncoder().encode("y".repeat(300)));
+    await renameFusePath(fs, "/left", "/replacement");
+    await writeFuseFile(fs, "/left", new TextEncoder().encode("y".repeat(300)));
     return handle;
   };
-  fs.fuse!.getattr = async (...args) => {
+  fs.getattr = async (...args) => {
     const stat = await getattr(...args);
     if (args[1] !== undefined) { handleStats++; bound = stat; }
     return stat;
@@ -459,13 +461,13 @@ test("cancelled retained fstat waits for metadata work and close", { timeout: 20
   let release!: () => void;
   const wait = new Promise<void>(resolve => { release = resolve; });
   let closed = false;
-  const getattr = fs.fuse!.getattr, close = fs.fuse!.release;
-  fs.fuse!.getattr = async (...args) => {
+  const getattr = fs.getattr, close = fs.release;
+  fs.getattr = async (...args) => {
     if (args[1] !== undefined) { entered(); await wait; assert.equal(closed, false); }
     return getattr(...args);
   };
-  fs.fuse!.read = async () => { throw new Error("read after fstat cancellation"); };
-  fs.fuse!.release = async (...args) => { closed = true; await close(...args); };
+  fs.read = async () => { throw new Error("read after fstat cancellation"); };
+  fs.release = async (...args) => { closed = true; await close(...args); };
   let settled = false;
   const execution = shell.exec("inspect <left", { signal: controller.signal }).finally(() => { settled = true; });
   const rejected = assert.rejects(execution, error => error === false);
@@ -482,13 +484,13 @@ for (const reason of [undefined, null, false, 0, "", new FsError("ENOTSUP")]) {
     const { shell, fs } = await fixture();
     let closes = 0;
     const errors: unknown[] = [];
-    const getattr = fs.fuse!.getattr, close = fs.fuse!.release;
-    fs.fuse!.getattr = async (...args) => {
+    const getattr = fs.getattr, close = fs.release;
+    fs.getattr = async (...args) => {
       if (args[1] !== undefined) throw reason;
       return getattr(...args);
     };
-    fs.fuse!.read = async () => { throw new Error("read after fstat failure"); };
-    fs.fuse!.release = async (...args) => { closes++; await close(...args); };
+    fs.read = async () => { throw new Error("read after fstat failure"); };
+    fs.release = async (...args) => { closes++; await close(...args); };
     try {
       const result = await shell.exec("inspect <left", { onInternalError(error) { errors.push(error); } });
       assert.equal(result.exitCode, 1);
@@ -500,12 +502,12 @@ for (const reason of [undefined, null, false, 0, "", new FsError("ENOTSUP")]) {
 
 test("seek eligibility follows the opened handle type rather than the earlier pathname type", async () => {
   const { shell, fs } = await fixture();
-  const getattr = fs.fuse!.getattr;
-  fs.fuse!.getattr = async (...args) => {
+  const getattr = fs.getattr;
+  fs.getattr = async (...args) => {
     const stat = await getattr(...args);
     return args[1] === undefined ? stat : { ...stat, type: "character" };
   };
-  fs.fuse!.fileInfo = async () => ({ seekable: false });
+  fs.fileInfo = async () => ({ seekable: false });
   try {
     const result = await shell.exec("{ inspect; take 1; } <left");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "character:7:0:undefined\na", ""]);

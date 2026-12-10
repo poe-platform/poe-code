@@ -1,7 +1,10 @@
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { Shell, MemoryFileSystem, FsError, agentCommands } from "../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, FsError, agentCommands } from "../../src/index.js";
 
 // GNU Bash 5.3, LC_ALL=C.
 const cdHelp = [
@@ -46,7 +49,9 @@ for (const command of ["cd --help", "builtin cd --help", "command cd --help", "c
   test(`${command} prints Bash help without changing directory state`, async context => {
     const { fs, shell } = await fixture();
     context.after(() => shell.dispose());
-    fs.stat = async () => { assert.fail("cd help must not query the filesystem"); };
+    await shell.exec(":");
+    const lookup = fs.lookup;
+    fs.lookup = (...args) => { assert.equal(new TextDecoder().decode(args[1]), "work", "cd help must not look up a target"); return lookup(...args); };
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 2);
     assert.equal(result.stderr, "");
@@ -60,7 +65,7 @@ for (const command of ["cd --help", "builtin cd --help", "command cd --help", "c
 test("cd treats --help after -- as a directory name", async context => {
   const { fs, shell } = await fixture();
   context.after(() => shell.dispose());
-  await fs.mkdir("/work/--help");
+  await mkdirFusePath(fs, "/work/--help");
   const result = await shell.exec("cd -- --help; pwd");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "/work/--help\n");
@@ -83,9 +88,9 @@ for (const command of ["cd", "cd -P --", "command cd", "builtin cd"]) {
     ["$'\\xef\\xbf\\xbd'", 0, "/start/�", ""],
   ] as const) {
     test(`${command} preserves the directory identity of ${operand}`, async context => {
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/start/�", { recursive: true });
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/start", env: { LC_ALL: "C", OLDPWD: "/previous" } }).use(agentCommands());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/start/�", { recursive: true });
+      const shell = new Shell({ fs: fs, cwd: "/start", env: { LC_ALL: "C", OLDPWD: "/previous" } }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`${command} ${operand}; printf '%s|%s|%s|' "$?" "$PWD" "$OLDPWD"; pwd -P`);
       assert.equal(result.exitCode, 0);
@@ -96,22 +101,22 @@ for (const command of ["cd", "cd -P --", "command cd", "builtin cd"]) {
 }
 
 async function fixture() {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work/dir/child", { recursive: true });
-  await fs.mkdir("/work/-P");
-  await fs.mkdir("/search", { recursive: true });
-  await fs.symlink("/work/dir/child", "/search/link");
-  await fs.symlink("dir/child", "/work/link");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { HOME: "/work/link", OLDPWD: "/search/link" } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work/dir/child", { recursive: true });
+  await mkdirFusePath(fs, "/work/-P");
+  await mkdirFusePath(fs, "/search", { recursive: true });
+  await symlinkFusePath(fs, "/work/dir/child", "/search/link");
+  await symlinkFusePath(fs, "dir/child", "/work/link");
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { HOME: "/work/link", OLDPWD: "/search/link" } }).use(agentCommands());
   return { fs, shell };
 }
 
 for (const remove of ["rmdir ../d", 'rm -rf "$PWD"']) {
   for (const cd of ["cd ..", "cd -L .."]) {
     test(`${cd} leaves a current directory removed by ${remove}`, async context => {
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/work");
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work");
+      const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`mkdir d; cd d; ${remove}; ${cd}; echo "$? $PWD"; pwd; echo recovered > result; cat result; echo "$OLDPWD"`);
       assert.equal(result.stdout, "0 /work\n/work\nrecovered\n/work/d\n");
@@ -166,7 +171,7 @@ for (const [setup, command, stdout, stderr] of [
   test(`cdable_vars: ${setup}; ${command}`, async context => {
     const { fs, shell } = await fixture();
     context.after(() => shell.dispose());
-    await fs.mkdir("/search/only");
+    await mkdirFusePath(fs, "/search/only");
     const result = await shell.exec(`${setup}; ${command}; printf '%s|%s|%s' "$?" "$PWD" "$OLDPWD"`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, stdout);
@@ -209,7 +214,7 @@ for (const [before, command, destination, stack] of [
     test(`${command} changes directory despite readonly ${binding}`, async context => {
       const { fs, shell } = await fixture();
       context.after(() => shell.dispose());
-      await fs.writeFile(`${destination}/marker`, new TextEncoder().encode("entered\n"));
+      await writeFuseFile(fs, `${destination}/marker`, new TextEncoder().encode("entered\n"));
       const result = await shell.exec(`${before} readonly ${binding}; ${command}; printf 'rc=%s|%s|%s\\n' "$?" "$PWD" "$OLDPWD"; pwd; pwd -P; cat marker; dirs -l -p`);
       assert.equal(result.exitCode, 0);
       const pwd = binding === "OLDPWD" ? destination : "/work";
@@ -486,7 +491,9 @@ for (const [script, status, diagnostic] of [
   test(`${script} fails before filesystem lookup or state changes`, async context => {
     const { fs, shell } = await fixture();
     context.after(() => shell.dispose());
-    fs.stat = async () => { assert.fail("invalid cd arguments must not query the filesystem"); };
+    await shell.exec(":");
+    const lookup = fs.lookup;
+    fs.lookup = (...args) => { assert.equal(new TextDecoder().decode(args[1]), "work", "invalid cd arguments must not look up a target"); return lookup(...args); };
     const result = await shell.exec(`${script}; printf '%s|%s' "$?" "$PWD"`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, diagnostic);
@@ -532,7 +539,7 @@ for (const [source, prefix, flag] of [
   test(`invalid cd flags include Bash 5.3 usage and context: ${source}`, async context => {
     const { fs, shell } = await fixture();
     context.after(() => shell.dispose());
-    await fs.writeFile("/work/invalid-cd.sh", new TextEncoder().encode(":\ncd -x dir\n"));
+    await writeFuseFile(fs, "/work/invalid-cd.sh", new TextEncoder().encode(":\ncd -x dir\n"));
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");
@@ -555,7 +562,7 @@ for (const option of ["-P", "-Pe"]) {
   test(`cd ${option} realpath failure leaves cwd, PWD and OLDPWD unchanged`, async context => {
     const { fs, shell } = await fixture();
     context.after(() => shell.dispose());
-    fs.fuse!.readlink = async () => { throw new FsError("EACCES"); };
+    fs.readlink = async () => { throw new FsError("EACCES"); };
     const result = await shell.exec(`cd ${option} link; printf "%s|%s|%s|" "$?" "$PWD" "$OLDPWD"; pwd`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "shell: line 1: cd: link: Permission denied\n");
@@ -567,7 +574,7 @@ test("cd -P forwards cancellation through physical resolution", async context =>
   const { fs, shell } = await fixture();
   context.after(() => shell.dispose());
   const controller = new AbortController();
-  fs.fuse!.readlink = async (_ino, options) => {
+  fs.readlink = async (_ino, options) => {
     assert.ok(options?.signal);
     controller.abort(false);
     options.signal.throwIfAborted();
@@ -581,7 +588,7 @@ for (const option of ["-L", "-P"]) {
     test(`cd ${option} ${target} validates components before parent traversal`, async context => {
       const { fs, shell } = await fixture();
       context.after(() => shell.dispose());
-      await fs.writeFile("/work/file", new Uint8Array());
+      await writeFuseFile(fs, "/work/file", new Uint8Array());
       const result = await shell.exec(`cd ${option} ${target}; printf '%s|%s|%s' "$?" "$PWD" "$OLDPWD"`);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, `shell: line 1: cd: ${target}: ${description}\n`);
@@ -594,9 +601,9 @@ test("cd -P applies the path bound to the resolved physical directory", async co
   const { fs, shell } = await fixture();
   context.after(() => shell.dispose());
   const physical = "x".repeat(65_536);
-  const lookup = fs.fuse!.lookup;
-  fs.fuse!.lookup = (parent, name, options) => lookup(parent, new TextDecoder().decode(name) === physical ? new TextEncoder().encode("work") : name, options);
-  fs.fuse!.readlink = async () => new TextEncoder().encode("/" + physical);
+  const lookup = fs.lookup;
+  fs.lookup = (parent, name, options) => lookup(parent, new TextDecoder().decode(name) === physical ? new TextEncoder().encode("work") : name, options);
+  fs.readlink = async () => new TextEncoder().encode("/" + physical);
   const result = await shell.exec('cd -P link; printf "%s|%s|%s" "$?" "$PWD" "$OLDPWD"', { limits: { maxCdPathBytes: 65536 } });
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "shell: line 1: cd: path byte limit exceeded\n");
@@ -606,8 +613,8 @@ test("cd -P applies the path bound to the resolved physical directory", async co
 test("cd option scanning yields to caller cancellation", async context => {
   const { fs, shell } = await fixture();
   context.after(() => shell.dispose());
-  const lookup = fs.fuse!.lookup;
-  fs.fuse!.lookup = async (parent, name, options) => {
+  const lookup = fs.lookup;
+  fs.lookup = async (parent, name, options) => {
     assert.notEqual(new TextDecoder().decode(name), "link", "cancelled options must not reach the target directory");
     return lookup(parent, name, options);
   };
@@ -621,7 +628,7 @@ for (const option of ["-L", "-P"]) {
   test(`cd ${option} checks search permission only on traversed directories`, async context => {
     const { fs, shell } = await fixture();
     context.after(() => shell.dispose());
-    await fs.mkdir("/work/blocked", { mode: 0 });
+    await mkdirFusePath(fs, "/work/blocked", { mode: 0 });
     const result = await shell.exec(`cd ${option} blocked/..; printf '%s|%s' "$?" "$PWD"`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, option === "-L" ? "" : "shell: line 1: cd: blocked/..: Permission denied\n");

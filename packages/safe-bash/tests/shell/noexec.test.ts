@@ -1,3 +1,5 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { bashExecutable } from "../helpers/bash-oracle.js";
@@ -37,22 +39,22 @@ for (const interpreter of ["bash", "sh"]) {
       test(`${interpreter} ${option} parses ${mode} without effects`, async () => {
         const { shell, fs } = setup();
         const source = 'value=$(say substituted > substitution); say unreachable > output; exit 17';
-        await fs.writeFile("/script.sh", new TextEncoder().encode(source));
-        await fs.writeFile("/output", new TextEncoder().encode("old"));
+        await writeFuseFile(fs, "/script.sh", new TextEncoder().encode(source));
+        await writeFuseFile(fs, "/output", new TextEncoder().encode("old"));
         const invocation = `${interpreter} ${option} ${mode === "file" ? "script.sh" : mode === "command" ? `-c '${source}'` : "-s"}`;
         const result = await shell.exec(invocation, { stdin: source });
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, "");
         assert.equal(result.stderr, "");
-        assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "old");
-        await assert.rejects(fs.stat("/substitution"), { code: "ENOENT" });
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "old");
+        await assert.rejects(statFusePath(fs, "/substitution"), { code: "ENOENT" });
       });
     }
   }
   test(`${interpreter} -n still rejects malformed source`, async () => {
     const { shell, fs } = setup();
     const source = "say unreachable\nif true; then";
-    await fs.writeFile("/broken.sh", new TextEncoder().encode(source));
+    await writeFuseFile(fs, "/broken.sh", new TextEncoder().encode(source));
     for (const invocation of [`${interpreter} -n broken.sh`, `${interpreter} -nc '${source}'`, `${interpreter} -ns`]) {
       const result = await shell.exec(invocation, { stdin: source });
       assert.equal(result.exitCode, 2);
@@ -76,13 +78,13 @@ test("noexec option listing and child toggles", async () => {
 for (const option of ["-n", "-o noexec"]) {
   test(`set ${option} suppresses expansions and file effects`, async () => {
     const { shell, fs } = setup();
-    await fs.writeFile("/output", new TextEncoder().encode("old"));
+    await writeFuseFile(fs, "/output", new TextEncoder().encode("old"));
     const result = await shell.exec(`set ${option}; value=$(say substituted > substitution); say unreachable > output`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "old");
-    await assert.rejects(fs.stat("/substitution"), { code: "ENOENT" });
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "old");
+    await assert.rejects(statFusePath(fs, "/substitution"), { code: "ENOENT" });
     assert.equal((await shell.exec("say next")).stdout, "next\n");
   });
 }

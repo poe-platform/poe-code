@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { nlCommands } from "../../src/commands/nl/index.js";
@@ -9,7 +9,7 @@ import { nlCommands } from "../../src/commands/nl/index.js";
 for (const option of ["-w", "-l", "-v", "-i"]) {
   for (const value of ["1", "+1", "-1", " 1", "\t+1", "1 ", "1\t"]) {
     test(`nl quoted numeric variable ${option} ${JSON.stringify(value)} in substitution`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "basic", setup(host) {
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use({ name: "basic", setup(host) {
         for (const command of [...basicCommands(), ...streamCommands()]) host.commands.register(command);
       } }).use(nlCommands());
       try {

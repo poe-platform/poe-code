@@ -1,15 +1,18 @@
+import { mkdirFusePath, openFuseFile, readFuseFile, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem, Shell, agentCommands } from "../../src/index.js";
-import { openFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem, Shell, agentCommands } from "../../src/index.js";
+
 import { workerRuntimeContexts } from "../../src/worker/runtime-context.js";
 
 for (const memory of [false, true]) {
   for (const middleware of [false, true]) {
     for (const name of ["native-probe", "head"]) {
       test(`command signal is native before filesystem access: memory=${memory}, middleware=${middleware}, command=${name}`, async () => {
-        const base = new MemoryFileSystem();
-        const fs = memory ? base.fuse! : nativeHostFileSystem(base, () => {});
+        const base = createMemoryFuseFileSystem();
+        const fs = memory ? base : nativeHostFileSystem(base, () => {});
         const shell = new Shell({ fs });
         if (middleware) shell.use((_context, next) => next());
         let checked = 0;
@@ -40,8 +43,8 @@ for (const memory of [false, true]) {
 for (const middleware of [false, true]) {
   for (const callerSignal of [false, true]) {
     test(`scoped filesystem resize signals are native: middleware=${middleware}, callerSignal=${callerSignal}`, async () => {
-      const base = new MemoryFileSystem();
-      await base.writeFile("/file", new Uint8Array([1, 2]));
+      const base = createMemoryFuseFileSystem();
+      await writeFuseFile(base, "/file", new Uint8Array([1, 2]));
       let observations = 0;
       const shell = new Shell({ fs: nativeHostFileSystem(base, () => { observations++; }) });
       if (middleware) shell.use((_context, next) => next());
@@ -59,15 +62,15 @@ for (const middleware of [false, true]) {
       try {
         const result = await shell.exec("resize-probe");
         assert.equal(result.exitCode, 0, result.stderr);
-        assert.deepEqual(await base.readFile("/file"), new Uint8Array([1]));
+        assert.deepEqual(await readFuseFile(base, "/file"), new Uint8Array([1]));
         assert.ok(observations > 0);
       } finally { await shell.dispose(); }
     });
   }
 }
 
-function nativeHostFileSystem(base: MemoryFileSystem, observe: (method: string, signal: AbortSignal) => void): FuseFileSystem {
-  const core=base.fuse!;
+function nativeHostFileSystem(base: ReturnType<typeof createMemoryFuseFileSystem>, observe: (method: string, signal: AbortSignal) => void): FuseFileSystem {
+  const core=base;
   return new Proxy({} as FuseFileSystem, {
     get(target, key) {
       if (key === "constructor") return target.constructor;
@@ -94,9 +97,9 @@ for (const [script, stdout] of [
   ["cd /d && pwd -P", "/d\n"],
 ] as const) {
   test(`runtime filesystem signals support native host APIs: ${script}`, async () => {
-    const base = new MemoryFileSystem();
-    await base.mkdir("/d");
-    await base.writeFile("/d/a.txt", new TextEncoder().encode("a"));
+    const base = createMemoryFuseFileSystem();
+    await mkdirFusePath(base, "/d");
+    await writeFuseFile(base, "/d/a.txt", new TextEncoder().encode("a"));
     let observations = 0;
     const fs = nativeHostFileSystem(base, () => { observations++; });
     const shell = new Shell({ fs }).use(agentCommands());
@@ -105,14 +108,14 @@ for (const [script, stdout] of [
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, stdout);
       assert.ok(observations > 0);
-      if (script.startsWith("printf")) assert.equal(new TextDecoder().decode(await base.readFile("/d/out.txt")), "y");
+      if (script.startsWith("printf")) assert.equal(new TextDecoder().decode(await readFuseFile(base, "/d/out.txt")), "y");
     } finally { await shell.dispose(); }
   });
 }
 
 test("native filesystem signal delivers caller cancellation during cd", { timeout: 2000 }, async () => {
-  const base = new MemoryFileSystem();
-  await base.mkdir("/d");
+  const base = createMemoryFuseFileSystem();
+  await mkdirFusePath(base, "/d");
   const controller = new AbortController();
   const reason = new Error("cancel host stat");
   let enter!: () => void;

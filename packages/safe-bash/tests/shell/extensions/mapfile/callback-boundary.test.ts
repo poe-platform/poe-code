@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { mapfileExtension } from "../../../../src/shell/extensions/mapfile/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { primaryReference } from "./primary-reference.js";
@@ -20,7 +20,7 @@ for (const origin of origins) for (const prefix of prefixes) {
 
   test(`mapfile callback capacity ${origin} ${prefix.name}: exact native effects`, {}, async context => {
     const native = primaryReference(import.meta.url, script, input);
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [mapfileExtension({ replace: true })] });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [mapfileExtension({ replace: true })] });
     for (const command of basicCommands()) shell.register(command);
     context.after(() => shell.dispose());
     const actual = await shell.exec(script, { stdin: Buffer.from(input) });
@@ -43,7 +43,7 @@ for (const origin of origins) for (const prefix of prefixes) {
       });
       return instance;
     };
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: [extension] });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: [extension] });
     for (const command of basicCommands()) shell.register(command);
     context.after(() => shell.dispose());
     const actual = await shell.exec(script, { stdin: Buffer.from(input) });

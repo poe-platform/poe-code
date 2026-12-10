@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { readExtension } from "../../../../src/shell/extensions/read/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { primaryReference } from "./primary-reference.js";
@@ -30,7 +30,7 @@ const cases = [
 
 for (const entry of cases) test(`primary 5.3 actual Shell: ${entry.name}`, async context => {
   const expected = primaryReference(entry.fixture, entry.script, entry.input);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, extensions: ["nonTerminalInput" in entry ? readExtension({ nonTerminalInput: entry.nonTerminalInput }) : readExtension()] });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), extensions: ["nonTerminalInput" in entry ? readExtension({ nonTerminalInput: entry.nonTerminalInput }) : readExtension()] });
   context.after(() => shell.dispose());
   for (const command of basicCommands()) shell.register(command);
   const result = await shell.exec(entry.script, { stdin: Buffer.from(entry.input), env: { LC_ALL: "C" } });

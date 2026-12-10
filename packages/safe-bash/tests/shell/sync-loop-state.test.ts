@@ -1,10 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import { createStreamFormatCommands } from "../../src/commands/stream-format/index.js";
 import { createTacCommands } from "../../src/commands/tac/index.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { streamCommands } from "../../src/commands/streams.js";
@@ -28,7 +31,7 @@ for (const [input, filter, expected] of [
   ['[{"k":"😀"},{"k":"！"},{"k":"😀"}]', 'group_by(.k)', '[[{"k":"！"}],[{"k":"😀"},{"k":"😀"}]]'],
 ] as const) {
   test(`sync jq preserves precedence and Unicode: ${filter}`, async context => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...createStructuredCommands()]) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...createStructuredCommands()]) });
     context.after(() => shell.dispose());
     const command = `printf '%s\\n' '${input}' | jq -c '${filter}'`;
     for (const source of [command, `for i in 1 2; do x=$(${command}); done; printf '%s\\n' "$x"`]) {
@@ -90,7 +93,7 @@ for (const [name, source, expected] of cases) {
       assert.equal(native.stderr, "");
       assert.equal(native.stdout, expected);
     }
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -110,7 +113,7 @@ for (const locale of ["LC_ALL", "LC_CTYPE", "LC_COLLATE", "LANG"]) {
     ["${arr[$i]}", "a"],
   ]) {
     test(`loop locale mutation ${locale} preserves ${expansion}`, async context => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
       context.after(() => shell.dispose());
       const source = 's=a/b; arr=(a); for i in 0 0; do ' + locale + '=C; echo "' + expansion + '"; done';
       // The macOS system Bash predates @Q, but supports trims and subscripts.
@@ -132,7 +135,7 @@ for (const expansion of ["${@:2}", "${@#prefix}", "${@/a/b}", "${#@}", "$@", "${
   test(`getopts expands ${expansion} like Bash`, async () => {
     const source = `set -- -x -a; getopts ":ab" opt "${expansion}"; echo "$?:$opt:$OPTARG:$OPTIND"`;
     const expected = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.stdout, expected.stdout);
@@ -149,7 +152,7 @@ for (const loop of [
 ]) {
   test(`local state survives ${loop.split(";")[0]}`, async () => {
     const source = 'arr=initial; export x=outer; f() { local -a arr=(x y); local x=inner; }; ' + loop.replace('BODY', 'arr="iter_$i"; f; echo "$arr"') + '; declare -p x';
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -160,7 +163,7 @@ for (const loop of [
 }
 
 test("getopts respects quoted positional transformation", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
   try {
     const result = await shell.exec('set -- -x -a; getopts ":ab" opt "${@@Q}"; echo "$?:$opt:$OPTARG:$OPTIND"');
     assert.equal(result.exitCode, 0, result.stderr);
@@ -186,7 +189,7 @@ const deferredExpansionCases = [
 
 for (const [name, setup, assignment, expansion, expected] of deferredExpansionCases) {
   test(`arithmetic loops retain dependencies in ${name}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const source = `${setup}; acc=""; for ((j=0;j<2;j++)); do ${assignment}; m=${expansion}; acc="\${acc}\${m},"; done; echo "$acc"`;
       // macOS ships Bash 3, which has no associative arrays. Keep that case's
@@ -214,7 +217,7 @@ for (const [name, source, expected] of [
     const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     assert.equal(bash.stdout, expected);
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -246,7 +249,7 @@ for (const loop of ['for ((j=0;j<2;j++))', 'for j in {0..1}', 'for ((j=0;j<1;j++
       const source = `unset ZZx; ZZa=1; acc=""; x=0; y=initial; arr=(4 5); false; ${loop}; do ${body}; done; printf '%s\\n' "$acc|$x|$y|$a|$k"`;
       const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
       assert.equal(bash.status, 0, bash.stderr);
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
       try {
         const result = await shell.exec(source);
         assert.equal(result.exitCode, bash.status, result.stderr);
@@ -283,7 +286,7 @@ for (const [label, source] of [
   test(`wave 90 sync loop parity: ${label}`, async () => {
     const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, bash.status, result.stderr);
@@ -295,8 +298,8 @@ for (const [label, source] of [
 
 test("wave 90 sync loop parity: mapfile -t and readarray -t here-string inside sync loop", async () => {
   const source = "nl=$'\\n'; out=; for i in 1 2 3; do mapfile -t arr <<< \"r${i}_0${nl}r${i}_1${nl}r${i}_2\"; readarray -t <<< \"m${i}_a${nl}m${i}_b\"; out+=\"${arr[0]}:${arr[2]}:${#arr[@]}:${MAPFILE[1]}:${#MAPFILE[@]};\"; done; printf '%s\\n' \"$out\"";
-  const fastShell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
-  const refShell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()), limits: { maxExpansionBytes: 65536 } });
+  const fastShell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
+  const refShell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()), limits: { maxExpansionBytes: 65536 } });
   try {
     const [fastRes, refRes] = await Promise.all([fastShell.exec(source), refShell.exec(source)]);
     assert.equal(fastRes.exitCode, 0, fastRes.stderr);
@@ -331,7 +334,7 @@ for (const [label, source] of [
     const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const commands = new CommandRegistry([...basicCommands(), ...predicateCommands()]);
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, bash.status, result.stderr);
@@ -343,8 +346,8 @@ for (const [label, source] of [
 
 test("wave 91 sync loop parity: associative array element append map[k]+=v", async () => {
   const source = "declare -A m; for k in a b a c b a; do m[$k]+=\"x\"; done; printf '%s|%s|%s\\n' \"${m[a]}\" \"${m[b]}\" \"${m[c]}\"";
-  const fastShell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
-  const refShell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()), limits: { maxExpansionBytes: 65536 } });
+  const fastShell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
+  const refShell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()), limits: { maxExpansionBytes: 65536 } });
   try {
     const [fastRes, refRes] = await Promise.all([fastShell.exec(source), refShell.exec(source)]);
     assert.equal(fastRes.exitCode, 0, fastRes.stderr);
@@ -371,7 +374,7 @@ for (const [label, source] of [
     const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const commands = new CommandRegistry([...basicCommands(), ...predicateCommands()]);
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, bash.status, result.stderr);
@@ -395,7 +398,7 @@ for (const [label, source] of [
     const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const commands = new CommandRegistry([...basicCommands(), ...predicateCommands()]);
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, bash.status, result.stderr);
@@ -420,7 +423,7 @@ for (const [label, source] of [
     assert.equal(bash.status, 0, bash.stderr);
     const { createStandardCommands } = await import("../../src/commands/index.js");
     const commands = new CommandRegistry(createStandardCommands());
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, bash.status, result.stderr);
@@ -445,7 +448,7 @@ for (const [label, source] of [
     assert.equal(bash.status, 0, bash.stderr);
     const { createStandardCommands } = await import("../../src/commands/index.js");
     const commands = new CommandRegistry(createStandardCommands());
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, bash.status, result.stderr);
@@ -470,7 +473,7 @@ for (const [label, source] of [
     assert.equal(bash.status, 0, bash.stderr);
     const { createStandardCommands } = await import("../../src/commands/index.js");
     const commands = new CommandRegistry(createStandardCommands());
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, bash.status, result.stderr);
@@ -483,7 +486,7 @@ for (const [label, source] of [
 test("wave 96 sync loop: read -r -N exact chars, ${var@U}/${var@L}/${var@u}, and associative compound map=([a]=... [b]=...)", async () => {
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const commands = new CommandRegistry(createStandardCommands());
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const script = [
       "s=$'ab\\ncd'",
@@ -520,7 +523,7 @@ for (const [label, source] of [
     const { createStandardCommands } = await import("../../src/commands/index.js");
     const { createStreamFormatCommands } = await import("../../src/commands/stream-format/index.js");
     const commands = new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands()]);
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, bash.status, result.stderr);
@@ -533,7 +536,7 @@ for (const [label, source] of [
 test("wave 97 sync loop: ${var@Q} quoting transform with spaces, quotes, and control chars", async () => {
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const commands = new CommandRegistry(createStandardCommands());
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const script = [
       "s1=\"hello world\"",
@@ -556,7 +559,7 @@ test("wave 98 sync loop: cut ranges, sed custom delimiters/anchors, grep -E alte
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const commands = new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const script = [
       's_cut="a:b:c:d"',
@@ -591,7 +594,7 @@ test("wave 99 sync loop: POSIX tr classes, jq array/iter/length/keys filters, se
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const { createStructuredCommands } = await import("../../src/commands/structured/index.js");
   const commands = new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands()]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const script = [
       'j=\'{"items":[{"name":"alpha"},{"name":"beta"}]}\'',
@@ -624,7 +627,7 @@ test("wave 100 sync loop: multi-stage pipeline sort -u, head -c, cut ranges, awk
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const commands = new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTextProgramCommands()]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const script = [
       's_abc="abcdef"',
@@ -661,7 +664,7 @@ for (const [args, expected] of [
 ] as const) {
   test(`basename suffix options preserve filenames: ${args}`, async context => {
     const { createStandardCommands } = await import("../../src/commands/index.js");
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
     context.after(() => shell.dispose());
     const capture = `v=$(basename ${args}); rc=$?; printf '%s:<%s>' "$rc" "$v"`;
     for (const [source, stdout] of [
@@ -688,10 +691,10 @@ for (const [input, args, expected] of [
   test(`xargs basename preserves operand boundaries: ${args} ${JSON.stringify(input)}`, async context => {
     const { createStandardCommands } = await import("../../src/commands/index.js");
     const { evalSyncXargs } = await import("../../src/commands/execution.js");
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()) });
     context.after(() => shell.dispose());
-    await fs.writeFile("/names", new TextEncoder().encode(input));
+    await writeFuseFile(fs, "/names", new TextEncoder().encode(input));
     const command = `xargs basename ${args} < /names`;
     const capture = `v=$(${command}); r=$?; printf '%s|%s\\n' "$r" "$v"`;
     for (const [source, stdout] of [
@@ -711,7 +714,7 @@ for (const [input, args, expected] of [
 test("wave 101 sync loop: basename --/-a/-s, dirname --/multi-arg, and wc -m/-L", async () => {
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const commands = new CommandRegistry(createStandardCommands());
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const script = [
       'p="/a/b/c.ts"',
@@ -740,7 +743,7 @@ test("wave 102 sync loop: grep -Eo [0-9]+, multi-expression sed (; and -e -e), n
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const commands = new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTextProgramCommands()]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const script = [
       's_num="id=42,cnt=7"',
@@ -768,7 +771,7 @@ test("wave 103 sync loop: printf and printf -v with dynamic %s variables, parame
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const commands = new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const script = [
       "s=\"alpha beta\"",
@@ -799,7 +802,7 @@ test("wave 104 sync loop: tr -cd/-cs, sed y///, grep -n/-F, awk NR/$(NF-1)/lengt
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const commands = new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const script = [
       "s_tr=\"id=42,x=7\"",
@@ -832,7 +835,7 @@ test("Wave 105: trySyncLoop supports jq // fallback, comma outputs, select(...),
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createStructuredCommands } = await import("../../src/commands/structured/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createStructuredCommands()]),
   });
   try {
@@ -871,7 +874,7 @@ test("Wave 106: trySyncLoop supports awk BEGIN{OFS}/END accumulators, sed multi-
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]),
   });
   try {
@@ -906,7 +909,7 @@ for (const [label, source, expected] of [
   ["Unicode read delimiter and exact EOF", 'for ((i=0;i<3;i++)); do read -r -n 3 a <<< "é😀"; read -r -N 4 b <<< "é😀"; status=$?; done; printf "%s|%s|%s\\n" "$a" "${#b}" "$status"', "é😀|3|1\n"],
 ] as const) {
   test(`sync loop preserves ${label}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -929,7 +932,7 @@ for (const locale of ["C", "C.UTF-8"]) {
       const env = { ...process.env, LC_ALL: locale };
       const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { env, encoding: "utf8" });
       assert.equal(bash.status, 0, bash.stderr);
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()), env: { LC_ALL: locale } });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()), env: { LC_ALL: locale } });
       try {
         const result = await shell.exec(source);
         assert.equal(result.exitCode, bash.status, result.stderr);
@@ -944,7 +947,7 @@ test("Wave 107: trySyncLoop supports awk /pat/ and $k conditions, grep -w and mu
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]),
   });
   try {
@@ -979,7 +982,7 @@ test("Wave 108: trySyncLoop supports sed whitespace/digit regexes and /i flag, a
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const { createStructuredCommands } = await import("../../src/commands/structured/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands()]),
   });
   try {
@@ -1014,7 +1017,7 @@ test("Wave 109: trySyncLoop supports tr octal escapes and -t, awk toupper/tolowe
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const { createStructuredCommands } = await import("../../src/commands/structured/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands()]),
   });
   try {
@@ -1047,7 +1050,7 @@ test("Wave 110: trySyncLoop supports sed -En capture groups and s///p, cut -b, s
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]),
   });
   try {
@@ -1081,7 +1084,7 @@ test("Wave 111: trySyncLoop supports awk print arithmetic, jq join/split/trim/to
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const { createStructuredCommands } = await import("../../src/commands/structured/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands()]),
   });
   try {
@@ -1114,7 +1117,7 @@ test("Wave 112: trySyncLoop supports sed q/=/!neg/nth s///2, grep -E regexes/-Ei
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]),
   });
   try {
@@ -1149,7 +1152,7 @@ test("Wave 113: trySyncLoop supports sort -h/-M/-d/long flags, nl -ba/-n/-w/-s/-
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createStreamFormatCommands(), ...createTacCommands(), ...createTextProgramCommands()]),
   });
   try {
@@ -1182,7 +1185,7 @@ test("sync loop wave 114: jq flatten/sort/sort_by/unique_by/group_by/any/all/not
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const { createStructuredCommands } = await import("../../src/commands/structured/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands()]),
   });
   try {
@@ -1220,7 +1223,7 @@ test("sync loop wave 115: paste -sd/-d cols, jq floor/ceil/round/abs/index/rinde
   const { createStructuredCommands } = await import("../../src/commands/structured/index.js");
   const { createTableTextCommands } = await import("../../src/commands/table-text/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...createStandardCommands(),
       ...createTextProgramCommands(),
@@ -1264,7 +1267,7 @@ test("sync loop wave 116: numfmt --to/--from iec/si, grep -A/-B/-C context lines
   const { createStructuredCommands } = await import("../../src/commands/structured/index.js");
   const { createTableTextCommands } = await import("../../src/commands/table-text/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...createStandardCommands(),
       ...createTextProgramCommands(),
@@ -1322,7 +1325,7 @@ for (const length of [512, 513, 600, 4096]) {
     done`;
     const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(native.status, 0, native.stderr);
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, native.status, result.stderr);
@@ -1347,7 +1350,7 @@ for (const [name, script, expected] of [
   ['invalid seq bound', 'n=2; for i in 1 2; do n=bad; echo "$(seq 1 $n)"; done', '\n\n'],
 ] as const) {
   test(`sync substitution admission: ${name}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...basicCommands(), ...filesystemCommands(), ...streamCommands()]) }).use(streamFormatCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...filesystemCommands(), ...streamCommands()]) }).use(streamFormatCommands());
     const result = await shell.exec(script);
     assert.equal(result.stdout, expected);
     assert.equal(result.exitCode, 0);
@@ -1361,7 +1364,7 @@ for (const loop of ["for i in 1 2", "for ((i=0;i<2;i++))", "while ((i++<2))", "u
     assert.equal(native.status, 1);
     assert.equal(native.stdout, "");
     assert.ok(native.stderr.includes("substring expression < 0"));
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 1);
@@ -1375,7 +1378,7 @@ test("sync loop wave 117: awk split($k, a, sep), sed BRE capture groups + quanti
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...createStandardCommands(),
       ...createTextProgramCommands(),
@@ -1415,7 +1418,7 @@ test("sync loop wave 118: column -t (-s/-o/-N), fold (-w/-s), expand (-t), and u
   const { createStreamFormatCommands } = await import("../../src/commands/stream-format/index.js");
   const { createTableTextCommands } = await import("../../src/commands/table-text/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...createStandardCommands(),
       ...createColumnCommands(),
@@ -1458,7 +1461,7 @@ test("sync loop wave 119: awk $k ~ /pat/ + &&/|| conditions + END { print NR }, 
   const { createStreamInspectionCommands } = await import("../../src/commands/stream-inspection/index.js");
   const { createTableTextCommands } = await import("../../src/commands/table-text/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...createStandardCommands(),
       ...createTextProgramCommands(),
@@ -1497,7 +1500,7 @@ test("sync loop wave 120: jq object construction {k: .expr}, string interpolatio
   const { createStructuredCommands } = await import("../../src/commands/structured/index.js");
   const { createTableTextCommands } = await import("../../src/commands/table-text/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...createStandardCommands(),
       ...createStructuredCommands(),
@@ -1534,7 +1537,7 @@ test("sync loop wave 121: comm (-12/-23/--output-delimiter/--total) and join (-t
   const { createStandardCommands } = await import("../../src/commands/index.js");
   const { createTableTextCommands } = await import("../../src/commands/table-text/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...createStandardCommands(),
       ...createTableTextCommands(),
@@ -1573,7 +1576,7 @@ test("sync loop wave 121: comm (-12/-23/--output-delimiter/--total) and join (-t
 test("sync loop jq binary arithmetic/concat/with_entries, awk multi-statement assignments, and sed regex line addresses (Wave 122)", async () => {
   const { createTextProgramCommands } = await import("../../src/commands/text-programs/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...basicCommands(),
       ...streamCommands(),
@@ -1611,7 +1614,7 @@ test("sync loop paste multi-file/stdin, numfmt positional args + --round, and nl
   const { createTableTextCommands } = await import("../../src/commands/table-text/index.js");
   const { createNumfmtCommands } = await import("../../src/commands/numfmt/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...basicCommands(),
       ...streamCommands(),
@@ -1654,7 +1657,7 @@ test("sync loop expr arithmetic/string ops, bc scale arithmetic, xxd -p/-r -p, a
   const { createXxdCommands } = await import("../../src/commands/xxd/index.js");
   const { createOdCommands } = await import("../../src/commands/od/index.js");
   const shell = new Shell({
-    fs: (new MemoryFileSystem()).fuse!,
+    fs: (createMemoryFuseFileSystem()),
     commands: new CommandRegistry([
       ...basicCommands(),
       ...streamCommands(),

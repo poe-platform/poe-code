@@ -1,3 +1,5 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { executionCommands } from "../../src/commands/execution.js";
@@ -19,7 +21,7 @@ for (const option of ["-v", "--debug", "-iv"]) {
 
 test("env debug reports mutations and preserves child status and stderr", async () => {
   const { shell, commands, fs } = setup({ env: { KEEP: "parent" } });
-  await fs.mkdir("/child");
+  await mkdirFusePath(fs, "/child");
   for (const command of executionCommands(context => commands.get(context.command)!.execute(context))) commands.register(command);
   const result = await shell.exec("env -v -u KEEP -C /child ADDED=value both");
   assert.equal(result.stdout, "out\n");

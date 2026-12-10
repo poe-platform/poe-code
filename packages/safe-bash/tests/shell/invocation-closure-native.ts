@@ -1,10 +1,12 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import type { ClosureCase } from "./invocation-closure-cases.js";
 export const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
@@ -24,19 +26,19 @@ export async function sourceHashes(): Promise<Record<string, string>> {
 
 export async function virtualObservation(fixture: ClosureCase, mode: "bash" | "sh", cwd = "/work"): Promise<Observation> {
   assert.match(import.meta.resolve("../../src/shell/runtime.js"), /\/runtime\.ts$/u);
-  const fs = new MemoryFileSystem();
-  await fs.mkdir(cwd, { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, cwd, { recursive: true });
   for (const [name, file] of Object.entries(fixture.files ?? {})) {
-    await fs.mkdir(dirname(`${cwd}/${name}`), { recursive: true });
-    await fs.writeFile(`${cwd}/${name}`, Buffer.from(file.text), { mode: file.mode });
+    await mkdirFusePath(fs, dirname(`${cwd}/${name}`), { recursive: true });
+    await writeFuseFile(fs, `${cwd}/${name}`, Buffer.from(file.text), { mode: file.mode });
   }
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()) });
   const result = await shell.exec(`${mode} -c ${quote(fixture.source)} probe`, { cwd, env: { PATH: "", LC_ALL: fixture.locale ?? "C", LANG: fixture.locale ?? "C", TZ: "UTC", HOME: cwd }, stdin: fixture.stdin ?? "" });
   const files: Record<string, string> = {};
   const visit = async (directory: string, prefix: string): Promise<void> => {
-    for (const entry of await fs.readdir(directory)) {
-      if (entry.type === "directory") await visit(`${directory}/${entry.name}`, `${prefix}${entry.name}/`);
-      else files[`${prefix}${entry.name}`] = Buffer.from(await fs.readFile(`${directory}/${entry.name}`)).toString("base64");
+    for (const entry of await readFuseDirectory(fs, directory)) {
+      if (entry.type === "directory") await visit(`${directory}/${new TextDecoder().decode(entry.name)}`, `${prefix}${new TextDecoder().decode(entry.name)}/`);
+      else files[`${prefix}${new TextDecoder().decode(entry.name)}`] = Buffer.from(await readFuseFile(fs, `${directory}/${new TextDecoder().decode(entry.name)}`)).toString("base64");
     }
   };
   await visit(cwd, "");

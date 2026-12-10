@@ -1,8 +1,11 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { standardCommands } from "../../src/commands/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 const handler = `command_not_found_handle() { printf '<%s>\\n' "$@"; mark=child; return 23; }`;
@@ -19,7 +22,7 @@ const cases = [
 
 for (const limits of [undefined, { maxExpansionBytes: 1048576, maxExpansionFields: 1024 }]) {
   for (const [label, source] of cases) test(`command_not_found_handle: ${label} (${limits ? "bounded" : "default"})`, async context => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, ...(limits && { limits }) }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), ...(limits && { limits }) }).use(standardCommands());
     context.after(() => shell.dispose());
     const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C", PATH: "/usr/bin:/bin" } });
     assert.equal(native.error, undefined);
@@ -36,10 +39,10 @@ for (const [label, source, status, diagnostic] of [
   ["non-executable file", `${handler}; PATH=/bin unavailable_demo`, 126, "Permission denied"],
   ["absent handler", "missing_without_handler", 127, "command not found"],
 ] as const) test(`command_not_found_handle bypass: ${label}`, async context => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/bin", { recursive: true });
-  await fs.writeFile("/bin/unavailable_demo", new TextEncoder().encode("echo unexpected"), { mode: 0o644 });
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/bin", { recursive: true });
+  await writeFuseFile(fs, "/bin/unavailable_demo", new TextEncoder().encode("echo unexpected"), { mode: 0o644 });
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec(source);
   assert.equal(result.stdout, "");
@@ -48,7 +51,7 @@ for (const [label, source, status, diagnostic] of [
 });
 
 test("command_not_found_handle preserves command and argument bytes", async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("command_not_found_handle() { printf '%s' \"$@\"; }; $'\\377' $'\\376'");
   assert.equal(result.exitCode, 0, result.stderr);

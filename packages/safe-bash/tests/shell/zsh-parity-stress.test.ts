@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseDirectory, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { gitCommands } from "../../src/commands/git/index.js";
 import { agentCommands } from "../../src/index.js";
 import assert from "node:assert/strict";
@@ -307,7 +309,7 @@ test("loop redirects resolve changing path suffixes and reject missing or non-di
   assert.equal(result.stdout, "0\n0\n1\n1\nfirst.txt\n./sub/../next.txt\n");
   assert.ok(result.stderr.includes("missing/../missing.txt"), result.stderr);
   assert.ok(result.stderr.includes("regular/../blocked.txt"), result.stderr);
-  assert.deepEqual((await fs.readdir("/tmp/dir")).map(entry => entry.name).sort(), ["first.txt", "next.txt", "regular", "sub"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/tmp/dir")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["first.txt", "next.txt", "regular", "sub"]);
 });
 
 
@@ -421,8 +423,8 @@ test("25. arithmetic-for function call with unquoted induction variable argument
 
 test("26. fast-forwarded glob loop enforces maxFileSystemOperations budget instead of treating pattern as literal", async () => {
   const env = createTestShell({ limits: { maxFileSystemOperations: 25 } });
-  await env.fs.mkdir("/work");
-  for (const name of ["f_1.txt", "f_2.txt", "f_3.txt"]) await env.fs.writeFile(`/work/${name}`, new Uint8Array());
+  await mkdirFusePath(env.fs, "/work");
+  for (const name of ["f_1.txt", "f_2.txt", "f_3.txt"]) await writeFuseFile(env.fs, `/work/${name}`, new Uint8Array());
   await assert.rejects(
     () =>
       env.shell.exec(`
@@ -617,7 +619,7 @@ test("34. sync bc evaluates scale, ibase, and obase assignments and reads in the
 test("35. sync xxd negative seek address calculation, stdin seek errors, and od repeated - stdin operands", async () => {
   const { shell, fs: fsMem } = setup();
   shell.use(agentCommands());
-  await fsMem.writeFile("/f", new TextEncoder().encode("0123456789\n"));
+  await writeFuseFile(fsMem, "/f", new TextEncoder().encode("0123456789\n"));
 
   const r1 = await shell.exec("xxd -s -3 /f");
   assert.equal(r1.exitCode, 0);
@@ -1117,10 +1119,10 @@ test("realpath substitution preserves physical symlink traversal", async context
     shell.use(agentCommands());
     if (middleware) shell.use(async (_ctx, next) => next());
     context.after(() => shell.dispose());
-    await fs.mkdir("/work/sub/deep", { recursive: true });
-    await fs.writeFile("/work/sub/leaf", new TextEncoder().encode("physical"));
-    await fs.writeFile("/work/leaf", new TextEncoder().encode("logical"));
-    await fs.symlink("sub/deep", "/work/link");
+    await mkdirFusePath(fs, "/work/sub/deep", { recursive: true });
+    await writeFuseFile(fs, "/work/sub/leaf", new TextEncoder().encode("physical"));
+    await writeFuseFile(fs, "/work/leaf", new TextEncoder().encode("logical"));
+    await symlinkFusePath(fs, "sub/deep", "/work/link");
     for (const [command, expected] of [
       ["realpath link/../leaf", "/work/sub/leaf"],
       ["realpath -e /work/link/../leaf", "/work/sub/leaf"],
@@ -1176,8 +1178,8 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
     const { fs, shell: bash } = setup({ cwd: "/" });
     bash.use(agentCommands());
     context.after(() => bash.dispose());
-    await fs.writeFile("/f1.txt", new TextEncoder().encode("line1\n"));
-    await fs.writeFile("/f2.txt", new TextEncoder().encode("line2\n"));
+    await writeFuseFile(fs, "/f1.txt", new TextEncoder().encode("line1\n"));
+    await writeFuseFile(fs, "/f2.txt", new TextEncoder().encode("line2\n"));
     // 1. dirname "" and basename "" via xargs and timeout inside command substitution
     const r1 = await bash.exec("echo $(timeout 5 dirname \"\" /a/b) | tr \"\\n\" \" \"");
     assert.equal(r1.exitCode, 0);
@@ -1209,7 +1211,7 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
       "+patched2",
       "",
     ].join("\n");
-    await fs.writeFile("/multi.patch", new TextEncoder().encode(multiDiff));
+    await writeFuseFile(fs, "/multi.patch", new TextEncoder().encode(multiDiff));
     const r5 = await bash.exec("out=$(patch -p1 < /multi.patch); cat /f1.txt /f2.txt");
     assert.equal(r5.exitCode, 0);
     assert.equal(r5.stdout, "patched1\npatched2\n");
@@ -1222,8 +1224,8 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
     // 1. unrtf cache key should distinguish raw byte sequences that would both decode to U+FFFD in non-fatal UTF-8
     const rtf1 = new Uint8Array([...Buffer.from("{\\rtf1\\ansi "), 0x80, ...Buffer.from("}")]);
     const rtf2 = new Uint8Array([...Buffer.from("{\\rtf1\\ansi "), 0x81, ...Buffer.from("}")]);
-    await fs.writeFile("/r1.rtf", rtf1);
-    await fs.writeFile("/r2.rtf", rtf2);
+    await writeFuseFile(fs, "/r1.rtf", rtf1);
+    await writeFuseFile(fs, "/r2.rtf", rtf2);
     const u1 = await bash.exec("echo $(unrtf --text /r1.rtf)");
     const u2 = await bash.exec("echo $(unrtf --text /r2.rtf)");
     assert.equal(u1.exitCode, 0);
@@ -1231,7 +1233,7 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
     assert.notEqual(u1.stdout, u2.stdout);
 
     // 2. htmlq in command substitution with NUL byte in input should delegate to async htmlq and strip NUL
-    await fs.writeFile("/nul.html", new Uint8Array([...Buffer.from("<p>hel"), 0, ...Buffer.from("lo</p>")]));
+    await writeFuseFile(fs, "/nul.html", new Uint8Array([...Buffer.from("<p>hel"), 0, ...Buffer.from("lo</p>")]));
     const h1 = await bash.exec("echo $(htmlq -t p -f /nul.html)");
     assert.equal(h1.exitCode, 0);
     assert.ok(!h1.stdout.includes("\0"));
@@ -1242,7 +1244,7 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
     bash.use(agentCommands());
     context.after(() => bash.dispose());
     // 1. csvgrep in command substitution with NUL byte should delegate to async csvgrep
-    await fs.writeFile("/data.csv", new Uint8Array([...Buffer.from("a,b\nfoo,"), 0, ...Buffer.from("bar\n")]));
+    await writeFuseFile(fs, "/data.csv", new Uint8Array([...Buffer.from("a,b\nfoo,"), 0, ...Buffer.from("bar\n")]));
     const r1 = await bash.exec("echo $(csvgrep -c a -m foo /data.csv)");
     assert.ok(!r1.stdout.includes("\0"));
 
@@ -1255,8 +1257,8 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
     const { fs, shell: bash } = setup({ cwd: "/" });
     bash.use(agentCommands());
     context.after(() => bash.dispose());
-    await fs.writeFile("/regular.txt", new TextEncoder().encode("hello\n"));
-    await fs.writeFile("/other.txt", new TextEncoder().encode("world\n"));
+    await writeFuseFile(fs, "/regular.txt", new TextEncoder().encode("hello\n"));
+    await writeFuseFile(fs, "/other.txt", new TextEncoder().encode("world\n"));
     // 1. rm -f /regular.txt/ must fail with ENOTDIR and NOT delete /regular.txt
     const r1 = await bash.exec("out=$(rm -f /regular.txt/ 2>&1); echo $?");
     assert.notEqual(r1.stdout.trim(), "0");
@@ -1283,9 +1285,9 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
   test("65. sync realpath/readlink/ls/find/du/fd/tree trailing slash and symlink/.. physical resolution", async () => {
     const { shell: bash, fs } = setup();
     bash.use(agentCommands());
-    await fs.writeFile("/regular.txt", new TextEncoder().encode("hello\n"));
-    await fs.mkdir("/a/b/c", { recursive: true });
-    await fs.writeFile("/a/b/c/file.txt", new TextEncoder().encode("inside\n"));
+    await writeFuseFile(fs, "/regular.txt", new TextEncoder().encode("hello\n"));
+    await mkdirFusePath(fs, "/a/b/c", { recursive: true });
+    await writeFuseFile(fs, "/a/b/c/file.txt", new TextEncoder().encode("inside\n"));
     await bash.exec("ln -s /a/b/c /link_to_c");
 
     // 1. realpath /regular.txt/ and realpath /regular.txt/.. must fail with ENOTDIR
@@ -1331,9 +1333,9 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
   test("67. sync resolvePath ENOTDIR on trailing slash and file/.. plus symlink/.. physical file reads", async () => {
     const { shell: bash, fs } = setup();
     bash.use(agentCommands());
-    await fs.writeFile("/regular.txt", new TextEncoder().encode("hello\n"));
-    await fs.mkdir("/a/b/c", { recursive: true });
-    await fs.writeFile("/a/b/c/file.txt", new TextEncoder().encode("inside\n"));
+    await writeFuseFile(fs, "/regular.txt", new TextEncoder().encode("hello\n"));
+    await mkdirFusePath(fs, "/a/b/c", { recursive: true });
+    await writeFuseFile(fs, "/a/b/c/file.txt", new TextEncoder().encode("inside\n"));
     await bash.exec("ln -s /a/b/c /link_to_c");
 
     // 1. cat /regular.txt/ and cat /regular.txt/../regular.txt must fail with ENOTDIR
@@ -1351,9 +1353,9 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
   test("68. sync cmp -l -s conflict, diff invalid UTF-8 non-collision, and mdq duplicate stdin operands", async () => {
     const { shell: bash, fs } = setup();
     bash.use(agentCommands());
-    await fs.writeFile("/f1.txt", new Uint8Array([97, 0x80, 10]));
-    await fs.writeFile("/f2.txt", new Uint8Array([97, 0x81, 10]));
-    await fs.writeFile("/same.txt", new TextEncoder().encode("hello\n"));
+    await writeFuseFile(fs, "/f1.txt", new Uint8Array([97, 0x80, 10]));
+    await writeFuseFile(fs, "/f2.txt", new Uint8Array([97, 0x81, 10]));
+    await writeFuseFile(fs, "/same.txt", new TextEncoder().encode("hello\n"));
 
     // 1. cmp -l -s /same.txt /same.txt must fail with exit status 2 (incompatible options)
     const r1 = await bash.exec("out=$(cmp -l -s /same.txt /same.txt 2>&1); echo $?");
@@ -1387,7 +1389,7 @@ test("61. sync xargs/timeout dirname/basename empty operand and patch hunk bound
   test("70. sync date NUL byte filtering and mmdc NUL rejection", async () => {
     const { shell: bash, fs } = setup();
     bash.use(agentCommands());
-    await fs.writeFile("/bad_dates.txt", new Uint8Array([50, 48, 50, 54, 45, 48, 49, 45, 48, 49, 0, 10]));
+    await writeFuseFile(fs, "/bad_dates.txt", new Uint8Array([50, 48, 50, 54, 45, 48, 49, 45, 48, 49, 0, 10]));
 
     // 1. date +$'a\0b' in command substitution and pipeline must match async date
     const r1 = await bash.exec("x=$(date -u -d @0 +$'a\\0b'); printf '%s:%d' \"$x\" \"${#x}\"");

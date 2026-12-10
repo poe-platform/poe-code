@@ -1,6 +1,9 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createSafeJsCommands } from "../../../src/commands/safejs/runtime.js";
 import { invocation } from "../../../src/commands/safejs/options.js";
 import type { SafeJsCommandsOptions, SafeJsRunOptions, SafeJsRuntime } from "../../../src/commands/safejs/types.js";
@@ -17,12 +20,12 @@ export function contractRuntime(run: (source: string, options: SafeJsRunOptions<
 }
 
 export async function execute<Budget>(args: readonly string[], options: SafeJsCommandsOptions<Budget> = {}, input: string | Uint8Array | ByteSource = "", overrides: Partial<CommandContext> = {}) {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "safejs", args, fs: fs.fuse!, cwd: "/work", env: { KEY: "virtual", LC_ALL: "C" },
+    command: "safejs", args, fs: fs, cwd: "/work", env: { KEY: "virtual", LC_ALL: "C" },
     signal: new AbortController().signal,
     stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },

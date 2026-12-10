@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../dist/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../dist/index.js";
 const scenario = process.argv[2];
 assert.ok(["split-byte-cap", "split-argument-cap", "split-recursion-cap"].includes(scenario));
 const source = scenario === "split-byte-cap" ? "env -S 'report ${BIG}'"
   : scenario === "split-argument-cap" ? `env -S 'report ${"x ".repeat(10001)}'` : "env -S '${LOOP}'";
-const shell = new Shell({ fs: createMemoryFileSystem().fuse }).use(agentCommands({ execution: {
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands({ execution: {
   envSplitLimits: { bytes: 131072, arguments: 10000, expansions: 32, work: 1048576 },
 } }));
 let entered = 0;

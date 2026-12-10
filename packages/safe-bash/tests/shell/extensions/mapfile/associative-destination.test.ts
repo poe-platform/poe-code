@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { streamCommands } from "../../../../src/commands/streams.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { mapfileExtension } from "../../../../src/shell/extensions/mapfile/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -13,7 +13,7 @@ for (const command of ["mapfile", "readarray"]) {
     for (const options of ["", "-C callback -c1", "-O2 -s1 -C callback -c1"]) {
       test(`${command} ${options} preserves associative destination and input (${extension ? "extension" : "core"})`, async context => {
         const shell = new Shell({
-          fs: (createMemoryFileSystem()).fuse!,
+          fs: (createMemoryFuseFileSystem()),
           extensions: [arraysExtension(), ...(extension ? [mapfileExtension()] : [])],
         });
         for (const builtin of basicCommands()) shell.register(builtin);

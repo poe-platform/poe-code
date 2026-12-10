@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { nlCommands } from "../../src/commands/nl/index.js";
@@ -9,7 +9,7 @@ import { nlCommands } from "../../src/commands/nl/index.js";
 for (const group of ["0", "1", "2", "9007199254740992", "9223372036854775807", "9223372036854775808", "18446744073709551616", "-1"]) {
   for (const option of [`-l ${group}`, `-l${group}`, `--join-blank-lines=${group}`]) {
     test(`nl blank grouping in command substitution: ${option}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({ name: "basic", setup(host) {
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use({ name: "basic", setup(host) {
         for (const command of [...basicCommands(), ...streamCommands()]) host.commands.register(command);
       } }).use(nlCommands());
       try {

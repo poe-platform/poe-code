@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ByteSource, CommandContext, CommandResult, InvocationCleanup } from "../../src/contracts/index.js";
@@ -200,7 +202,7 @@ for (const source of ["observer", "f() { observer; }; f", "parent", "/script"]) 
     return { exitCode: 0 };
   } });
   commands.register({ name: "parent", execute(context) { return context.invoke!("observer", []); } });
-  await fs.writeFile("/script", new TextEncoder().encode("#!/usr/bin/env observer\nignored\n"), { mode: 0o755 });
+  await writeFuseFile(fs, "/script", new TextEncoder().encode("#!/usr/bin/env observer\nignored\n"), { mode: 0o755 });
   try {
     assert.equal((await shell.exec(source)).exitCode, 0);
     assert.ok(observed.some(entry => entry.name === "command"));
@@ -253,8 +255,8 @@ test("normal parent closure seals detached descendants before iterator or FS acq
   let acquisitions = 0;
   let filesystemCalls = 0;
   let invocations = 0;
-  const stat = fs.stat.bind(fs);
-  fs.stat = async (...args) => { filesystemCalls++; return stat(...args); };
+  const stat = fs.getattr.bind(fs);
+  fs.getattr = async (...args) => { filesystemCalls++; return stat(...args); };
   shell.use(async (_context, next) => { invocations++; return next(); });
   commands.register({ name: "parent", async execute(context) {
     parent = context;
@@ -271,6 +273,7 @@ test("normal parent closure seals detached descendants before iterator or FS acq
   let settled = false;
   const execution = shell.exec("parent").finally(() => { settled = true; });
   await childClose.promise;
+  filesystemCalls = 0;
   const input: ByteSource = { [Symbol.asyncIterator]() { acquisitions++; return { async next() { return { done: true, value: undefined }; } }; } };
   for (const context of [parent, child]) {
     assert.throws(() => context.registerCleanup!(() => {}), Error);

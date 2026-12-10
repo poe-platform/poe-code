@@ -1,15 +1,17 @@
+import { setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { CommandRegistry, FsError, pipeBytes } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
 const mode = process.argv[2];
 assert.ok(mode === "source" || mode === "eval");
-const fs = new MemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 const commands = new CommandRegistry();
-const shell = new Shell({ fs: fs.fuse!, commands });
+const shell = new Shell({ fs: fs, commands });
 const execute = (text: string): string => mode === "source" ? ". /lib" : `eval '${text.replaceAll("'", "'\\''")}'`;
-async function prepare(text: string) { await fs.writeFile("/lib", Buffer.from(text), { mode: 0o644 }); return execute(text); }
+async function prepare(text: string) { await writeFuseFile(fs, "/lib", Buffer.from(text), { mode: 0o644 }); return execute(text); }
 async function limit(source: string, limits: Parameters<Shell["exec"]>[1], name: string) {
   await assert.rejects(shell.exec(source, limits), error => error instanceof ShellLimitError && error.limit === name);
 }
@@ -36,13 +38,13 @@ const reason = new FsError("ENOENT", { path: "cancel-current-shell" });
 commands.register({ name: "block", execute(context) { controller.abort(reason); throw context.signal.reason; } });
 await assert.rejects(shell.exec(await prepare("block"), { signal: controller.signal }), error => error === reason);
 if (mode === "source") {
-  await fs.symlink("/lib", "/alias");
+  await symlinkFusePath(fs, "/lib", "/alias");
   await prepare("VALUE=symlink; export VALUE");
   await shell.exec(". /alias; observe");
   assert.equal(exported, "symlink");
   const stopped = new AbortController();
   const late = new FsError("EACCES", { path: "late" });
-  const wrapper = new Proxy(fs.fuse!, { get(target, key) {
+  const wrapper = new Proxy(fs, { get(target, key) {
     if (key === "read") return () => new Promise((_, reject) => {
       setTimeout(() => stopped.abort(late), 5);
       setTimeout(() => reject(new Error("late rejection observed")), 15);
@@ -52,7 +54,7 @@ if (mode === "source") {
   } });
   await assert.rejects(new Shell({ fs: wrapper }).exec(". /lib", { signal: stopped.signal }), error => error === late);
   await new Promise(resolve => setTimeout(resolve, 30));
-  await fs.chmod("/lib", 0);
+  await setattrFusePath(fs, "/lib", {mode:0});
   assert.notEqual((await shell.exec(". /lib")).exitCode, 0);
   assert.equal((await shell.exec("source -p / lib")).exitCode, 1);
 }

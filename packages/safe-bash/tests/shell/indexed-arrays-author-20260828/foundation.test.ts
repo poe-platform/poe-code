@@ -1,8 +1,11 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { basicCommands } from "../../../src/commands/basic.js";
 import { ArrayLedger, ArrayOwner } from "../../../src/shell/arrays/ledger.js";
 import { BindingStore } from "../../../src/shell/arrays/bindings.js";
@@ -21,7 +24,7 @@ class AuthorShell extends Shell {
 test.after(() => { process.stdout.write(`AUTHOR_FLOW_COUNTS ${JSON.stringify({ publicExecs })}\n`); });
 
 function shell(): Shell {
-  const result = new AuthorShell({ fs: (new MemoryFileSystem()).fuse! });
+  const result = new AuthorShell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) if (command.name === "printf" || command.name === "echo") result.register(command);
   return result;
 }
@@ -87,11 +90,11 @@ test("foundation: read, getopts and for update indexed zero only", { timeout: 50
 });
 
 test("foundation: script-file preserves completed command effects before malformed indexed syntax", { timeout: 5000 }, async () => {
-  const fs = new MemoryFileSystem();
-  const instance = new AuthorShell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  const instance = new AuthorShell({ fs: fs });
   let effects = 0;
   instance.register({ name: "effect", execute() { effects++; return { exitCode: 0 }; } });
-  await fs.writeFile("/invalid", new TextEncoder().encode("effect\na[0=bad\n"));
+  await writeFuseFile(fs, "/invalid", new TextEncoder().encode("effect\na[0=bad\n"));
   try {
     const result = await instance.exec("a=(outer); bash /invalid");
     assert.equal(result.exitCode, 2);
@@ -103,11 +106,11 @@ test("foundation: script-file preserves completed command effects before malform
 
 test("foundation: script-file syntax validation precedes current-unit effects", { timeout: 5000 }, async () => {
   for (const [separator, expectedEffects, errorLine] of [["\n", 1, 2], ["; ", 0, 1]] as const) {
-    const fs = new MemoryFileSystem();
-    const instance = new AuthorShell({ fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    const instance = new AuthorShell({ fs: fs });
     let effects = 0;
     instance.register({ name: "effect", execute() { effects++; return { exitCode: 0 }; } });
-    await fs.writeFile("/invalid", new TextEncoder().encode(`effect${separator}a=(bad))\neffect\n`));
+    await writeFuseFile(fs, "/invalid", new TextEncoder().encode(`effect${separator}a=(bad))\neffect\n`));
     try {
       const result = await instance.exec("a=(outer); bash /invalid");
       assert.equal(result.exitCode, 2);

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 const referenceBytes = readFileSync(new URL("./function-coordinate-review-reference.json", import.meta.url));
@@ -35,7 +35,7 @@ for (const fixture of cases) test(`function coordinate primary 5.3 independent: 
   const record = reference.records.find(entry => entry.name === fixture.name);
   assert.ok(record);
   assert.equal(record.source, fixture.source);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } });
   for (const command of basicCommands()) shell.register(command);
   context.after(() => shell.dispose());
   const actual = await shell.exec(fixture.source);

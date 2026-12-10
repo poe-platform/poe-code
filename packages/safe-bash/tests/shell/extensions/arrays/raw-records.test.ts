@@ -1,8 +1,9 @@
+import { readFuseFileStream, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ByteSource } from "../../../../src/contracts/index.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { ShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
@@ -50,9 +51,9 @@ for (const entry of rawCases) for (const size of [1, 2, 7]) test(`raw record ${e
 });
 
 test("VFS raw records and read share the cursor without changing read's NUL semantics", async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile("/input", Buffer.from("a\0b\nc\0d\ntail\n"));
-  const subject = fixture(filesystem.readStream("/input", { chunkSize: 2 }));
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, "/input", Buffer.from("a\0b\nc\0d\ntail\n"));
+  const subject = fixture(readFuseFileStream(filesystem, "/input", { chunkSize: 2 }));
   const borrowed = new ShellInput(subject.input, subject.budget);
   try {
     const record = await subject.input.record();

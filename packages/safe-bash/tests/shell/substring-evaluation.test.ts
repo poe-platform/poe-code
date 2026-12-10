@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../src/shell/shell.js";
 import { standardCommands } from "../../src/commands/index.js";
 
@@ -20,7 +20,7 @@ const cases = [
 ] as const;
 for (const [name, source, stdout] of cases) {
   for (const loop of [false, true]) test(`substring evaluation: ${name}, loop=${loop}`, async context => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxExpansionBytes: Infinity } }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxExpansionBytes: Infinity } }).use(standardCommands());
     context.after(() => shell.dispose());
     const script = loop ? `for i in 1 2; do ${source}; done` : source;
     const result = await shell.exec(script);
@@ -30,7 +30,7 @@ for (const [name, source, stdout] of cases) {
   });
 }
 test('substring nounset diagnoses the parameter before its operands', async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxExpansionBytes: Infinity } }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxExpansionBytes: Infinity } }).use(standardCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec('set -u; echo "${unset_first:$unset_second}"');
   assert.notEqual(result.exitCode, 0);

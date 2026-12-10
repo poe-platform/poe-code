@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import "../../src/shell/sync-extra-evaluators.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { envsubstCommands } from "../../src/commands/envsubst/index.js";
 
@@ -25,7 +25,7 @@ for (const environment of [
     // Help text identifies the implementation; compare the POSIX operand error only.
     if (invocation.endsWith("--help") && !environment.startsWith("export")) continue;
     test(`envsubst matches GNU option ordering: ${environment}; ${invocation}`, async context => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(envsubstCommands());
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands()).use(envsubstCommands());
       context.after(() => shell.dispose());
       const command = `printf '%s' '[$A]' | ${invocation}`;
       for (const body of [

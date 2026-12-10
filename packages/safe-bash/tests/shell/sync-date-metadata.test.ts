@@ -1,3 +1,5 @@
+import { setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setup } from './helpers.js';
@@ -10,8 +12,8 @@ for (const source of ['date -u -r /stamp +%s | cat', 'value=$(date -u -r /stamp 
     const {fs,shell,commands} = setup();
     context.after(() => shell.dispose());
     for (const command of [...basicCommands(),...streamCommands(),...createTimeEnvCommands()]) commands.register(command);
-    await fs.writeFile('/stamp',new Uint8Array());
-    await fs.utimes!('/stamp',123,1704067200000);
+    await writeFuseFile(fs, '/stamp', new Uint8Array());
+    await setattrFusePath(fs, '/stamp', {atimeNs:BigInt(123)*1000000n,mtimeNs:BigInt(1704067200000)*1000000n});
     const result = await shell.exec(source);
     assert.equal(result.exitCode,0,result.stderr);
     assert.equal(result.stderr,'');

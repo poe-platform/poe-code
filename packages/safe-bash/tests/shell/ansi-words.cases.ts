@@ -1,3 +1,5 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setup } from "./helpers.js";
@@ -27,12 +29,12 @@ test("ANSI-C words preserve expansion and malformed-source guards", async () => 
   await assert.rejects(shell.exec(String.raw`args $'\u00e9\u00e9'`, { limits: { maxExpansionBytes: 3 } }), /maxExpansionBytes/u);
   const result = await shell.exec("say before >marker; args $'unterminated\\'");
   assert.equal(result.exitCode, 2);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   for (const escape of [String.raw`\uD800`, String.raw`\U00110000`]) {
     const invalid = await shell.exec(`say before >marker; args $'${escape}'`);
     assert.equal(invalid.exitCode, 2);
     assert.match(invalid.stderr, /Unsupported non-scalar/u);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   }
 });
 

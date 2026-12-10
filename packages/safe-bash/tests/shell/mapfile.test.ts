@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
@@ -20,7 +22,7 @@ for (const extension of [false, true]) {
     ] as const) test(`${command} renders signed callback indexes: origin=${origin}, extension=${extension}`, async () => {
       const { shell, fs } = setup({ extensions: [arraysExtension(), ...(extension ? [mapfileExtension()] : [])] });
       try {
-        await fs.writeFile("/records", new TextEncoder().encode("ONE\nTWO\nTHREE\n"));
+        await writeFuseFile(fs, "/records", new TextEncoder().encode("ONE\nTWO\nTHREE\n"));
         const result = await shell.exec(`cb() { args "$1" "$2"; }; ${command} -O${origin} -n2 -tc1 -C cb A </records; code=$?; args "$code" "\${A[${origin}]}" "\${A[${next}]}" "\${!A[@]}"`);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, callbacks.map(args => JSON.stringify(args)).join("") + JSON.stringify(["0", "ONE", "TWO", ...(next === 0 ? ["0", String(origin)] : [String(origin), String(next)])]));
@@ -32,7 +34,7 @@ for (const extension of [false, true]) {
       test(`${command} validates each descriptor before later options: ${flags}, extension=${extension}`, async () => {
         const { shell, fs } = setup({ extensions: extension ? [mapfileExtension()] : [] });
         try {
-          await fs.writeFile("/data", new TextEncoder().encode("one\ntwo\nthree\n"));
+          await writeFuseFile(fs, "/data", new TextEncoder().encode("one\ntwo\nthree\n"));
           const result = await shell.exec(`A=(old); { ${command} -t ${flags} A; code=$?; read rest; args "$code" "\${A[@]}" "$rest"; } </data`);
           assert.equal(result.exitCode, 0);
           assert.equal(result.stdout, '["1","old","one"]');
@@ -43,7 +45,7 @@ for (const extension of [false, true]) {
     test(`${command} uses the last valid descriptor, extension=${extension}`, async () => {
       const { shell, fs } = setup({ extensions: extension ? [mapfileExtension()] : [] });
       try {
-        await fs.writeFile("/data", new TextEncoder().encode("other\n"));
+        await writeFuseFile(fs, "/data", new TextEncoder().encode("other\n"));
         const result = await shell.exec(`exec 3</data; ${command} -t -u3 -u0 A; read -u3 rest; args "\${A[@]}" "$rest"`, { stdin: "one\ntwo\n" });
         assert.equal(result.exitCode, 0);
         assert.equal(result.stdout, '["one","two","other"]');
@@ -95,7 +97,7 @@ for (const extension of [false, true]) {
       for (const preserve of [false, true]) test(`${command} populates ${declaration}, preserve=${preserve}, extension=${extension}`, async () => {
         const { shell, fs } = setup({ extensions: extension ? [mapfileExtension()] : [] });
         try {
-          await fs.writeFile("/records", new TextEncoder().encode("ONE\nTWO\n"));
+          await writeFuseFile(fs, "/records", new TextEncoder().encode("ONE\nTWO\n"));
           const result = await shell.exec(`${declaration}; ${command} -t ${preserve ? "-O 1" : ""} A < /records; code=$?; args "$code" "\${A@a}" "\${A[@]}"; envget A; exit "$code"`);
           assert.equal(result.exitCode, 0, result.stderr);
           assert.equal(result.stderr, "");
@@ -107,7 +109,7 @@ for (const extension of [false, true]) {
       test(`${command} rejects overflowing -${flag} before array or input changes, extension=${extension}`, async () => {
         const { shell, fs } = setup({ extensions: extension ? [mapfileExtension()] : [] });
         try {
-          await fs.writeFile("/data", new TextEncoder().encode("ONE\nTWO\n"));
+          await writeFuseFile(fs, "/data", new TextEncoder().encode("ONE\nTWO\n"));
           const result = await shell.exec(`A=(old); exec 3</data; ${command} -u3 -t -${flag} 4294967296 A; code=$?; IFS= read -ru3 next; args "$code" "\${A[@]}" "$next"`);
           assert.equal(result.exitCode, 0);
           assert.equal(result.stdout, '["1","old","ONE"]');
@@ -130,8 +132,8 @@ for (const extension of [false, true]) {
         for (const count of [1, 2]) test(`${command} callback redirects input: extension=${extension}, alias=${alias}, ${redirect}, count=${count}`, async () => {
           const { shell, fs } = setup({ extensions: [arraysExtension(), ...(extension ? [mapfileExtension()] : [])] });
           try {
-            await fs.writeFile("/record", new TextEncoder().encode("one\ntwo\nthree\n"));
-            await fs.writeFile("/other", new TextEncoder().encode("alpha\nbeta\n"));
+            await writeFuseFile(fs, "/record", new TextEncoder().encode("one\ntwo\nthree\n"));
+            await writeFuseFile(fs, "/other", new TextEncoder().encode("alpha\nbeta\n"));
             const closed = redirect === "exec 3<&-";
             const result = await shell.exec(`exec 3</record; exec 5</other; ${alias ? "exec 4<&3;" : ""}
               cb() { if [[ $1 == 0 ]]; then ${redirect}; fi; }
@@ -217,7 +219,7 @@ for (const command of ["mapfile", "readarray"]) {
       for (const attached of operand === "" ? [false] : [false, true]) test(`${command} numeric diagnostic: -${flag}, ${JSON.stringify(operand)}, attached=${attached}`, async () => {
         const { shell, fs } = setup();
         try {
-          await fs.writeFile("/data", new TextEncoder().encode("ONE\nTWO\n"));
+          await writeFuseFile(fs, "/data", new TextEncoder().encode("ONE\nTWO\n"));
           const option = attached ? `'-${flag}${operand}'` : `-${flag} '${operand}'`;
           const result = await shell.exec(`A=(old); exec 3</data; ${command} -u3 ${option} A; code=$?; IFS= read -ru3 next; args "\${A[@]}" "$next"; exit "$code"`);
           assert.equal(result.exitCode, 1);
@@ -262,7 +264,7 @@ for (const command of ["mapfile", "readarray"]) {
   test(`${command} succeeds when its callback closes the input descriptor`, async () => {
     const { shell, fs } = setup();
     try {
-      await fs.writeFile("/data", new TextEncoder().encode("one\ntwo\n"));
+      await writeFuseFile(fs, "/data", new TextEncoder().encode("one\ntwo\n"));
       const result = await shell.exec(`exec 3</data; stop() { exec 3<&-; }; ${command} -t -u 3 -C stop -c 1 A; code=$?; args "\${A[@]}"; exit "$code"`);
       assert.equal(result.stdout, '["one"]');
       assert.equal(result.stderr, "");
@@ -274,7 +276,7 @@ for (const command of ["mapfile", "readarray"]) {
     for (const redirected of [false, true]) test(`${command} explicit stdin: ${flags}, redirected=${redirected}`, async () => {
       const { shell, fs } = setup();
       try {
-        if (redirected) await fs.writeFile("/data", new TextEncoder().encode("one\ntwo\n"));
+        if (redirected) await writeFuseFile(fs, "/data", new TextEncoder().encode("one\ntwo\n"));
         const result = await shell.exec(`${command} ${flags} values${redirected ? " < /data" : ""}; code=$?; args "\${values[@]}"; exit "$code"`, { stdin: redirected ? "wrong\n" : "one\ntwo\n" });
         assert.equal(result.exitCode, 0);
         assert.equal(result.stderr, "");

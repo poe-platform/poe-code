@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseShell } from '../../src/shell/parser.js';
@@ -17,7 +19,7 @@ test('shell syntax and arithmetic admit nesting beyond former ceilings', async (
 test('admitted descriptor handles default to unlimited and respect an explicit quota', async () => {
   for (const maxAdmittedHandles of [Infinity, 64]) {
     const {shell,fs} = setup({ limits: { maxAdmittedHandles } });
-    await fs.writeFile('/input', new Uint8Array());
+    await writeFuseFile(fs, '/input', new Uint8Array());
     shell.register({ name:'handles', async execute(context) {
       const handles = [];
       try {

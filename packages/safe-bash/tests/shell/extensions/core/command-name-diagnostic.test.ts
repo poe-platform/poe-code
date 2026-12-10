@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 const referenceBytes = readFileSync(new URL("./command-name-diagnostic-reference.json", import.meta.url));
@@ -30,7 +30,7 @@ for (const fixture of cases) test(`command name primary 5.3: ${fixture.name}`, a
   assert.equal(native.source, fixture.source);
   assert.equal(native.nativeSource, fixture.source);
   const shell = new Shell({
-    fs: (createMemoryFileSystem()).fuse!, env: { LC_ALL: "C" },
+    fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" },
     extensions: [{ name: "origin-callback", create: () => ({ builtins: [{
       name: "origin_eval", execute: invocation => invocation.evaluate(invocation.argumentValues[0]!),
     }] }) }],

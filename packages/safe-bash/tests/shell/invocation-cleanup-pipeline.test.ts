@@ -1,3 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CommandResult } from "../../src/contracts/index.js";
@@ -20,9 +23,10 @@ for (const cleanup of ["cancellation", "distinct EPIPE", "false"] as const) {
     const reading = deferred();
     const secondary = cleanup === "false" ? false : new FsError("EPIPE", { syscall: "independent cleanup" });
     let returns = 0;
-    await fs.writeFile("/source", Uint8Array.of(65));
+    await writeFuseFile(fs, "/source", Uint8Array.of(65));
     let readingSignal: AbortSignal;
-    fs.fuse!.read = async (_ino, _fh, _offset, _maximum, options) => {
+    const read = fs.read;
+    fs.read = async (_ino, _fh, _offset, _maximum, options) => {
       reading.resolve();
       readingSignal = options!.signal!;
       await new Promise<void>(resolve => {
@@ -31,8 +35,8 @@ for (const cleanup of ["cancellation", "distinct EPIPE", "false"] as const) {
       });
       return Uint8Array.of(65);
     };
-    const release = fs.fuse!.release;
-    fs.fuse!.release = async (...args) => {
+    const release = fs.release;
+    fs.release = async (...args) => {
       await release(...args);
       returns++;
       assert.equal(readingSignal.aborted, true);
@@ -52,7 +56,9 @@ for (const cleanup of ["cancellation", "distinct EPIPE", "false"] as const) {
         assert.equal(result.stdout, "");
       } else await assert.rejects(execution, error => Object.is(error, secondary));
       assert.equal(returns, 1);
-      assert.deepEqual(await fs.readFile("/source"), Uint8Array.of(65));
+      fs.read = read;
+      fs.release = release;
+      assert.deepEqual(await readFuseFile(fs, "/source"), Uint8Array.of(65));
     } finally { await shell.dispose(); }
   });
 }
@@ -174,7 +180,7 @@ for (const source of [
 ]) {
   test(`registered cleanup follows ${source}`, { timeout: 2000 }, async () => {
     const { shell, commands, fs } = setup();
-    await fs.writeFile("/owned.sh", new TextEncoder().encode("owned"));
+    await writeFuseFile(fs, "/owned.sh", new TextEncoder().encode("owned"));
     let calls = 0;
     commands.register({ name: "owned", async execute(context) {
       context.registerCleanup!(async () => { await delay(); calls++; });

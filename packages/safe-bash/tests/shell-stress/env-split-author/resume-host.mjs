@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { Shell, ShellLimitError, FsError, agentCommands, createMemoryFileSystem, pipeBytes, writeBytes, writeText } from "../../../dist/index.js";
+import { Shell, ShellLimitError, FsError, agentCommands, createMemoryFuseFileSystem, pipeBytes, writeBytes, writeText } from "../../../dist/index.js";
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const batch = process.argv[2] === "--batch";
 const selected = batch ? process.argv.slice(3) : [process.argv[2]];
@@ -13,10 +14,10 @@ if (batch) {
     assert.ok(selected.length > 0 && selected.length <= 4 && selected.every(scenario => scenario !== undefined && finite.has(scenario)), "Invalid finite env split batch");
 }
 async function runScenario(scenario) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.mkdir("/other");
-    const shell = new Shell({ fs: fs.fuse, cwd: "/work", env: { PUBLIC: "parent value", A: "ancestor", PATH: "" } }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await mkdirFusePath(fs, "/other");
+    const shell = new Shell({ fs: fs, cwd: "/work", env: { PUBLIC: "parent value", A: "ancestor", PATH: "" } }).use(agentCommands());
     const calls = [];
     let entered = 0;
     shell.use(async (context, next) => { calls.push(context.command); return next(); });
@@ -107,7 +108,7 @@ async function runScenario(scenario) {
             assert.deepEqual([result.exitCode, result.stdout, result.stderr], [125, "", "env: only ${VARNAME} expansion is supported, error at: ${9BAD}\n"]);
             assert.equal(entered, 0);
             assert.deepEqual(calls, ["env"]);
-            assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), []);
+            assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), []);
         }
         else if (scenario === "unsupported-before-chdir") {
             const result = await shell.exec("env -C /missing -S '--argv0=unsafe report'");
@@ -118,13 +119,13 @@ async function runScenario(scenario) {
             assert.deepEqual(calls, ["env"]);
         }
         else if (scenario === "literal-single-optional-argument") {
-            await fs.writeFile("/work/script", Buffer.from("#!/usr/bin/env bash -e\nprintf forbidden > marker\n"), { mode: 0o755 });
+            await writeFuseFile(fs, "/work/script", Buffer.from("#!/usr/bin/env bash -e\nprintf forbidden > marker\n"), { mode: 0o755 });
             const result = await shell.exec("./script");
             assert.equal(result.exitCode, 127);
             assert.equal(result.stdout, "");
             assert.equal(result.stderr, "env: bash -e: command not found\n");
-            assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["script"]);
-            assert.deepEqual(Buffer.from(await fs.readFile("/work/script")), Buffer.from("#!/usr/bin/env bash -e\nprintf forbidden > marker\n"));
+            assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["script"]);
+            assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/script")), Buffer.from("#!/usr/bin/env bash -e\nprintf forbidden > marker\n"));
         }
         else if (scenario === "literal-injection-host-boundary") {
             const value = "/bin/sh -c touch marker; $(touch marker) `touch marker`";
@@ -134,7 +135,7 @@ async function runScenario(scenario) {
             assert.deepEqual(JSON.parse(result.stdout).args, [value]);
             assert.deepEqual(calls, ["env", "report"]);
             assert.equal(entered, 1);
-            assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), []);
+            assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), []);
         }
         else if (scenario === "shared-command-budget") {
             await assert.rejects(shell.exec("env -S emit", { limits: { maxCommands: 1 } }), error => error instanceof ShellLimitError && error.limit === "maxCommands");

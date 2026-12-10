@@ -1,20 +1,22 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { cases } from "./expanded-gaps-cases.js";
 import type { GapCase } from "./expanded-gaps-cases.js";
 export const hash = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 export interface Observation { stdout: string; stderr: string; status: number | null }
 export async function virtual(fixture: GapCase, cwd: string, env: Record<string, string>): Promise<Observation> {
-  const fs = createMemoryFileSystem(); await fs.mkdir(`${cwd}/child`, { recursive: true });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, `${cwd}/child`, { recursive: true });
   for (const [name, text] of Object.entries(fixture.files ?? {})) {
-    await fs.mkdir(dirname(`${cwd}/${name}`), { recursive: true });
-    await fs.writeFile(`${cwd}/${name}`, Buffer.from(text), { mode: fixture.modes?.[name] ?? 0o755 });
+    await mkdirFusePath(fs, dirname(`${cwd}/${name}`), { recursive: true });
+    await writeFuseFile(fs, `${cwd}/${name}`, Buffer.from(text), { mode: fixture.modes?.[name] ?? 0o755 });
   }
-  const shell = new Shell({ fs: fs.fuse!, cwd, env }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd, env }).use(agentCommands());
   try {
     const result = await shell.exec(fixture.source, { stdin: fixture.stdin ?? "" });
     return { stdout: Buffer.from(result.stdoutBytes).toString("base64"), stderr: Buffer.from(result.stderrBytes).toString("base64"), status: result.exitCode };

@@ -1,6 +1,9 @@
+import { readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { openCommandFile } from "../../src/contracts/filesystem-descriptor.js";
 import { bindFileOutputBudget, openFileOutput, writeFileOutputCounted } from "../../src/contracts/filesystem-output.js";
 import { Budget, defaultLimits } from "../../src/shell/runtime.js";
@@ -16,11 +19,11 @@ function deferred() {
 const outputLimit = (error: unknown): boolean => error instanceof ShellLimitError && error.limit === "maxOutputBytes";
 
 for (const script of ["copy", "delegate", "bash -c copy"]) test(`Shell shares stdout and partial named writes without double charging: ${script}`, async context => {
-  const fs = createMemoryFileSystem();
-  const core=fs.fuse!, write=core.write!;
+  const fs = createMemoryFuseFileSystem();
+  const core=fs, write=core.write!;
   let writes=0;
   core.write=(ino,fh,position,buffer,options)=>{writes++;return write(ino,fh,position,buffer.subarray(0,2),options);};
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 6 } });
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 6 } });
   context.after(() => shell.dispose());
   shell.register({ name: "copy", async execute(command) {
     await command.stdout.write(Buffer.from("xy"));
@@ -36,14 +39,14 @@ for (const script of ["copy", "delegate", "bash -c copy"]) test(`Shell shares st
   assert.equal(result.stdout, "xy");
   assert.equal(result.stderr, "");
   assert.equal(writes, 2);
-  assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "abcd");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString(), "abcd");
 });
 
 test("shebang middleware receives the counted budget binding", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/script", Buffer.from("#!/usr/bin/env bash\n:\n"));
-  await fs.chmod!("/script", 0o755);
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 2 } });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/script", Buffer.from("#!/usr/bin/env bash\n:\n"));
+  await setattrFusePath(fs, "/script", { mode: 0o755 });
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 2 } });
   context.after(() => shell.dispose());
   let counted = 0;
   shell.use(async (command, next) => {
@@ -58,8 +61,8 @@ test("shebang middleware receives the counted budget binding", async context => 
 });
 
 test("stdout, streaming named output and counted descriptors use one ledger", async context => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 4 } });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 4 } });
   context.after(() => shell.dispose());
   shell.register({ name: "mixed", async execute(command) {
     await command.stdout.write(Buffer.from("a"));
@@ -73,12 +76,12 @@ test("stdout, streaming named output and counted descriptors use one ledger", as
   const result = await shell.exec("mixed");
   assert.equal(result.stdout, "a");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/stream")).toString(), "b");
-  assert.equal(Buffer.from(await fs.readFile("/counted")).toString(), "cd");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/stream")).toString(), "b");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/counted")).toString(), "cd");
 });
 
 test("output reservation refuses an oversized request before the writer runs", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxOutputBytes: 2 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxOutputBytes: 2 } });
   context.after(() => shell.dispose());
   let called = false;
   shell.register({ name: "overflow", async execute(command) {
@@ -91,7 +94,7 @@ test("output reservation refuses an oversized request before the writer runs", a
 });
 
 for (const count of [-1, 1.5, NaN, Infinity, 4]) test(`invalid count retains reservation in actual Shell: ${count}`, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxOutputBytes: 3 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxOutputBytes: 3 } });
   context.after(() => shell.dispose());
   let called = 0;
   shell.register({ name: "invalid", async execute(command) {
@@ -104,7 +107,7 @@ for (const count of [-1, 1.5, NaN, Infinity, 4]) test(`invalid count retains res
 });
 
 for (const reason of [false, 0, "", null]) test(`unknown failed effects retain reservation and falsey failure: ${String(reason)}`, async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { maxOutputBytes: 3 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxOutputBytes: 3 } });
   context.after(() => shell.dispose());
   let called = 0;
   shell.register({ name: "failed", async execute(command) {
@@ -169,10 +172,10 @@ test("partial settlement uses the reserved length even if the writer transfers i
 });
 
 test("unknown descriptor failure after a real partial effect does not refund", async context => {
-  const fs = createMemoryFileSystem();
-  const core=fs.fuse!, write=core.write!;
+  const fs = createMemoryFuseFileSystem();
+  const core=fs, write=core.write!;
   core.write=async(ino,fh,position,buffer,options)=>{await write(ino,fh,position,buffer.subarray(0,1),options);throw false;};
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } });
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 3 } });
   context.after(() => shell.dispose());
   shell.register({ name: "effect", async execute(command) {
     const descriptor = await openCommandFile(command, "/out", { flag: "wx" });
@@ -181,7 +184,7 @@ test("unknown descriptor failure after a real partial effect does not refund", a
     return { exitCode: 0 };
   } });
   await assert.rejects(shell.exec("effect"), outputLimit);
-  assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "a");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString(), "a");
 });
 
 test("in-flight reservations prevent concurrent output oversubscription", async context => {
@@ -201,13 +204,13 @@ test("in-flight reservations prevent concurrent output oversubscription", async 
 });
 
 for (const reason of [false, 0, "", null]) test(`root cancellation awaits counted write and failing descriptor close: ${String(reason)}`, { timeout: 2000 }, async () => {
-  const fs = createMemoryFileSystem();
-  const core=fs.fuse!, release=core.release;
+  const fs = createMemoryFuseFileSystem();
+  const core=fs, release=core.release;
   const entered = deferred(), releaseWrite = deferred(), closing = deferred(), releaseClose = deferred();
   let closed = 0;
   core.write=async()=>{entered.resolve();await releaseWrite.promise;return 1;};
   core.release=async(...args)=>{closed++;closing.resolve();await releaseClose.promise;await release(...args);throw new Error("secondary close");};
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxOutputBytes: 3 } });
+  const shell = new Shell({ fs: fs, limits: { maxOutputBytes: 3 } });
   shell.register({ name: "held", async execute(command) {
     const descriptor = await openCommandFile(command, "/out", { flag: "wx" });
     await descriptor.write(0n, new Uint8Array(3));

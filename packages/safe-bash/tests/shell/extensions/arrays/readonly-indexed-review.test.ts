@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
@@ -53,7 +53,7 @@ for (const entry of reference.records) {
 
   test("readonly indexed primary 5.3 " + entry.id + ": " + entry.name, async context => {
     const shell = new Shell({
-      fs: (createMemoryFileSystem()).fuse!,
+      fs: (createMemoryFuseFileSystem()),
       extensions: [arraysExtension()],
       limits: { maxWallClockMs: 2000, maxOutputBytes: 65536, maxCommands: 128 },
     });

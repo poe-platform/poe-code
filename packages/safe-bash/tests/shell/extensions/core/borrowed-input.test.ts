@@ -1,16 +1,19 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext, ShellInputBorrow } from "../../../../src/shell/extensions.js";
 import { ShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
 function setup(execute: (command: ShellExtensionContext) => Promise<number>) {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, extensions: [{ name: "borrow-bridge", create: () => ({ builtins: [{ name: "consume", execute }] }) }] });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, extensions: [{ name: "borrow-bridge", create: () => ({ builtins: [{ name: "consume", execute }] }) }] });
   for (const command of basicCommands()) shell.register(command);
   return { fs, shell };
 }
@@ -31,7 +34,7 @@ test("raw records retain NUL, delimiters and invalid bytes across descriptor ali
     return 0;
   });
   context.after(() => shell.dispose());
-  await fs.writeFile("/input", Buffer.from("ff00610a62007461696c0a", "hex"));
+  await writeFuseFile(fs, "/input", Buffer.from("ff00610a62007461696c0a", "hex"));
   const result = await shell.exec("consume 3</input 4<&3");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");

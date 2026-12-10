@@ -1,15 +1,17 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../../src/contracts/errors.js";
 import { shellValueBytes, shellValueFromBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext } from "../../../../src/shell/extensions.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError, type ShellLimits } from "../../../../src/shell/types.js";
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, limits: ShellLimits = {}) {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, limits, extensions: [{ name: "diagnostic-descriptor-review", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, limits, extensions: [{ name: "diagnostic-descriptor-review", create: () => ({ builtins: [{ name: "probe", execute }] }) }] });
   return { fs, shell };
 }
 
@@ -188,7 +190,7 @@ for (const topology of topologies) test(`descriptor topology: ${topology.name}`,
     return 0;
   });
   context.after(() => subject.shell.dispose());
-  await subject.fs.writeFile("/input", Uint8Array.of(255, 0, 10));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(255, 0, 10));
   const result = await subject.shell.exec(`probe ${topology.redirects}`);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -218,10 +220,10 @@ test("validation between alias consumers preserves the shared cursor and perform
     return 0;
   });
   context.after(() => subject.shell.dispose());
-  await subject.fs.writeFile("/input", Uint8Array.of(255, 0, 10, 254, 0, 10));
-  const opens = context.mock.method(subject.fs.fuse!, "open");
-  const stats = context.mock.method(subject.fs.fuse!, "getattr");
-  const lstats = context.mock.method(subject.fs.fuse!, "lookup");
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(255, 0, 10, 254, 0, 10));
+  const opens = context.mock.method(subject.fs, "open");
+  const stats = context.mock.method(subject.fs, "getattr");
+  const lstats = context.mock.method(subject.fs, "lookup");
   const result = await subject.shell.exec("probe 3</input 4<&3");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");

@@ -1,12 +1,15 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentCommands } from "../../src/plugins/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 for (const name of ["grep", "rg", "jq", "sed", "awk", "find", "tar", "gzip", "which"]) {
   test(`registered ${name} has discoverable executable paths`, async context => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     context.after(() => shell.dispose());
     assert.equal((await shell.exec(`type -t ${name}`)).stdout, "file\n");
     assert.equal((await shell.exec(`command -v ${name}`)).stdout, `${name}\n`);
@@ -20,10 +23,10 @@ for (const name of ["grep", "rg", "jq", "sed", "awk", "find", "tar", "gzip", "wh
 }
 
 test("registered command lookup respects PATH, all, quiet and shadowing", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/tools");
-  await fs.writeFile("/tools/grep", new TextEncoder().encode("echo file"), { mode: 0o755 });
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tools");
+  await writeFuseFile(fs, "/tools/grep", new TextEncoder().encode("echo file"), { mode: 0o755 });
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const source of ["PATH=/tools:/bin which -a grep", "PATH=/tools:/bin type -aP grep"]) {
     assert.equal((await shell.exec(source)).stdout, "/tools/grep\n/bin/grep\n");
@@ -47,7 +50,7 @@ test("registered command lookup respects PATH, all, quiet and shadowing", async 
 });
 
 test("discovered registered paths can be invoked", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("printf 'hello\\n' | $(which grep) hello");
   assert.equal(result.exitCode, 0);
@@ -55,7 +58,7 @@ test("discovered registered paths can be invoked", async context => {
 });
 
 test("virtual interpreters have usable discovery paths", async context => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
   assert.equal((await shell.exec("type -P bash sh")).stdout, "/bin/bash\n/bin/sh\n");
   assert.equal((await shell.exec("$(which sh) -c 'echo interpreter'")).stdout, "interpreter\n");

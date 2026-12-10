@@ -1,6 +1,9 @@
+import { removeFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { PathLookup, pathTargets } from "../../src/shell/path-lookup.js";
 
 test("PATH admission counts UTF-8 bytes without a Buffer global", () => {
@@ -19,14 +22,14 @@ test("PATH admission counts UTF-8 bytes without a Buffer global", () => {
 });
 
 test("PATH cache accounting does not invoke Node byte counting", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/é", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/é", new Uint8Array());
   context.mock.method(Buffer, "byteLength", () => { throw new Error("Node byte counting unavailable"); });
   const lookup = new PathLookup();
   const signal = new AbortController().signal;
-  assert.equal(await lookup.isFile(fs.fuse!, "/é", signal), true);
-  await fs.unlink("/é");
-  assert.equal(await lookup.isFile(fs.fuse!, "/é", signal), true);
+  assert.equal(await lookup.isFile(fs, "/é", signal), true);
+  await removeFusePath(fs, "/é");
+  assert.equal(await lookup.isFile(fs, "/é", signal), true);
   lookup.invalidateSync();
-  assert.equal(await lookup.isFile(fs.fuse!, "/é", signal), false);
+  assert.equal(await lookup.isFile(fs, "/é", signal), false);
 });

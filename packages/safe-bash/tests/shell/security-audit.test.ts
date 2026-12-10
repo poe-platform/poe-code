@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { SourceLineIndex } from "../../src/shell/source-line-index.js";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
@@ -265,8 +267,8 @@ test("separate tenant shells never share environment or filesystem state", async
   const [aEnv, bEnv, aFile, bFile] = await Promise.all([
     tenantA.shell.exec("envget TENANT_TOKEN"),
     tenantB.shell.exec("envget TENANT_TOKEN"),
-    tenantA.fs.readFile("/private"),
-    tenantB.fs.readFile("/private"),
+    readFuseFile(tenantA.fs, "/private"),
+    readFuseFile(tenantB.fs, "/private"),
   ]);
   assert.equal(aEnv.stdout, "alpha");
   assert.equal(bEnv.stdout, "beta");

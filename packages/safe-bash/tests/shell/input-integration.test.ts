@@ -1,6 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { prepareFileInput, ShellInput } from "../../src/shell/input.js";
 import { Shell } from "../../src/shell/index.js";
 import { Budget, defaultLimits } from "../../src/shell/runtime.js";
@@ -35,7 +38,7 @@ for (const entry of [
         const bytes = Uint8Array.from([97, ...entry.prefix, entry.delimiter, 98, entry.delimiter, 90, entry.delimiter]);
         const delimiter = entry.delimiter === 10 ? "" : entry.delimiter === 0 ? "-d ''" : "-d ':'";
         const source = `{ IFS= read -r ${entry.flags ?? ""} ${delimiter} a; rc=$?; IFS= read -r ${delimiter} b; printf '%s|%s|%s|%s' "$rc" "$?" "$a" "$b"; }`;
-        if (input === "file") await fs.writeFile("/data", bytes);
+        if (input === "file") await writeFuseFile(fs, "/data", bytes);
         const result = await shell.exec(source + (input === "file" ? " </data" : ""), {
           env: { LC_ALL: entry.locale ?? "C.UTF-8" },
           ...(input === "file" ? {} : { stdin: { async *[Symbol.asyncIterator]() {
@@ -73,11 +76,11 @@ test("bounded reads, byte-valued lines, and raw records share one consumed posit
 });
 
 test("prepared canonical files expose truthful metadata and bounded chunks with seek", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/input", new Uint8Array([1, 2, 3]));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", new Uint8Array([1, 2, 3]));
   const budget = new Budget(defaultLimits);
   const cleanups: (() => void | Promise<void>)[] = [];
-  const prepared = await prepareFileInput({ fs: memory.fuse!, signal: budget.signal, registerCleanup: cleanup => { cleanups.push(cleanup); } }, "/input", budget);
+  const prepared = await prepareFileInput({ fs: memory, signal: budget.signal, registerCleanup: cleanup => { cleanups.push(cleanup); } }, "/input", budget);
   try {
     assert.equal(prepared.options.stat?.size, 3n);
     assert.ok(prepared.options.descriptor);
@@ -97,12 +100,12 @@ test("prepared canonical files expose truthful metadata and bounded chunks with 
 });
 
 for (const canonical of [true, false]) test(`prepared files preserve seek, bounded reads, and post-EOF replay (canonical=${canonical})`, async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/input", new Uint8Array([1, 2, 3]));
-  if (!canonical) delete memory.fuse!.getpath;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", new Uint8Array([1, 2, 3]));
+  if (!canonical) delete memory.getpath;
   const budget = new Budget(defaultLimits);
   const cleanups: (() => void | Promise<void>)[] = [];
-  const prepared = await prepareFileInput({ fs: memory.fuse!, signal: budget.signal, registerCleanup: cleanup => { cleanups.push(cleanup); } }, "/input", budget);
+  const prepared = await prepareFileInput({ fs: memory, signal: budget.signal, registerCleanup: cleanup => { cleanups.push(cleanup); } }, "/input", budget);
   const input = new ShellInput(prepared.source, budget, budget.signal, prepared.options);
   try {
     assert.equal(input.stat?.size, 3n);
@@ -153,8 +156,8 @@ test("failed mapfile byte-value admission preserves the unread record", async ()
 });
 
 test("mapfile and admitted seeking share redirected descriptor input", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("line1\nline2\nline3\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("line1\nline2\nline3\n"));
   const commands = new CommandRegistry([{ name: "inspect", async execute(context) {
     assert.equal(context.stdinInput?.position, 12);
     const handle = await context.admittedHandles!.acquire(0, ["read", "seek"], context.signal);
@@ -169,7 +172,7 @@ test("mapfile and admitted seeking share redirected descriptor input", async () 
     } finally { await handle.close(); }
     return { exitCode: 0 };
   } }]);
-  const shell = new Shell({ fs: fs.fuse!, commands });
+  const shell = new Shell({ fs: fs, commands });
   try {
     const result = await shell.exec("{ mapfile -t -n 2 A; inspect; } < /input");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "line1\nline3\n18", ""]);
@@ -177,11 +180,11 @@ test("mapfile and admitted seeking share redirected descriptor input", async () 
 });
 
 test("canonical descriptors without positioned reads do not advertise seek", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", new Uint8Array([1]));
-  fs.fuse!.fileInfo = async () => ({ seekable: false });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new Uint8Array([1]));
+  fs.fileInfo = async () => ({ seekable: false });
   const budget = new Budget(defaultLimits);
-  const prepared = await prepareFileInput({ fs: fs.fuse!, signal: budget.signal, registerCleanup() {} }, "/input", budget);
+  const prepared = await prepareFileInput({ fs: fs, signal: budget.signal, registerCleanup() {} }, "/input", budget);
   try { assert.equal(prepared.options.seek, undefined); }
   finally { await prepared.close(); budget.close(); budget.values.close(); }
 });

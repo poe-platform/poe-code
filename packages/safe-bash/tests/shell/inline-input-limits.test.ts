@@ -1,3 +1,5 @@
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -31,8 +33,8 @@ test("inline-input nested parsing retains its bound at the expansion boundary", 
     assert.equal(result.exitCode, 2);
     assert.match(result.stderr, /nesting exceeds 64/u);
     assert.equal(result.stdout, "");
-    assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), input.startsWith("<<<") ? [] : ["marker"]);
-    if (!input.startsWith("<<<")) assert.equal(new TextDecoder().decode(await fs.readFile("/marker")), "ran\n");
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => new TextDecoder().decode(entry.name)), input.startsWith("<<<") ? [] : ["marker"]);
+    if (!input.startsWith("<<<")) assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/marker")), "ran\n");
   }
 });
 

@@ -1,4 +1,7 @@
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
+
 import assert from "node:assert/strict";
 import { createProcessSignalChannel } from "safe-bash-contracts/process";
 import { test } from "node:test";
@@ -7,7 +10,7 @@ import type { CommandContext } from "../../src/contracts/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import type { ShellCommandContext } from "../../src/shell/index.js";
 import { setup } from "./helpers.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 import { truncateCommands } from "../../src/commands/truncate/index.js";
 import { createLlmCommands } from "../../src/commands/llm/index.js";
@@ -17,8 +20,8 @@ for (const pipeline of [false, true]) {
     const errors: unknown[] = [];
     const { shell, commands, fs } = setup({ onInternalError: error => { errors.push(error); } });
     t.after(() => shell.dispose());
-    await fs.writeFile("/part.pdf", new TextEncoder().encode("pdf"));
-    const reads = t.mock.method(fs.fuse!, "read");
+    await writeFuseFile(fs, "/part.pdf", new TextEncoder().encode("pdf"));
+    const reads = t.mock.method(fs, "read");
     let completions = 0;
     let catalogs = 0;
     commands.register({ name: "emit", async execute(context) {
@@ -135,8 +138,8 @@ for (const middleware of [false, true]) {
 }
 
 test("plugin command contexts retain own enumerable capabilities through object spread", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs });
   let checked = false;
   shell.use({ name: "context-spread", setup(host) {
     host.commands.register({ name: "context-spread", async execute(context) {
@@ -169,12 +172,12 @@ test("plugin command contexts retain own enumerable capabilities through object 
     const result = await shell.exec("context-spread > /output", { stdin: "in" });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(checked, true);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/copied")), "yes");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/copied")), "yes");
   } finally { await shell.dispose(); }
 });
 
 for (const middleware of [false, true]) test(`plugin descriptor admission retires with its command before the first lease with middleware=${middleware}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   if (middleware) shell.use((_context, next) => next());
   let retained: CommandContext["admittedHandles"];
   let checked = false;
@@ -198,7 +201,7 @@ for (const middleware of [false, true]) test(`plugin descriptor admission retire
 });
 
 for (const stdin of [undefined, "input"]) test(`plugin command contexts preserve stdin provenance through invoke: ${stdin === undefined ? "default" : "explicit"}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   let checked = false;
   shell.use({ name: "context-provenance", setup(host) {
     host.commands.register({ name: "check-provenance", execute(context) {
@@ -217,7 +220,7 @@ for (const stdin of [undefined, "input"]) test(`plugin command contexts preserve
 });
 
 for (const middleware of [false, true]) test(`plugin pipeline stages retain the terminal field through object spread with middleware=${middleware}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   if (middleware) shell.use((_context, next) => next());
   let checked = false;
   shell.use({ name: "context-terminal", setup(host) {
@@ -246,36 +249,36 @@ for (const [source, stdout, contents] of [
   ["DU_BLOCK_SIZE=1 du --apparent-size /file", "4\t/file\n", "abc\n"],
   ["zip -q /archive.zip /file && unzip -p /archive.zip file", "abc\n", "abc\n"],
 ] as const) test(`default commands retain spread context capabilities: ${source}`, async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
-  await fs.writeFile("/file", new TextEncoder().encode("abc\n"));
-  await fs.writeFile("/page", new TextEncoder().encode("<b>hi</b>"));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("abc\n"));
+  await writeFuseFile(fs, "/page", new TextEncoder().encode("<b>hi</b>"));
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, stdout);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/file")), contents);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), contents);
   } finally { await shell.dispose(); }
 });
 
 for (const middleware of [false, true]) test(`optional truncate preserves the invocation environment through cleanup with middleware=${middleware}`, async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(truncateCommands({ replace: true }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands()).use(truncateCommands({ replace: true }));
   if (middleware) shell.use((_context, next) => next());
   try {
     const resized = await shell.exec("truncate -o -s 1 /blocks");
     assert.deepEqual([resized.exitCode, resized.stdout, resized.stderr], [0, "", ""]);
-    const blocks = await fs.stat("/blocks");
-    assert.equal(blocks.ioBlockSize, 65536);
+    const blocks = await statFusePath(fs, "/blocks");
+    assert.equal(blocks.ioBlockSize, 65536n);
     assert.equal(blocks.size, blocks.ioBlockSize);
-    assert.deepEqual(await fs.readFile("/blocks"), new Uint8Array(65536));
+    assert.deepEqual(await readFuseFile(fs, "/blocks"), new Uint8Array(65536));
 
     const posix = await shell.exec("POSIXLY_CORRECT=1 truncate /absent -s1 2>/diagnostic");
     assert.deepEqual([posix.exitCode, posix.stdout, posix.stderr], [1, "", ""]);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/diagnostic")),
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/diagnostic")),
       "truncate: you must specify either '--size' or '--reference'\nTry 'truncate --help' for more information.\n");
-    await assert.rejects(fs.stat("/absent"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/absent"), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });
 
@@ -305,7 +308,7 @@ test("descriptor leases return an available fragment without filling the request
 
 test("duplicate descriptor leases share the retained cursor and close independently", async () => {
   const { shell, commands, fs } = setup();
-  await fs.writeFile("/lease-input", new Uint8Array([1, 2, 3]));
+  await writeFuseFile(fs, "/lease-input", new Uint8Array([1, 2, 3]));
   commands.register({ name: "aliased-fd", async execute(context) {
     const first = await context.admittedHandles!.acquire(4, ["read"], context.signal);
     const second = await context.admittedHandles!.acquire(5, ["read"], context.signal);
@@ -387,7 +390,7 @@ test("invoke preserves literal argv and uses fresh middleware resolution", async
   } });
   assert.deepEqual(JSON.parse((await shell.exec("invoke-test")).stdout), ["", "two words", "$(say bad > touched)", ";", "*", "VALUE=literal", "'quotes'"]);
   assert.deepEqual(order, ["invoke-test", "args"]);
-  await assert.rejects(fs.stat("/touched"));
+  await assert.rejects(statFusePath(fs, "/touched"));
 });
 
 test("invoke inherits stdin and supports byte sink overrides", async () => {
@@ -407,7 +410,7 @@ test("invoke inherits stdin and supports byte sink overrides", async () => {
 
 test("invoke isolates child cwd, environment, functions and exit flow", async () => {
   const { shell, fs, commands } = setup({ env: { VALUE: "parent" } });
-  await fs.mkdir("/other");
+  await mkdirFusePath(fs, "/other");
   commands.register({ name: "invoke-test", async execute(context) {
     const host = context as ShellCommandContext;
     await host.invoke("pwd", [], { cwd: "/other" });

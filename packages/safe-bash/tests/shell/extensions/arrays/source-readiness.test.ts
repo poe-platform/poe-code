@@ -1,10 +1,12 @@
+import { renameFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { FsError } from "../../../../src/contracts/errors.js";
 import { createBytePipe } from "../../../../src/contracts/io.js";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { inputBufferUsage, prepareBytesInput, prepareFileInput, ShellInput } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
 
@@ -14,9 +16,9 @@ function fixture(limits: Partial<typeof defaultLimits> = {}) {
   const controller = new AbortController();
   const budget = new Budget({ ...defaultLimits, maxWallClockMs: 2000, ...limits }, controller.signal);
   const cleanups: (() => void | Promise<void>)[] = [];
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   return { controller, budget, fs, cleanups,
-    context: { fs: fs.fuse! as FuseFileSystem, signal: budget.signal, registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } },
+    context: { fs: fs as FuseFileSystem, signal: budget.signal, registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } },
     async close() {
       try { await Promise.allSettled(cleanups.map(cleanup => Promise.resolve().then(cleanup))); }
       finally { budget.close(); budget.values.close(); }
@@ -161,10 +163,10 @@ test("pipe-backed timed cursor retains one pending pull and later bytes", async 
 
 test("canonical preparation enrolls before open, stats and reads one retained node, closes without next", async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65, 10));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65, 10));
   let closes = 0;
   let stats = 0;
-  const core = subject.fs.fuse!;
+  const core = subject.fs;
   const fs = intercept(core, {
     async open(...args) { assert.ok(subject.cleanups.length > 0); return core.open(...args); },
     async getattr(...args) { if (args[1] !== undefined) stats++; return core.getattr(...args); },
@@ -174,8 +176,8 @@ test("canonical preparation enrolls before open, stats and reads one retained no
   try {
     assert.equal(stats, 1);
     assert.equal(prepared.options.provenance, "regular");
-    await subject.fs.rename("/input", "/old");
-    await subject.fs.writeFile("/input", Uint8Array.of(66, 10));
+    await renameFusePath(subject.fs, "/input", "/old");
+    await writeFuseFile(subject.fs, "/input", Uint8Array.of(66, 10));
     const input = new ShellInput(prepared.source, subject.budget, subject.budget.signal, prepared.options);
     assert.equal(input.readiness(), "ready");
     const result = await input.line(true, { timeoutMs: 0.000001 });
@@ -194,8 +196,8 @@ test("canonical preparation enrolls before open, stats and reads one retained no
 
 test("cleanup during pending open waits for and closes the late descriptor exactly once", async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65));
-  const core = subject.fs.fuse!;
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65));
+  const core = subject.fs;
   let resolve!: () => void;
   let closes = 0;
   const fs = intercept(core, {
@@ -215,10 +217,10 @@ test("cleanup during pending open waits for and closes the late descriptor exact
 
 for (const code of ["ENOENT", "EACCES", "EIO", "ENOTSUP"] as const) test(`native open ${code} never falls back`, async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65));
   const failure = new FsError(code, { syscall: "open" });
   let reads = 0;
-  const fs = intercept(subject.fs.fuse!, { async open() { throw failure; }, async read() { reads++; throw new Error("unexpected read"); } });
+  const fs = intercept(subject.fs, { async open() { throw failure; }, async read() { reads++; throw new Error("unexpected read"); } });
   try {
     await assert.rejects(prepareFileInput({ ...subject.context, fs }, "/input", subject.budget), error => error instanceof FsError
       && error.code === failure.code && error.syscall === "open" && error.path === "/input" && error.cause === failure);
@@ -229,9 +231,9 @@ for (const code of ["ENOENT", "EACCES", "EIO", "ENOTSUP"] as const) test(`native
 
 for (const reason of [false, null, 0, ""]) test(`cancelled acquisition preserves ${JSON.stringify(reason)} without fallback`, async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65));
   let reads = 0;
-  const fs = intercept(subject.fs.fuse!, {
+  const fs = intercept(subject.fs, {
     async open() { subject.controller.abort(reason); throw new FsError("ENOTSUP"); },
     async read() { reads++; throw new Error("unexpected read"); },
   });
@@ -243,11 +245,11 @@ for (const reason of [false, null, 0, ""]) test(`cancelled acquisition preserves
 
 test("closing a prepared file cancels its cooperative pending read without aborting the root", async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65));
   let supplied: AbortSignal | undefined;
   let finish!: () => void;
   let closes = 0;
-  const core = subject.fs.fuse!;
+  const core = subject.fs;
   const fs = intercept(core, {
     read(_ino, _fh, _offset, _size, options) {
       supplied = options?.signal;
@@ -306,10 +308,10 @@ test("EOF polling cannot hide an in-flight result retained after timeout", async
 
 for (const stage of ["getattr", "read"] as const) test(`ENOTSUP at ${stage} is not permission to reopen by path`, async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65));
   const failure = new FsError("ENOTSUP", { syscall: stage });
   let closes = 0, opens = 0;
-  const core = subject.fs.fuse!;
+  const core = subject.fs;
   const fs = intercept(core, {
     async open(...args) { opens++; return core.open(...args); },
     async getattr(...args) { if (stage === "getattr" && args[1] !== undefined) throw failure; return core.getattr(...args); },
@@ -334,7 +336,7 @@ for (const closing of [false, true]) test(`cleanup enrollment ${closing ? "close
   const subject = fixture();
   let opens = 0;
   let completion: void | Promise<void> = undefined;
-  const fs = intercept(subject.fs.fuse!, { async open() { opens++; throw new Error("must not open"); } });
+  const fs = intercept(subject.fs, { async open() { opens++; throw new Error("must not open"); } });
   try {
     await assert.rejects(prepareFileInput({ ...subject.context, fs, registerCleanup(cleanup) {
       if (closing) completion = cleanup();
@@ -348,7 +350,7 @@ for (const closing of [false, true]) test(`cleanup enrollment ${closing ? "close
 
 for (const maximum of [0, 1, 3]) test(`canonical input limit ${maximum} checks bytes, not metadata size`, async () => {
   const subject = fixture({ maxInputBytes: maximum });
-  await subject.fs.writeFile("/input", Uint8Array.of(65, 66, 67));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65, 66, 67));
   const prepared = await prepareFileInput(subject.context, "/input", subject.budget);
   const input = new ShellInput(prepared.source, subject.budget, subject.budget.signal, prepared.options);
   try {
@@ -363,9 +365,9 @@ for (const maximum of [0, 1, 3]) test(`canonical input limit ${maximum} checks b
 
 for (const bytes of [-1, 0.5, NaN, new Uint8Array(100000)]) test(`invalid native read result ${typeof bytes === "number" ? bytes : bytes.length} closes and releases`, async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65));
   let closes = 0;
-  const core = subject.fs.fuse!;
+  const core = subject.fs;
   const fs = intercept(core, {
     async read() { return bytes as Uint8Array; },
     async release(...args) { closes++; await core.release(...args); },
@@ -380,8 +382,8 @@ for (const bytes of [-1, 0.5, NaN, new Uint8Array(100000)]) test(`invalid native
 
 for (const reason of [false, null, 0, ""]) test(`root cancellation outranks explicit cleanup failure after regular EOF ${JSON.stringify(reason)}`, async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", new Uint8Array());
-  const core = subject.fs.fuse!;
+  await writeFuseFile(subject.fs, "/input", new Uint8Array());
+  const core = subject.fs;
   const fs = intercept(core, { async release(...args) {
     await core.release(...args);
     subject.controller.abort(reason);
@@ -399,8 +401,8 @@ for (const reason of [false, null, 0, ""]) test(`root cancellation outranks expl
 
 test("character descriptor grants stream deadlines but no invented readiness", async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65, 10));
-  const core = subject.fs.fuse!;
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65, 10));
+  const core = subject.fs;
   const fs = intercept(core, { async getattr(...args) {
     const attr = await core.getattr(...args);
     return args[1] === undefined ? attr : { ...attr, type: "character" };
@@ -422,9 +424,9 @@ test("character descriptor grants stream deadlines but no invented readiness", a
 
 test("borrowed regular cursor retains descriptor ownership and ignores timer creation", async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65, 10, 66, 10));
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65, 10, 66, 10));
   let closes = 0;
-  const core = subject.fs.fuse!;
+  const core = subject.fs;
   const fs = intercept(core, { async release(...args) { closes++; await core.release(...args); } });
   const prepared = await prepareFileInput({ ...subject.context, fs }, "/input", subject.budget);
   const input = new ShellInput(prepared.source, subject.budget, subject.budget.signal, {
@@ -448,8 +450,8 @@ test("borrowed regular cursor retains descriptor ownership and ignores timer cre
 
 for (const reason of [false, null, 0, ""]) test(`late open after root cancellation ${JSON.stringify(reason)} closes without stat or read`, async () => {
   const subject = fixture();
-  await subject.fs.writeFile("/input", Uint8Array.of(65));
-  const core = subject.fs.fuse!;
+  await writeFuseFile(subject.fs, "/input", Uint8Array.of(65));
+  const core = subject.fs;
   let resolve!: () => void;
   let closes = 0;
   const fs = intercept(core, {

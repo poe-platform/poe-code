@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
@@ -8,9 +10,9 @@ for (const operator of ["@", "?", "*", "+", "!"]) {
   for (const word of [`${operator}$pat`, "$op$pat"]) {
     test(`extglob operator spans word parts: ${operator}, ${word}`, async () => {
       const { shell, fs } = setup({ cwd: "/work" });
-      await fs.mkdir("/work");
-      await fs.writeFile("/work/foo.txt", new Uint8Array());
-      await fs.writeFile("/work/other.txt", new Uint8Array());
+      await mkdirFusePath(fs, "/work");
+      await writeFuseFile(fs, "/work/foo.txt", new Uint8Array());
+      await writeFuseFile(fs, "/work/other.txt", new Uint8Array());
       try {
         const result = await shell.exec(`shopt -s extglob; op='${operator}'; pat='(foo.txt|bar.txt)'; args ${word}`);
         assert.equal(result.stdout, JSON.stringify([operator === "!" ? "other.txt" : "foo.txt"]));
@@ -31,7 +33,7 @@ for (const [options, word, expected] of [
 ] as const) {
   test(`split extglob respects quoting and options: ${options}, ${word}`, async () => {
     const { shell, fs } = setup();
-    await fs.writeFile("/foo.txt", new Uint8Array());
+    await writeFuseFile(fs, "/foo.txt", new Uint8Array());
     try {
       const result = await shell.exec(`${options}; pat='(foo.txt|bar.txt)'; args ${word}`);
       assert.equal(result.stdout, JSON.stringify([expected]));
@@ -46,12 +48,12 @@ for (const [options, word, expected] of [
 test("shopt -s extglob pathname expansion: @(a|b), ?(pat), *(pat), +(pat), !(pat)", async () => {
   const { shell, fs } = setup();
   shell.use(standardCommands());
-  await fs.writeFile("/a.txt", new Uint8Array());
-  await fs.writeFile("/b.txt", new Uint8Array());
-  await fs.writeFile("/c.txt", new Uint8Array());
-  await fs.writeFile("/ab.txt", new Uint8Array());
-  await fs.writeFile("/aab.txt", new Uint8Array());
-  await fs.writeFile("/.hidden.txt", new Uint8Array());
+  await writeFuseFile(fs, "/a.txt", new Uint8Array());
+  await writeFuseFile(fs, "/b.txt", new Uint8Array());
+  await writeFuseFile(fs, "/c.txt", new Uint8Array());
+  await writeFuseFile(fs, "/ab.txt", new Uint8Array());
+  await writeFuseFile(fs, "/aab.txt", new Uint8Array());
+  await writeFuseFile(fs, "/.hidden.txt", new Uint8Array());
 
   try {
     const atResult = await shell.exec("shopt -s extglob\nprintf '<%s>\\n' @(a|b).txt");
@@ -159,8 +161,8 @@ printf 'suball:<%s>\\n' "\${s//+([0-9])/NUM}"
 test("case fallthrough (;;&, ;&), heredocs (<<), here-strings (<<<), and shopt -u extglob toggle", async () => {
   const { shell, fs } = setup();
   shell.use(standardCommands());
-  await fs.writeFile("/a.txt", new Uint8Array());
-  await fs.writeFile("/b.txt", new Uint8Array());
+  await writeFuseFile(fs, "/a.txt", new Uint8Array());
+  await writeFuseFile(fs, "/b.txt", new Uint8Array());
   try {
     const result = await shell.exec(`
 shopt -s extglob
@@ -296,7 +298,7 @@ for (const command of ["source /script", "bash /script", "bash"]) {
       const { shell, fs } = setup();
       shell.use(standardCommands());
       const source = `shopt ${enabled ? "-s" : "-u"} extglob\necho @(a|b)\n`;
-      await fs.writeFile("/script", new TextEncoder().encode(source));
+      await writeFuseFile(fs, "/script", new TextEncoder().encode(source));
       try {
         const actual = await shell.exec(command, { stdin: source });
         assert.equal(actual.exitCode, enabled ? 0 : 2);

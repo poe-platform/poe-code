@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { Shell, MemoryFileSystem } from "virtual-bash";
+import { Shell, createMemoryFuseFileSystem } from "virtual-bash";
 import { cases, script } from "./cases.js";
 
 for (const entry of cases) {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   const calls: string[][] = [];
   const statuses: string[][] = [];
   shell.register({ name: "__array_value", execute(context) { calls.push([...context.args]); return { exitCode: 0 }; } });

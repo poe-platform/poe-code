@@ -1,9 +1,11 @@
+import { readFuseFile, type FuseFileHandle, type FuseFileSystem, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import type { CommandContext } from "../../../../src/contracts/command.js";
-import type { FuseFileSystem, FuseFileHandle, FuseInode } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { jobsExtension } from "../../../../src/shell/extensions/jobs/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 
@@ -13,7 +15,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-function subject(context: TestContext, fs: FuseFileSystem = createMemoryFileSystem().fuse!) {
+function subject(context: TestContext, fs: FuseFileSystem = createMemoryFuseFileSystem()) {
   const events = new Map<string, ReturnType<typeof deferred>>();
   const gates = new Map<string, ReturnType<typeof deferred>>();
   const diagnostic = deferred();
@@ -108,9 +110,9 @@ function subject(context: TestContext, fs: FuseFileSystem = createMemoryFileSyst
 }
 
 function observedFileSystem() {
-  const memory = createMemoryFileSystem();
+  const memory = createMemoryFuseFileSystem();
   const handles: { path: string; closes: number; reads: number; writes: number }[] = [];
-  const fs = memory.fuse!;
+  const fs = { ...memory };
   const paths = new Map<FuseInode, string>();
   const lookup = fs.lookup;
   fs.lookup = async (...args) => {
@@ -142,7 +144,7 @@ for (const enclosure of ["function", "group"] as const) {
   test(`adapted lifecycle: ${enclosure} return and fd rebinding retain child VFS descriptors`, { timeout: 4000 }, async context => {
     const observed = observedFileSystem();
     const bytes = Uint8Array.of(65, 0, 255, 128, 10, 66);
-    await observed.memory.writeFile("/input", bytes);
+    await writeFuseFile(observed.memory, "/input", bytes);
     const control = subject(context, observed.fs);
     control.shell.register({ name: "review_copy", async execute(invocation) {
       for await (const chunk of invocation.stdin) await invocation.stdout.write(chunk);
@@ -164,8 +166,8 @@ for (const enclosure of ["function", "group"] as const) {
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, "");
-    assert.deepEqual(await observed.memory.readFile("/output"), bytes);
-    assert.deepEqual(await observed.memory.readFile("/replacement"), new TextEncoder().encode("rebound"));
+    assert.deepEqual(await readFuseFile(observed.memory, "/output"), bytes);
+    assert.deepEqual(await readFuseFile(observed.memory, "/replacement"), new TextEncoder().encode("rebound"));
     assert.ok(observed.handles.some(handle => handle.path === "/input" && handle.reads > 0));
     assert.ok(observed.handles.some(handle => handle.path === "/output" && handle.writes > 0));
     assert.ok(observed.handles.every(handle => handle.closes === 1), "each actual VFS descriptor closes once");
@@ -239,7 +241,7 @@ for (const mode of ["background", "wait", "foreground"] as const) test(`adapted 
 for (const failure of [undefined, false, 0, ""] as const) {
   test(`adapted lifecycle: root drain retains late VFS-script generations and ${String(failure)} cleanup`, { timeout: 4000 }, async context => {
     const observed = observedFileSystem();
-    await observed.memory.writeFile("/generation.sh", new TextEncoder().encode("{ review_gate second; review_emit >/late; } &"));
+    await writeFuseFile(observed.memory, "/generation.sh", new TextEncoder().encode("{ review_gate second; review_emit >/late; } &"));
     const control = subject(context, observed.fs);
     let cleaned = 0;
     control.shell.register({ name: "review_emit", async execute(invocation) {
@@ -264,7 +266,7 @@ for (const failure of [undefined, false, 0, ""] as const) {
       assert.equal(result.stdout, "");
       assert.deepEqual(result.stderrBytes, Uint8Array.of(128, 66));
     } else await assert.rejects(execution, reason => Object.is(reason, failure));
-    assert.deepEqual(await observed.memory.readFile("/late"), Uint8Array.of(0, 255, 65));
+    assert.deepEqual(await readFuseFile(observed.memory, "/late"), Uint8Array.of(0, 255, 65));
     assert.equal(cleaned, 1);
     assert.equal(observed.handles.filter(handle => handle.path === "/late").length, 1);
     assert.ok(observed.handles.every(handle => handle.closes === 1));

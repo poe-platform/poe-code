@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { Capture } from "../../src/shell/runtime.js";
 
@@ -18,8 +18,8 @@ test("scratch captures own bytes across interleaved writes", () => {
 
 for (const redirect of ["", " >&2"]) {
   test(`warmed shell output survives another tenant during suspension${redirect}`, async context => {
-    const a = { shell: new Shell({ fs: (new MemoryFileSystem()).fuse! }) };
-    const b = { shell: new Shell({ fs: (new MemoryFileSystem()).fuse! }) };
+    const a = { shell: new Shell({ fs: (createMemoryFuseFileSystem()) }) };
+    const b = { shell: new Shell({ fs: (createMemoryFuseFileSystem()) }) };
     for (const tenant of [a, b]) {
       for (const command of basicCommands()) tenant.shell.commands.register(command);
       context.after(() => tenant.shell.dispose());
@@ -51,7 +51,7 @@ for (const redirect of ["", " >&2"]) {
 }
 
 test("warmed results and their bytes are owned by each invocation and tenant", async context => {
-  const tenants = [new Shell({ fs: (new MemoryFileSystem()).fuse! }), new Shell({ fs: (new MemoryFileSystem()).fuse! })];
+  const tenants = [new Shell({ fs: (createMemoryFuseFileSystem()) }), new Shell({ fs: (createMemoryFuseFileSystem()) })];
   for (const tenant of tenants) {
     for (const command of basicCommands()) tenant.commands.register(command);
     context.after(() => tenant.dispose());

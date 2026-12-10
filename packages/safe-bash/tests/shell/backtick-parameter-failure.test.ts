@@ -1,8 +1,11 @@
+import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, parseShell, ShellSyntaxError } from "../../src/index.js";
-import type { FileSystem } from "@poe-code/safe-fs";
-import { MockS3Client, S3FileSystem } from "../../src/fs/s3/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, parseShell, ShellSyntaxError } from "../../src/index.js";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
+import { MockS3Client, createS3FuseFileSystem } from "../../src/fs/s3/index.js";
 import { hereDocumentWords } from "../../src/shell/parser.js";
 
 const scenarios = [
@@ -22,19 +25,19 @@ const scenarios = [
 
 for (const backend of ["memory", "s3"] as const) {
   for (const scenario of scenarios) test(`closed backtick parameter failure: ${backend}: ${scenario.name}`, async () => {
-    const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
-      : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+    const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+      : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
     const source = 'printf "BEFORE\\n"; value=`' + scenario.child + '`; code=$?; printf "STATUS:%s VALUE:<%s>\\n" "$code" "$value"; printf "AFTER\\n"';
     assert.doesNotThrow(() => parseShell(source));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdout, `BEFORE\nSTATUS:${scenario.status} VALUE:<${scenario.output}>\nAFTER\n`);
       if ("failure" in scenario) assert.match(result.stderr, /bad substitution/u);
       else assert.equal(result.stderr, "");
-      if ("before" in scenario) assert.equal(Buffer.from(await fs.readFile("/before")).toString(), "saved");
-      await assert.rejects(fs.stat("/after"), { code: "ENOENT" });
+      if ("before" in scenario) assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
+      await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
     } finally { await shell.dispose(); }
   });
 }
@@ -60,7 +63,7 @@ for (const source of [
 
 for (const [operator, expected] of [["^", "Ab"], ["^^", "AB"], [",", "ab"], [",,", "ab"]]) {
   test(`case modification works inside backticks: ${operator}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     try {
       const result = await shell.exec('value=ab; result=`printf "%s" "${value' + operator + '}"`; printf "%s" "$result"');
       assert.equal(result.exitCode, 0);
@@ -73,7 +76,7 @@ for (const [operator, expected] of [["^", "Ab"], ["^^", "AB"], [",", "ab"], [",,
 test("supported parameter quoting remains available inside backticks", async () => {
   const source = 'value="a b"; quoted=`printf "%s" "${value@Q}"`; printf "%s" "$quoted"';
   assert.doesNotThrow(() => parseShell(source));
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0);
@@ -95,14 +98,14 @@ test("ordinary backtick failure retains parameter nesting limits", () => {
 });
 
 for (const backend of ["memory", "s3"] as const) test(`backtick cancellation precedes malformed expansion: ${backend}`, async () => {
-  const fs: FileSystem = backend === "memory" ? createMemoryFileSystem()
-    : new S3FileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
+  const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()
+    : createS3FuseFileSystem({ transport: new MockS3Client({ buckets: ["bucket"] }), bucket: "bucket" });
   const controller = new AbortController(), reason = new Error("stop child before bad expansion");
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   shell.register({ name: "cancel", execute() { controller.abort(reason); return { exitCode: 0 }; } });
   try {
     await assert.rejects(shell.exec('value=`printf saved > /before; cancel; printf "%s" "${value!}"`; printf later > /after', { signal: controller.signal }), error => error === reason);
-    assert.equal(Buffer.from(await fs.readFile("/before")).toString(), "saved");
-    await assert.rejects(fs.stat("/after"), { code: "ENOENT" });
+    assert.equal(Buffer.from(await readFuseFile(fs, "/before")).toString(), "saved");
+    await assert.rejects(statFusePath(fs, "/after"), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });

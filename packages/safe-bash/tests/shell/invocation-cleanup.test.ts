@@ -1,3 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CommandContext, CommandResult } from "../../src/contracts/index.js";
@@ -246,12 +249,12 @@ test("closed descriptor return awaits its value and serializes later reads", { t
 
 test("all redirected inputs close and retain both falsey failures", { timeout: 2000 }, async context => {
   const { shell, fs } = setup();
-  await fs.writeFile("/first", new Uint8Array());
-  await fs.writeFile("/second", new Uint8Array());
+  await writeFuseFile(fs, "/first", new Uint8Array());
+  await writeFuseFile(fs, "/second", new Uint8Array());
   const entered = deferred(), release = deferred();
   const acquired: string[] = [];
   const returned: string[] = [];
-  const core = fs.fuse!;
+  const core = fs;
   const paths = new Map<Awaited<ReturnType<typeof core.open>>, string>();
   const open = core.open, close = core.release;
   context.mock.method(core, "open", async (...args: Parameters<typeof open>) => {

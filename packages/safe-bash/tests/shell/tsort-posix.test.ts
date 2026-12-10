@@ -1,8 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import "../../src/shell/sync-extra-evaluators.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { tsortCommands } from "../../src/commands/tsort/index.js";
 
@@ -21,9 +24,9 @@ for (const [environment, posix] of [
     "tsort - -- <<< 'a b'",
   ]) {
     test(`tsort operand ordering: ${environment}; ${invocation}`, async context => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/f", new TextEncoder().encode("a b\n"));
-      const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(tsortCommands());
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/f", new TextEncoder().encode("a b\n"));
+      const shell = new Shell({ fs: fs }).use(standardCommands()).use(tsortCommands());
       context.after(() => shell.dispose());
       const fails = posix && invocation !== "tsort -- f";
       for (const body of [

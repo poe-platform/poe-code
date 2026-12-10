@@ -1,11 +1,14 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { CommandRegistry, type FuseFileSystem, type FuseFileHandle, type ByteSource } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { Budget, resolveLimits } from "../../src/shell/runtime.js";
 import { cloudflareWorkerLimits } from "../../src/shell/worker-limits.js";
-import { scopeFuseFileSystem, readFuseFileStream, writeFuseFile } from "@poe-code/safe-fs";
+import {scopeFuseFileSystem, readFuseFileStream} from "@poe-code/safe-fs";
 
 const encoder = new TextEncoder();
 const operationLimit = (error: unknown): boolean => error instanceof ShellLimitError && error.limit === "maxFileSystemOperations";
@@ -17,7 +20,7 @@ test("completed executions do not retain budgets on the shared memory filesystem
 });
 
 test("native filesystem charges remain owned by overlapping executions", async context => {
-  const {getpath:ignoredGetpath,...fs} = new MemoryFileSystem().fuse!;
+  const {getpath:ignoredGetpath,...fs} = createMemoryFuseFileSystem();
   const entered = deferred<void>();
   const resume = deferred<void>();
   const commands = new CommandRegistry([{ name: "charge", async execute(context) {
@@ -43,7 +46,7 @@ function deferred<Value>() {
   return { promise, resolve };
 }
 
-function fixture(context: TestContext, maximum: number, filesystem: FuseFileSystem = new MemoryFileSystem().fuse!) {
+function fixture(context: TestContext, maximum: number, filesystem: FuseFileSystem = createMemoryFuseFileSystem()) {
   // Isolate command admissions from optional cwd path refresh operations.
   const native=filesystem;
   Reflect.deleteProperty(native,"getpath");
@@ -177,9 +180,9 @@ for (const reason of [null, false, 0, "", NaN]) {
 }
 
 test("source and nested sh share the same operation counter", async context => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/script", encoder.encode("probe; probe"));
-  const {shell} = fixture(context, 100, memory.fuse!);
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/script", encoder.encode("probe; probe"));
+  const {shell} = fixture(context, 100, memory);
   for(const source of ["source /script", "sh /script"]) {
     assert.equal((await shell.exec(source)).exitCode, 0);
     await assert.rejects(shell.exec(source, {limits:{maxFileSystemOperations:1}}), operationLimit);
@@ -187,19 +190,19 @@ test("source and nested sh share the same operation counter", async context => {
 });
 
 test("each exec resets admission without resetting borrowed filesystem contents", async context => {
-  const memory = new MemoryFileSystem();
-  const {shell,commands}=fixture(context,100,memory.fuse!);
+  const memory = createMemoryFuseFileSystem();
+  const {shell,commands}=fixture(context,100,memory);
   commands.register({name:"persist",async execute({fs}){await writeFuseFile(fs,"/saved",encoder.encode("x"),{flag:"a"});return {exitCode:0};}});
   assert.equal((await shell.exec("persist")).exitCode,0);
   assert.equal((await shell.exec("persist")).exitCode,0);
-  assert.equal(new TextDecoder().decode(await memory.readFile("/saved")),"xx");
-  const replacement=new MemoryFileSystem();
-  assert.equal((await shell.exec("persist",{fs:replacement.fuse!})).exitCode,0);
-  assert.equal(new TextDecoder().decode(await replacement.readFile("/saved")),"x");
+  assert.equal(new TextDecoder().decode(await readFuseFile(memory, "/saved")),"xx");
+  const replacement=createMemoryFuseFileSystem();
+  assert.equal((await shell.exec("persist",{fs:replacement})).exitCode,0);
+  assert.equal(new TextDecoder().decode(await readFuseFile(replacement, "/saved")),"x");
 });
 
 test("provider internal calls do not consume separate admissions", async context => {
-  const core=new MemoryFileSystem().fuse!;
+  const core=createMemoryFuseFileSystem();
   const filesystem={...core, async getattr(...args:Parameters<typeof core.getattr>){assert.equal(this,filesystem);return core.getattr(...args);}};
   const {shell}=fixture(context,1,filesystem);
   assert.equal((await shell.exec("probe")).exitCode,0);
@@ -232,8 +235,8 @@ test("exhausted admission cannot be swallowed to resume filesystem work", async 
 });
 
 test("native reads meter each operation and release handles after exhaustion", async context => {
-  const memory=new MemoryFileSystem();await memory.writeFile("/input",encoder.encode("abc"));
-  const core=memory.fuse!, entry=await core.lookup(core.root,encoder.encode("input"));
+  const memory=createMemoryFuseFileSystem();await writeFuseFile(memory, "/input", encoder.encode("abc"));
+  const core=memory, entry=await core.lookup(core.root,encoder.encode("input"));
   context.after(()=>core.forget(entry.ino,1));
   let closes=0;
   const filesystem={...core,async release(...args:Parameters<typeof core.release>){closes++;await core.release(...args);}};
@@ -311,8 +314,8 @@ test("denied publication never acquires its input iterator", async context => {
 
 for (const reason of [null, false, 0, "", NaN]) {
   test(`budget failure remains primary while falsey handle cleanup drains: ${String(reason)}`, async context => {
-    const memory=new MemoryFileSystem();await memory.writeFile("/data",encoder.encode("x"));
-    const core=memory.fuse!,entry=await core.lookup(core.root,encoder.encode("data"));
+    const memory=createMemoryFuseFileSystem();await writeFuseFile(memory, "/data", encoder.encode("x"));
+    const core=memory,entry=await core.lookup(core.root,encoder.encode("data"));
     context.after(()=>core.forget(entry.ino,1));let closes=0;
     const filesystem={...core,async release(...args:Parameters<typeof core.release>){closes++;await core.release(...args);throw reason;}};
     const {shell,commands}=fixture(context,2,filesystem);
@@ -327,8 +330,8 @@ for (const reason of [null, false, 0, "", NaN]) {
 
 for (const source of ["test -e /", "cd /", "printf x > /out", "echo /*"]) {
   test(`actual builtin filesystem work observes zero admission: ${source}`, async context => {
-    const fs = new MemoryFileSystem();
-    const core=fs.fuse!;
+    const fs = createMemoryFuseFileSystem();
+    const core=fs;
     const { shell } = fixture(context, 0, core);
     const methods = ["getattr", "access", "lookup", "opendir", "create", "write"] as const;
     const spies = methods.map(name => context.mock.method(core, name, {}));
@@ -338,7 +341,7 @@ for (const source of ["test -e /", "cd /", "printf x > /out", "echo /*"]) {
 }
 
 test("frozen native hosts preserve method receivers and absent optional methods", async () => {
-  const core=new MemoryFileSystem().fuse!;
+  const core=createMemoryFuseFileSystem();
   const {publish:ignoredPublish,...rest}=core;
   const host=Object.freeze({...rest,async getattr(...args:Parameters<typeof core.getattr>){assert.equal(this,host);return core.getattr(...args);}});
   let operations=0;
@@ -348,7 +351,7 @@ test("frozen native hosts preserve method receivers and absent optional methods"
 });
 
 test("native optional operations charge before backend dispatch", async () => {
-  const core=new MemoryFileSystem().fuse!, reason=new ShellLimitError("maxFileSystemOperations");
+  const core=createMemoryFuseFileSystem(), reason=new ShellLimitError("maxFileSystemOperations");
   let calls=0;
   const fs=scopeFuseFileSystem({...core,async publish(){calls++;throw new Error("dispatched");}},()=>{throw reason;},new AbortController().signal);
   try{await assert.rejects(fs.publish!(fs.root,encoder.encode("new"),{[Symbol.asyncIterator](){throw new Error("consumed");}},{expected:null}),error=>error===reason);assert.equal(calls,0);}
@@ -424,8 +427,8 @@ test("overlapping memory filesystem invocations keep their own operation budgets
 });
 
 test("an unstarted read stream cannot acquire after its Shell invocation closes", async context => {
-  const memory=new MemoryFileSystem();await memory.writeFile("/data",Uint8Array.of(7));
-  const {shell,commands}=fixture(context,1,memory.fuse!);
+  const memory=createMemoryFuseFileSystem();await writeFuseFile(memory, "/data", Uint8Array.of(7));
+  const {shell,commands}=fixture(context,1,memory);
   let retained:ByteSource|undefined;
   commands.register({name:"retainstream",execute({fs}){retained=readFuseFileStream(fs,"/data");return {exitCode:0};}});
   assert.equal((await shell.exec("retainstream")).exitCode,0);
@@ -433,8 +436,8 @@ test("an unstarted read stream cannot acquire after its Shell invocation closes"
 });
 
 test("budget failure drains a late native handle and gated release before settling", async context => {
-  const memory=new MemoryFileSystem();await memory.writeFile("/data",encoder.encode("x"));
-  const core=memory.fuse!,entry=await core.lookup(core.root,encoder.encode("data"));
+  const memory=createMemoryFuseFileSystem();await writeFuseFile(memory, "/data", encoder.encode("x"));
+  const core=memory,entry=await core.lookup(core.root,encoder.encode("data"));
   context.after(()=>core.forget(entry.ino,1));
   const entered=deferred<void>(),acquisition=deferred<FuseFileHandle>(),closing=deferred<void>(),release=deferred<void>();
   const filesystem={...core,open(){entered.resolve();return acquisition.promise;},async release(...args:Parameters<typeof core.release>){closing.resolve();await release.promise;await core.release(...args);}};
@@ -452,8 +455,8 @@ test("budget failure drains a late native handle and gated release before settli
 });
 
 for(const reason of [null,false,0,"",NaN])test(`close-only failure remains exact after native handle capacity is exhausted: ${String(reason)}`,async context=>{
-  const memory=new MemoryFileSystem();await memory.writeFile("/data",encoder.encode("x"));
-  const core=memory.fuse!,entry=await core.lookup(core.root,encoder.encode("data"));context.after(()=>core.forget(entry.ino,1));let closes=0;
+  const memory=createMemoryFuseFileSystem();await writeFuseFile(memory, "/data", encoder.encode("x"));
+  const core=memory,entry=await core.lookup(core.root,encoder.encode("data"));context.after(()=>core.forget(entry.ino,1));let closes=0;
   const filesystem={...core,async release(...args:Parameters<typeof core.release>){closes++;await core.release(...args);throw reason;}};
   const {shell,commands}=fixture(context,2,filesystem);
   commands.register({name:"closefail",async execute({fs,registerCleanup}){const admitted=await fs.lookup(fs.root,encoder.encode("data"));
@@ -462,10 +465,10 @@ for(const reason of [null,false,0,"",NaN])test(`close-only failure remains exact
 });
 
 test("Worker profile bounds guest pathname components before default device filesystem resolution (#606)", async context => {
-  const fs = new MemoryFileSystem();
-  const lookup = context.mock.method(fs.fuse!, "lookup");
+  const fs = createMemoryFuseFileSystem();
+  const lookup = context.mock.method(fs, "lookup");
   const { createStandardCommands } = await import("../../src/commands/index.js");
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()), limits: cloudflareWorkerLimits });
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()), limits: cloudflareWorkerLimits });
   context.after(() => shell.dispose());
   const start = Date.now();
   const result = await shell.exec('x=a/; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14; do x="$x$x"; done; cat "/$x"');

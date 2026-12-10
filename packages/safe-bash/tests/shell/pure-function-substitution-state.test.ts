@@ -1,3 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import { bashExecutable, modernBashSkip } from "../helpers/bash-oracle.js";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -5,7 +8,7 @@ import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 const regressionCases: [string, string][] = [];
@@ -37,7 +40,7 @@ regressionCases.push(
 for (const [name, source] of regressionCases) {
   for (const unbounded of [false, true]) {
     test(`${name}, unbounded=${unbounded}`, { skip: name.includes("LINENO") && modernBashSkip }, async context => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()), ...(unbounded ? { limits: { maxExpansionFields: Infinity, maxExpansionBytes: Infinity } } : {}) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()), ...(unbounded ? { limits: { maxExpansionFields: Infinity, maxExpansionBytes: Infinity } } : {}) });
       context.after(() => shell.dispose());
       const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { timeout: 2000 });
       assert.equal(native.error, undefined);
@@ -52,7 +55,7 @@ for (const [name, source] of regressionCases) {
 for (const body of ["if true; then echo sub_arg; fi", "echo first; echo sub_arg", "local a=1; echo sub_arg", "echo é_arg"]) {
   for (const portable of [false, true]) {
     test(`previously defined function substitution restores parent last argument: ${body}, portable=${portable}`, async context => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(basicCommands()) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
       context.after(() => shell.dispose());
       const source = `f(){ ${body}; }; : parent_arg; echo "$(f)" "$_"; echo "$_"`;
       const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source]);
@@ -71,9 +74,9 @@ for (const body of ["if true; then echo sub_arg; fi", "echo first; echo sub_arg"
 }
 
 test("cat substitution filename expansion does not mutate the parent", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/0", new TextEncoder().encode("data\n"));
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/0", new TextEncoder().encode("data\n"));
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
   context.after(() => shell.dispose());
   const result = await shell.exec('count=0; for _ in 1 2; do res=$(cat "/$((count++))"); echo "$res count=$count"; done');
   assert.equal(result.stdout, "data count=0\ndata count=0\n");

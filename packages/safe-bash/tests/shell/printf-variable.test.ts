@@ -1,8 +1,11 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { dirname } from "node:path";
 import { test } from "node:test";
-import { MemoryFileSystem as BrowserMemoryFileSystem, Shell as BrowserShell } from "../../src/index.js";
+import { createMemoryFuseFileSystem as createBrowserMemoryFuseFileSystem, Shell as BrowserShell } from "../../src/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { createCommandArguments } from "../../src/contracts/command.js";
@@ -28,7 +31,7 @@ for (const script of [
     assert.ifError(oracle.error);
     assert.equal(oracle.signal, null);
     assert.equal(oracle.status, 2);
-    const shell = new BrowserShell({ fs: (new BrowserMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(standardCommands());
+    const shell = new BrowserShell({ fs: (createBrowserMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(standardCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, oracle.status);
@@ -41,7 +44,7 @@ for (const script of [
 for (const prefix of ["", "builtin ", "command "]) {
   for (const readonly of [false, true]) {
     test(`${prefix}printf -v stops the script on malformed subscript arithmetic, readonly=${readonly}`, async context => {
-      const shell = new BrowserShell({ fs: (new BrowserMemoryFileSystem()).fuse! }).use(standardCommands());
+      const shell = new BrowserShell({ fs: (createBrowserMemoryFuseFileSystem()) }).use(standardCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`a=(old); ${readonly ? "readonly -a a; " : ""}${prefix}printf -v 'a[1+]' 'ok%n' n; printf 'continued:%s' "$?"`);
       assert.equal(result.exitCode, 1);
@@ -51,7 +54,7 @@ for (const prefix of ["", "builtin ", "command "]) {
   }
   for (const [subscript, status] of [["", 2], ["-2", 1]] as const) {
     test(`${prefix}printf -v keeps subscript ${JSON.stringify(subscript)} recoverable`, async context => {
-      const shell = new BrowserShell({ fs: (new BrowserMemoryFileSystem()).fuse! }).use(standardCommands());
+      const shell = new BrowserShell({ fs: (createBrowserMemoryFuseFileSystem()) }).use(standardCommands());
       context.after(() => shell.dispose());
       const result = await shell.exec(`a=(old); ${prefix}printf -v 'a[${subscript}]' 'ok%n' n; printf 'continued:%s:%s' "$?" "\${a[0]}"`);
       assert.equal(result.exitCode, 0);
@@ -100,7 +103,7 @@ for (const prefix of ["", "builtin ", "command "]) {
     ["'%d' bad", 1, "0"],
   ] as const) {
     test(`${prefix}printf ${args} distinguishes invocation and formatting errors`, async () => {
-      const shell = new BrowserShell({ fs: (new BrowserMemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(standardCommands());
+      const shell = new BrowserShell({ fs: (createBrowserMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(standardCommands());
       try {
         const result = await shell.exec(`${prefix}printf ${args}`);
         assert.equal(result.exitCode, exitCode, result.stderr);
@@ -505,7 +508,7 @@ test("standalone printf still refuses -v without shell-state capability", async 
   const stderr: number[] = [];
   try {
     const result = await basicCommands().find(command => command.name === "printf")!.execute({
-      command: "printf", args: ["-v", "value", "%s", "new"], env, fs: fs.fuse!, cwd: "/",
+      command: "printf", args: ["-v", "value", "%s", "new"], env, fs: fs, cwd: "/",
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { write: async chunk => { stdout.push(...chunk); } },
       stderr: { write: async chunk => { stderr.push(...chunk); } },
@@ -607,7 +610,7 @@ test("printf -v redirection opens and closes an empty VFS destination", async ()
   try {
     const result = await shell.exec('printf -v value "partial%Z" >/out; printf "<%s:%s>" "$?" "$value"');
     assert.equal(result.stdout, "<1:partial>");
-    assert.deepEqual(await fs.readFile("/out"), new Uint8Array());
+    assert.deepEqual(await readFuseFile(fs, "/out"), new Uint8Array());
   } finally { await shell.dispose(); }
 });
 

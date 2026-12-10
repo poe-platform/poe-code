@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
@@ -22,7 +24,7 @@ for (const extension of [false, true]) {
     test(`${command} leaves redirected input unread after an invalid destination, extension=${extension}`, async () => {
       const { shell, fs } = setup({ extensions: [arraysExtension(), ...(extension ? [mapfileExtension()] : [])] });
       try {
-        await fs.writeFile("/data", new TextEncoder().encode("one\ntwo\nthree\n"));
+        await writeFuseFile(fs, "/data", new TextEncoder().encode("one\ntwo\nthree\n"));
         const result = await shell.exec(`exec 3</data; ${command} bad-name <&3; code=$?; pass <&3; exit "$code"`);
         assert.equal(result.exitCode, 1);
         assert.equal(result.stdout, "one\ntwo\nthree\n");

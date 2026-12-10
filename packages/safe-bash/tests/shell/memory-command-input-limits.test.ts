@@ -1,6 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 import { structuredCommands } from "../../src/commands/structured/index.js";
@@ -30,15 +33,15 @@ const cases = [
 
 for (const [command, input] of cases) {
   test(`memory file input budget: ${command}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(input);
-    await fs.writeFile("/big.txt", bytes);
-    const baseline = await new Shell({ fs: fs.fuse! }).use(grepCommands())
+    await writeFuseFile(fs, "/big.txt", bytes);
+    const baseline = await new Shell({ fs: fs }).use(grepCommands())
       .use(textProgramCommands()).use(structuredCommands()).use(searchCommands()).exec(command);
     assert.equal(baseline.exitCode, 0, baseline.stderr);
     assert.notEqual(baseline.stdout, "");
     for (const maxInputBytes of [4, bytes.length - 1, bytes.length, bytes.length + 1, Infinity]) {
-      const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes } })
+      const shell = new Shell({ fs: fs, limits: { maxInputBytes } })
         .use(grepCommands()).use(textProgramCommands()).use(structuredCommands()).use(searchCommands());
       for (let attempt = 0; attempt < 2; attempt++) {
         if (maxInputBytes < bytes.length) {

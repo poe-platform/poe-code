@@ -1,8 +1,11 @@
+import { type FuseFileHandle, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
-import type { FuseFileHandle, FuseInode } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
+
 import { shellValueText } from "../../../../src/contracts/value.js";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { Shell } from "../../../../src/shell/shell.js";
@@ -58,9 +61,9 @@ async function control(context: TestContext, scenario: Scenario) {
   let negativeRelease = false;
   const earlyReadonly = scenario.destination === "readonly-scalar" || scenario.destination === "readonly-array";
   const totalChildren = scenario.transition ? 2 : 1;
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/gate", Buffer.from("release\n"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/gate", Buffer.from("release\n"));
+  const fs = memory;
   let gateInode: FuseInode | undefined;
   const lookup = fs.lookup;
   fs.lookup = async (...args) => {
@@ -78,7 +81,8 @@ async function control(context: TestContext, scenario: Scenario) {
     return fh;
   };
   fs.release = async (...args) => {
-    resources.get(args[1])!.record.closes++;
+    const resource = resources.get(args[1]);
+    if (resource) resource.record.closes++;
     await nativeRelease(...args);
 
   };
@@ -205,7 +209,7 @@ async function control(context: TestContext, scenario: Scenario) {
   const destination = scenario.destination ? earlyReadonly ? "values" : "values[1]" : "chosen";
   const operands = scenario.transition ? '"$first" "$second"' : '"$first"';
   const source = `traps=0; trap_status=99; labels=; ${initial}; trap '${scenario.ignored ? "" : handler}' USR1; child 7 ${scenario.transition ? "</empty" : "</gate"} & first=$!; ${scenario.transition ? `child 9 ${scenario.secondComplete ? "</empty" : "</gate"} & second=$!; ` : ""}${scenario.secondComplete ? "settle_children; " : ""}${scenario.negate ? "! " : ""}wait ${scenario.next ? "-n " : ""}-p '${destination}' ${operands}; status=$?; observe_wait "$status" "$traps" "$trap_status" "$labels"; ${scenario.action ? 'wait "$second"; status=$?; observe_wait "$status" "$traps" "$trap_status" "$labels"; ' : ""}wait "$first"; printf 'first:%s\\n' "$?"${scenario.transition ? '; wait "$second"; printf "second:%s\\n" "$?"' : ""}`;
-  await memory.writeFile("/empty", new Uint8Array());
+  await writeFuseFile(memory, "/empty", new Uint8Array());
   owner.safety = setTimeout(() => { controller.abort(new Error("destination-transition safety")); gate.resolve(); }, 1700);
   owner.running = owner.shell.exec(source, { signal: controller.signal });
   void owner.running.catch(() => undefined);

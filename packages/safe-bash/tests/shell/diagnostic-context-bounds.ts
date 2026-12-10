@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { CommandRegistry, FsError, pipeBytes, writeBytes } from "../../src/contracts/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
-const fs = new MemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 const commands = new CommandRegistry(createStandardCommands());
-const shell = new Shell({ fs: fs.fuse!, commands });
+const shell = new Shell({ fs: fs, commands });
 const source = "value=$(:\n\nprintf '%s' \"$(printf 'a\\0b')\"\n); printf '%s' \"$value\"";
 for (const [limit, maximum] of [["maxCommands", 2], ["maxOutputBytes", 2], ["maxSubstitutionDepth", 1], ["maxSourceBytes", Buffer.byteLength(source) - 1]] as const) {
   await assert.rejects(shell.exec(source, { limits: { [limit]: maximum } }), error => error instanceof ShellLimitError && error.limit === limit);

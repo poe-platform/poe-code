@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { shellValueBytes } from "../../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import type { ShellExtensionContext, ShellInputBorrow } from "../../../../src/shell/extensions.js";
 import { ShellInput, type InputClock, type ShellInputOptions } from "../../../../src/shell/input.js";
 import { Budget, defaultLimits } from "../../../../src/shell/runtime.js";
@@ -46,8 +48,8 @@ function owned(options: ShellInputOptions = {}) {
 }
 
 function setup(execute: (context: ShellExtensionContext) => Promise<number>, limits: ShellLimits = {}) {
-  const fs = createMemoryFileSystem();
-  return { fs, shell: new Shell({ fs: fs.fuse!, limits, extensions: [{ name: "borrow-review", create: () => ({ builtins: [{ name: "consume", execute }] }) }] }) };
+  const fs = createMemoryFuseFileSystem();
+  return { fs, shell: new Shell({ fs: fs, limits, extensions: [{ name: "borrow-review", create: () => ({ builtins: [{ name: "consume", execute }] }) }] }) };
 }
 
 test("borrow review: raw records and counted reads preserve one descriptor-alias cursor and exact remaining bytes", async () => {
@@ -66,7 +68,7 @@ test("borrow review: raw records and counted reads preserve one descriptor-alias
     return 0;
   });
   try {
-    await subject.fs.writeFile("/input", Uint8Array.of(255, 0, 10, 128, 0, 254, 10));
+    await writeFuseFile(subject.fs, "/input", Uint8Array.of(255, 0, 10, 128, 0, 254, 10));
     const result = await subject.shell.exec("consume 3</input 4<&3");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");

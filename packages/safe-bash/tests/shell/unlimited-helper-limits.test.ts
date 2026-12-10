@@ -1,3 +1,6 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setup } from './helpers.js';
@@ -8,7 +11,7 @@ test('shell accepts explicit Infinity for resource ceilings', () => {
 });
 test('cd admits more than 4096 CDPATH components and obeys explicit helper ceilings', async () => {
   const { shell, fs } = setup({ cwd: '/work' });
-  await fs.mkdir('/work/a', { recursive: true });
+  await mkdirFusePath(fs, '/work/a', { recursive: true });
   try {
     const env = { CDPATH: ':'.repeat(4097) };
     const result = await shell.exec('cd a', { env });
@@ -26,7 +29,7 @@ test('directory diagnostics and retained stack bytes have optional ceilings', as
   const { shell, fs } = setup();
   const { FsError } = await import('../../src/contracts/index.js');
   const diagnostic = 'x'.repeat(65793);
-  fs.fuse!.lookup = async () => { throw new FsError('EIO', { message: diagnostic }); };
+  fs.lookup = async () => { throw new FsError('EIO', { message: diagnostic }); };
   try {
     const unlimited = await shell.exec('cd /missing');
     assert.ok(unlimited.stderr.includes(diagnostic));

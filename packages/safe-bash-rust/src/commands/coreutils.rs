@@ -19724,10 +19724,14 @@ fn dd_output<'a>(
     }.map_err(failed)?;
     let operation = &options.resolution.operation;
     let setup = (|| {
-        if start != 0 && !fs.file_info(file.path.entry.ino, file.fh, operation)?.seekable {
-            return Err("ESPIPE: illegal seek".into());
+        if start != 0 {
+            budget.tick_fs_op()?;
+            if !fs.file_info(file.path.entry.ino, file.fh, operation)?.seekable {
+                return Err("ESPIPE: illegal seek".into());
+            }
         }
         if !conv.contains("notrunc") && file.path.entry.stat.metadata.mode & 0o170000 == 0o100000 {
+            budget.tick_fs_op()?;
             run_fuse_future(fs.setattr(file.path.entry.ino, &FuseAttributes { size: Some(start), ..Default::default() }, Some(file.fh),
                 &FuseSetattrOptions { mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default() }))?;
         }
@@ -20206,7 +20210,7 @@ fn cmd_dd(
                 return false;
             }
         } else if let Some(target) = &mut target
-            && let Err(e) = budget.add_output_bytes(record.len()).and_then(|()| target.push(record)).and_then(|()| {
+            && let Err(e) = budget.tick_fs_op().and_then(|()| budget.add_output_bytes(record.len())).and_then(|()| target.push(record)).and_then(|()| {
                 if oflags.contains(&"sync") || oflags.contains(&"dsync") {
                     sync_file(target, !oflags.contains(&"sync"))
                 } else {
@@ -24277,6 +24281,30 @@ mod tests {
         let result = cmd_csplit(&args(&["source", "1"]), "", "/", &BTreeMap::new(), &fs, &ExecutionBudget::default());
         assert_eq!(result.exit_code, 1);
         assert!(!tree.0.join("xx00").exists());
+    }
+
+    #[test]
+    fn dd_admits_truncation_seek_inspection_and_output_records_before_effects() {
+        for (operands, expected) in [
+            (vec!["bs=1", "of=/o", "status=none"], vec!["old", "old", "", "A", "AB"]),
+            (vec!["bs=1", "of=/o", "status=none", "conv=notrunc"], vec!["old", "old", "Ald", "ABd"]),
+            (vec!["bs=1", "of=/o", "status=none", "conv=notrunc", "seek=1"], vec!["old", "old", "old", "oAd", "oAB"]),
+        ] {
+            for (limit, content) in expected.iter().enumerate() {
+                let storage = MemoryVfs::new();
+                seed_file(&storage, "/o", b"old").unwrap();
+                let fs = storage.fuse();
+                let budget = ExecutionBudget::new(crate::ShellLimits {
+                    max_filesystem_operations: limit, ..Default::default()
+                }, None);
+                let result = try_run_coreutil("dd", &args(&operands), "AB", "/", &BTreeMap::new(), &fs, &budget).unwrap();
+                let refused = limit + 1 < expected.len();
+                assert_eq!(budget.check_exceeded().is_err(), refused, "{operands:?} limit={limit}: {}", result.stderr);
+                assert_eq!(result.exit_code, i32::from(refused), "{operands:?} limit={limit}: {}", result.stderr);
+                assert_eq!(run_fuse_future(crate::vfs::fuse_runtime::read_fuse_file(&fs, b"/o", &Default::default())).unwrap(), content.as_bytes(),
+                    "{operands:?} limit={limit}");
+            }
+        }
     }
 
     #[test]

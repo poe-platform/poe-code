@@ -7,7 +7,7 @@ import { standardCommands } from '../../safe-bash/src/commands/index.js';
 import { nodeCommands } from './commands/node/index.js';
 import { rsvgConvertCommands } from '../../safe-bash-command-rsvg-convert/src/index.js';
 import { readZipArchiveEntries } from '@poe-code/office-package/zip-sync';
-import { reactDom, reactIcons, pptxgenjs } from '@poe-platform/safe-bash-node-libraries';
+import { reactDom, reactIcons, pptxgenjs, docx } from '@poe-platform/safe-bash-node-libraries';
 
 test('QuickJS evaluates modern JavaScript without ambient host capabilities', async () => {
   const shell = new Shell({fs:createMemoryFuseFileSystem()}).use(standardCommands()).use(nodeCommands());
@@ -48,6 +48,27 @@ test('binary stdin and stdout survive shell pipelines and redirects', async () =
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(await readFuseFile(fs, '/output'), bytes);
   } finally { await shell.dispose(); }
+});
+
+test('a DOCX generator reads piped JSON and streams its binary document through shell redirects', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/config.json', new TextEncoder().encode(JSON.stringify({text:'Piped report — café 😀'})));
+  await writeFuseFile(fs, '/generate.mjs', new TextEncoder().encode(`
+    import {Document,Packer,Paragraph} from 'docx';
+    import {pipeline} from 'node:stream/promises';
+    let input='';process.stdin.setEncoding('utf8');
+    for await(const chunk of process.stdin)input+=chunk;
+    const {text}=JSON.parse(input);
+    await pipeline(Packer.toStream(new Document({sections:[{children:[new Paragraph(text)]}]})),process.stdout);
+  `));
+  const shell = new Shell({fs}).use(standardCommands()).use(nodeCommands({libraries:[docx]}));
+  try {
+    const result = await shell.exec('cat /config.json | node /generate.mjs | cat > /report.docx');
+    assert.equal(result.exitCode,0,result.stderr);
+    assert.equal(result.stdout,'');
+    const entries=readZipArchiveEntries(await readFuseFile(fs,'/report.docx'));
+    assert.match(new TextDecoder().decode(entries.get('word/document.xml')),/Piped report — café 😀/);
+  } finally {await shell.dispose();}
 });
 
 test('child input, cwd and environment reach the real shell without changing its parent', async () => {

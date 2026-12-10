@@ -362,3 +362,19 @@ support from import-only smoke tests or substitute APIs.
   execution pass. The selected worker bundle is 2,875,927 compressed bytes with
   five WASM modules. The prior stream-support CI run was canceled by later main
   activity. No publication is claimed.
+- File streams are verified on remote main as `e32f8922c8`. Its Package CI run
+  was canceled as newer main activity arrived; no CI success or release claimed.
+- Standard input/output now use guest Node streams, sharing the existing shell
+  endpoints and input cursor with descriptor reads. Transfers are bounded to
+  64 KiB; tests cover binary data, split Unicode, callback/drain ordering, corked
+  console output, producer errors/cleanup, early destruction, cancellation and
+  fatal byte limits. A real shell pipeline reads JSON, generates a DOCX stream,
+  and redirects it to a ZIP/XML-verified document. Stream scheduling still uses
+  guest timers and each host I/O call suspends the guest context.
+- Stdio verification: 125 Node unit tests, 29 library/shell integrations,
+  14 public boundary tests, scoped lint/typecheck/build and local workerd pass.
+  The combined worker document workflow exceeded its default five-second wall
+  deadline while other qualification suites ran; isolated execution passed at
+  the same limit. Selected worker bundle: 2,876,345 compressed bytes and five
+  WASM modules. The standalone package PR checks pass; published safe-bash is
+  still 0.1.911, so runtime release remains necessary before worker adoption.

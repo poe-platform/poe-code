@@ -1,6 +1,6 @@
 import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, realpathFusePath, openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
-import { collectBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
+import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { bootstrap } from './runtime.js';
@@ -73,7 +73,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
     let childOutputBytes = 0;
     let sourceBytes = 0;
     let operations = 0;
-    let stdinConsumed = false;
+    const input = readBytes(context.stdin, signal);
+    let inputChunk: Uint8Array = new Uint8Array();
+    let inputOffset = 0;
+    let inputBytes = 0;
     let cwd = context.cwd;
     let limitFailure: Error | undefined;
     const loadedLibraries = new Map<string, Awaited<ReturnType<NodeLibrary[string]>>>();
@@ -105,8 +108,8 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
       catch (error) { if (!flushFailed) throw error; }
       if (flushFailed) throw flushError;
     };
-    const closeFiles = async () => {
-      const closed = await Promise.allSettled([...files.keys()].map(id => closeFile(id, failed || signal.aborted)));
+    const closeResources = async () => {
+      const closed = await Promise.allSettled([input.return(undefined), ...[...files.keys()].map(id => closeFile(id, failed || signal.aborted))]);
       context.signal.throwIfAborted();
       const failure = closed.find(result => result.status === 'rejected');
       if (!failed && failure?.status === 'rejected') throw failure.reason;
@@ -121,20 +124,30 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         callbackError?.dispose();
         if (vm?.alive) vm.dispose();
       } catch (error) { if (!failed) { failed = true; throw error; } }
-      finally { try { await closeFiles(); } finally { clearTimeout(timeout); completed(); } }
+      finally { try { await closeResources(); } finally { clearTimeout(timeout); completed(); } }
     };
-    const readInput = async (source = false) => {
+    const readInputChunk = async (size: number, source = false): Promise<Uint8Array> => {
       check();
-      if (stdinConsumed) return new Uint8Array();
-      stdinConsumed = true;
-      return collectBytes(context.stdin, { signal, maxBytes: source ? limits.sourceBytes : limits.fileBytes }).catch(error => {
-        if (isFsError(error, 'EFBIG')) {
-          limitFailure = new Error(`Node ${source ? 'source' : 'input'} limit exceeded`);
-          throw limitFailure;
-        }
-        throw error;
-      });
+      while (inputOffset === inputChunk.length) {
+        inputChunk = new Uint8Array(); inputOffset = 0;
+        const next = await input.next();
+        check();
+        if (next.done) return inputChunk;
+        inputBytes += next.value.length;
+        bound(inputBytes, source ? limits.sourceBytes : limits.fileBytes, source ? 'source' : 'input');
+        inputChunk = next.value;
+      }
+      const bytes = inputChunk.subarray(inputOffset, inputOffset + size);
+      inputOffset += bytes.length;
+      return bytes;
     };
+    const readInput = (source = false) => collectBytes({ async *[Symbol.asyncIterator]() {
+      while (true) {
+        const bytes = await readInputChunk(65536, source);
+        if (!bytes.length) return;
+        yield bytes;
+      }
+    } }, { signal, maxBytes: source ? limits.sourceBytes : limits.fileBytes });
     const read = async (name: unknown, source = false) => {
       check();
       const bytes = await readFuseFile(fs, path(name), { signal, maxBytes: source ? limits.sourceBytes - sourceBytes : limits.fileBytes }).catch(error => {
@@ -222,6 +235,15 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
           const values: unknown[] = JSON.parse(contextVm.getString(payload));
           let value: unknown = null;
           switch (op) {
+            case 'input': {
+              const size = values[0];
+              if (typeof size !== 'number' || !Number.isSafeInteger(size) || size <= 0 || size > 65536) throw new RangeError('Invalid input read size');
+              value = Array.from(await readInputChunk(size)); break;
+            }
+            case 'inputClose': {
+              inputChunk = new Uint8Array(); inputOffset = 0;
+              await input.return(undefined); break;
+            }
             case 'fileOpen': {
               const [name, flags, writable, position, mode] = values;
               if (typeof flags !== 'string' || typeof writable !== 'boolean' ||

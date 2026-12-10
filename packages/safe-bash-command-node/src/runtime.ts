@@ -2,6 +2,7 @@ import { bufferSource } from './commands/node/buffer.js';
 import { webPlatformSource } from './web-platform.js';
 import { builtinsSource } from './builtins.js';
 import { fileStreamsSource } from './file-streams.js';
+import { stdioSource } from './stdio.js';
 
 /** Executed only inside QuickJS. Host capabilities are serialized, never exposed as host objects. */
 export const bootstrap = String.raw`
@@ -149,13 +150,10 @@ function __setup(config, platformSource) {
   globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, exitCode: 0,
     chdir(directory) { config.cwd = call('chdir', directory); },
     release: { name: 'node' },
-    stdin: {fd: 0},
-    stdout: {fd: 1, write(value, enc) {call('output', Array.from(Buffer.from(value, enc)), false); return true;}},
-    stderr: {fd: 2, write(value, enc) {call('output', Array.from(Buffer.from(value, enc)), true); return true;}},
   };
   globalThis.console = {
-    log: (...values) => call('output', values.map(String).join(' ') + '\n', false),
-    error: (...values) => call('output', values.map(String).join(' ') + '\n', true),
+    log: (...values) => { process.stdout.write(values.map(String).join(' ') + '\n'); },
+    error: (...values) => { process.stderr.write(values.map(String).join(' ') + '\n'); },
   };
   console.warn = console.error;
   console.info = console.log;
@@ -176,6 +174,7 @@ function __setup(config, platformSource) {
     return builtins[name];
   }, platform);
   Object.assign(builtins, platform.exports);
+  ${stdioSource}
   ${fileStreamsSource}
   const cache = new Map();
   const load = base => name => {

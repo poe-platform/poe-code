@@ -24,7 +24,7 @@ console.log(result.stdout); // 42
 | Paths | POSIX `resolve`, `join`, `dirname`, `basename`, `extname`; `node:path` alias |
 | Builtins | Incremental MD5/SHA-1/SHA-256/SHA-384/SHA-512 and HMAC, random bytes/UUIDs, virtual `os`, basic `util.format`/`inspect`, file URLs and basic assertions |
 | Streams | `stream` / `stream/promises`: Readable, Writable, Transform, Duplex, PassThrough, pipelines, backpressure and async iteration; `events` and `string_decoder` |
-| I/O | `console.log`, `console.error`, binary/encoded `process.stdout.write` and `process.stderr.write`; `fs.readFileSync(0)` consumes stdin, `fs.writeFileSync(1/2, bytes)` writes stdout/stderr |
+| I/O | `process.stdin` Readable and `process.stdout`/`stderr` Writable streams; `console.log`/`error`; `fs.readFileSync(0)` consumes stdin, `fs.writeFileSync(1/2, bytes)` writes stdout/stderr |
 | Context | Virtual `process.argv`, `process.env`, `process.cwd()`, `process.chdir()`, `process.exitCode` |
 
 Select packages once when constructing the command. The companion package provides prepared bundles; core Node includes no document libraries:
@@ -45,7 +45,7 @@ PDF.js supports byte-backed parsing, page information, metadata and text extract
 
 CommonJS and ES module package imports share an invocation-local cache. Bundled libraries and builtins support named/default imports; local `.cjs` and `.json` files support default imports. Unsettled top-level `await` fails the command. General package-directory resolution is unavailable.
 
-Node streams run inside the guest using the pure JavaScript `readable-stream` implementation. Pipelines support cancellation and propagate stream errors. Stream scheduling uses guest timers; Node's `process.nextTick` ordering and stream wrappers for process stdio are not provided. Buffer copies support overlapping views; `allocUnsafe` and `allocUnsafeSlow` allocate zero-filled guest memory.
+Node streams run inside the guest using the pure JavaScript `readable-stream` implementation. Pipelines support cancellation and propagate stream errors. Stream scheduling uses guest timers; Node's `process.nextTick` ordering is not provided. Buffer copies support overlapping views; `allocUnsafe` and `allocUnsafeSlow` allocate zero-filled guest memory.
 
 File streams use retained virtual filesystem handles and transfer at most 64 KiB per operation. They support encodings, inclusive read ranges, positional writes, append and exclusive creation, backpressure, `close()` and byte counters. Numeric `mode` overrides the filesystem's configured creation permissions; omitting it preserves those defaults. Streams automatically close; injected `fd`/`fs` options and `autoClose: false` are rejected. File limits apply to transferred bytes and write positions, and failures can leave a written prefix. Invocation completion waits for handle cleanup and flushes unfinished output streams on success. Parent cancellation reaches an in-flight filesystem operation; guest `AbortSignal` callbacks run between filesystem calls because each call suspends the guest context.
 
@@ -57,12 +57,17 @@ The default public command entry accepts `{ libraries, limits, replace }`. The e
 
 CLI preloads (`--require`/`-r`), virtual environment files (`--env-file`, `--env-file-if-exists`) and syntax checks (`--check`/`-c`) are supported. Syntax checks do not execute imports or preloads. Source maps (`--enable-source-maps`) currently require the explicit SafeJS adapter. Basic assertions cover primitives, plain objects, arrays, dates and regular expressions; they are not full Node assertion parity.
 
-File and inline programs can read piped data with `fs.readFileSync(0)`, optionally
-with an encoding. Reading to EOF consumes the input; later reads return empty
-bytes. When stdin supplies the program itself, it is already consumed. Data reads
-share `fileBytes`, cancellation and deadline limits. Binary stdout survives shell
-pipes and redirects. Descriptors other than stdin/stdout/stderr and Node's full
-stream APIs are not yet available.
+File and inline programs can read piped data through `process.stdin` or
+`fs.readFileSync(0)`. Both consume the same source; a stream may retain prefetched
+bytes in its own buffer. When stdin supplies the program itself, it is already
+consumed. Input transfers and output writes cross the bridge in chunks of at most
+64 KiB. Input producers close on early destruction or invocation completion;
+unused input stays unopened. The input byte budget is cumulative. Standard output
+supports callbacks, backpressure and corking; console output uses the same queue.
+Ordinary `.pipe(process.stdout)` leaves stdout open, while explicit `.end()` and
+`pipeline()` can finish it. Binary output survives shell pipes and redirects.
+Host I/O suspends the guest until it completes; these streams do not add concurrent
+guest execution or TTY support.
 
 ## Explicit SafeJS adapter
 

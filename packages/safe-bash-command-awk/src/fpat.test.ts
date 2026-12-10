@@ -1,18 +1,19 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createAwkCommand, type AwkLimits } from "./index.js";
 
 async function run(args: string[], input: string, limits: AwkLimits = {}, memory = false) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   if (memory) {
-    await fs.writeFile("/input", new TextEncoder().encode(input));
+    await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
     args = [...args, "/input"];
   }
   let stdout = "", stderr = "";
   const result = await createAwkCommand(limits).execute({
-    command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env: {}, fs: fs.fuse,
+    command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(memory ? "" : input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

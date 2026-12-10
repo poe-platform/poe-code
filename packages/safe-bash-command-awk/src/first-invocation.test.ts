@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 
 const encoder = new TextEncoder();
@@ -19,14 +20,14 @@ for (const [name, input, program, expected, redirected] of [
     // A fresh module instance makes each case the first invocation even if a
     // module-scoped JIT warmup is accidentally reintroduced.
     const { awkCommand } = await import(new URL(`./awk.ts?first=${encodeURIComponent(name)}`, import.meta.url).href);
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/data", encoder.encode(input));
-    await fs.writeFile("/out", encoder.encode("seed\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/data", encoder.encode(input));
+    await writeFuseFile(fs, "/out", encoder.encode("seed\n"));
     const args = ["-F:", program, "/data"];
     let stdout = "", stderr = "";
     const context: CommandContext = {
       command: "awk", args, argumentValues: createCommandArguments(args),
-      cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(""),
+      cwd: "/", env: {}, fs: fs, stdin: toByteSource(""),
       signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += decoder.decode(bytes); } },
       stderr: { async write(bytes) { stderr += decoder.decode(bytes); } },
@@ -35,6 +36,6 @@ for (const [name, input, program, expected, redirected] of [
     assert.equal(result.exitCode, 0, stderr);
     assert.equal(stderr, "");
     assert.equal(stdout, expected);
-    assert.equal(decoder.decode(await fs.readFile("/out")), redirected ?? "seed\n");
+    assert.equal(decoder.decode(await readFuseFile(fs, "/out")), redirected ?? "seed\n");
   });
 }

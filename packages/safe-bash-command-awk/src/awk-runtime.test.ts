@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 import { Reader } from "./awk-reader.js";
@@ -43,7 +44,7 @@ test("fflush preserves named output handles and reports unknown outputs", async 
   const run = await runtime('BEGIN { print "first" > "/result"; print fflush("/result"); print "second" > "/result"; print fflush("/unknown"); print fflush("/input"); print fflush("/dev/stderr") }');
   assert.equal(await run.instance.runSyncOrAsync(), 0);
   assert.equal(run.stdout(), "0\n-1\n-1\n0\n");
-  assert.equal(new TextDecoder().decode(await run.fs.readFile("/result")), "first\nsecond\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(run.fs, "/result")), "first\nsecond\n");
 });
 
 test("fflush evaluates its filename exactly once and handles an empty buffer", async () => {
@@ -91,13 +92,13 @@ for (const program of ['BEGIN { print "ready"; fflush() }', 'BEGIN { print "read
 }
 
 async function runtime(source: string, onOutput?: (text: string, retained: number) => void) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("first\nsecond\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("first\nsecond\n"));
   const retention = new AwkRetention(4096);
   let stdout = "";
   const argumentValues = createCommandArguments([]);
   const context: CommandContext = {
-    command: "awk", args: [], argumentValues, cwd: "/", env: {}, fs: fs.fuse, stdin: toByteSource(""),
+    command: "awk", args: [], argumentValues, cwd: "/", env: {}, fs: fs, stdin: toByteSource(""),
     stdout: { async write(bytes) {
       const output = new TextDecoder().decode(bytes);
       stdout += output;

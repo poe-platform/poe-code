@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition, type ByteSource } from "safe-bash-contracts";
 import { createAwkCommand, createAwkCommands, awkCommands } from "./index.js";
 
@@ -17,7 +18,7 @@ async function run(command: CommandDefinition, args: string[], input: string | B
   let stdout = "", stderr = "";
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env,
-    fs: createMemoryFileSystem().fuse, stdin: typeof input === "string" ? toByteSource(input) : input,
+    fs: createMemoryFuseFileSystem(), stdin: typeof input === "string" ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -173,13 +174,13 @@ test("awk byte options and C locale override UTF-8 matching with cached programs
 });
 
 // Exercise file input through the same native core supplied to commands.
-async function runMemoryAwk(args: string[], files: Record<string, string>, env: Record<string, string> = {}, fs = createMemoryFileSystem()) {
-  for (const [path, contents] of Object.entries(files)) await fs.writeFile(path, new TextEncoder().encode(contents));
+async function runMemoryAwk(args: string[], files: Record<string, string>, env: Record<string, string> = {}, fs = createMemoryFuseFileSystem()) {
+  for (const [path, contents] of Object.entries(files)) await writeFuseFile(fs, path, new TextEncoder().encode(contents));
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", reads = 0;
   const capture = (bytes: Uint8Array) => { stdout += new TextDecoder().decode(bytes); return true; };
   const result = await createAwkCommand().execute({
-    command: "awk", args: values.args, argumentValues: values, cwd: "/", env, fs: { ...fs.fuse, async read(...args) { reads++; return fs.fuse.read(...args); } },
+    command: "awk", args: values.args, argumentValues: values, cwd: "/", env, fs: { ...fs, async read(...args) { reads++; return fs.read(...args); } },
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: {
       async write(bytes) { capture(bytes); },
@@ -202,18 +203,18 @@ for (const flags of [[], ["--trace"]]) {
 }
 
 test("awk appends exactly once per invocation, including the first fast execution", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data.txt", new TextEncoder().encode("a:10:20\nb:30:40\n".repeat(40)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.txt", new TextEncoder().encode("a:10:20\nb:30:40\n".repeat(40)));
   const args = ["-F:", '{ s += $3; c++ } END { print s >> "/append.txt" }', "/data.txt"];
   for (let invocation = 1; invocation <= 3; invocation++) {
     assert.equal(await runMemoryAwk(args, {}, {}, fs), "");
-    assert.equal(new TextDecoder().decode(await fs.readFile("/append.txt")), "2400\n".repeat(invocation));
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/append.txt")), "2400\n".repeat(invocation));
   }
 });
 
 test("awk repeated identical file bytes observe output, environment and filename spelling", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data.txt", new TextEncoder().encode("a:10:20\nb:30:40\n".repeat(40)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.txt", new TextEncoder().encode("a:10:20\nb:30:40\n".repeat(40)));
   for (let invocation = 0; invocation < 3; invocation++) {
     assert.equal(await runMemoryAwk(["-F:", "{ s += $3; c++ } END { print s, c }", "/data.txt"], {}, {}, fs), "2400 80\n");
   }
@@ -224,8 +225,8 @@ test("awk repeated identical file bytes observe output, environment and filename
 });
 
 test("awk srand without arguments observes the clock on each invocation", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data.txt", new TextEncoder().encode("a:10:20\n".repeat(80)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.txt", new TextEncoder().encode("a:10:20\n".repeat(80)));
   let now = 1000;
   t.mock.method(Date, "now", () => now);
   const args = ["-F:", String.raw`{ s += $3 } END { srand(); printf "%.9f\n", rand() }`, "/data.txt"];

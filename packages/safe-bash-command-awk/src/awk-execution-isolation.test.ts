@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { awkCommand } from "./awk.js";
 
@@ -8,14 +9,14 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
 async function fixture(input = "a:10:1\nb:20:2\nc:30:3\n".repeat(16)) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data", encoder.encode(input));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data", encoder.encode(input));
   const command = awkCommand();
   async function run(program: string, file = "/data", env = {}, maxBytes?: number) {
     let stdout = "", stderr = "", budgetReads = 0;
     const args = ["-F:", program, file];
     const context: CommandContext = {
-      command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env, fs: fs.fuse,
+      command: "awk", args, argumentValues: createCommandArguments(args), cwd: "/", env, fs: fs,
       stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: {
         async write(bytes) { stdout += decoder.decode(bytes); },
@@ -69,7 +70,7 @@ test("each fast awk execution observes filename, environment and END writes", as
     const result = await run(program, file, { TENANT: tenant });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, `${file} ${tenant}\n`);
-    assert.equal(decoder.decode(await fs.readFile("/out")), `${tenant}\n`);
+    assert.equal(decoder.decode(await readFuseFile(fs, "/out")), `${tenant}\n`);
   }
 });
 
@@ -196,7 +197,7 @@ for (const output of ['print s', 'printf "%d\\n", s']) {
 
 test("aggregating printf observes environment and argument changes independently", async () => {
   const { run, fs, input } = await fixture("item:10\n".repeat(50));
-  await fs.writeFile("/identical", encoder.encode(input));
+  await writeFuseFile(fs, "/identical", encoder.encode(input));
   const program = '{ s += $2 } END { printf "%s %s %s %d %d\\n", ENVIRON["PREFIX"], FILENAME, ARGV[1], ARGC, s }';
   for (const [file, prefix] of [["/data", "first"], ["/data", "second"], ["/identical", "second"], ["data", "second"], ["/data", "first"]]) {
     const result = await run(program, file, { PREFIX: prefix });

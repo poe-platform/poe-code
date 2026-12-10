@@ -1,3 +1,3 @@
-import { Shell, MemoryFileSystem, standardCommands } from "virtual-bash";
-new Shell({ fs: new MemoryFileSystem(), clock: () => 0 });
+import { Shell, createMemoryFuseFileSystem, standardCommands } from "@poe-platform/safe-bash";
+new Shell({ fs: createMemoryFuseFileSystem(), clock: () => 0 });
 standardCommands({ execute: () => "wrong result" });

@@ -1,6 +1,6 @@
-import { Shell, MemoryFileSystem, agentCommands, createAgentCommands, createBoundedRegexProvider, standardCommands, createStandardCommands, ShellLimitError, type AgentCommandsOptions, type StandardCommandsOptions, type ReadDirectoryOptions as BashReadDirectoryOptions } from '@poe-platform/safe-bash';
+import { Shell, createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, agentCommands, createAgentCommands, createBoundedRegexProvider, standardCommands, createStandardCommands, ShellLimitError, type AgentCommandsOptions, type StandardCommandsOptions, type ReadDirectoryOptions as BashReadDirectoryOptions } from '@poe-platform/safe-bash';
 import { FsError, type CommandInvokeOptions, type CommandContext, type ByteSource, type CommandDefinition, type VirtualShellPlugin, type ReadDirectoryOptions } from '@poe-platform/safe-bash/contracts';
-import type { FileSystem as RootFileSystem, ReadDirectoryOptions as RootReadDirectoryOptions } from 'poe-code/safe-fs';
+import type { FuseFileSystem as RootFuseFileSystem, ReadDirectoryOptions as RootReadDirectoryOptions } from '@poe-platform/safe-fs/core';
 
 const directoryOptions: RootReadDirectoryOptions = { maxEntries: 1, signal: new AbortController().signal };
 const contractDirectoryOptions: ReadDirectoryOptions = directoryOptions;
@@ -30,18 +30,18 @@ const invalidAgentOptions: AgentCommandsOptions = { maxDirectoryEntries: '1' };
 // @ts-expect-error Injected command entry limits are numeric, not strings.
 const invalidInjectedOptions: AgentCommandsOptions = { maxDirectoryEntries: '1', regexExecutor: createBoundedRegexProvider() };
 
-const filesystem = new MemoryFileSystem();
-await filesystem.writeFile('/fixture', new Uint8Array([0, 255]));
-const readDirectory: RootFileSystem['readdir'] = filesystem.readdir.bind(filesystem);
-await readDirectory('/', browserDirectoryOptions);
-await filesystem.readdir('/', { maxEntries: 1 });
+const filesystem: RootFuseFileSystem = createMemoryFuseFileSystem();
+await writeFuseFile(filesystem, '/fixture', new Uint8Array([0, 255]));
+const readDirectory: typeof readFuseDirectory = readFuseDirectory;
+await readDirectory(filesystem, '/', browserDirectoryOptions);
+await readFuseDirectory(filesystem, '/', { maxEntries: 1 });
 const input: ByteSource = { async *[Symbol.asyncIterator]() { yield new Uint8Array([0, 255]); } };
 const invocation: CommandInvokeOptions = { env: { KEEP: 'value' }, replaceEnv: true, stdin: input, stdinIsDefault: false };
 const command = async (context: CommandContext) => {
   if (!context.invoke) throw new Error('Literal invocation required');
   return context.invoke('env', ['-S', 'record "a b"'], invocation);
 };
-const shell = new Shell({ fs: filesystem.fuse!, env: {}, limits: { maxRedirects: 64 } }).use(agentCommands()).use({
+const shell = new Shell({ fs: filesystem, env: {}, limits: { maxRedirects: 64 } }).use(agentCommands()).use({
   name: 'packed-declaration-proof',
   setup(host) { host.commands.register({ name: 'record', execute: command }); host.use(async (context, next) => next()); },
 });

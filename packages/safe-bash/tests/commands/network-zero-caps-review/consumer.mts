@@ -1,7 +1,7 @@
-import { Shell, MemoryFileSystem, createCurlCommand, networkCommands,
-  type CommandContext, type NetworkCommandsOptions } from 'virtual-bash';
+import { Shell, createMemoryFuseFileSystem, createCurlCommand, networkCommands,
+  type CommandContext, type NetworkCommandsOptions } from '@poe-platform/safe-bash';
 import { createCurlCommand as subpathCurl, networkCommands as subpathNetwork,
-  type HttpTransport, type NetworkLimits } from 'virtual-bash/commands/network';
+  type HttpTransport, type NetworkLimits } from '@poe-platform/safe-bash/commands/network';
 
 const transport: HttpTransport = async request => ({
   status: 200, statusText: 'OK', headers: [],
@@ -10,7 +10,7 @@ const transport: HttpTransport = async request => ({
 });
 const limits: Partial<NetworkLimits> = { maxRedirects: 0, maxRetries: 0 };
 const options: NetworkCommandsOptions = { authorize: () => true, transport, limits };
-const fs = new MemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 const rootShell = new Shell({ fs }).use(networkCommands(options));
 const subpathShell = new Shell({ fs }).use(subpathNetwork(options));
 const context: CommandContext = {

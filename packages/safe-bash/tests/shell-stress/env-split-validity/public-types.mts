@@ -1,8 +1,8 @@
-import { Shell, MemoryFileSystem, agentCommands, ShellLimitError } from 'virtual-bash';
-import { FsError, type CommandInvokeOptions, type CommandContext, type ByteSource } from 'virtual-bash/contracts';
+import { Shell, createMemoryFuseFileSystem, writeFuseFile, agentCommands, ShellLimitError } from '@poe-platform/safe-bash';
+import { FsError, type CommandInvokeOptions, type CommandContext, type ByteSource } from '@poe-platform/safe-bash/contracts';
 
-const filesystem = new MemoryFileSystem();
-await filesystem.writeFile('/fixture', new Uint8Array([0, 255]));
+const filesystem = createMemoryFuseFileSystem();
+await writeFuseFile(filesystem, '/fixture', new Uint8Array([0, 255]));
 const input: ByteSource = { async *[Symbol.asyncIterator]() { yield new Uint8Array([0, 255]); } };
 const invocation: CommandInvokeOptions = { env: { KEEP: 'value' }, replaceEnv: true, stdin: input, stdinIsDefault: false };
 const command = async (context: CommandContext) => {

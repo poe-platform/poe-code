@@ -1,5 +1,13 @@
 # Python through Pyodide
 
+This page preserves historical runtime recipes and qualification evidence. For
+current consumer configuration, use [package environments](python-packages.md)
+and the [Python command contract](../src/contracts/python.md). In particular,
+the legacy filesystem facade, `runBash.python` and `--python-*` CLI examples
+below are historical; current callers register the plugin on `Shell` with a
+native FUSE filesystem. Historical limits and package restrictions do not
+override the current reference.
+
 Standalone publication status, September 17, 2026: `@poe-platform/safe-bash`
 exports the Python plugin, worker runner and Node endpoint. Version `0.1.653`
 publishes the standalone runner fix (#745), quota descriptors (#748) and typed

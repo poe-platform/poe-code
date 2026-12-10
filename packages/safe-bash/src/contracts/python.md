@@ -302,29 +302,27 @@ onProgress?, onDiagnostic?, packages?, requirements?, packageProfile?, provision
 creates no interpreter. Each command creates and terminates its own dedicated
 worker; interpreter instances are not pooled. `onProgress` reports `initializing`,
 `ready`, and `finished` for the host UI, separately from guest output streams.
-The default runtime mount is `/.pyodide-runtime`, transfer limit is 65,536 bytes,
-and open-file, directory, and concurrency budgets are omitted by default. The injected loader must honor the startup
+The default runtime mount is `/.pyodide-runtime`. Transfer, open-file, directory
+and concurrency limits are disabled when omitted; worker transport chunks remain
+at most 65,536 bytes independently of those limits. The injected loader must honor the startup
 configuration passed to `loadRuntime`; accepting it and loading an unconfigured
 interpreter would not satisfy native flag semantics.
 
-The Node endpoint is available from `poe-code/safe-bash/commands/python/node`:
+The Node endpoint is available from `@poe-platform/safe-bash/commands/python/node`:
 `createNodePythonWorker({ trustedPython: true, runtimeModuleURL, indexURL? })`. It loads the explicitly
 selected Pyodide module lazily inside a fresh worker. The adapter verifies the
 qualified Pyodide ABI version (314.0.6); it does not install an interpreter or run
 host Python. Runtime assets default to the module's containing directory.
 
-The `runBash` SDK accepts `source`, an explicit `fs` or host `root`, shell execution
-options, and optional `python` configuration. An injected `createWorker` needs no
-runtime URL. The CLI `poe-code bash -c SOURCE --root DIRECTORY` uses this SDK.
-Python is enabled with `--python-runtime URL --python-trusted`; corresponding configuration flags
-are `--python-index-url`, `--python-runtime-mount`,
-`--python-max-transfer-bytes`, `--python-max-open-files`,
-`--python-max-concurrent-workers`, and `--python-max-input-chunk-bytes`. Package options are
-`--python-package`, `--python-requirements`, `--python-package-profile`,
-`--python-package-cache`, `--python-package-max-cache-bytes`,
-`--python-package-offline` and
-`--python-package-allow-origin`. `--cwd` is a virtual
-path within the configured root. CLI initialization progress goes to stderr.
+Configure Python through `Shell.use(pythonCommands(...))`. The `runBash` SDK
+and `poe-code bash` CLI currently expose no Python runtime/package options.
+See [package environments](../../docs/python-packages.md) for consumer-selected
+requirements, source builds, shared state and offline configuration.
+
+On Node 22.23.2, package provisioning requires
+`--experimental-wasm-stack-switching` for the installer's synchronous Python
+callbacks into asynchronous host storage. A plain Node launch can run Python
+without packages but does not qualify package installation.
 
 The launcher supports file, directory/ZIP `__main__`, `-c`, `-m`, explicit `-`,
 and noninteractive implicit stdin source. CPython compiles raw source bytes,

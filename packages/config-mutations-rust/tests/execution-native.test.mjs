@@ -61,8 +61,8 @@ test('native file execution reads operation controls lazily and observes async m
  for(const fn of [rust,original]){
   const f=await fixture();const mutation={kind:'ensureDirectory',path:'~/new',get mode(){throw Error('unrelated mode');},get force(){throw Error('unrelated force');},get whenEmpty(){throw Error('unrelated guard');}};
   assert.equal((await fn([mutation],f.context)).changed,true);
-  const g=await fixture();const stat=g.context.fs.getattr;g.context.fs.getattr=async(...args)=>{g.context.dryRun=true;return stat(...args);};
-  const result=await fn([{kind:'chmod',target:'~/keep',mode:0o700}],g.context);assert.equal(result.changed,true);assert.equal(g.events.filter(e=>e[0]==="setattr").length,0);
+  const g=await fixture();const lookup=g.context.fs.lookup;let injected=false;g.context.fs.lookup=async(...args)=>{injected=true;g.context.dryRun=true;return lookup(...args);};
+  const result=await fn([{kind:'chmod',target:'~/keep',mode:0o700}],g.context);assert.equal(injected,true);assert.equal(result.changed,true);assert.equal(g.events.filter(e=>e[0]==="setattr").length,0);
   const h=await fixture();Object.defineProperty(h.context.fs,"rmdir",{get(){throw Error('unused rm');}});
   assert.equal((await fn([{kind:'removeDirectory',path:'~/missing'}],h.context)).changed,false);
   const i=await fixture();await fn([{kind:'removeFile',target:'~/missing',get whenEmpty(){throw Error('unused guard');}}],i.context);

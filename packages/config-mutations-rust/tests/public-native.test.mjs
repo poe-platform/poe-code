@@ -16,11 +16,11 @@ test('root filesystem helpers preserve own-code boundaries, lazy code getters an
  for(const fn of [rust,reference]){const events=[],failure=Error('code getter'),error={get code(){events.push('code');throw failure;}};assert.throws(()=>fn.isNotFound(error),e=>e===failure);assert.deepEqual(events,['code']);
   const fs=createMemoryFuseFileSystem();t.after(()=>fs.destroy());
   await writeFuseFile(fs,'/target',new TextEncoder().encode('content'));
-  const getattr=fs.getattr;
-  fs.getattr=async function(...args){assert.equal(this,fs);return getattr(...args);};
-  assert.equal(await fn.readFileIfExists(fs,'/target'),'content');assert.equal(await fn.pathExists(fs,'/target'),true);
-  fs.getattr=async()=>{throw coded;};assert.equal(await fn.readFileIfExists(fs,'/target'),null);assert.equal(await fn.pathExists(fs,'/target'),false);
-  fs.getattr=async()=>{throw failure;};await assert.rejects(fn.readFileIfExists(fs,'/target'),e=>e===failure);await assert.rejects(fn.pathExists(fs,'/target'),e=>e===failure);
+  const lookup=fs.lookup;let lookups=0;
+  fs.lookup=async function(...args){lookups++;assert.equal(this,fs);return lookup(...args);};
+  assert.equal(await fn.readFileIfExists(fs,'/target'),'content');assert.equal(lookups,1);assert.equal(await fn.pathExists(fs,'/target'),true);assert.equal(lookups,2);
+  fs.lookup=async()=>{lookups++;throw coded;};assert.equal(await fn.readFileIfExists(fs,'/target'),null);assert.equal(lookups,3);assert.equal(await fn.pathExists(fs,'/target'),false);assert.equal(lookups,4);
+  fs.lookup=async()=>{lookups++;throw failure;};await assert.rejects(fn.readFileIfExists(fs,'/target'),e=>e===failure);assert.equal(lookups,5);await assert.rejects(fn.pathExists(fs,'/target'),e=>e===failure);assert.equal(lookups,6);
  }
 });
 test('root timestamp helper keeps host clock hooks and extended ISO years',async()=>{

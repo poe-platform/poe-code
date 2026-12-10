@@ -35,7 +35,12 @@ test('native atomic target and temp symlinks fail at the original cleanup bounda
  assert.equal(f.events.filter(e=>e[0]==='unlink').length,target?0:1);assert.equal((await readText(f.storage,'/home/k/target')),'before');}
 });
 test('native atomic random-path and target stat exceptions do not clean unrelated paths',async()=>{
- for(const method of ['temporaryPath',"getattr"]){const f=await fixture({ '/home/k/target': 'before' }),error=Error('identity');if(method==="getattr")f.context.fs.getattr=async()=>{throw error;};await assert.rejects(writeAtomically(f.context,'/home/k/target','after',{temporaryPath(){if(method==='temporaryPath')throw error;return '/home/k/temp';}}),e=>e===error);assert.equal(f.events.filter(e=>e[0]==='unlink').length,0);}
+ for(const method of ['temporaryPath','lookup']){
+  const f=await fixture({ '/home/k/target': 'before' }),error=Error('identity');let injected=false;
+  if(method==='lookup')f.context.fs.lookup=async()=>{injected=true;throw error;};
+  await assert.rejects(writeAtomically(f.context,'/home/k/target','after',{temporaryPath(){if(method==='temporaryPath'){injected=true;throw error;}return '/home/k/temp';}}),e=>e===error);
+  assert.equal(injected,true);assert.equal(f.events.filter(e=>e[0]==='unlink').length,0);
+ }
 });
 test('native atomic effect traces match the current SDK writer',async()=>{
  const {runMutations}=await import('../../config-mutations/dist/execution/run-mutations.js');
@@ -61,6 +66,7 @@ test('native atomic target and generation errors do not inspect collision codes'
  const f=await fixture({ '/home/k/target': 'before' }),error=Error('generation');Object.defineProperty(error,'code',{get(){throw Error('unnecessary collision lookup');}});
  await assert.rejects(writeAtomically(f.context,'/home/k/target','after',{temporaryPath(){throw error;}}),e=>e===error);
  const {runMutations}=await import('../../config-mutations/dist/execution/run-mutations.js');
- const a=await fixture({ '/home/k/target': 'before' }),b=await fixture({ '/home/k/target': 'before' });for(const g of [a,b]){await writeFuseFile(g.storage,'/home/k/target',new TextEncoder().encode('{}'));const e=Error('target');Object.defineProperty(e,'code',{get(){g.events.push(['code']);return 'EPERM';}});g.context.fs.getattr=async()=>{g.events.push(["getattr"]);throw e;};}
+ const a=await fixture({ '/home/k/target': 'before' }),b=await fixture({ '/home/k/target': 'before' });for(const g of [a,b]){await writeFuseFile(g.storage,'/home/k/target',new TextEncoder().encode('{}'));const e=Error('target');Object.defineProperty(e,'code',{get(){g.events.push(['code']);return 'EPERM';}});g.context.fs.lookup=async()=>{g.events.push(['lookup']);throw e;};}
  await assert.rejects(writeAtomically(a.context,'/home/k/target','after',temp));await assert.rejects(runMutations([{kind:'configMerge',target:'~/target',format:'json',value:{enabled:true}}],b.context));assert.deepEqual(a.events,b.events.filter(event=>!['start','error','complete'].includes(event[0])));
+ for(const g of [a,b])assert.equal(g.events.filter(event=>event[0]==='lookup').length,1);
 });

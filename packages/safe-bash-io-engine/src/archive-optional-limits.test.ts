@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { DEFAULT_ARCHIVE_LIMITS, invocationLimits, settings } from "./commands/archive/internal.js";
 
@@ -35,7 +35,7 @@ test("explicit Infinity cannot remove a finite archive registration or invocatio
   const values = createCommandArguments([]);
   const context: CommandContext = {
     command: "tar", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal,
     capabilities: { commandLimits: { archive: { maxArchiveBytes: Infinity, maxEntryBytes: 5, maxTotalBytes: undefined, chunkSize: undefined } } },

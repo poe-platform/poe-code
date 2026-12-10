@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { collectBytes, FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { input } from "./internal.js";
 import { readDirectory } from "./commands/directory-admission.js";
 
 test("file input reads the direct inode core and releases a retained file on early return", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", new Uint8Array(65537).fill(7));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", new Uint8Array(65537).fill(7));
+  const core = backing;
   let releases = 0;
   const cleanups: (() => void | Promise<void>)[] = [];
   const fs = { ...core, async release(...args: Parameters<typeof core.release>) {
@@ -33,9 +34,9 @@ test("file input reads the direct inode core and releases a retained file on ear
 });
 
 for (const primary of [new Error("acquisition"), false, undefined]) test(`input reports acquisition cleanup without replacing ${String(primary)}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", Uint8Array.of(1));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(1));
+  const core = backing;
   const cleanups: (() => void | Promise<void>)[] = [];
   let releases = 0;
   const context: CommandContext = {
@@ -64,9 +65,9 @@ for (const primary of [new Error("acquisition"), false, undefined]) test(`input 
 });
 
 for (const cancellation of [false, true]) test(`input closes retained acquisitions on ${cancellation ? "cancellation" : "budget rejection"}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", Uint8Array.of(1, 2, 3));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(1, 2, 3));
+  const core = backing;
   const controller = new AbortController();
   let releases = 0;
   let cleanup: (() => void | Promise<void>) | undefined;
@@ -94,9 +95,9 @@ for (const cancellation of [false, true]) test(`input closes retained acquisitio
 });
 
 for (const oversized of [false, true]) test(`native input validates intrinsic byte extent: oversized=${oversized}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/file", Uint8Array.of(1));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/file", Uint8Array.of(1));
+  const core = backing;
   let reads = 0, releases = 0;
   const chunk = new Uint8Array(oversized ? 65537 : 3).fill(7);
   Object.defineProperties(chunk, { length: { value: 0 }, byteLength: { value: 0 } });

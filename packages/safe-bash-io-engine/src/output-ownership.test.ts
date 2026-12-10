@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { output, outputRange } from "./internal.js";
 
@@ -8,7 +8,7 @@ function capture() {
   const chunks: Uint8Array[] = [];
   const stdout = { async write(chunk: Uint8Array) { chunks.push(chunk); }, writeSync(chunk: Uint8Array) { chunks.push(chunk); return true; } };
   const context: CommandContext = {
-    command: "test", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "test", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout,
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },

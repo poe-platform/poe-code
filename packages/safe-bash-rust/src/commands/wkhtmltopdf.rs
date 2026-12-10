@@ -495,6 +495,7 @@ pub(super) fn wkhtmltopdf(
         let target = budget.fuse_path_options(&path).and_then(|mut resolution| {
             resolution.follow_final = false;
             resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&path), &resolution)
+                .map_err(|error| media_path_error(error, "realpath", &crate::vfs::dirname_posix_path(&path)))
         });
         match target {
             Ok(target) if target.entry.as_ref().is_none_or(|entry| entry.stat.metadata.kind == crate::vfs::VfsEntryKind::File) => Some(target),

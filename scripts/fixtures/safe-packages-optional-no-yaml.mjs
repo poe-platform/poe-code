@@ -1,10 +1,11 @@
+import { writeFuseFile, readFuseFile, readFuseDirectory } from '@poe-platform/safe-fs/core';
 import assert from "node:assert/strict";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "@poe-platform/safe-bash";
-import { createMemoryFileSystem, FsError } from "@poe-platform/safe-fs";
+import { createMemoryFuseFileSystem, FsError } from "@poe-platform/safe-fs";
 import * as optional from "./safe-packages-opt-in.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -51,10 +52,10 @@ for (const name of ["arraysExtension", "jobsExtension", "mapfileExtension", "rea
 }
 const owner = {};
 try {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const original = Buffer.from("a: 1\n");
-  await fs.writeFile("/settings.yaml", original);
-  owner.shell = new core.Shell({ fs: fs.fuse, limits: { maxWallClockMs: 2000 } }).use(core.agentCommands()).use(optional.yesCommands({ replace: true })).use(optional.yqCommands({ replace: true }));
+  await writeFuseFile(fs, "/settings.yaml", original);
+  owner.shell = new core.Shell({ fs: fs, limits: { maxWallClockMs: 2000 } }).use(core.agentCommands()).use(optional.yesCommands({ replace: true })).use(optional.yqCommands({ replace: true }));
   const unrelated = await owner.shell.exec(String.raw`yes $'\377' | head -c 3`);
   assert.equal(unrelated.exitCode, 0, unrelated.stderr);
   assert.equal(unrelated.stderr, "");
@@ -64,8 +65,8 @@ try {
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
     assert.equal(result.stderr, "Error: the optional yaml@2.9.0 peer is required for this yq profile\n");
-    assert.deepEqual(await fs.readFile("/settings.yaml"), new Uint8Array(original));
-    assert.deepEqual(await fs.readdir("/"), [{ name: "settings.yaml", type: "file" }]);
+    assert.deepEqual(await readFuseFile(fs, "/settings.yaml"), new Uint8Array(original));
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(({name,type})=>({name:new TextDecoder().decode(name),type})), [{ name: "settings.yaml", type: "file" }]);
   }
   assert.throws(() => optionalRequire.resolve("yaml"), { code: "MODULE_NOT_FOUND" });
 } finally { await owner.shell?.dispose(); }

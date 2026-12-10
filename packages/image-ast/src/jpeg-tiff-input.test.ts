@@ -272,7 +272,7 @@ it.each(["cancel", "identity"] as const)(
       .png()
       .toFile("/out");
     if (mode === "cancel") await expect(pending).rejects.toBe(reason);
-    else await expect(pending).rejects.toThrow("changed while decoding");
+    else await expect(pending).rejects.toMatchObject({ code: "EAGAIN" });
     expect(reads).toBeGreaterThanOrEqual(3);
     expect(closed).toBe(1);
     expect(await readFuseFile(fs, "/out")).toEqual(Uint8Array.of(42));

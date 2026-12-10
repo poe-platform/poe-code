@@ -1,4 +1,4 @@
-import {MemoryFileSystem} from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from '@poe-code/safe-fs/core';
 import {Volume, createFsFromVolume} from 'memfs';
 import {createHash} from 'node:crypto';
 import {expect, it, vi} from 'vitest';
@@ -69,12 +69,12 @@ it('retains the executable storage receiver and method through verification',asy
 });
 
 it('verifies injected safe-fs streams without Node globals',async()=>{
- const fs=new MemoryFileSystem();
+ const fs=createMemoryFuseFileSystem();
  const bytes=new TextEncoder().encode('portable executable');
- await fs.writeFile('/tool',bytes);
+ await writeFuseFile(fs, '/tool',bytes);
  const expected=createHash('sha256').update(bytes).digest('hex');
  vi.stubGlobal('Buffer',undefined);
- try {await verifyMediaExecutableAssets({executablePaths:{tool:'/tool'},expectedExecutableDigests:{tool:expected},maxExecutableBytes:bytes.length,fs:fs.fuse!});}
+ try {await verifyMediaExecutableAssets({executablePaths:{tool:'/tool'},expectedExecutableDigests:{tool:expected},maxExecutableBytes:bytes.length,fs:fs});}
  finally {vi.unstubAllGlobals();}
 });
 

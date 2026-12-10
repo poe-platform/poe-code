@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createLineEndingExecutor } from "./command.js";
 import type { Direction } from "./internal.js";
 
-async function run(command: Direction, args: string[], input: string | Uint8Array = "", chunkSize = 1, fs = new MemoryFileSystem()) {
+async function run(command: Direction, args: string[], input: string | Uint8Array = "", chunkSize = 1, fs = createMemoryFuseFileSystem()) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createLineEndingExecutor(command, { limits: { chunkSize } })({
-    command, args, fs: fs.fuse!, cwd: "/", env: { LC_ALL: "C.UTF-8" }, signal: new AbortController().signal,
+    command, args, fs: fs, cwd: "/", env: { LC_ALL: "C.UTF-8" }, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       const bytes = typeof input === "string" ? Buffer.from(input) : input;
       for (let offset = 0; offset < bytes.length; offset += chunkSize) yield bytes.subarray(offset, offset + chunkSize);
@@ -61,33 +61,33 @@ for (const command of ["dos2unix", "unix2dos"] as const) {
     });
   }
   test(`${command} Mac mode leaves binary VFS input intact`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = Buffer.from("a\rb\n\0");
-    await fs.writeFile("/binary", input);
+    await writeFuseFile(fs, "/binary", input);
     assert.deepEqual(await run(command, ["-c", "mac", "-q", "binary"], "", 1, fs), {
       exitCode: 0, stdout: "", stderr: "",
     });
-    assert.deepEqual(Buffer.from(await fs.readFile("/binary")), input);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/binary")), input);
   });
   for (const newFile of [false, true]) {
     test(`${command} Mac mode converts ${newFile ? "new" : "existing"} VFS files`, async () => {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = dos ? "a\rb\r" : "a\nb\n";
-      await fs.writeFile("/input", Buffer.from(input));
+      await writeFuseFile(fs, "/input", Buffer.from(input));
       const result = await run(command, ["-c", "mac", ...(newFile ? ["-n", "input", "output"] : ["input"])], "", 1, fs);
       assert.deepEqual(result, {
         exitCode: 0, stdout: "",
         stderr: `${command}: converting file input to ${newFile ? "file output in " : ""}${dos ? "Unix" : "Mac"} format...\n`,
       });
-      assert.equal(Buffer.from(await fs.readFile(newFile ? "/output" : "/input")).toString(), dos ? "a\nb\n" : "a\rb\r");
-      if (newFile) assert.equal(Buffer.from(await fs.readFile("/input")).toString(), input);
+      assert.equal(Buffer.from(await readFuseFile(fs, newFile ? "/output" : "/input")).toString(), dos ? "a\nb\n" : "a\rb\r");
+      if (newFile) assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), input);
     });
   }
   test(`${command} Mac mode selects files needing conversion in info mode`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/mac", Buffer.from("a\r"));
-    await fs.writeFile("/dos", Buffer.from("a\r\n"));
-    await fs.writeFile("/unix", Buffer.from("a\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/mac", Buffer.from("a\r"));
+    await writeFuseFile(fs, "/dos", Buffer.from("a\r\n"));
+    await writeFuseFile(fs, "/unix", Buffer.from("a\n"));
     assert.deepEqual(await run(command, ["-c", "mac", "-ic", "mac", "dos", "unix"], "", 1, fs), {
       exitCode: 0, stderr: "", stdout: dos ? "mac\n" : "unix\n",
     });

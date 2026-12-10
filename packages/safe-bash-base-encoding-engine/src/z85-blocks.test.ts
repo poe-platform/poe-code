@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createBaseCommand } from "./base.js";
 import decodeCases from "./z85-decode-cases.json" with {type: "json"};
@@ -13,7 +13,7 @@ for (const size of [4, 5, 30719, 30720, 30721, 30724, 61439, 61440, 61441]) {
         let stdout = "", stderr = "";
         const result = await createBaseCommand("basenc", Infinity).execute({
           command: "basenc", ...createCommandArguments(["--z85", `-w${wrap}`]),
-          cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+          cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
           stdin: (async function* () {
             for (let offset = 0; offset < size; offset += chunkSize) yield bytes.subarray(offset, offset + chunkSize);
           })(),
@@ -42,7 +42,7 @@ for (const item of decodeCases) {
       let stderr = "";
       const result = await createBaseCommand("basenc", Infinity).execute({
         command: "basenc", ...createCommandArguments(["--z85", item.ignore ? "-di" : "-d"]),
-        cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+        cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
         stdin: (async function* () {
           for (let offset = 0; offset < item.input.length; offset += chunkSize) {
             yield Uint8Array.from(item.input.slice(offset, offset + chunkSize));

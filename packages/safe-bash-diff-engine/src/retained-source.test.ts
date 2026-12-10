@@ -1,17 +1,18 @@
+import { writeFuseFile } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { type FuseFileSystem, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { Budget, inspect } from "./shared.js";
 
 for (const scenario of ["short", "stale", "error", "cancel", "return"] as const) {
   test(`retained block source retires handles: ${scenario}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/file", new Uint8Array([65, 66, 67]));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", new Uint8Array([65, 66, 67]));
     const controller = new AbortController();
     const reason = new Error("injected failure");
     let closed = 0, reads = 0;
-    const core = fs.fuse!;
+    const core = fs;
     const view: FuseFileSystem = {
       ...core,
       async getattr(...args) {
@@ -49,14 +50,14 @@ for (const scenario of ["short", "stale", "error", "cancel", "return"] as const)
 }
 
 test("cancellation drains an admitted retained read before closing its handle", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new Uint8Array([65]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array([65]));
   const controller = new AbortController();
   let release!: (bytes: Uint8Array) => void;
   let started!: () => void;
   const entered = new Promise<void>(resolve => { started = resolve; });
   let closed = false;
-  const core = fs.fuse!;
+  const core = fs;
   const view: FuseFileSystem = {
     ...core,
     read: () => new Promise<Uint8Array>(resolve => { release = resolve; started(); }),

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Budget, command, encode, fail, OrderCheck, RecordReader, settings } from "./table-text/internal.js";
 test("table readers enforce configured record ceilings", () => { assert.equal(settings({ limits: { maxRecordBytes: 8 } }).maxRecordBytes, 8); assert.throws(() => settings({ limits: { maxRecordBytes: -1 } }), RangeError); });
 
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, FsError, toByteSource, type CommandContext } from "safe-bash-contracts";
 
 function capture() {
@@ -12,7 +12,7 @@ function capture() {
  const sink = { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } };
  const context: CommandContext = {
   command: "comm", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""), stdout: sink, stderr: sink,
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), stdout: sink, stderr: sink,
   signal: new AbortController().signal,
  };
  return { context, output: () => output };

@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 /** Manually reviewed pass-through expectations after selected-artifact Linux
  * reproduction. Native differential fixtures never import this file or parser. */
 import { expect, it, vi } from 'vitest';
@@ -12,7 +12,7 @@ function fixture(command: string, argv: string[], native: (request: MediaEngineR
   const fs = Volume.fromJSON({ '/work/first.mkv': 'keep-first', '/work/early.ppm': 'keep-early', '/work/final.ppm': 'keep-final', '/work/source.ppm': 'original-pixels' });
   const read = vi.fn(() => { throw new Error('No frontend media-resource validation'); });
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const request = { command, args: argv.map(bytes), cwd: '/work', env: {}, fs: Object.assign(createMemoryFileSystem().fuse!, { open: read }), signal: new AbortController().signal,
+  const request = { command, args: argv.map(bytes), cwd: '/work', env: {}, fs: Object.assign(createMemoryFuseFileSystem(), { open: read }), signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(b: Uint8Array) { stdout.push(b.slice()); } }, stderr: { async write(b: Uint8Array) { stderr.push(b.slice()); } } };
   const execute = vi.fn(async (invocation: { originalArgv: number[][] }, _signal: AbortSignal, source: unknown) => {
     expect(invocation.originalArgv).toEqual(argv.map(arg => Array.from(bytes(arg))));

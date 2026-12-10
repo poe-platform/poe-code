@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createHash } from "node:crypto";
-import { createMemoryFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 import {
   extractDocumentImages,
   inspectDocumentImages,
@@ -126,22 +126,22 @@ it.each([false, true])(
 
 it("extracts repeated occurrences with exact bytes and a self-consistent manifest", async () => {
   const input = await layoutFixture({ copies: 2 }),
-    filesystem = createMemoryFileSystem();
-  await filesystem.mkdir("/media");
+    filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/media");
   const result = await extractDocumentImages(
     input,
     { outputDir: "/media", allowPartialOutput: true },
-    { ...layoutContext, filesystem:filesystem.fuse! }
+    { ...layoutContext, filesystem:filesystem }
   );
   expect(result.complete).toBe(true);
   expect(result.entries).toHaveLength(2);
   expect(new Set(result.entries.map((entry) => entry.part)).size).toBe(1);
   for (const entry of result.entries) {
-    const bytes = await filesystem.readFile(entry.path);
+    const bytes = await readFuseFile(filesystem, entry.path);
     expect(bytes).toEqual(replacementPng());
     expect(hash(bytes)).toBe(entry.sha256);
   }
-  const manifest = await filesystem.readFile(result.manifest.path);
+  const manifest = await readFuseFile(filesystem, result.manifest.path);
   expect(hash(manifest)).toBe(result.manifest.sha256);
   expect(JSON.parse(new TextDecoder().decode(manifest)).entries).toHaveLength(2);
 });

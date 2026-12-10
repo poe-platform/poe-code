@@ -1,6 +1,7 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
 import type { FuseCreatedEntry } from "@poe-code/safe-fs/runtime-core";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
@@ -9,11 +10,11 @@ import { type CurlArguments } from "./args.js";
 import { defaultNetworkLimits } from "./types.js";
 
 test("stdin replay uses caller staging beyond the buffer quota and cleans up", async () => {
- const backing = new MemoryFileSystem();
+ const backing = createMemoryFuseFileSystem();
  let staged = 0;
  let outstanding = 0;
  let peak = 0;
- const core = backing.fuse!;
+ const core = backing;
  const fs: FuseFileSystem = { ...core,
   async createAnonymous(...args) { staged++; return core.createAnonymous!(...args); },
   async write(...args) {
@@ -46,7 +47,7 @@ test("stdin replay uses caller staging beyond the buffer quota and cleans up", a
  assert.equal(staged, 1);
  assert.ok(peak > 0 && peak <= 16384);
  await body.close();
- assert.deepEqual(await backing.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(backing, "/"), []);
 });
 
 function request(fs: CommandContext["fs"], signal = new AbortController().signal) {
@@ -55,13 +56,13 @@ function request(fs: CommandContext["fs"], signal = new AbortController().signal
 }
 
 test("large stdin replay yields to cancellation and releases staging", async () => {
- const fs = new MemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  const signal = new AbortController().signal;
  const stdin = async function* () {
   const chunk = new Uint8Array(16384);
   for (let i = 0; i < 512; i++) yield chunk;
  };
- const context: CommandContext = { fs: fs.fuse!, cwd: "/", signal, stdin: stdin(), command: "curl", args: [], env: {}, stdout: { async write() {} }, stderr: { async write() {} } };
+ const context: CommandContext = { fs: fs, cwd: "/", signal, stdin: stdin(), command: "curl", args: [], env: {}, stdout: { async write() {} }, stderr: { async write() {} } };
  const body = createBody(context, { data: [], upload: "-" } as unknown as CurlArguments, defaultNetworkLimits)!;
  const controller = new AbortController();
  const reason = new Error("replay cancelled");
@@ -80,31 +81,31 @@ test("large stdin replay yields to cancellation and releases staging", async () 
   if (scheduled !== undefined) clearImmediate(scheduled);
   await body.close();
  }
- assert.deepEqual(await fs.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("upload lifetime preserves caller budget checkpoints", async () => {
- const fs = new MemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  const signal = new AbortController().signal;
  const exhausted = new Error("upload budget exhausted");
  registerYieldCheckpoint(signal, () => { throw exhausted; });
  const stdin = async function* () {
   for (let i = 0; i < 256; i++) yield new Uint8Array([42]);
  };
- const context: CommandContext = { fs: fs.fuse!, cwd: "/", signal, stdin: stdin(), command: "curl", args: [], env: {}, stdout: { async write() {} }, stderr: { async write() {} } };
+ const context: CommandContext = { fs: fs, cwd: "/", signal, stdin: stdin(), command: "curl", args: [], env: {}, stdout: { async write() {} }, stderr: { async write() {} } };
  const body = createBody(context, { data: [], upload: "-" } as unknown as CurlArguments, defaultNetworkLimits)!;
  try {
   await assert.rejects(async () => {
    for await (const bytes of body.open(signal)) void bytes;
   }, error => error === exhausted);
  } finally { await body.close(); }
- assert.deepEqual(await fs.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const failure of ["write", "finish", "read", "identity"] as const) {
  test(`replay ${failure} failure preserves first upload and cleans caller staging`, async () => {
-  const backing = new MemoryFileSystem();
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  const core = backing;
   let replaying = false, written = false;
   const fs: FuseFileSystem = { ...core,
    async write(...args) {
@@ -134,14 +135,14 @@ for (const failure of ["write", "finish", "read", "identity"] as const) {
   await assert.rejects(async () => { for await (const chunk of body.open(new AbortController().signal)) void chunk; }, { exitCode: 65 });
   await body.close();
   await body.close();
-  assert.deepEqual(await backing.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(backing, "/"), []);
  });
 }
 
 test("partial stdin cannot replay and cancellation removes staging", async () => {
- const fs = new MemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  const controller = new AbortController();
- const body = request(fs.fuse!, controller.signal);
+ const body = request(fs, controller.signal);
  const iterator = body.open(controller.signal)[Symbol.asyncIterator]();
  await iterator.next();
  await iterator.return?.();
@@ -149,23 +150,23 @@ test("partial stdin cannot replay and cancellation removes staging", async () =>
  controller.abort(new Error("cancelled"));
  await assert.rejects(body.open(controller.signal)[Symbol.asyncIterator]().next(), /cancelled/);
  await body.close();
- assert.deepEqual(await fs.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("closing an upload suspended at a yield releases its staging", async () => {
- const fs = new MemoryFileSystem();
- const body = request(fs.fuse!);
+ const fs = createMemoryFuseFileSystem();
+ const body = request(fs);
  const iterator = body.open(new AbortController().signal)[Symbol.asyncIterator]();
  await iterator.next();
  await body.close();
- assert.deepEqual(await fs.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(fs, "/"), []);
  assert.equal((await iterator.next()).done, true);
 });
 
 test("large generated replay has bounded outstanding bytes without RAM payload storage", async () => {
- const backing = new MemoryFileSystem();
+ const backing = createMemoryFuseFileSystem();
  let storedBytes = 0, outstanding = 0, peak = 0, reads = 0;
- const core = backing.fuse!;
+ const core = backing;
  let stage: FuseCreatedEntry;
  const fs: FuseFileSystem = { ...core,
   async createAnonymous(...args) { return stage = await core.createAnonymous!(...args); },
@@ -200,5 +201,5 @@ test("large generated replay has bounded outstanding bytes without RAM payload s
  assert.equal(outstanding, 0);
  assert.equal(reads, 512);
  await body.close();
- assert.deepEqual(await backing.readdir("/"), []);
+ assert.deepEqual(await readFuseDirectory(backing, "/"), []);
 });

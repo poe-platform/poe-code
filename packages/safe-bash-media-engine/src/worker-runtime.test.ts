@@ -1,6 +1,7 @@
-import { statFusePath } from "@poe-code/safe-fs/core";
+import { statFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, vi } from 'vitest';
-import { MemoryFileSystem } from '@poe-platform/safe-bash';
+
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { createCanonicalWorkerRuntime, runtime as deploymentRuntime } from '../deploy/runtime.js';
 import { createWorkerShell } from '../deploy/composition.js';
 
@@ -19,12 +20,12 @@ it('refuses deployment execution without a qualified canonical backend', async (
 });
 
 it('binds native invocations to the explicitly acquired caller filesystem', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/marker', new Uint8Array([42]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/marker', new Uint8Array([42]));
   const bytes = new Uint8Array([0, 128, 255]);
   const close = vi.fn(async () => {});
-  const acquire = vi.fn(async () => ({ fs: fs.fuse!, close, async bind(request: import('./engine.js').MediaEngineRequest) {
-    expect(await statFusePath(request.fs, '/marker')).toEqual(await statFusePath(fs.fuse!, '/marker'));
+  const acquire = vi.fn(async () => ({ fs: fs, close, async bind(request: import('./engine.js').MediaEngineRequest) {
+    expect(await statFusePath(request.fs, '/marker')).toEqual(await statFusePath(fs, '/marker'));
     return { invocation: {
       sessionId: 'caller', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant',
       materializationId: 'materialization', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd',
@@ -38,7 +39,7 @@ it('binds native invocations to the explicitly acquired caller filesystem', asyn
   expect(acquire).toHaveBeenCalledWith(input);
   const shell = createWorkerShell(runtime);
   expect((await shell.exec('ffmpeg -version > /out')).exitCode).toBe(0);
-  expect(await fs.readFile('/out')).toEqual(bytes);
+  expect(await readFuseFile(fs, '/out')).toEqual(bytes);
   await shell.dispose();
   await runtime.close();
   expect(close).toHaveBeenCalledOnce();
@@ -56,7 +57,7 @@ it('retires a lease acquired after the request was canceled', async () => {
   const close = vi.fn(async () => {});
   const runtime = createCanonicalWorkerRuntime(async () => {
     controller.abort(new Error('disconnect'));
-    return { fs: new MemoryFileSystem().fuse!, close, bind: vi.fn() };
+    return { fs: createMemoryFuseFileSystem(), close, bind: vi.fn() };
   });
   await expect(runtime({ principal: { namespaceId: 'caller', expiresAt: Date.now() + 1000 }, client: {} as never, signal: controller.signal, commandKey: 'one', persistNative: vi.fn() })).rejects.toThrow('disconnect');
   expect(close).toHaveBeenCalledOnce();

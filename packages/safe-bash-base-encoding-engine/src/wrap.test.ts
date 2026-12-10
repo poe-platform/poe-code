@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createBaseCommand, evalSyncBase32 } from "./base.js";
 
@@ -16,7 +16,7 @@ for (const item of cases) test(`wrap width ${JSON.stringify(item.value)} matches
         let stdout = "", stderr = "";
         const result = await createBaseCommand(command, Infinity).execute({
           command, ...createCommandArguments([...(command === "basenc" ? [`--${encoding}`] : []), ...option]),
-          cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+          cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
           stdin: item.exitCode === 0 ? toByteSource("abcd") : { [Symbol.asyncIterator]() { assert.fail("invalid width consumed stdin"); } },
           signal: new AbortController().signal,
           stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createOutputOperation, type CommandContext } from "safe-bash-contracts";
 import { Budget, Lifecycle, Reader, readEncoding, settings } from "./index.js";
 
@@ -14,7 +14,7 @@ for (const [bytes, bom, tail, error] of [
 ] as const) {
   test(`detects ${bom} across individual byte chunks: ${bytes}`, async () => {
     const context: CommandContext = {
-      command: "dos2unix", args: [], fs: new MemoryFileSystem().fuse!, cwd: "/", env: {},
+      command: "dos2unix", args: [], fs: createMemoryFuseFileSystem(), cwd: "/", env: {},
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { for (const value of bytes) yield Uint8Array.of(value); } },
       stdout: { async write() {} }, stderr: { async write() {} },

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { Budget, type DiffPatchOptions } from "./shared.js";
 
 function budgetFor(signal: AbortSignal, options: DiffPatchOptions = {}) {
   return new Budget({
     command: "diff", args: [], cwd: "/", env: {},
-    fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""), signal,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), signal,
     stdout: { async write() { assert.fail("unexpected stdout"); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } },
   }, options);

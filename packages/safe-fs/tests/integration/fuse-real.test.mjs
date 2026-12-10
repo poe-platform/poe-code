@@ -181,7 +181,7 @@ test("native Shell bounds read requests for huge head and cmp limits and streame
   assert.deepEqual(await readFuseFile(core, "/target"), bytes("inside\n"));
 });
 
-test("native Shell reads ZIP archives but refuses unsupported conditional publication", async context => {
+test("native Shell refuses ZIP exact revision reads and unsupported conditional publication", async context => {
   const f = await fixture(context);
   const { settings } = await import("../../../safe-bash-io-engine/src/commands/archive/internal.ts");
   const { makeZipEntry, writeZipArchive } = await import("../../../safe-bash-zip-engine/src/zip-format.ts");
@@ -199,8 +199,13 @@ test("native Shell reads ZIP archives but refuses unsupported conditional public
   const shell = new Shell({ fs: core }).use(archiveCommands());
   context.after(() => shell.dispose());
   const read = await shell.exec("unzip -p /archive.zip file");
-  assert.equal(read.exitCode, 0, read.stderr);
-  assert.equal(read.stdout, "inside\n");
+  assert.equal(read.exitCode, 2);
+  assert.equal(read.stdout, "");
+  assert.equal(read.stderr, "unzip: ENOTSUP: native filesystem cannot compare exact revisions\n");
+  assert.deepEqual((await readdir(f.root)).sort(), ["archive.zip", "file", "out"]);
+  assert.deepEqual(await readdir(join(f.root, "out")), []);
+  assert.deepEqual(await readFuseFile(core, "/archive.zip"), archive);
+  assert.deepEqual(await readFuseFile(core, "/file"), bytes("original\n"));
   for (const command of ["zip /new.zip /file", "zip /archive.zip /file", "unzip /archive.zip -d /out"]) {
     const result = await shell.exec(command);
     assert.notEqual(result.exitCode, 0, command);
@@ -210,6 +215,16 @@ test("native Shell reads ZIP archives but refuses unsupported conditional public
     assert.deepEqual(await readFuseFile(core, "/archive.zip"), archive);
     assert.deepEqual(await readFuseFile(core, "/file"), bytes("original\n"));
   }
+  const { createMemoryFuseFileSystem } = await import("../../src/fs/memory/index.ts");
+  const { writeFuseFile } = await import("../../src/runtime-core.ts");
+  const memory = createMemoryFuseFileSystem();
+  const memoryShell = new Shell({ fs: memory }).use(archiveCommands());
+  context.after(() => memoryShell.dispose());
+  await writeFuseFile(memory, "/archive.zip", archive);
+  const memoryRead = await memoryShell.exec("unzip -p /archive.zip file");
+  assert.equal(memoryRead.exitCode, 0, memoryRead.stderr);
+  assert.equal(memoryRead.stdout, "inside\n");
+  assert.equal(memoryRead.stderr, "");
 });
 
 test("native Shell tar reads archives and refuses extraction before filesystem effects", async context => {

@@ -177,6 +177,11 @@ unchanged across content writes, so guarded `getattr` rejects detected stale
 receipts with `EAGAIN` and otherwise rejects `ENOTSUP`; even a fresh matching
 receipt cannot certify an exact observation. This includes foreign writes and
 every native mutation path. Ordinary metadata observation remains available.
+ZIP seekable reads, including `unzip -p`, require exact revision guards and
+therefore reject native host archives with `ENOTSUP` before emitting member
+bytes. Use a provider with exact guards, such as memory. Native ZIP reads would
+need a separately qualified immutable, bounded input path; retained host
+descriptors alone do not provide one.
 Ordinary S3 and WebDAV retain
 remote transport limitations; non-atomic S3 rename is opt-in and reports partial
 progress. Immutable object stores must provide real version leases and atomic

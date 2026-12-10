@@ -109,7 +109,13 @@ for (const runtime of ["TypeScript", "Rust"]) {
     `${runtime} text geometry preserves page rotation and shifted CropBox`,
     { skip: !WebAssembly.Suspending },
     async () => {
-      for (const rotation of [0, 90, 180, 270])
+      // Poppler 24.02 reports word bounds after rotating the displayed page.
+      for (const [rotation, bounds] of [
+        [0, ["20.000000", "51.384000", "126.044000", "62.484000"]],
+        [90, ["57.516000", "20.000000", "68.616000", "126.044000"]],
+        [180, ["73.956000", "57.516000", "180.000000", "68.616000"]],
+        [270, ["51.384000", "73.956000", "62.484000", "180.000000"]]
+      ])
         for (const flags of [
           "-bbox -cropbox",
           "-bbox-layout -cropbox",
@@ -125,8 +131,10 @@ for (const runtime of ["TypeScript", "Rust"]) {
               words = rows.filter((row) => row.tag === "word");
             assert.equal(words.length, 1);
             assert.equal(words[0].text, "BodyInsideCropBox");
-            assert.equal(words[0].xMin, "20.000000");
-            assert.equal(words[0].yMin, "51.384000");
+            assert.deepEqual(
+              [words[0].xMin, words[0].yMin, words[0].xMax, words[0].yMax],
+              bounds
+            );
             if (runtime === "Rust")
               assert.deepEqual(rows, boxes((await run("TypeScript", pdf, flags)).stdout));
           } else {
@@ -342,7 +350,7 @@ for (const runtime of ["TypeScript", "Rust"])
 
 for (const runtime of ["TypeScript", "Rust"])
   test(
-    `${runtime} text geometry rejects unsupported StandardEncoding rather than mislabeling ligatures`,
+    `${runtime} text geometry handles StandardEncoding ligatures explicitly`,
     { skip: !WebAssembly.Suspending },
     async () => {
       const doc = PdfDocument.create();
@@ -361,7 +369,7 @@ for (const runtime of ["TypeScript", "Rust"])
       const result = await run(runtime, doc.save(), "-bbox");
       if (runtime === "TypeScript") {
         assert.equal(result.exitCode, 0, result.stderr);
-        assert.equal(boxes(result.stdout).find((row) => row.tag === "word").text, "ﬁ");
+        assert.equal(boxes(result.stdout).find((row) => row.tag === "word").text, "fi");
       } else {
         assert.notEqual(result.exitCode, 0);
         assert.equal(result.stdout, "");

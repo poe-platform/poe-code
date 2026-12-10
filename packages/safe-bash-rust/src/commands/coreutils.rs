@@ -14202,26 +14202,46 @@ fn parse_csplit_int(val: &str, signed: bool) -> Option<i64> {
 struct SplitPiece<'a> {
     fs: &'a dyn FuseFileSystem,
     target: crate::vfs::fuse_runtime::FusePublicationTarget<'a>,
-    entry: crate::vfs::fuse::FuseEntry,
+    published: Option<crate::vfs::fuse::FuseEntry>,
 }
 
 impl Drop for SplitPiece<'_> {
     fn drop(&mut self) {
-        let _ = self.fs.forget(self.entry.ino, 1);
+        if let Some(entry) = &self.published {
+            let _ = self.fs.forget(entry.ino, 1);
+        }
     }
 }
 
 impl SplitPiece<'_> {
+    fn entry(&self) -> &crate::vfs::fuse::FuseEntry {
+        self.published.as_ref().or(self.target.entry.as_ref()).expect("a split piece has an output inode")
+    }
+
     fn remove(&self, budget: &ExecutionBudget) -> Result<(), String> {
         use crate::vfs::fuse::{FuseMutationOptions, FuseOptions, FuseRemoveOptions};
-        let expected = self.entry.stat.revision.clone().ok_or("ENOTSUP: output revision unavailable")?;
-        crate::vfs::fuse_runtime::run_fuse_future(self.fs.unlink(self.target.parent, &self.target.name, &FuseRemoveOptions {
-            expected: Some(expected),
-            mutation: FuseMutationOptions {
-                operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() },
-                ancestors: &self.target.ancestors, ..Default::default()
-            }, ..Default::default()
-        }))?;
+        let expected = self
+            .entry()
+            .stat
+            .revision
+            .clone()
+            .ok_or("ENOTSUP: output revision unavailable")?;
+        crate::vfs::fuse_runtime::run_fuse_future(self.fs.unlink(
+            self.target.parent,
+            &self.target.name,
+            &FuseRemoveOptions {
+                expected: Some(expected),
+                mutation: FuseMutationOptions {
+                    operation: FuseOptions {
+                        cancel: Some(&budget.cancel_token),
+                        ..Default::default()
+                    },
+                    ancestors: &self.target.ancestors,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        ))?;
         Ok(())
     }
 }
@@ -14253,14 +14273,68 @@ fn publish_split_piece<'a>(
         if entry.stat.metadata.mode & 0o170000 != 0o100000 {
             return Err("output is not a regular file".into());
         }
-        for (other, message) in input.into_iter().filter_map(|s| s.entry.as_ref()).map(|e| (e, "would overwrite input; aborting"))
-            .chain(previous.iter().map(|p| (&p.entry, "output aliases an earlier output; aborting"))) {
+        for (other, message) in input
+            .into_iter()
+            .filter_map(|s| s.entry.as_ref())
+            .map(|e| (e, "would overwrite input; aborting"))
+            .chain(
+                previous
+                    .iter()
+                    .map(|p| (p.entry(), "output aliases an earlier output; aborting")),
+            )
+        {
             match fs.same_inode(entry.ino, other.ino, &resolution.operation)? {
                 Some(false) => {}
                 Some(true) => return Err(message.into()),
                 None => return Err("cannot establish distinct output identity".into()),
             }
         }
+    }
+    budget.add_output_bytes(bytes.len())?;
+    // Ordinary split retains the actual output inode. csplit also needs a
+    // publication receipt for conditional removal after a later piece fails.
+    if follow && !fs.getattr(target.parent, None, &resolution.operation)?.atomic_publication {
+        use crate::vfs::fuse::{FuseAccess, FuseAttributes, FuseCreateFlag, FuseCreateOptions, FuseOpenOptions, FuseReleaseOptions, FuseSetattrOptions, FuseWriteOperation};
+        let operation = &resolution.operation;
+        let mutation = FuseMutationOptions { operation: operation.clone(), ..Default::default() };
+        let (published, fh) = if let Some(entry) = &target.entry {
+            let fh = run_fuse_future(fs.open(entry.ino, &FuseOpenOptions {
+                access: FuseAccess::Write, synchronization: None, special: None, write_operation: Some(FuseWriteOperation::Write),
+            }, &mutation))?;
+            (None, fh)
+        } else {
+            let created = run_fuse_future(fs.create(target.parent, &target.name, &FuseCreateOptions {
+                flag: FuseCreateFlag::WriteExclusive, access: FuseAccess::Write, mode,
+                write_operation: Some(FuseWriteOperation::Write),
+                mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() },
+                ..Default::default()
+            }))?;
+            (Some(created.entry), created.fh)
+        };
+        let piece = SplitPiece { fs, target, published };
+        let ino = piece.entry().ino;
+        let written = (|| {
+            if piece.published.is_none() {
+                run_fuse_future(fs.setattr(ino, &FuseAttributes { size: Some(0), ..Default::default() }, Some(fh), &FuseSetattrOptions {
+                    mutation: FuseMutationOptions { operation: operation.clone(), ..Default::default() }, ..Default::default()
+                }))?;
+            }
+            let mut offset = 0;
+            while offset < bytes.len() {
+                budget.tick_fs_op()?;
+                let chunk = &bytes[offset..bytes.len().min(offset.saturating_add(65536))];
+                let count = fs.write(ino, fh, offset as u64, chunk, &mutation)?;
+                if count == 0 || count > chunk.len() { return Err("EIO: invalid split output write count".to_owned()); }
+                offset += count;
+            }
+            fs.flush(ino, fh, operation)
+        })();
+        let released = fs.release(ino, fh, &FuseReleaseOptions { discard: written.is_err() });
+        return match (written, released) {
+            (Err(e), Err(cleanup)) => Err(format!("{e}; file cleanup failed: {cleanup}")),
+            (Err(e), _) | (_, Err(e)) => Err(e),
+            (Ok(()), Ok(())) => Ok(piece),
+        };
     }
     let expected = target.expected_revision()?;
     let guards = input.map(|p| p.entry_binding()).transpose()?;
@@ -14275,9 +14349,17 @@ fn publish_split_piece<'a>(
         preserve_identity: target.entry.is_some(),
         ..Default::default()
     };
-    budget.add_output_bytes(bytes.len())?;
-    let published = run_fuse_future(fs.publish(target.parent, &target.name, Box::new(super::FuseBytesSource::new(bytes)), &options))?;
-    Ok(SplitPiece { fs, target, entry: published.entry })
+    let published = run_fuse_future(fs.publish(
+        target.parent,
+        &target.name,
+        Box::new(super::FuseBytesSource::new(bytes)),
+        &options,
+    ))?;
+    Ok(SplitPiece {
+        fs,
+        target,
+        published: Some(published.entry),
+    })
 }
 
 fn read_split_input<'a>(
@@ -14292,7 +14374,7 @@ fn read_split_input<'a>(
     if entry.stat.metadata.mode & 0o170000 != 0o100000 {
         return Err("input is not a regular file".into());
     }
-    let bytes = super::read_observed_file(fs, budget, entry, &resolution.operation)?;
+    let bytes = super::read_retained_file(fs, budget, entry, &resolution.operation, entry.stat.revision.as_ref())?;
     Ok((target, bytes))
 }
 
@@ -23781,13 +23863,11 @@ fn cmd_truncate(
                 Err(e) => return Err(format!("cannot open {label} for writing: {}", file_error_reason(&e))),
             };
             let operation = &options.operation;
-            let stat = Some(&file.path.entry.stat.metadata);
-            let base = ref_len.unwrap_or_else(|| stat.as_ref().map_or(0, |s| s.size as u64));
+            let stat = &file.path.entry.stat.metadata;
+            let base = ref_len.unwrap_or(stat.size as u64);
             let mut size = if has_size { delta } else { base };
             if io_blocks {
-                let block = stat
-                    .as_ref()
-                    .and_then(|s| s.io_block_size.or(s.preferred_io_block_size))
+                let block = stat.io_block_size.or(stat.preferred_io_block_size)
                     .filter(|b| *b > 0)
                     .ok_or_else(|| {
                         format!("cannot get the I/O block size of {label}: Operation not supported")

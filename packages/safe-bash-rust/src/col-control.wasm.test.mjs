@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -5,7 +6,7 @@ const cases = [["-bx", "a\nb\u001b\u0007c\n", "ac\nb\n"], ["-bfx", "a\u001b\bb\n
 for(const runtime of ["TypeScript","Rust"]) test(`${runtime} col native escape-control motions`,async()=>{
  let shell;
  if(runtime==="Rust") shell=new RustWasmBash({cwd:"/",forceNative:true});
- else {const {Shell,agentCommands,createMemoryFileSystem}=await import("@poe-platform/safe-bash");shell=new Shell({fs:createMemoryFileSystem().fuse}).use(agentCommands());}
+ else {const { Shell, agentCommands }=await import("@poe-platform/safe-bash");shell=new Shell({fs:createMemoryFuseFileSystem()}).use(agentCommands());}
  try {
   for(const [flags,input,expected] of cases) {
    const result=await shell.exec(`col ${flags}`,{stdin:input});

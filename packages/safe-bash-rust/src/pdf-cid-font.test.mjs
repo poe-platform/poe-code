@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -14,10 +15,10 @@ test("Wasm Identity-H CID fonts match TypeScript and preserve outputs on errors"
       const outputs = new Map();
       for (const {name, update, expected, same} of cases) {
         const bytes = Buffer.concat([input, Buffer.from(update)]);
-        await bash.fs.writeFile("/input.pdf", bytes);
-        await bash.fs.writeFile("/page.png", Buffer.from("existing"));
+        await writeFuseFile(bash.fs, "/input.pdf", bytes);
+        await writeFuseFile(bash.fs, "/page.png", Buffer.from("existing"));
         const result = await bash.exec(`${command} -png -r 72 -singlefile /input.pdf /page`);
-        const output = await bash.fs.readFile("/page.png");
+        const output = await readFuseFile(bash.fs, "/page.png");
         if (expected === "error") {
           assert.notEqual(result.exitCode, 0, `${command} ${name}`);
           assert.equal(Buffer.from(output).toString(), "existing");

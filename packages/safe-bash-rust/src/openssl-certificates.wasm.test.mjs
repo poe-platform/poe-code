@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {createPrivateKey, createPublicKey, generateKeyPairSync, X509Certificate} from "node:crypto";
 import {execFileSync} from "node:child_process";
@@ -11,7 +12,7 @@ test("native OpenSSL issues an independently verifiable certificate with the sup
   try {
     const result = await shell.exec("openssl req -new -x509 -key /key -subj /CN=rust.example/O=Test -days 2 -out /certificate");
     assert.equal(result.exitCode, 0, result.stderr);
-    const certificate = new X509Certificate(await shell.fs.readFile("/certificate"));
+    const certificate = new X509Certificate(await readFuseFile(shell.fs, "/certificate"));
     assert.equal(certificate.subject, "CN=rust.example\nO=Test");
     assert.equal(certificate.issuer, certificate.subject);
     assert.equal(certificate.verify(pair.publicKey), true);
@@ -48,7 +49,7 @@ test("native OpenSSL rejects malformed certificate bytes without replacing outpu
   try {
     const result = await shell.exec("openssl x509 -inform DER -in /invalid -out /output");
     assert.equal(result.exitCode, 1);
-    assert.equal(shell.readText("/output"), "preserve");
+    assert.equal(Buffer.from(await readFuseFile(shell.fs, "/output")).toString(), "preserve");
   } finally { await shell.dispose(); }
 });
 
@@ -62,21 +63,21 @@ for (const algorithm of ["rsa", "prime256v1", "secp384r1", "secp521r1", "ed25519
       for (const digest of ["sha1", "sha256", "sha384", "sha512"]) {
         const generated = await shell.exec(`openssl req -new -x509 -key /key -subj /CN=signatures -${digest} -out /certificate`);
         assert.equal(generated.exitCode, 0, generated.stderr);
-        const certificate = new X509Certificate(await shell.fs.readFile("/certificate"));
+        const certificate = new X509Certificate(await readFuseFile(shell.fs, "/certificate"));
         assert.equal(certificate.verify(pair.publicKey), true);
         assert.equal(certificate.checkPrivateKey(pair.privateKey), true);
       }
       const request = await shell.exec("openssl req -new -key /key -subj /CN=request -out /request");
       assert.equal(request.exitCode, 0, request.stderr);
-      const bytes = await shell.fs.readFile("/request");
+      const bytes = await readFuseFile(shell.fs, "/request");
       execFileSync("openssl", ["req", "-verify", "-noout"], {input: bytes, stdio: ["pipe", "pipe", "pipe"]});
       const publicKey = execFileSync("openssl", ["req", "-pubkey", "-noout"], {input: bytes});
       assert.deepEqual(createPublicKey(publicKey).export({type: "spki", format: "der"}), pair.publicKey.export({type: "spki", format: "der"}));
       assert.equal((await shell.exec("openssl req -in /request -verify -noout")).exitCode, 0);
       assert.equal((await shell.exec("openssl req -in /request -outform DER -out /der")).exitCode, 0);
-      const altered = await shell.fs.readFile("/der");
+      const altered = await readFuseFile(shell.fs, "/der");
       altered[altered.length - 1] ^= 1;
-      await shell.fs.writeFile("/altered", altered);
+      await writeFuseFile(shell.fs, "/altered", altered);
       const rejected = await shell.exec("openssl req -inform DER -in /altered -verify -noout");
       assert.equal(rejected.exitCode, 1);
       assert.match(rejected.stderr, /failure/);
@@ -93,15 +94,15 @@ test("native certificate key generation and supported extensions interoperate", 
     for (const algorithm of ["rsa:1024", "ec:prime256v1", "ec:secp384r1", "ec:secp521r1", "ed25519"]) {
       const result = await shell.exec(`openssl req -new -x509 -newkey ${algorithm} -keyout /key -out /cert -subj /CN=ca.example/O=Test -days 2 -addext basicConstraints=critical,CA:TRUE,pathlen:256 -addext subjectAltName=DNS:ca.example,IP:127.0.0.1,IP:::1,email:user@example.com,URI:https://example.com,RID:1.2.3.4 -addext keyUsage=critical,digitalSignature,keyCertSign -addext extendedKeyUsage=serverAuth,clientAuth -addext subjectKeyIdentifier=hash`);
       assert.equal(result.exitCode, 0, result.stderr);
-      const certificate = new X509Certificate(await shell.fs.readFile("/cert"));
+      const certificate = new X509Certificate(await readFuseFile(shell.fs, "/cert"));
       assert.equal(certificate.ca, true);
       assert.match(certificate.subjectAltName, /DNS:ca.example/);
-      assert.equal(certificate.checkPrivateKey(createPrivateKey(shell.readText("/key"))), true);
+      assert.equal(certificate.checkPrivateKey(createPrivateKey(Buffer.from(await readFuseFile(shell.fs, "/key")).toString())), true);
       assert.deepEqual(certificate.keyUsage, ["1.3.6.1.5.5.7.3.1", "1.3.6.1.5.5.7.3.2"]);
       const inspection = await shell.exec("openssl x509 -in /cert -noout -ext subjectAltName,basicConstraints,keyUsage,extendedKeyUsage,subjectKeyIdentifier");
       assert.equal(inspection.exitCode, 0, inspection.stderr);
       for (const value of ["DNS: ca.example", "IP: 127.0.0.1", "Path Length: 256", "digitalSignature", "server authentication", "Subject Key Identifier"]) assert.ok(inspection.stdout.includes(value), value);
-      const bytes = await shell.fs.readFile("/cert");
+      const bytes = await readFuseFile(shell.fs, "/cert");
       const constraints = execFileSync("openssl", ["x509", "-noout", "-ext", "basicConstraints"], {input: bytes, encoding: "utf8"});
       assert.match(constraints, /pathlen:256/);
       const identifier = execFileSync("openssl", ["x509", "-noout", "-ext", "subjectKeyIdentifier"], {input: bytes, encoding: "utf8"}).trim().split("\n").at(-1).trim().replaceAll(":", "");
@@ -117,12 +118,12 @@ test("native certificate failures preserve both certificate and private-key outp
     for (const options of ["-key /invalid", "-newkey ec:prime256v1 -addext subjectAltName=IP:invalid", "-newkey ec:prime256v1 -outform INVALID"]) {
       const result = await shell.exec(`openssl req -new -x509 ${options} -subj /CN=test -keyout /key -out /cert`);
       assert.equal(result.exitCode, 1);
-      assert.equal(shell.readText("/key"), "preserve key");
-      assert.equal(shell.readText("/cert"), "preserve certificate");
+      assert.equal(Buffer.from(await readFuseFile(shell.fs, "/key")).toString(), "preserve key");
+      assert.equal(Buffer.from(await readFuseFile(shell.fs, "/cert")).toString(), "preserve certificate");
     }
     t.mock.method(globalThis.crypto, "getRandomValues", () => { throw new Error("entropy unavailable"); });
     assert.equal((await shell.exec("openssl req -new -x509 -newkey ec:prime256v1 -subj /CN=test -keyout /key -out /cert")).exitCode, 1);
-    assert.equal(shell.readText("/key"), "preserve key");
-    assert.equal(shell.readText("/cert"), "preserve certificate");
+    assert.equal(Buffer.from(await readFuseFile(shell.fs, "/key")).toString(), "preserve key");
+    assert.equal(Buffer.from(await readFuseFile(shell.fs, "/cert")).toString(), "preserve certificate");
   } finally { await shell.dispose(); }
 });

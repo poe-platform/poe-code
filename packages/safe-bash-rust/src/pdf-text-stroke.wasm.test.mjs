@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRustWasmBash } from "./index.js";
@@ -34,10 +35,10 @@ test("PDF text strokes match TypeScript colors, transforms and stroke state in W
         const args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"];
         const expectedResult = await run(args, files);
         assert.equal(expectedResult.exitCode, 0, expectedResult.stderr);
-        await bash.fs.writeFile("/input.pdf", input);
+        await writeFuseFile(bash.fs, "/input.pdf", input);
         const result = await bash.exec(`${command} ${args.join(" ")}`);
         assert.equal(result.exitCode, 0, result.stderr);
-        const expected = decodePng(files.get("/page.png")), actual = decodePng(await bash.fs.readFile("/page.png"));
+        const expected = decodePng(files.get("/page.png")), actual = decodePng(await readFuseFile(bash.fs, "/page.png"));
         assert.deepEqual([actual.width, actual.height], [100, 100]);
         // Edge coverage differs between rasterizers; compare colored areas and
         // locations while allowing antialiasing within one pixel of a contour.
@@ -77,8 +78,8 @@ test("PDF text geometry and malformed input failures preserve output in TypeScri
       for (const [command, run] of [["pdftoppm", runPdftoppmCli], ["pdftocairo", runPdftocairoCli]]) {
         for (const existing of [false, true]) {
           const files = new Map([["/input.pdf", input]]), sentinel = new TextEncoder().encode("existing output");
-          await bash.fs.writeFile("/input.pdf", input);
-          if (existing) { files.set("/page.png", sentinel); await bash.fs.writeFile("/page.png", sentinel); }
+          await writeFuseFile(bash.fs, "/input.pdf", input);
+          if (existing) { files.set("/page.png", sentinel); await writeFuseFile(bash.fs, "/page.png", sentinel); }
           const args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"];
           if (input.length < 100) assert.notEqual((await run(args, files)).exitCode, 0);
           else await assert.rejects(run(args, files), { code: "E_LIMIT" });
@@ -86,7 +87,7 @@ test("PDF text geometry and malformed input failures preserve output in TypeScri
           assert.notEqual(wasm.exitCode, 0);
           if (existing) {
             assert.deepEqual(files.get("/page.png"), sentinel);
-            assert.deepEqual(await bash.fs.readFile("/page.png"), sentinel);
+            assert.deepEqual(await readFuseFile(bash.fs, "/page.png"), sentinel);
           } else {
             assert.equal(files.has("/page.png"), false);
             assert.equal((await bash.exec("test -e /page.png")).exitCode, 1);
@@ -125,10 +126,10 @@ test("PDF text clipping unions glyphs at ET and preserves graphics state in Type
         const input = pdf(stream), files = new Map([["/input.pdf", input]]);
         const args = ["-png", "-r", "72", "-singlefile", "/input.pdf", "/page"];
         assert.equal((await run(args, files)).exitCode, 0);
-        await bash.fs.writeFile("/input.pdf", input);
+        await writeFuseFile(bash.fs, "/input.pdf", input);
         const result = await bash.exec(`${command} ${args.join(" ")}`);
         assert.equal(result.exitCode, 0, result.stderr);
-        const expected = decodePng(files.get("/page.png")), actual = decodePng(await bash.fs.readFile("/page.png"));
+        const expected = decodePng(files.get("/page.png")), actual = decodePng(await readFuseFile(bash.fs, "/page.png"));
         let mismatch = 0, red = 0;
         for (let i = 0; i < actual.data.length; i += 4) {
           const a = actual.data[i] > 180 && actual.data[i + 1] < 100;

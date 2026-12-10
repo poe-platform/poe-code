@@ -1,9 +1,11 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 import {PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, extractDocumentImages} from "@poe-code/pdf-ast";
 import {Jbig2Image} from "../../pdf-ast/src/vendor/pdfjs-image-decoders.mjs";
-import {Shell, agentCommands, createMemoryFileSystem} from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import {RustWasmBash} from "./index.js";
 
 const fixture = name => new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
@@ -123,25 +125,25 @@ function document(data, globals, raw, inverted, chained, width = 64, height = 32
 
 for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
   test(`${runtime} JBIG2 raster and decoded extraction: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
-    const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
-      await fs.mkdir("/scratch", {recursive: true});
+      await mkdirFusePath(fs, "/scratch", {recursive: true});
       const chunks = [entry.globals, entry.data].filter(Boolean).map(data => ({data, start: 0, end: data.length}));
       const black = new Jbig2Image().parseChunks(chunks);
       assert.ok(black.some(value => value !== 0), "fixture contains ink");
       const raw = Uint8Array.from(black, value => value ^ 255);
       for (const inverted of [false, true]) for (const chained of [false, true]) {
-        await fs.writeFile("/in.pdf", document(entry.data, entry.globals, false, inverted, chained, entry.width, entry.height, entry.stencil));
-        await fs.writeFile("/raw.pdf", document(raw, undefined, true, inverted, false, entry.width, entry.height, entry.stencil));
+        await writeFuseFile(fs, "/in.pdf", document(entry.data, entry.globals, false, inverted, chained, entry.width, entry.height, entry.stencil));
+        await writeFuseFile(fs, "/raw.pdf", document(raw, undefined, true, inverted, false, entry.width, entry.height, entry.stencil));
         for (const command of ["pdftoppm -png -singlefile -r 72", "pdftocairo -png -singlefile -r 72", "pdfimages -png", "pdfimages"]) {
           for (const input of ["in", "raw"]) {
             const result = await shell.exec(`TMPDIR=/scratch ${command} /${input}.pdf /${input}`);
             assert.equal(result.exitCode, 0, result.stderr);
           }
           const suffix = command === "pdfimages" ? "-000.pbm" : command.startsWith("pdfimages") ? "-000.png" : ".png";
-          assert.deepEqual(Buffer.from(await fs.readFile(`/in${suffix}`)), Buffer.from(await fs.readFile(`/raw${suffix}`)), `${command}, inverted=${inverted}, chained=${chained}`);
+          assert.deepEqual(Buffer.from(await readFuseFile(fs, `/in${suffix}`)), Buffer.from(await readFuseFile(fs, `/raw${suffix}`)), `${command}, inverted=${inverted}, chained=${chained}`);
         }
       }
       if (runtime === "Rust") {assert.equal(shell.forceNative, true); assert.equal(shell._companion, null);}
@@ -150,26 +152,26 @@ for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
 }
 
 for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} JBIG2 failures preserve existing output`, {skip: !WebAssembly.Suspending}, async () => {
-  const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-  const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+  const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+  const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
   const fs = memory ?? shell.fs, sentinel = new TextEncoder().encode("keep output");
   try {
-    await fs.mkdir("/scratch", {recursive: true});
+    await mkdirFusePath(fs, "/scratch", {recursive: true});
     const truncated = cases[0].data.slice(0, 20), forward = cases[0].data.slice(); forward[60] = 3;
     for (const data of [truncated, forward]) {
-      await fs.writeFile("/in.pdf", document(data, undefined, false, false, false));
+      await writeFuseFile(fs, "/in.pdf", document(data, undefined, false, false, false));
       for (const command of ["pdftoppm -png -singlefile -r 72", "pdftocairo -png -singlefile -r 72", "pdfimages -png"]) {
         const destination = command.startsWith("pdfimages") ? "/out-000.png" : "/out.png";
-        await fs.writeFile(destination, sentinel);
+        await writeFuseFile(fs, destination, sentinel);
         const result = await shell.exec(`TMPDIR=/scratch ${command} /in.pdf /out`);
         assert.notEqual(result.exitCode, 0, `${command} rejected malformed image`);
-        assert.deepEqual(await fs.readFile(destination), sentinel);
+        assert.deepEqual(await readFuseFile(fs, destination), sentinel);
       }
     }
-    await fs.writeFile("/in.pdf", document(cases[0].data, undefined, false, false, false));
-    await fs.writeFile("/out.png", sentinel);
+    await writeFuseFile(fs, "/in.pdf", document(cases[0].data, undefined, false, false, false));
+    await writeFuseFile(fs, "/out.png", sentinel);
     await assert.rejects(shell.exec("TMPDIR=/scratch pdftoppm -png -singlefile -r 72 /in.pdf /out", {limits: {maxOutputBytes: 1}}), {name: "ShellLimitError", limit: "maxOutputBytes"});
-    assert.deepEqual(await fs.readFile("/out.png"), sentinel);
+    assert.deepEqual(await readFuseFile(fs, "/out.png"), sentinel);
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

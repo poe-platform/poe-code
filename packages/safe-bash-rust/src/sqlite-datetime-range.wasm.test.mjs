@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
@@ -8,8 +9,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite date range
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true, limits: {maxCpuMs: 1000}});
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem().fuse, limits: {maxCpuMs: 1000}}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFuseFileSystem(), limits: {maxCpuMs: 1000}}).use(agentCommands());
   }
   try {
     for (const item of cases) {

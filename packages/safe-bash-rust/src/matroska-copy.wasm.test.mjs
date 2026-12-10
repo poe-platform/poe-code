@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -36,12 +37,12 @@ for (const [index, item] of cases.entries()) {
         }
         if (item.head) {
           const head = Buffer.from(item.head, "hex");
-          assert.notEqual(Buffer.from(shell.readFile("/output.webm")).indexOf(head), -1);
+          assert.notEqual(Buffer.from(await readFuseFile(shell.fs, "/output.webm")).indexOf(head), -1);
           await execute(`ffmpeg -y ${seek} -i /input.webm -t 0.1 -c copy /output.mp4`);
           await execute("ffmpeg -y -i /output.mp4 -c copy /roundtrip.webm");
-          assert.notEqual(Buffer.from(shell.readFile("/roundtrip.webm")).indexOf(head), -1);
+          assert.notEqual(Buffer.from(await readFuseFile(shell.fs, "/roundtrip.webm")).indexOf(head), -1);
         }
-        assert.deepEqual(Buffer.from(shell.readFile("/input.webm")), input);
+        assert.deepEqual(Buffer.from(await readFuseFile(shell.fs, "/input.webm")), input);
       }
       assert.equal(shell._companion, null);
     } finally {

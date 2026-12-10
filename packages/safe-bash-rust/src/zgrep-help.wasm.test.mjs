@@ -1,11 +1,12 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
 test("zgrep help agrees between TypeScript and native Rust", async () => {
   const rust = new RustWasmBash({cwd: "/", forceNative: true});
-  const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-  const ts = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+  const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+  const ts = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   try {
     let expected;
     for (const shell of [ts, rust]) {

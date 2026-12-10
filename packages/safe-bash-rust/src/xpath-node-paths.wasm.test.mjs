@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -15,9 +16,9 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [query, expected] of [
   ["count(//a/@n[last()]/..)", "2\n"],
 ]) {
   test(`${runtime}: XPath node traversal ${query}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    const fs = createMemoryFileSystem();
-    const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands()) : new RustWasmBash({fs, forceNative: true});
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const fs = createMemoryFuseFileSystem();
+    const shell = runtime === "TypeScript" ? new Shell({fs: fs}).use(agentCommands()) : new RustWasmBash({fs, forceNative: true});
     try {
       const result = await shell.exec(`xmllint --xpath '${query}' -`, {stdin: xml});
       assert.equal(result.exitCode, 0, result.stderr);

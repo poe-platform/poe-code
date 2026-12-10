@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -5,9 +6,9 @@ import {RustWasmBash} from "./index.js";
 for (const runtime of ["TypeScript", "Rust"]) {
   for (const input of ['"a\\"b"\n', '"first\nsecond"', "'first\nsecond'", '"unfinished', "'unfinished"]) {
     test(`${runtime} xargs rejects malformed quoting ${JSON.stringify(input)}`, {skip: !WebAssembly.Suspending}, async () => {
-      const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-      const fs = createMemoryFileSystem();
-      const shell = runtime === "TypeScript" ? new Shell({fs: fs.fuse}).use(agentCommands())
+      const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+      const fs = createMemoryFuseFileSystem();
+      const shell = runtime === "TypeScript" ? new Shell({fs: fs}).use(agentCommands())
         : new RustWasmBash({fs, cwd: "/", forceNative: true});
       let calls = 0;
       shell.use({name: "xargs-observer", setup(host) {

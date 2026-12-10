@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -11,7 +12,7 @@ for (const fixture of fixtures) test(`pdfinfo metadata handling matches JavaScri
     const result = await shell.exec("pdfinfo " + fixture.args.join(" "));
     assert.deepEqual([result.exitCode, result.stderr, Buffer.from(result.stdoutBytes)],
       [fixture.status, fixture.stderr, Buffer.from(fixture.stdout, "base64")]);
-    assert.deepEqual(await shell.fs.readFile("/in.pdf"), new Uint8Array(bytes));
+    assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
     if (fixture.args.length === 2 && fixture.args[0] === "-meta") {
       if (fixture.commandError) {
         const later = await shell.exec("\n\npdfinfo -meta in.pdf");

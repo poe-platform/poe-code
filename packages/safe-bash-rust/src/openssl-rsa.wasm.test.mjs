@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify} from "node:crypto";
 import test from "node:test";
@@ -13,14 +14,14 @@ test("native OpenSSL generates fresh interoperable RSA keys through genpkey and 
     for (const command of ["openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:1024 -out /private", "openssl genrsa -out /private 1024"]) {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 0, result.stderr);
-      const bytes = Buffer.from(await shell.fs.readFile("/private"));
+      const bytes = Buffer.from(await readFuseFile(shell.fs, "/private"));
       const key = createPrivateKey(bytes);
       assert.equal(key.asymmetricKeyType, "rsa");
       assert.equal(key.asymmetricKeyDetails.modulusLength, 1024);
       keys.push(key.export({format: "der", type: "pkcs8"}));
       const exported = await shell.exec("openssl pkey -in /private -pubout -outform DER -out /public");
       assert.equal(exported.exitCode, 0, exported.stderr);
-      assert.deepEqual(Buffer.from(await shell.fs.readFile("/public")), createPublicKey(key).export({format: "der", type: "spki"}));
+      assert.deepEqual(Buffer.from(await readFuseFile(shell.fs, "/public")), createPublicKey(key).export({format: "der", type: "spki"}));
     }
     assert.notDeepEqual(keys[0], keys[1]);
     assert.equal(shell._companion, null);
@@ -33,13 +34,13 @@ test("native OpenSSL imports PKCS1, PKCS8 and SPKI RSA keys in PEM and DER", asy
     for (const [key, type, flags] of [[privateKey, "pkcs1", ""], [privateKey, "pkcs8", ""], [publicKey, "pkcs1", "-pubin"], [publicKey, "spki", "-pubin"]]) {
       for (const format of ["PEM", "DER"]) {
         const input = key.export({format: format.toLowerCase(), type});
-        await shell.fs.writeFile("/input", typeof input === "string" ? new TextEncoder().encode(input) : input);
+        await writeFuseFile(shell.fs, "/input", typeof input === "string" ? new TextEncoder().encode(input) : input);
         const result = await shell.exec(`openssl pkey ${flags} -inform ${format} -in /input -pubout -outform DER -out /output`);
         assert.equal(result.exitCode, 0, result.stderr);
-        assert.deepEqual(Buffer.from(await shell.fs.readFile("/output")), publicKey.export({format: "der", type: "spki"}));
+        assert.deepEqual(Buffer.from(await readFuseFile(shell.fs, "/output")), publicKey.export({format: "der", type: "spki"}));
       }
     }
-    await shell.fs.writeFile("/input", new TextEncoder().encode(privateKey.export({format: "pem", type: "pkcs8"})));
+    await writeFuseFile(shell.fs, "/input", new TextEncoder().encode(privateKey.export({format: "pem", type: "pkcs8"})));
     const modulus = await shell.exec("openssl rsa -in /input -modulus -noout");
     assert.equal(modulus.exitCode, 0, modulus.stderr);
     assert.equal(modulus.stdout, `Modulus=${Buffer.from(publicKey.export({format: "jwk"}).n, "base64url").toString("hex").toUpperCase()}\n`);
@@ -55,7 +56,7 @@ test("native OpenSSL RSA signatures interoperate with independent signing and ve
   }});
   try {
     for (const algorithm of ["md5", "sha1", "sha256", "sha384", "sha512"]) {
-      await shell.fs.writeFile("/external-signature", sign(algorithm, message, privateKey));
+      await writeFuseFile(shell.fs, "/external-signature", sign(algorithm, message, privateKey));
       const signCommands = [`openssl dgst -${algorithm} -sign /private -out /signature /message`];
       const verifyCommands = [`openssl dgst -${algorithm} -verify /public -signature /external-signature /message`];
       if (algorithm !== "md5") {
@@ -65,7 +66,7 @@ test("native OpenSSL RSA signatures interoperate with independent signing and ve
       for (const command of signCommands) {
         const result = await shell.exec(command);
         assert.equal(result.exitCode, 0, result.stderr);
-        const signature = Buffer.from(await shell.fs.readFile("/signature"));
+        const signature = Buffer.from(await readFuseFile(shell.fs, "/signature"));
         assert.equal(signature.length, 128);
         assert.ok(verify(algorithm, message, publicKey, signature));
       }
@@ -74,12 +75,12 @@ test("native OpenSSL RSA signatures interoperate with independent signing and ve
         assert.equal(result.exitCode, 0, result.stderr);
       }
     }
-    await shell.fs.writeFile("/external-signature", sign("sha256", message, privateKey));
+    await writeFuseFile(shell.fs, "/external-signature", sign("sha256", message, privateKey));
     const other = generateKeyPairSync("rsa", {modulusLength: 1024}).publicKey;
-    await shell.fs.writeFile("/other", new TextEncoder().encode(other.export({format: "pem", type: "spki"})));
+    await writeFuseFile(shell.fs, "/other", new TextEncoder().encode(other.export({format: "pem", type: "spki"})));
     const wrongKey = await shell.exec("openssl dgst -sha256 -verify /other -signature /external-signature /message");
     assert.equal(wrongKey.exitCode, 1);
-    await shell.fs.writeFile("/message", new TextEncoder().encode("altered message"));
+    await writeFuseFile(shell.fs, "/message", new TextEncoder().encode("altered message"));
     const altered = await shell.exec("openssl dgst -sha256 -verify /public -signature /external-signature /message");
     assert.equal(altered.exitCode, 1);
     assert.equal(shell._companion, null);
@@ -100,7 +101,7 @@ test("native OpenSSL RSA key generation and signing fail closed when host entrop
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, /entropy/);
-      assert.equal(shell.readText("/output"), "preserve");
+      assert.equal(Buffer.from(await readFuseFile(shell.fs, "/output")).toString(), "preserve");
     }
   } finally { await shell.dispose(); }
 });
@@ -120,10 +121,10 @@ test("native OpenSSL rejects malformed, oversized and incompatible RSA keys befo
   }});
   try {
     for (const [bytes, flags] of [[encoded.subarray(0, -1), ""], [corrupted, ""], [oversized.export({format: "der", type: "spki"}), "-pubin"]]) {
-      await shell.fs.writeFile("/invalid", bytes);
+      await writeFuseFile(shell.fs, "/invalid", bytes);
       const result = await shell.exec(`openssl pkey ${flags} -inform DER -in /invalid -out /output`);
       assert.equal(result.exitCode, 1);
-      assert.equal(shell.readText("/output"), "preserve");
+      assert.equal(Buffer.from(await readFuseFile(shell.fs, "/output")).toString(), "preserve");
     }
     for (const command of [
       "openssl dgst -sha256 -sign /public -out /output /message",
@@ -132,7 +133,7 @@ test("native OpenSSL rejects malformed, oversized and incompatible RSA keys befo
     ]) {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 1);
-      assert.equal(shell.readText("/output"), "preserve");
+      assert.equal(Buffer.from(await readFuseFile(shell.fs, "/output")).toString(), "preserve");
     }
   } finally { await shell.dispose(); }
 });

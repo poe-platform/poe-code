@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -105,12 +107,12 @@ const cases = [
 ];
 for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
   test(`${runtime} local set options: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell,createMemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-    const fs=createMemoryFileSystem();
-    await fs.mkdir("/work/real/child",{recursive:true});
-    await fs.symlink("/work/real/child","/work/link");
-    await fs.writeFile("/work/script.sh",new TextEncoder().encode('cd ..; printf "%s" "${PWD##*/}"'));
-    const shell=runtime === "TypeScript" ? new Shell({fs: fs.fuse,cwd:"/work"}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/work",forceNative:true});
+    const { Shell, agentCommands }=await import("@poe-platform/safe-bash");
+    const fs=createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work/real/child",{recursive:true});
+    await symlinkFusePath(fs, "/work/real/child","/work/link");
+    await writeFuseFile(fs, "/work/script.sh",new TextEncoder().encode('cd ..; printf "%s" "${PWD##*/}"'));
+    const shell=runtime === "TypeScript" ? new Shell({fs: fs,cwd:"/work"}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/work",forceNative:true});
     try {
       const r=await shell.exec(entry.source,{env:{LC_ALL:"C"}});
       assert.deepEqual([r.stdout,r.stderr,r.exitCode],[entry.stdout,entry.stderr,entry.exitCode]);

@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -14,10 +15,10 @@ test("Wasm Indexed images match reference pixels and native output, rejecting in
   try {
     for (const file of readdirSync(fixtures).filter(name => name.endsWith(".pdf"))) {
       for (const command of ["pdftoppm", "pdftocairo"]) {
-        await bash.fs.writeFile("/input.pdf", readFileSync(new URL(file, fixtures)));
-        await bash.fs.writeFile("/page.png", Buffer.from("existing"));
+        await writeFuseFile(bash.fs, "/input.pdf", readFileSync(new URL(file, fixtures)));
+        await writeFuseFile(bash.fs, "/page.png", Buffer.from("existing"));
         const result = await bash.exec(`${command} -png -r 72 -singlefile /input.pdf /page`);
-        const bytes = await bash.fs.readFile("/page.png");
+        const bytes = await readFuseFile(bash.fs, "/page.png");
         if (file.startsWith("bad-")) {
           assert.notEqual(result.exitCode, 0, `${command} ${file}`);
           assert.equal(Buffer.from(bytes).toString(), "existing");
@@ -33,10 +34,10 @@ test("Wasm Indexed images match reference pixels and native output, rejecting in
           rgb.forEach((value, i) => assert.ok(Math.abs(png.data[at + i] - value) <= 2, `${command} ${row}: ${png.data.slice(at, at + 3)}`));
         }
         if (file === "interpolate.pdf") {
-          await bash.fs.writeFile("/input.pdf", readFileSync(new URL("rgb-interpolate.pdf", fixtures)));
+          await writeFuseFile(bash.fs, "/input.pdf", readFileSync(new URL("rgb-interpolate.pdf", fixtures)));
           const rgb = await bash.exec(`${command} -png -r 72 -singlefile /input.pdf /page`);
           assert.equal(rgb.exitCode, 0, rgb.stderr);
-          assert.deepEqual(bytes, await bash.fs.readFile("/page.png"));
+          assert.deepEqual(bytes, await readFuseFile(bash.fs, "/page.png"));
         }
       }
     }

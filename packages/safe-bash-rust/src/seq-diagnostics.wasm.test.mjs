@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import test from "node:test";
@@ -7,9 +8,9 @@ const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
 const captured = JSON.parse(await readFile(new URL("../../safe-bash/tests/commands/stream-format/evidence/seq-diagnostic-initial.json", import.meta.url), "utf8"));
 for (const runtime of ["TypeScript", "Rust"]) {
   test(`${runtime} seq rejects malformed formats and numeric suffixes`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+    const { Shell } = await import("@poe-platform/safe-bash");
     const {seqCommands} = await import("safe-bash-command-seq");
-    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse, cwd: "/"}).use(seqCommands())
+    const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFuseFileSystem(), cwd: "/"}).use(seqCommands())
       : new RustWasmBash({cwd: "/", forceNative: true});
     try {
       for (const {args, native} of captured.cases) {

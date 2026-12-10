@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -84,9 +85,9 @@ const cases = [
 ];
 for (const runtime of ["TypeScript", "Rust"]) for (const middleware of [false, true]) for (const entry of cases) {
   test(`${runtime} declared array IFS${middleware ? " through middleware" : ""}: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell,createMemoryFileSystem,agentCommands}=await import("@poe-platform/safe-bash");
-    const fs=createMemoryFileSystem();
-    const shell=runtime === "TypeScript" ? new Shell({fs: fs.fuse,cwd:"/"}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
+    const { Shell, agentCommands }=await import("@poe-platform/safe-bash");
+    const fs=createMemoryFuseFileSystem();
+    const shell=runtime === "TypeScript" ? new Shell({fs: fs,cwd:"/"}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/",forceNative:true});
     if (middleware) shell.use((_context,next) => next());
     try {
       const r=await shell.exec(entry.source,{env:{LC_ALL:"C"}});

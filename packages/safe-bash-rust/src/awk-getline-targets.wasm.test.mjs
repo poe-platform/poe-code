@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -19,9 +20,9 @@ const cases = [
 for (const runtime of ["TypeScript", "Rust"]) for (const [name, program, stdin, stdout] of cases) {
   for (const redirected of [false, true]) {
     test(`${runtime} awk ${name}, redirected=${redirected}`, {skip: !WebAssembly.Suspending}, async () => {
-      const {Shell, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
+      const { Shell } = await import("@poe-platform/safe-bash");
       const {awkCommands} = await import("safe-bash-command-awk");
-      const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFileSystem().fuse, cwd: "/"}).use(awkCommands())
+      const shell = runtime === "TypeScript" ? new Shell({fs: createMemoryFuseFileSystem(), cwd: "/"}).use(awkCommands())
         : new RustWasmBash({cwd: "/", forceNative: true});
       try {
         // Redirected reads do not advance NR/FNR. The action case uses its main record.

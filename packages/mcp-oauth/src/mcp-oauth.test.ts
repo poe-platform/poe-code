@@ -14,8 +14,7 @@ import crypto from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createFs } from "../testing/native.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { nodeFetch } from "tiny-http-mcp-server/testing";
-import { installInMemoryHttp } from "tiny-http-mcp-server/test-support";
+import { installInMemoryHttp, nodeFetch } from "tiny-oauth-test-server/test-support";
 import {
   createAuthStoreSessionStore,
   createDefaultOAuthClientProvider,

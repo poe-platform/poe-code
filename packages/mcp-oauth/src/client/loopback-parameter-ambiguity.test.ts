@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
-import { nodeFetch } from "tiny-http-mcp-server/testing";
-import { installInMemoryHttp } from "tiny-http-mcp-server/test-support";
+import { installInMemoryHttp, nodeFetch } from "tiny-oauth-test-server/test-support";
 import { createLoopbackAuthorizationSession, extractCodeFromInput } from "../index.js";
 
 installInMemoryHttp();

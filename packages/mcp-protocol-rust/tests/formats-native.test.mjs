@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isBase64, isValidUri } from "../dist/index.js";
-import { isBase64 as referenceBase64 } from "../../tiny-stdio-mcp-server/dist/base64.js";
-import { isValidUri as referenceUri } from "../../tiny-stdio-mcp-server/dist/uri.js";
+const { isBase64: referenceBase64 } = await import(new URL("./base64.js", import.meta.resolve("tiny-stdio-mcp-server")));
+const { isValidUri: referenceUri } = await import(new URL("./uri.js", import.meta.resolve("tiny-stdio-mcp-server")));
 
 test("native canonical base64 matches Node decoding including all unused-bit combinations", () => {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

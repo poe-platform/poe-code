@@ -1,8 +1,7 @@
 import http from "node:http";
 import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
-import { nodeFetch } from "tiny-http-mcp-server/testing";
-import { installInMemoryHttp } from "tiny-http-mcp-server/test-support";
+import { installInMemoryHttp, nodeFetch } from "tiny-oauth-test-server/test-support";
 import { createLoopbackAuthorizationSession } from "../index.js";
 
 installInMemoryHttp();

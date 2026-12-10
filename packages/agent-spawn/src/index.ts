@@ -20,9 +20,6 @@ export {
 } from "./types.js";
 export {
   mergeSpawnEnvironment,
-  resolveSafeBashBinaryPath,
-  resolveSafeBashEnvOverrides,
-  type SafeBashEnvOptions,
   type SpawnEnvironment
 } from "./environment.js";
 

@@ -548,8 +548,7 @@ export function registerSpawnCommand(
       "--runtime",
       "--runtime-image",
       "--detach",
-      "--runner-sync",
-      "--safe-bash"
+      "--runner-sync"
     ]
   });
 

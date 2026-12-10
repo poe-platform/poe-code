@@ -4,7 +4,7 @@ import { resolveConfig } from "./configs/resolve-config.js";
 import { getMcpArgs, getMcpEnv } from "./mcp-args.js";
 import { normalizeModelOverride, stripModelNamespace } from "./model-utils.js";
 import { resolveSpawnExecution } from "./runtime.js";
-import { mergeSpawnEnvironment, resolveSafeBashEnvOverrides } from "./environment.js";
+import { mergeSpawnEnvironment } from "./environment.js";
 import { bridgeResourcesForRun, cleanupResourcesForRun } from "./skill-bridge.js";
 import { resolveAgentModeConfig, type SpawnOptions, type SpawnResult } from "./types.js";
 
@@ -92,7 +92,6 @@ export async function spawnInteractive(
   const envOverrides = {
     ...(modeResolved.env ?? {}),
     ...getMcpEnv(spawnConfig, options.mcpServers),
-    ...resolveSafeBashEnvOverrides({ safeBash: options.safeBash, cwd }),
     ...(options.env ?? {})
   };
   const processEnv =

@@ -15,7 +15,7 @@ import { applyMiddlewares, type AcpMiddleware, type SpawnContext } from "./middl
 import { observeAgentSpawn } from "../observability/otel.js";
 import { bridgeResourcesForRun, cleanupResourcesForRun } from "../skill-bridge.js";
 import type { HookBridgeOptions } from "../types.js";
-import { mergeSpawnEnvironment, resolveSafeBashEnvOverrides } from "../environment.js";
+import { mergeSpawnEnvironment } from "../environment.js";
 import { validateMcpSpawnConfig } from "../configs/mcp.js";
 import { normalizeModelOverride } from "../model-utils.js";
 
@@ -34,7 +34,6 @@ export interface SpawnAcpOptions {
   detach?: boolean;
   mountPoeCode?: boolean;
   runnerSync?: "both" | "upload" | "none";
-  safeBash?: boolean;
   signal?: AbortSignal;
   otelSink?: OtelSink;
   middlewares?: AcpMiddleware[];
@@ -163,7 +162,6 @@ export function spawnAcp(input: SpawnAcpOptions): SpawnAcpResult {
   const envOverrides = {
     ...(acpEnv ?? {}),
     ...mcpEnvVars,
-    ...resolveSafeBashEnvOverrides({ safeBash: options.safeBash, cwd }),
     ...(options.env ?? {})
   };
   const env =
@@ -472,7 +470,7 @@ function normalizeSpawnAcpOptions(options: SpawnAcpOptions): SpawnAcpOptions {
   const optionalNames: readonly (keyof SpawnAcpOptions)[] = [
     "cwd", "model", "mcpServers", "skills", "hooks", "resumeThreadId", "runtime",
     "runtimeImage", "detach", "mountPoeCode", "runnerSync", "signal",
-    "otelSink", "middlewares", "env", "safeBash"
+    "otelSink", "middlewares", "env"
   ];
   for (const name of optionalNames) {
     const value = getOwnProperty(options, name);

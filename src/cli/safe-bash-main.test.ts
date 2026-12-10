@@ -1,6 +1,5 @@
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { mkdirFusePath, writeFuseFile, readFuseFile, statFusePath, readFuseDirectory, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
-import { pickRuntimeOptions } from "./commands/runtime-options.js";
 import { describe, expect, it } from "vitest";
 
 import { parseSafeBashCliArgs, runSafeBashCli } from "./safe-bash-main.js";
@@ -73,12 +72,6 @@ describe("safe-bash CLI and workspace backend", () => {
     expect(Buffer.concat(stderr).toString()).toBe("");
     expect(status).toBe(0);
     expect(Buffer.concat(stdout).toString()).toBe(expected);
-  });
-
-  it("keeps --safe-bash strictly opt-in in CLI runtime options", () => {
-    expect(pickRuntimeOptions({})).toEqual({});
-    expect(pickRuntimeOptions({ safeBash: false })).toEqual({});
-    expect(pickRuntimeOptions({ safeBash: true })).toEqual({ safeBash: true });
   });
 
   it("parses standard shell invocation flags (-c, -lc, -ic, -l -c, --workspace)", () => {

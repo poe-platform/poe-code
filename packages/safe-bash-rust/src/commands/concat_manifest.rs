@@ -1,5 +1,5 @@
-use super::{Chapter, Error, InputTime, resolve_posix_path};
-use crate::vfs::dirname_posix_path;
+use super::{Chapter, Error, InputTime};
+use crate::vfs::{dirname_posix_path, resolve_posix_path};
 
 pub(super) struct File {
     pub path: String,

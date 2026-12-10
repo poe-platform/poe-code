@@ -40,6 +40,7 @@ interface Node {
   source?: FuseDescriptorSource;
   backing?: FuseInode;
   nullDirectory?: boolean;
+  followParent?: { readonly virtual: FuseInode; readonly directory: ResolvedFusePath };
   references: number;
   backingReferences: number;
   borrowedBoundaries: number;
@@ -129,13 +130,13 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     try { return await operation(); }
     finally { active.delete(marker); node?.pending.delete(marker); held?.pending.delete(marker); settle(); if (node) retire(node); }
   };
-  const allocate = (kind: Node["kind"], ino?: FuseInode, source?: FuseDescriptorSource): Node => {
-    const token = ino === undefined ? {} as FuseInode : qualified.get(ino) ?? {} as FuseInode;
-    if (ino !== undefined) qualified.set(ino, token);
-    const node: Node = { token, kind, ...(ino === undefined ? {} : { backing: ino }), ...(source === undefined ? {} : { source }),
+  const allocate = (kind: Node["kind"], ino?: FuseInode, source?: FuseDescriptorSource, followParent?: Node["followParent"]): Node => {
+    const token = ino === undefined || followParent ? {} as FuseInode : qualified.get(ino) ?? {} as FuseInode;
+    if (ino !== undefined && !followParent) qualified.set(ino, token);
+    const node: Node = { token, kind, ...(ino === undefined ? {} : { backing: ino }), ...(source === undefined ? {} : { source }), ...(followParent ? { followParent } : {}),
       references: 0, backingReferences: 0, borrowedBoundaries: 0, entryBoundaries: new Set(), opens: 0, pending: new Set() };
     nodes.set(node.token, node);
-    if (ino !== undefined) byBacking.set(ino, node);
+    if (ino !== undefined) { if (!followParent) byBacking.set(ino, node); }
     else virtual.set(source?.identity ?? kind, node);
     return node;
   };
@@ -143,7 +144,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
   const retire = (node: Node): void => {
     if (node === root || node.references || node.borrowedBoundaries || node.opens || node.pending.size) return;
     nodes.delete(node.token);
-    if (node.backing !== undefined) byBacking.delete(node.backing);
+    if (node.backing !== undefined) { if (byBacking.get(node.backing) === node) byBacking.delete(node.backing); }
     else virtual.delete(node.source?.identity ?? node.kind);
     for (const boundary of node.entryBoundaries) { boundary.borrowedBoundaries--; retire(boundary); }
     node.entryBoundaries.clear();
@@ -158,8 +159,8 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     if (!held || held.node.token !== ino || held.closing) fail("EBADF");
     return held;
   };
-  const publish = (entry: FuseEntry): FuseEntry => {
-    const node = byBacking.get(entry.ino) ?? allocate("backing", entry.ino);
+  const publish = (entry: FuseEntry, followParent?: Node["followParent"]): FuseEntry => {
+    const node = followParent ? allocate("backing", entry.ino, undefined, followParent) : byBacking.get(entry.ino) ?? allocate("backing", entry.ino);
     node.references++;
     node.backingReferences++;
     let boundary: FuseInode | undefined;
@@ -432,6 +433,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
         try {
           entry = await dispatch(backing!.lookup!, options, directory.ino, name, options);
           options.signal?.throwIfAborted();
+          if (entry.attr.type === "symlink") return publish(entry, { virtual: node.token, directory });
           await directory.forget();
           return publish(entry);
         } catch (error) {
@@ -658,7 +660,14 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       const admitted = node.references || node.opens || node === root ? [] : [...node.pending];
       const pending = Promise.resolve().then(async () => {
         await Promise.allSettled(admitted);
-        if (forwarded) await backing!.forget(node.backing!, forwarded);
+        const directory = node.references ? undefined : node.followParent?.directory;
+        if (directory) delete node.followParent;
+        const released = await Promise.allSettled([
+          ...(forwarded ? [backing!.forget(node.backing!, forwarded)] : []),
+          ...(directory ? [directory.forget()] : []),
+        ]);
+        const failure = released.find(result => result.status === "rejected");
+        if (failure?.status === "rejected") throw failure.reason;
       });
       // Retain bookkeeping while the release crosses an asynchronous backend.
       const marker = pending.then(() => {}, () => {});
@@ -1031,7 +1040,10 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
     },
     async confirmFollow(proof, options = {}) {
       options.signal?.throwIfAborted();
-      const root = inode(proof.root).backing, parent = inode(proof.link.parent).backing, ino = inode(proof.link.ino).backing;
+      const link = inode(proof.link.ino), held = link.followParent;
+      const root = inode(proof.root).backing ?? (held?.virtual === proof.root ? held.directory.ino : undefined);
+      const parent = inode(proof.link.parent).backing ?? (held?.virtual === proof.link.parent ? held.directory.ino : undefined);
+      const ino = link.backing;
       if (root === undefined || parent === undefined || ino === undefined) return fail("EACCES");
       const confirm = backing!.confirmFollow;
       if (confirm) await dispatch(confirm, options, { ...proof, root, link: { ...proof.link, parent, ino } }, options);

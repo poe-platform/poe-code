@@ -624,7 +624,8 @@ pub(super) fn stream_file_error(error: String, op: &str, path: &str) -> String {
     let (reason, location) = error.split_once(", ").unwrap_or((&error, ""));
     if path.is_empty() {
         "ENOENT: no such file or directory ''".to_owned()
-    } else if location.starts_with("capabilitiesFor '")
+    } else if location.starts_with("access '")
+        || location.starts_with("capabilitiesFor '")
         || location.starts_with("overlay '")
         || location.starts_with("realpath '")
         || reason.starts_with("EACCES:")
@@ -2541,14 +2542,46 @@ fn cmd_sort<'fs>(
 
     if let Some(ref of) = out_file {
         let path = absolute_operand(cwd, of);
-        let result = super::write_operand(fs, budget, &path, &out_bytes, crate::vfs::fuse::FuseCreateFlag::Write)
-            .map_err(|e| stream_file_error(e, "writeStream", &path));
+        let result = (|| {
+            use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, run_fuse_future};
+            let options = OpenFuseOutputOptions {
+                resolution: budget.fuse_path_options(&path)?,
+                write_operation: Some(crate::vfs::fuse::FuseWriteOperation::Write),
+                ..Default::default()
+            };
+            budget.add_output_bytes(out_bytes.len())?;
+            let file = open_record_output(fs, &path, &options)?;
+            let mut stream = FuseOutputStream::from_opened(file, options, 0);
+            let result = stream.push(&out_bytes);
+            run_fuse_future(stream.finish(result)).map_err(|e| stream_file_error(e, "writeStream", &path))
+        })();
         if let Err(e) = result {
             return err_out(&format!("sort: {e}\n"), 2);
         }
         return ok_out("");
     }
     ok_out(&crate::vfs::bytes_to_stream_string(&out_bytes))
+}
+
+fn open_record_output<'a>(
+    fs: &'a dyn FuseFileSystem,
+    path: &str,
+    options: &crate::vfs::fuse_runtime::OpenFuseOutputOptions<'_>,
+) -> Result<crate::vfs::fuse_runtime::OpenedFuseFile<'a>, String> {
+    use crate::vfs::fuse_runtime::{open_fuse_output_checked, run_fuse_future};
+    run_fuse_future(open_fuse_output_checked(fs, &stream_string_to_bytes(path), options, |entry| {
+        if entry.stat.metadata.mode & 0o200 == 0 {
+            return Err(format!("EACCES: permission denied, access '{path}'"));
+        }
+        if entry.stat.metadata.kind == crate::vfs::VfsEntryKind::Directory {
+            let operation = if entry.ino == fs.root() { "" } else { ", writeStream" };
+            return Err(format!("EISDIR: illegal operation on a directory{operation} '{path}'"));
+        }
+        Ok(())
+    })).map_err(|e| {
+        if e.starts_with("EISDIR: illegal operation on a directory") { e }
+        else { stream_file_error(e, "writeStream", path) }
+    })
 }
 
 fn cmd_uniq(
@@ -2715,7 +2748,7 @@ fn cmd_uniq(
         return err_out(&format!("uniq: extra operand '{}'\n", operands[2]), 2);
     }
     use crate::vfs::fuse::{FuseAttributes, FuseCreateFlag, FuseCreation, FuseMutationOptions, FuseSetattrOptions, FuseWriteOperation};
-    use crate::vfs::fuse_runtime::{FuseOutputStream, FuseReadOptions, OpenFuseOutputOptions, open_fuse_output, read_resolved_fuse_file_stream, resolve_fuse_path, run_fuse_future};
+    use crate::vfs::fuse_runtime::{FuseOutputStream, FuseReadOptions, OpenFuseOutputOptions, read_resolved_fuse_file_stream, resolve_fuse_path, run_fuse_future};
     let in_name = operands.first().map(String::as_str).unwrap_or("-");
     let named = if in_name == "-" { None } else {
         let path = absolute_operand(cwd, in_name);
@@ -2741,7 +2774,7 @@ fn cmd_uniq(
                 flag: FuseCreateFlag::Append, write_operation: Some(FuseWriteOperation::Write),
                 resolution, ..Default::default()
             };
-            let file = run_fuse_future(open_fuse_output(fs, &stream_string_to_bytes(&path), &options))?;
+            let file = open_record_output(fs, &path, &options)?;
             let operation = &options.resolution.operation;
             if file.creation != FuseCreation::Created && let Some((input, _)) = &named {
                 match fs.same_inode(*input, file.path.entry.ino, operation)? {
@@ -4321,27 +4354,16 @@ fn cmd_rev(
             }
             writable && valid
         };
-        let read = if from_stdin {
-            let mut more = true;
-            let read = stdin.read_stdin(|chunk| {
-                more = consume(chunk, false);
-                more
-            });
-            if more && read.is_ok() {
-                consume(&[], true);
-            }
-            read
-        } else {
-            let mut more = true;
-            let read = stdin.read_operand(&name, cwd, fs, budget, true, |chunk| {
-                more = consume(chunk, false);
-                more
-            });
-            if more && read.is_ok() {
-                consume(&[], true);
-            }
-            read
-        };
+        // rev treats every explicit operand, including "-", as a file name.
+        let operand = if from_stdin { "-".to_owned() } else { absolute_operand(cwd, &name) };
+        let mut more = true;
+        let read = stdin.read_operand(&operand, cwd, fs, budget, true, |chunk| {
+            more = consume(chunk, false);
+            more
+        });
+        if more && read.is_ok() {
+            consume(&[], true);
+        }
         if !writable {
             break;
         }
@@ -14752,11 +14774,11 @@ fn cmd_csplit(
                 } else if error.starts_with("ENOTSUP:") {
                     "csplit: atomic output mutations are not supported\n".to_owned()
                 } else {
-                    format!("csplit: {fname}: {error}\n")
+                    format!("csplit: {fname}: {}\n", file_error_reason(&error))
                 }
             })?;
         if elide && piece.is_empty() {
-            return publication.remove(budget).map_err(|error| format!("csplit: {fname}: {error}\n"));
+            return publication.remove(budget).map_err(|error| format!("csplit: {fname}: {}\n", file_error_reason(&error)));
         }
         file_no += 1;
         created_files.push((full, publication));

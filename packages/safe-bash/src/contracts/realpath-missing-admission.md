@@ -1,38 +1,41 @@
 # Missing-path canonicalization admission
 
-`realpath -m` retains its preliminary `lstat` before consulting the optional
-`FileSystem.canonicalizeMissingTarget` operation. This also applies to
-`--relative-to` and `--relative-base` values. A returned string is used directly;
-`undefined` selects fallback. A thrown error is not an instruction to retry.
-Cancellation is checked before and after the synchronous operation.
+`realpath -m` resolves through the shared FUSE path helpers. The same
+canonicalization applies to `--relative-to` and `--relative-base` values.
+There is no backend-specific missing-target hook. Before missing-path resolution,
+each operand receives a preliminary `statFusePath(..., { followFinal: false })`;
+`ENOENT` and `ENOTDIR` permit continuation, `ELOOP` selects component traversal,
+and other failures propagate.
 
-The existing memory operation admits only its guarded stock implementation.
-Modified adapters can refuse it, and quota views mask it. CP retains the
-existing preflight-only admission; its execution path does not gain this hook.
+In default physical mode (`-P`, without `-s`), paths containing `..` or a trailing
+slash use the component traversal described below. Other paths then try
+`realpathFusePath`, descending to a resolvable
+prefix after `ENOENT` or `ENOTDIR` and checking final symlinks with
+`statFusePath(..., { followFinal: false })`. Encountering a symlink or `ELOOP`
+switches to component traversal of the original path. Reconstruction folds each
+saved basename in reverse with individual `joinPath` operations; it does not
+normalize the entire input before resolving links. Logical mode (`-L`) instead
+normalizes the path before resolving links; `-s` returns the lexical result
+without filesystem resolution.
 
-Fallback preserves ordered `realpath`, ENOENT handling, and `lstat` symlink checks
-while descending to a resolvable prefix. Reconstruction folds each saved basename
-in reverse using the same individual `joinPath` operations as before. It is not
-equivalent to normalizing the entire input before resolving links.
-
-For realpath mode, fallback yields through `yieldTurn(signal)` every 32 missing
+For realpath mode, prefix traversal yields through `yieldTurn(signal)` every 32 missing
 levels and every 32 reconstruction steps, with cancellation checks between
 steps. CP does not gain these macrotask yields. Existing output before a later
-failure/cancellation remains published, and non-ENOENT failures do not trigger an
-extra yield before being reported.
+failure/cancellation remains published. Errors that cannot select missing-prefix
+or component traversal propagate without an extra yield.
 
 This is cooperative scheduling, not arbitrary-host preemption or a universal
-path-depth budget. Fallback can still perform quadratic cumulative prefix/string
-work. A synchronous optimized operation or injected filesystem call cannot be
-interrupted while it owns the event loop. No numeric path limit is introduced.
+path-depth budget. Prefix traversal can still perform quadratic cumulative
+prefix/string work. An injected filesystem call cannot be interrupted while it
+owns the event loop; the shared FUSE path limits remain applicable.
 
 The operation preserves current path behavior, including existing dangling-link,
 file-ancestor, trailing-slash, and missing-prefix lexical-suffix behavior. It does
 not establish full GNU canonicalize-missing compatibility. `realpath -e` does not
-use the missing-target operation.
+use missing-path reconstruction.
 
 `readlink -m`/`--canonicalize-missing` uses a separate component traversal through
-`lstat` and `readlink`, preserving symlink and `..` order. Missing components,
+`statFusePath` and `readlinkFusePath`, preserving symlink and `..` order. Missing components,
 non-directory ancestors and cyclic links are treated as directories; other
 filesystem failures and cancellation propagate. This traversal yields every 32
-steps and does not use the optional missing-target operation.
+steps and is also used by `realpath -m` for the cases described above.

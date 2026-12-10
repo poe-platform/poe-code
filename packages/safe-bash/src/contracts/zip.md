@@ -206,17 +206,16 @@ those external changes.
 ## FIFO sources and DOS names
 
 `-FI` / `--fifo` opts into a VFS-reported FIFO (POSIX mode type `0010000`).
-The current filesystem type domain can carry this special entry as `character`;
-mode identifies the FIFO independently of that carrier. The path must explicitly
-report `streamingRead: true` and implement `readStream`. Unknown/false capability
-or a missing reader fails truthfully; `readFile` is never a FIFO fallback.
-The ordinary real adapter still rejects special nodes. ZIP never discovers or
-opens a host FIFO implicitly. `-FI-` disables reads even for a file-typed FIFO
-mode, and unrelated character devices remain ignored.
+FUSE metadata identifies the FIFO; ZIP opens its retained inode with
+`{ access: "read", special: "fifo" }` and consumes bounded `read` calls until
+EOF. The provider must support this explicit special-node open; unsupported
+opens fail without a whole-file read fallback. ZIP never opens a host FIFO
+implicitly. `-FI-` disables reads even for a file-typed FIFO mode, and unrelated
+character devices remain ignored.
 
 Eligible producer bytes are collected with owned chunk copies under remaining
-entry/total payload limits and the existing filesystem work budget. Empty streams
-are valid; endless empty chunks exhaust work limits. Signals, reader retirement,
+entry/total payload limits and the existing filesystem work budget. A zero-length
+read marks EOF, including an empty stream. Signals, reader retirement,
 registered cleanup and staged publication use the existing ZIP scope. Producer
 failure, cancellation, limits or changed source metadata prevent publication.
 FIFO members materialize as regular archive files. FIFO move is unsupported;

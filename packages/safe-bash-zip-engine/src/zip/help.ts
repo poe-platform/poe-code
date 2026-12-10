@@ -62,7 +62,7 @@ Selection
   -k / --DOS-names converts components after selection and -j; collisions fail.
   DOS conversion is restricted to printable ASCII. Filters parsed after -k
   are DOS-converted before matching original case-sensitive source names.
-  -FI / --fifo requires a VFS-reported FIFO and explicit streamingRead capability.
+  -FI / --fifo requires a VFS-reported FIFO that the provider permits reading.
   FIFO payloads are bounded and cancellation-aware; producer failure aborts output.
   -r traverses listed directories; -R recursively searches matching names.
   Do not combine -r and -R. -D omits directory records without stopping traversal.

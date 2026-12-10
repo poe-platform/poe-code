@@ -37,7 +37,7 @@ the caller reason. Sinks remain caller-owned and are not automatically closed.
   not constant-memory evaluation of arbitrary shell programs.
 - Process substitution currently materializes data in the caller's filesystem
   and has capture/readFile boundaries. It is not a bounded streaming path.
-  MemoryFileSystem stores file contents in RAM. Switching terminal capture off
+  The memory FUSE backend stores file contents in RAM. Switching terminal capture off
   does not qualify process substitution, a buffering command, or a RAM-backed
   file spool as bounded Worker execution.
 - Source text, parsed syntax, variables, arrays, arguments, retained sessions and

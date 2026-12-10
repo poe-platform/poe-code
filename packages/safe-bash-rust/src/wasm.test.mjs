@@ -9535,18 +9535,26 @@ test("a refused overlay chmod leaves another retained mutation intact", async ()
 });
 
 
-test("chmod forwards the original guard to the active companion", async () => {
+test("chmod forwards retained revision guards to the active companion", async () => {
   const {Shell} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFuseFileSystem();
   const bash = new RustWasmBash({ forceNative: false, companionFactory: () => ({ fs, shell: new Shell({ fs }) }) });
   try {
     await writeFuseFile(bash.fs, "/private", Buffer.from(""), { mode: 0o600 });
-    const expected = await statFusePath(bash.fs, "/private", {followFinal:false}), parent = await statFusePath(bash.fs, "/", {followFinal:false});
-    const refused = new Error("guard refused");
-    await assert.rejects(setattrFusePath(bash.fs, "/private", {mode:0o777}, {
-      expected, parent, ancestors: [{ path: "/", stat: parent }], commitGuard() { throw refused; },
-    }), e => e === refused);
-    assert.equal((await statFusePath(fs, "/private")).mode & 0o777, 0o600);
+    const entry = await resolveFusePath(bash.fs, "/private");
+    try {
+      assert.ok(entry.attr.revision);
+      await setattrFusePath(fs, "/private", {mode:0o640});
+      await assert.rejects(bash.fs.setattr(entry.ino, {mode:0o777}, undefined, {
+        expected: entry.attr.revision, ancestors: entry.ancestors,
+      }), {code:"EAGAIN"});
+      assert.equal((await statFusePath(fs, "/private")).mode & 0o777, 0o640);
+      const current = await bash.fs.getattr(entry.ino);
+      await bash.fs.setattr(entry.ino, {mode:0o600}, undefined, {
+        expected: current.revision, ancestors: entry.ancestors,
+      });
+      assert.equal((await statFusePath(fs, "/private")).mode & 0o777, 0o600);
+    } finally { await entry.forget(); }
   } finally { await bash.dispose(); }
 });
 

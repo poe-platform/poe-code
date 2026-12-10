@@ -1,12 +1,13 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createGetconfCommand, type GetconfCommandsOptions } from "./index.js";
 
 async function runGetconf(args: string[], options: GetconfCommandsOptions = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/tmp", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/tmp", { recursive: true });
   const stdout = createBytePipe();
   const stderr = createBytePipe();
   const cmd = createGetconfCommand(options);
@@ -15,7 +16,7 @@ async function runGetconf(args: string[], options: GetconfCommandsOptions = {}) 
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs: fs.fuse!,
+    fs,
     stdin: createBytePipe().readable,
     stdout: stdout.writable,
     stderr: stderr.writable,

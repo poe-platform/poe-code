@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createFdCommand, evalSyncFd, type SyncFdVfsNode } from "./index.js";
 
 const names = ["a.c", "b.h", "c.txt", "nested.js", "nested.ts"];
@@ -21,11 +22,11 @@ for (const [args, expected] of [
   [["--search-path", "/work", "nested"], "/work/nested.js\n/work/nested.ts\n"],
 ] as const) {
   test(`fd search parity: ${args.join(" ")}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    for (const name of names) await fs.writeFile(`/work/${name}`, new Uint8Array());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    for (const name of names) await writeFuseFile(fs, `/work/${name}`, new Uint8Array());
     let stdout = "", stderr = "";
-    const result = await createFdCommand().execute({ command: "fd", args, cwd: "/work", env: {}, fs:fs.fuse!,
+    const result = await createFdCommand().execute({ command: "fd", args, cwd: "/work", env: {}, fs:fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -38,10 +39,10 @@ for (const [args, expected] of [
 
 for (const root of ["/does-not-exist", "/file"]) {
   test(`fd rejects a non-directory search root: ${root}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/file", new Uint8Array());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", new Uint8Array());
     let stdout = "", stderr = "";
-    const result = await createFdCommand().execute({ command: "fd", args: ["foo", root], cwd: "/", env: {}, fs:fs.fuse!,
+    const result = await createFdCommand().execute({ command: "fd", args: ["foo", root], cwd: "/", env: {}, fs:fs,
       signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

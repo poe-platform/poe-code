@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
 import { PdfDocument } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
 import { createDiffpdfCommand, diffpdfCommands, type DiffpdfCommandsOptions } from "./index.js";
@@ -9,11 +10,11 @@ function pdf(text: string, x = 10) {
   const doc = PdfDocument.create(); doc.addPage([100, 100]).drawText(text, { x, y: 50, size: 10 }); return doc.save();
 }
 async function compare(a: Uint8Array, b: Uint8Array, args = ["a.pdf", "b.pdf"], options: DiffpdfCommandsOptions = {}, signal = new AbortController().signal) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.pdf", a); await fs.writeFile("/b.pdf", b);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.pdf", a); await writeFuseFile(fs, "/b.pdf", b);
   let stdout = ""; let stderr = "";
   const result = await createDiffpdfCommand(options).execute({ command: "diffpdf", args: createCommandArguments(args).args,
-    cwd: "/", env: {}, fs: fs.fuse!, signal, stdin: (async function* () {})(),
+    cwd: "/", env: {}, fs, signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, stdout, stderr };
@@ -76,15 +77,15 @@ test("honors cancellation before parsing malformed input", async () => {
 test("both aliases work through Shell and registration preflights collisions", async () => {
   const source: string = "../../safe-bash/src/shell/shell.js";
   const { Shell } = await import(source);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.pdf", pdf("Old")); await fs.writeFile("/b.pdf", pdf("New"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(diffpdfCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.pdf", pdf("Old")); await writeFuseFile(fs, "/b.pdf", pdf("New"));
+  const shell = new Shell({ fs, cwd: "/" }).use(diffpdfCommands());
   try {
     for (const name of ["diffpdf", "pdfdiff"]) {
       expect(await shell.exec(`${name} a.pdf b.pdf`)).toMatchObject({ exitCode: 1, stdout: "Page 1 differs (text)\n" });
     }
   } finally { await shell.dispose(); }
-  const collision = new Shell({ fs: fs.fuse!, cwd: "/" });
+  const collision = new Shell({ fs, cwd: "/" });
   collision.commands.register({ ...createDiffpdfCommand(), name: "pdfdiff" });
   try {
     expect(() => diffpdfCommands().setup(collision)).toThrow("already registered: pdfdiff");
@@ -94,18 +95,18 @@ test("both aliases work through Shell and registration preflights collisions", a
   } finally { await collision.dispose(); }
 });
 test("detects text and layout differences independently", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a.pdf", pdf("Contract"));
-  await fs.writeFile("/b.pdf", pdf("Contract", 20));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.pdf", pdf("Contract"));
+  await writeFuseFile(fs, "/b.pdf", pdf("Contract", 20));
   const run = async (args: string[]) => {
     let stdout = "";
     const result = await createDiffpdfCommand().execute({ command: "diffpdf", args: createCommandArguments(args).args,
-      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: (async function* () {})(),
+      cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write() {} } });
     return { ...result, stdout };
   };
   expect((await run(["--text", "a.pdf", "b.pdf"])).exitCode).toBe(0);
   expect(await run(["--layout", "a.pdf", "b.pdf"])).toMatchObject({ exitCode: 1, stdout: "Page 1 differs (layout)\n" });
-  await fs.writeFile("/b.pdf", pdf("Changed"));
+  await writeFuseFile(fs, "/b.pdf", pdf("Changed"));
   expect((await run(["a.pdf", "b.pdf"])).exitCode).toBe(1);
 });

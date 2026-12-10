@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { createPdfseparateCommand, runPdfseparateCli } from "./index.js";
@@ -23,17 +24,17 @@ for (const retained of [false, true]) {
     dictSet(catalog, "OutputIntents", cosArray([cosDict({ S: cosName("GTS_PDFA1") })]));
     dictSet(catalog, "Names", doc.cos.allocateObject(cosDict({ Dests: cosDict({ Names: cosArray([cosString("first"), cosArray([pages[0]!.ref, cosName("Fit")])]) }) })));
     dictSet(catalog, "CustomCatalogEntry", cosDict({ Root: doc.cos.rootRef!, Pages: dictGet(catalog, "Pages")! }));
-    const input = doc.save(), files = new Map([["in.pdf", input]]), fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+    const input = doc.save(), files = new Map([["in.pdf", input]]), fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
     const args = ["in.pdf", "page-%d.pdf"], arguments_ = createCommandArguments(args);
     const result = retained ? await createPdfseparateCommand().execute({
-      command: "pdfseparate", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: "pdfseparate", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
       signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
       stdout: { async write() {} }, stderr: { async write() {} },
     }) : await runPdfseparateCli(args, files);
     assert.equal(result.exitCode, 0);
     for (let page = 1; page <= 2; page++) {
-      const output = PdfDocument.load(retained ? await fs.readFile(`/page-${page}.pdf`) : files.get(`page-${page}.pdf`)!);
+      const output = PdfDocument.load(retained ? await readFuseFile(fs, `/page-${page}.pdf`) : files.get(`page-${page}.pdf`)!);
       const copied = output.cos.resolveDict(output.cos.rootRef)!;
       assert.equal(output.pageCount, 1);
       assert.equal(output.getPage(0).getSize().width, 100 + page);
@@ -58,8 +59,8 @@ for (const retained of [false, true]) {
       assert.deepEqual(serializeCosNodeBytes(dictGet(custom, "Root")!), serializeCosNodeBytes(output.cos.rootRef!));
       assert.deepEqual(serializeCosNodeBytes(dictGet(custom, "Pages")!), serializeCosNodeBytes(dictGet(copied, "Pages")!));
     }
-    assert.deepEqual(await fs.readFile("/in.pdf"), input);
+    assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
     assert.equal(files.get("in.pdf"), input);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

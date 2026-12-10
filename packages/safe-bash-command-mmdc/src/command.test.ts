@@ -1,4 +1,5 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
@@ -40,12 +41,12 @@ it("namespaces SVG definitions when embedding diagrams with different root IDs",
 });
 
 async function createTestVfs(initialFiles: Record<string, string | Uint8Array> = {}) {
-  const files = createMemoryFileSystem();
-  await files.mkdir("/vfs");
+  const files = createMemoryFuseFileSystem();
+  await mkdirFusePath(files, "/vfs");
   for (const [path, value] of Object.entries(initialFiles)) {
-    await files.writeFile(path, typeof value === "string" ? new TextEncoder().encode(value) : value);
+    await writeFuseFile(files, path, typeof value === "string" ? new TextEncoder().encode(value) : value);
   }
-  return { files, fs: files.fuse! };
+  return { files, fs: files };
 }
 
 function createMockContext(
@@ -201,7 +202,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     const runLight = createMockContext(["-i", "/vfs/diagram.mmd", "-o", "/vfs/light.svg"], vfs);
     const resLight = await cmd.execute(runLight.context);
     assert.equal(resLight.exitCode, 0);
-    const lightSvgText = new TextDecoder().decode((await vfs.files.readFile("/vfs/light.svg")));
+    const lightSvgText = new TextDecoder().decode((await readFuseFile(vfs.files, "/vfs/light.svg")));
     assert.ok(lightSvgText.includes('fill="white"'));
 
     // Render dark SVG
@@ -211,7 +212,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     );
     const resDark = await cmd.execute(runDark.context);
     assert.equal(resDark.exitCode, 0);
-    const darkSvgText = new TextDecoder().decode((await vfs.files.readFile("/vfs/dark.svg")));
+    const darkSvgText = new TextDecoder().decode((await readFuseFile(vfs.files, "/vfs/dark.svg")));
     assert.ok(darkSvgText.includes("#1e293b"));
     assert.notEqual(lightSvgText, darkSvgText);
 
@@ -222,7 +223,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     );
     const resPng = await cmd.execute(runPng.context);
     assert.equal(resPng.exitCode, 0);
-    const pngBytes = (await vfs.files.readFile("/vfs/out.png"));
+    const pngBytes = (await readFuseFile(vfs.files, "/vfs/out.png"));
     assert.deepEqual(Array.from(pngBytes.subarray(0, 8)), [137, 80, 78, 71, 13, 10, 26, 10]);
 
     // Piped stdin -> stdout SVG
@@ -250,7 +251,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     const resInvalid = await cmd.execute(runInvalid.context);
     assert.equal(resInvalid.exitCode, 1);
     assert.ok(runInvalid.stderrText().includes("E_SYNTAX"));
-    assert.equal(new TextDecoder().decode((await vfs.files.readFile("/vfs/light.svg"))), lightSvgText);
+    assert.equal(new TextDecoder().decode((await readFuseFile(vfs.files, "/vfs/light.svg"))), lightSvgText);
 
     // Input/output alias rejected with exit 1
     const runAlias = createMockContext(
@@ -264,7 +265,7 @@ describe("mmdc CLI grammar, VFS command execution, and SDK parity", () => {
     const runPdf = createMockContext(["-i", "/vfs/diagram.mmd", "-o", "/vfs/diagram.pdf"], vfs);
     const resPdf = await cmd.execute(runPdf.context);
     assert.equal(resPdf.exitCode, 0);
-    assert.equal(new TextDecoder().decode((await vfs.files.readFile("/vfs/diagram.pdf")).subarray(0, 8)), "%PDF-1.7");
+    assert.equal(new TextDecoder().decode((await readFuseFile(vfs.files, "/vfs/diagram.pdf")).subarray(0, 8)), "%PDF-1.7");
 
     // SDK parity
     const sdkSvg = renderMermaidSvg(source, { theme: "light" });

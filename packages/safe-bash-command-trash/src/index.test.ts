@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {createCommandArguments, toByteSource, type CommandContext} from "safe-bash-contracts";
@@ -34,11 +35,11 @@ test("trash commands route through the atomic backend and report failures", asyn
 });
 
 test("default trash backend uses retained directory authority and releases lookups", async () => {
-  const { MemoryFileSystem } = await import("@poe-code/safe-fs");
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/work");
-  await backing.writeFile("/work/a", Uint8Array.of(1));
-  const core = backing.fuse!, directory = await core.lookup(core.root, new TextEncoder().encode("work"));
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work");
+  await writeFuseFile(backing, "/work/a", Uint8Array.of(1));
+  const core = backing, directory = await core.lookup(core.root, new TextEncoder().encode("work"));
   const calls: string[] = [];
   let lookups = 0, forgotten = 0;
   const lookup = core.lookup.bind(core), forget = core.forget.bind(core);
@@ -64,16 +65,16 @@ test("default trash backend uses retained directory authority and releases looku
   assert.deepEqual(calls, ["a", "id"]);
   assert.equal(output, "id\t2026-11-25\t/work/a\n");
   assert.equal(forgotten, lookups);
-  assert.deepEqual(await backing.readFile("/work/a"), Uint8Array.of(1));
+  assert.deepEqual(await readFuseFile(backing, "/work/a"), Uint8Array.of(1));
   await core.forget(directory.ino, 1);
 });
 
 for (const command of ["trash-put", "trash-list", "trash-restore"] as const) {
   for (const primaryFails of [true, false]) test(`${command} preserves primary failure and surfaces standalone cleanup failure: ${primaryFails}`, async () => {
-    const { MemoryFileSystem } = await import("@poe-code/safe-fs");
-    const backing = new MemoryFileSystem();
-    await backing.mkdir("/work");
-    const core = backing.fuse!;
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
+    const backing = createMemoryFuseFileSystem();
+    await mkdirFusePath(backing, "/work");
+    const core = backing;
     let forgotten = 0;
     const operation = async () => { if (primaryFails) throw new Error("primary trash failure"); };
     const fs = { ...core,

@@ -1,13 +1,14 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
 import { DocumentStore, StoredSequence } from "./document-store.js";
 
 async function fixture() {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
-  await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem();
+  const core = fs;
+  await mkdirFusePath(fs, "/scratch");
   let reads = 0, writes = 0;
   const guarded = { ...core,
 async read(...args: Parameters<NonNullable<typeof core.read>>) {
@@ -94,7 +95,7 @@ test("wide stored DOM spills through caller handles within the shared page bound
     assert.equal(count, 2048);
     assert.ok(f.io().reads > 0); assert.ok(f.io().writes > 0);
   } finally { await f.storage.close(); }
-  assert.deepEqual(await f.fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(f.fs, "/scratch"), []);
 });
 
 test("stored sequences support parser stack and adoption-agency edits across growth", async () => {

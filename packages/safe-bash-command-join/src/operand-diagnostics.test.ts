@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createJoinCommand } from "./index.js";
 
@@ -25,9 +26,9 @@ for (const [args, message] of [
  [["left", "right"], undefined],
 ] as const) {
  test(`join operand diagnostics: ${JSON.stringify(args)}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new TextEncoder().encode("a 1\n"));
-  await fs.writeFile("/right", new TextEncoder().encode("a 2\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new TextEncoder().encode("a 1\n"));
+  await writeFuseFile(fs, "/right", new TextEncoder().encode("a 2\n"));
   let stdout = "", stderr = "";
   const result = await createJoinCommand().execute({
    command: "join", args: [...args], cwd: "/", env: { LC_ALL: "C" }, fs,

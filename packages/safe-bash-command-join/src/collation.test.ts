@@ -1,12 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type ShellValue } from "safe-bash-contracts";
 import { createJoinCommand, type JoinCommandsOptions } from "./index.js";
 
 async function run(args: ShellValue[], files: Record<string, string | Uint8Array>, env: Record<string, string> = { LC_ALL: "C.UTF-8" }, options: JoinCommandsOptions = {}) {
- const fs = createMemoryFileSystem();
- for (const [path, content] of Object.entries(files)) await fs.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+ const fs = createMemoryFuseFileSystem();
+ for (const [path, content] of Object.entries(files)) await writeFuseFile(fs, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
  const values = createCommandArguments(args);
  const stdout: number[] = [];
  let stderr = "";

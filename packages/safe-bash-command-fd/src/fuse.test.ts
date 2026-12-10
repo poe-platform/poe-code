@@ -1,16 +1,17 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource } from "safe-bash-contracts";
 import { createFdCommandWithMatcher, type FdMatcher } from "./command.js";
 
 const matcher: FdMatcher = { async pattern() { return true; }, async ignores() { return []; }, async glob() { return false; } };
 
 for (const args of [["-I"], ["-I", "-S", "+9007199254740993b"]]) test(`fd traverses an inode-only filesystem: ${args.join(" ")}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/work/sub", { recursive: true });
-  await backing.writeFile("/work/sub/file", new Uint8Array());
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work/sub", { recursive: true });
+  await writeFuseFile(backing, "/work/sub/file", new Uint8Array());
+  const core = backing;
   const fs = { ...core, async lookup(...params: Parameters<typeof core.lookup>) {
     const entry = await core.lookup(...params);
     return entry.attr.type === "file" ? { ...entry, attr: { ...entry.attr, size: 9007199254740993n } } : entry;

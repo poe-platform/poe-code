@@ -1,17 +1,18 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createCommandArguments, toByteSource, type FuseFileSystem } from 'safe-bash-contracts';
 import { createXanCommand, type XanLimits } from './index.js';
 
 async function run(args: string[], input: string | Uint8Array, right = '', limits: Partial<XanLimits> = {}) {
   const values = createCommandArguments(args);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/right.csv', new TextEncoder().encode(right));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/right.csv', new TextEncoder().encode(right));
   const chunks: Uint8Array[] = [];
   let stderr = '';
   const result = await createXanCommand({ limits }).execute({
-    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
+    command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -79,9 +80,9 @@ test('search closes a suspended input when its limit is reached', async () => {
   const values = createCommandArguments(['search', '-l', '1', 'a', '/input.csv']);
   let closed = false;
   let reads = 0;
-  const memory = createMemoryFileSystem();
-  await memory.writeFile('/input.csv', new TextEncoder().encode('name\na\nb\n'));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, '/input.csv', new TextEncoder().encode('name\na\nb\n'));
+  const core = memory;
   const fs: FuseFileSystem = { ...core,
     async read() { return new TextEncoder().encode(reads++ === 0 ? 'name\na\n' : 'b\n'); },
     async release(...args) { closed = true; await core.release(...args); },
@@ -100,9 +101,9 @@ test('transform propagates sink failure and closes suspended input', async () =>
   const values = createCommandArguments(['search', 'a', '/input.csv']);
   const failure = new Error('sink failure');
   let closed = false;
-  const memory = createMemoryFileSystem();
-  await memory.writeFile('/input.csv', new TextEncoder().encode('name\na\n'));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, '/input.csv', new TextEncoder().encode('name\na\n'));
+  const core = memory;
   const fs: FuseFileSystem = { ...core,
     async release(...args) { closed = true; await core.release(...args); },
   };

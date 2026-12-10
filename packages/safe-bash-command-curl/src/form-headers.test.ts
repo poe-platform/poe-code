@@ -1,21 +1,22 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collectBytes, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createBody } from "safe-bash-network-engine/body";
 import { parseArguments } from "./args.js";
 import { defaultNetworkLimits } from "safe-bash-network-engine/types";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 
 async function body(field: string, flag = "-F", headerFile = "X-Owned: file\nX-Other: second\n", maxBufferBytes = 4096) {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const payload = Buffer.from([249, 0, 10, 248]);
-  await fs.writeFile("/work/input", payload);
-  await fs.writeFile("/work/headers", Buffer.from(headerFile));
+  await writeFuseFile(fs, "/work/input", payload);
+  await writeFuseFile(fs, "/work/headers", Buffer.from(headerFile));
   const args = [flag, field, "http://127.0.0.1/upload"];
   const signal = new AbortController().signal;
   const context: CommandContext = {
-    command: "curl", args, cwd: "/work", env: {}, fs: fs.fuse, signal,
+    command: "curl", args, cwd: "/work", env: {}, fs, signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   };
   const limits = { ...defaultNetworkLimits, maxBufferBytes };

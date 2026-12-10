@@ -1,5 +1,6 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
@@ -7,10 +8,10 @@ import { createRsvgConvertCommand, type RsvgConvertCommandsOptions } from "./ind
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>';
 async function run(source: string, args: string[] = [], options: RsvgConvertCommandsOptions = {}, signal = new AbortController().signal) {
-  const fs = createMemoryFileSystem(); const chunks: Uint8Array[] = []; let stderr = "";
-  await fs.writeFile("/-drawing.svg", new TextEncoder().encode(source));
+  const fs = createMemoryFuseFileSystem(); const chunks: Uint8Array[] = []; let stderr = "";
+  await writeFuseFile(fs, "/-drawing.svg", new TextEncoder().encode(source));
   const result = await createRsvgConvertCommand(options).execute({ command: "rsvg-convert", args: createCommandArguments(args).args,
-    cwd: "/", env: {}, fs:fs.fuse!, signal, stdin: toByteSource(source),
+    cwd: "/", env: {}, fs:fs, signal, stdin: toByteSource(source),
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, chunks, stderr, fs };
 }
@@ -22,7 +23,7 @@ test.each([["-f"], ["-f", "jpeg"], ["-o"], ["--unknown"], ["a", "b"]])("rejects 
 test("reads a dash-prefixed VFS input after -- and writes a PDF file", async () => {
   const result = await run(svg, ["--format", "pdf", "--output", "drawing.pdf", "--", "-drawing.svg"]);
   expect(result).toMatchObject({ exitCode: 0, chunks: [], stderr: "" });
-  const page = PdfDocument.load(await result.fs.readFile("/drawing.pdf")).getPage(0);
+  const page = PdfDocument.load(await readFuseFile(result.fs, "/drawing.pdf")).getPage(0);
   expect(page.width).toBe(6);
   expect(page.height).toBe(6);
 });
@@ -63,9 +64,9 @@ test("rejects malformed SVG, limits, and preserves cancellation identity", async
 });
 
 test.each(["pdf", "png"])("converts SVG stdin into %s output", async format => {
-  const fs = createMemoryFileSystem(); let output = new Uint8Array();
+  const fs = createMemoryFuseFileSystem(); let output = new Uint8Array();
   const result = await createRsvgConvertCommand().execute({ command: "rsvg-convert", args: createCommandArguments(["-f", format]).args,
-    cwd: "/", env: {}, fs:fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
     stdin: toByteSource('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="48"><rect width="96" height="48" fill="blue"/></svg>'),
     stdout: { async write(bytes) { output = new Uint8Array([...output, ...bytes]); } }, stderr: { async write() {} } });
   expect(result.exitCode).toBe(0);

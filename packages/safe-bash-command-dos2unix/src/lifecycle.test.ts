@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { type CommandContext, type InvocationCleanup } from 'safe-bash-contracts';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { createDos2unixCommand } from './index.js';
 
 function deferred() {
@@ -14,7 +14,7 @@ function fixture() {
   const caller = new AbortController(), cleanups: InvocationCleanup[] = [];
   let pulls = 0;
   const context: CommandContext = {
-    command: 'dos2unix', args: ['--unsupported'], cwd: '/', env: { LC_ALL: 'C' }, fs: new MemoryFileSystem().fuse!, signal: caller.signal,
+    command: 'dos2unix', args: ['--unsupported'], cwd: '/', env: { LC_ALL: 'C' }, fs: createMemoryFuseFileSystem(), signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { pulls++; yield Uint8Array.of(65, 13, 10); } },
     stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(cleanup) { assert.equal(this, context); cleanups.push(cleanup); },

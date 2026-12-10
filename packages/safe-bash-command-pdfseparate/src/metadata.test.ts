@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, cosDict, cosName, cosString, decodePdfString, dictGet, dictSet, type PdfCosNode } from "@poe-code/pdf-ast";
 import { createPdfseparateCommand, runPdfseparateCli } from "./index.js";
@@ -24,17 +25,17 @@ for (const retained of [false, true]) for (const metadata of ["dated", "producer
     if (metadata === "absent") doc.cos.infoRef = undefined;
     else doc.cos.setObject(doc.cos.infoRef!.objectNumber, info, 0);
     const input = doc.save(), args = ["in.pdf", "page-%d.pdf"];
-    const files = new Map([["in.pdf", input]]), fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+    const files = new Map([["in.pdf", input]]), fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
     const arguments_ = createCommandArguments(args);
     const result = retained ? await createPdfseparateCommand().execute({
-      command: "pdfseparate", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      command: "pdfseparate", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
       signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
       stdout: { async write() {} }, stderr: { async write() {} },
     }) : await runPdfseparateCli(args, files);
     assert.equal(result.exitCode, 0);
     for (let page = 1; page <= 2; page++) {
-      const output = PdfDocument.load(retained ? await fs.readFile(`/page-${page}.pdf`) : files.get(`page-${page}.pdf`)!);
+      const output = PdfDocument.load(retained ? await readFuseFile(fs, `/page-${page}.pdf`) : files.get(`page-${page}.pdf`)!);
       assert.equal(output.pageCount, 1);
       assert.equal(output.getPage(0).getSize().width, 100 + page);
       const copied = output.cos.resolveDict(output.cos.infoRef);
@@ -50,8 +51,8 @@ for (const retained of [false, true]) for (const metadata of ["dated", "producer
         }
       }
     }
-    assert.deepEqual(await fs.readFile("/in.pdf"), input);
+    assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
     assert.equal(files.get("in.pdf"), input);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

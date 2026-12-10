@@ -1,15 +1,16 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createJoinCommand } from "./index.js";
 
 // GNU coreutils 9.4, LC_ALL=C.
 for (const args of [["-", "-"], ["--", "-", "-"], ["-", "right"], ["left", "-"]]) {
  test(`join standard input operands: ${args.join(" ")}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("a 1\n"));
-  await fs.writeFile("/right", Buffer.from("a 2\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("a 1\n"));
+  await writeFuseFile(fs, "/right", Buffer.from("a 2\n"));
   const duplicate = args.filter(arg => arg === "-").length === 2;
   const stdout: Buffer[] = [], stderr: Buffer[] = [];
   const result = await createJoinCommand().execute({

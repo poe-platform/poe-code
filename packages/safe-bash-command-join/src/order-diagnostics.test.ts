@@ -1,14 +1,15 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createJoinCommand } from "./index.js";
 
 // GNU join with LC_ALL=C; capture bytes so records are not decoded or escaped.
 async function run(args: string[], left: string | Uint8Array, right: string, stdin = "") {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/left", typeof left === "string" ? Buffer.from(left) : left);
- await fs.writeFile("/right", Buffer.from(right));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/left", typeof left === "string" ? Buffer.from(left) : left);
+ await writeFuseFile(fs, "/right", Buffer.from(right));
  const stdout: Buffer[] = [], stderr: Buffer[] = [], combined: Buffer[] = [];
  const result = await createJoinCommand().execute({
   command: "join", args, cwd: "/", env: { LC_ALL: "C" }, fs,

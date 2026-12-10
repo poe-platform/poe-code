@@ -1,14 +1,15 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { TextStore } from "safe-bash-command-html-to-markdown/stored-text";
 import { HtmlBudget } from "./contracts.js";
 import { StoredUrls } from "./stored-url.js";
 
 test("stored URL parsing and resolution preserve native URL semantics", async () => {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!; await fs.mkdir('/scratch');
+  const fs = createMemoryFuseFileSystem();
+  const core = fs; await mkdirFusePath(fs, '/scratch');
   const options = { signal: new AbortController().signal };
   const storage = new PagedStorage({ fs: core, cwd: '/scratch', env: {}, ...options }, 2), text = new TextStore(storage);
   const urls = new StoredUrls(text, storage, new HtmlBudget(options));
@@ -36,8 +37,8 @@ test("stored URL parsing and resolution preserve native URL semantics", async ()
 });
 
 test("large URL components stay stored and native probes stay bounded", async () => {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!; await fs.mkdir('/scratch');
+  const fs = createMemoryFuseFileSystem();
+  const core = fs; await mkdirFusePath(fs, '/scratch');
   const options = { signal: new AbortController().signal };
   const storage = new PagedStorage({ fs: core, cwd: '/scratch', env: {}, ...options }, 2), text = new TextStore(storage);
   const urls = new StoredUrls(text, storage, new HtmlBudget(options));

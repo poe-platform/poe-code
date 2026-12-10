@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import type { FuseFileHandle, FuseInode } from '@poe-code/safe-fs/runtime-core';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/fs/memory';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/fs/memory';
 import test from 'node:test';
 import { commandRuntimeIdentity, createCommandArguments, type CommandContext } from 'safe-bash-contracts/command';
 import { fmt, fmtCommand } from './index.js';
@@ -24,7 +25,7 @@ function fixture(args: string[], input: string) {
     stdout: { async write(bytes: Uint8Array) { await Promise.resolve(); stdout.push(...bytes); } },
     stderr: { async write(bytes: Uint8Array) { stderr.push(...bytes); } },
     registerCleanup(cleanup: () => Promise<void>) { cleanups.push(cleanup); },
-    fs: createMemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
   } as unknown as CommandContext;
   return { context, stdout, stderr, cleanups, returned: () => returned };
 }
@@ -161,9 +162,9 @@ test('cleanup drains admitted native lookup and prevents later open', async () =
   let release!: () => void;
   const released = new Promise<void>(resolve => { release = resolve; });
   let acquired = false;
-  const memory = createMemoryFileSystem();
-  await memory.writeFile('/file', encoder.encode('unexpected'));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, '/file', encoder.encode('unexpected'));
+  const core = memory;
   const lookup = core.lookup.bind(core);
   const open = core.open.bind(core);
   core.lookup = async (...args) => {
@@ -220,9 +221,9 @@ test('released profile reports stdin I/O failures rather than succeeding silentl
 });
 test('released profile reports directory read failures through VFS without changing legacy controls', async () => {
   const run = fixture(['directory'], '');
-  const memory = createMemoryFileSystem();
-  await memory.mkdir('/directory');
-  const context = { ...run.context, fs: memory.fuse! };
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, '/directory');
+  const context = { ...run.context, fs: memory };
   assert.equal((await fmt(context)).exitCode, 1);
   assert.deepEqual(run.stderr, [...encoder.encode("fmt: error reading 'directory': Is a directory\n")]);
 });
@@ -360,10 +361,10 @@ test('typed SDK shares zero widths, goal-only defaults and mode precedence with 
 });
 
 async function retainedFixture(load: (path: string, options: { signal: AbortSignal; maxBytes: number }) => Promise<Uint8Array>): Promise<CommandContext['fs']> {
-  const memory = createMemoryFileSystem();
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  const core = memory;
   for (const name of ['file', 'first', 'second', '--unknown']) {
-    await memory.writeFile('/' + name, new Uint8Array());
+    await writeFuseFile(memory, '/' + name, new Uint8Array());
 
   }
   const paths = new Map<FuseInode, string>();

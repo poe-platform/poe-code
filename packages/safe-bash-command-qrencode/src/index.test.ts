@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { createQrencodeCommand } from "./index.js";
 
@@ -14,13 +15,13 @@ async function run(
 ) {
   const output: Uint8Array[] = [],
     errors: Uint8Array[] = [];
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const result = await createQrencodeCommand({ limits }).execute({
     command: "qrencode",
     args: createCommandArguments(args).args,
     cwd: "/",
     env: {},
-    fs: extra.fs ?? fs.fuse!,
+    fs: extra.fs ?? fs,
     stdin: toByteSource(input),
     stdout: {
       async write(b) {
@@ -57,8 +58,8 @@ test("all terminal renderers agree with native qrencode", { skip: !nativeAvailab
 
 test("VFS input, output, PNG colors and density", async () => {
   const { decodeImage } = await import("@poe-code/image-ast/portable");
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode("HELLO"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode("HELLO"));
   const result = await run(
     [
       "-r",
@@ -75,10 +76,10 @@ test("VFS input, output, PNG colors and density", async () => {
       "--background=00FF00FF"
     ],
     "",
-    { fs: fs.fuse! }
+    { fs }
   );
   assert.equal(result.exitCode, 0, result.stderr);
-  const png = decodeImage(await fs.readFile("/qr.png"));
+  const png = decodeImage(await readFuseFile(fs, "/qr.png"));
   assert.equal(png.width, 46);
   assert.equal(png.density, 144);
   assert.deepEqual([...png.data.slice(0, 4)], [0, 255, 0, 255]);
@@ -114,8 +115,8 @@ test("pre-abort preserves reason and avoids input/output", async () => {
 test("structured append creates numbered VFS symbols", async () => {
   const result = await run(["-S", "-v", "1", "-8", "-o", "/qr.svg", "-t", "SVG"], "x".repeat(40));
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok((await result.fs.readFile("/qr-01.svg")).length);
-  assert.ok((await result.fs.readFile("/qr-03.svg")).length);
+  assert.ok((await readFuseFile(result.fs, "/qr-01.svg")).length);
+  assert.ok((await readFuseFile(result.fs, "/qr-03.svg")).length);
 });
 
 test("small structured symbols fit a bounded encoding workspace", async () => {
@@ -126,7 +127,7 @@ test("small structured symbols fit a bounded encoding workspace", async () => {
     { maxMemoryBytes: 2359296 }
   );
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok((await result.fs.readFile("/qr-03.png")).length);
+  assert.ok((await readFuseFile(result.fs, "/qr-03.png")).length);
 });
 
 test(

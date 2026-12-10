@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { CommandRegistry, commandRuntimeIdentity, createBytePipe, createCommandArguments } from "safe-bash-contracts";
 import { createSha512sumCommand, createSha512sumCommands, sha512Hex } from "./index.js";
 
@@ -40,8 +41,8 @@ for (const [filename, expected] of [
   ["/weird\\name\n.txt", "\\/weird\\\\name\\n.txt: OK\n"],
 ] as const) {
   test(`sha512sum computes and verifies escaped manifests: ${JSON.stringify(filename)}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile(filename, new TextEncoder().encode("test payload\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, filename, new TextEncoder().encode("test payload\n"));
     const cmd = createSha512sumCommand();
 
     const out1 = createBytePipe();
@@ -61,7 +62,7 @@ for (const [filename, expected] of [
     const chunks: Uint8Array[] = [];
     for await (const c of out1.readable) chunks.push(c);
     const manifest = Buffer.concat(chunks).toString("utf8");
-    await fs.writeFile("/sums.txt", new TextEncoder().encode(manifest));
+    await writeFuseFile(fs, "/sums.txt", new TextEncoder().encode(manifest));
 
     const out2 = createBytePipe();
     const res2 = await cmd.execute({

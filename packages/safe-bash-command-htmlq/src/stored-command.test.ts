@@ -1,14 +1,15 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { htmlq } from "./command.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 
 test("command projection stores its DOM in caller storage and retires backing files", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   let opens = 0, outputBytes = 0, active = 0, peak = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const guarded = { ...core,
     async createAnonymous(...args: Parameters<NonNullable<typeof core.createAnonymous>>) {
       opens++; return core.createAnonymous!(...args);
@@ -32,15 +33,15 @@ test("command projection stores its DOM in caller storage and retires backing fi
   assert.equal(outputBytes, 80 * 4097);
   assert.ok(opens > 0, "The command must spill its document through the injected filesystem");
   assert.ok(peak <= 16384); assert.equal(active, 0);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
 for (const during of ["spill", "sink", "abort"] as const) {
   test(`stored command preserves ${during} failure and closes its retained descriptor`, async () => {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
     const controller = new AbortController(), primary = new Error(during), cleanup = new Error("close");
     let closed = 0, returned = 0;
-    const core = fs.fuse!;
+    const core = fs;
     const guarded = { ...core,
       async write(...args: Parameters<NonNullable<typeof core.write>>) {
         if (during === "abort") controller.abort(primary);
@@ -66,12 +67,12 @@ for (const during of ["spill", "sink", "abort"] as const) {
       assert.deepEqual(leaves(error), during === "abort" ? [primary] : [primary, cleanup]); return true;
     });
     assert.equal(closed, 1); assert.equal(returned, 1);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }
 
 test("base detection and href rewriting keep large values out of native URL", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const original = globalThis.URL;
   globalThis.URL = class extends original {
     constructor(input: string | URL, base?: string | URL) {
@@ -82,7 +83,7 @@ test("base detection and href rewriting keep large values out of native URL", as
   const prefix = "https://example.test/joined\n", payloadLength = 16 * 4096;
   let offset = 0, peak = 0;
   const context = {
-    command: "htmlq", args: [], fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal,
+    command: "htmlq", args: [], fs, cwd: "/scratch", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {
       const encode = (value: string) => new TextEncoder().encode(value), chunk = encode("x".repeat(4096));
       yield encode('<base href="https://example.test/');
@@ -102,13 +103,13 @@ test("base detection and href rewriting keep large values out of native URL", as
   try {
     assert.equal((await htmlq(context, { selector: "a", attributes: ["href"], detectBase: true })).exitCode, 0);
     assert.equal(offset, prefix.length + payloadLength + 1); assert.ok(peak <= 16384);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   } finally { globalThis.URL = original; }
 });
 
 
 test("retained-limit rejection bounds storage operations and permits recovery", async t => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let reads = 0, appends = 0, output = "", returned = 0;
   const read = PagedStorage.prototype.read, append = PagedStorage.prototype.append;
   t.mock.method(PagedStorage.prototype, "read", function (this: PagedStorage, ...args: Parameters<typeof read>) {
@@ -118,7 +119,7 @@ test("retained-limit rejection bounds storage operations and permits recovery", 
     appends++; return append.apply(this, args);
   });
   const invoke = (input: string) => htmlq({
-    command: "htmlq", args: [], fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "htmlq", args: [], fs, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () { try { yield new TextEncoder().encode(input); } finally { returned++; } })(),
     stdout: { async write(bytes: Uint8Array) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write() {} }
@@ -132,9 +133,9 @@ test("retained-limit rejection bounds storage operations and permits recovery", 
   assert.equal(output, "");
   assert.ok(reads < 5000, `Rejection performed ${reads} storage reads`);
   assert.ok(appends < 1600, `Rejection allocated ${appends} storage records`);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   assert.equal((await invoke("<p>small</p>")).exitCode, 0);
   assert.equal(output, "small\n");
   assert.equal(returned, 2);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });

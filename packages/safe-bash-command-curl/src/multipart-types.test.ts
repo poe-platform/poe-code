@@ -1,18 +1,19 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { collectBytes, toByteSource, type CommandContext } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBody } from "safe-bash-network-engine/body";
 import { parseArguments } from "./args.js";
 import { defaultNetworkLimits } from "safe-bash-network-engine/types";
 
 async function upload(args: string[], filename: string, payload: Uint8Array | string): Promise<Buffer> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile(`/work/${filename}`, typeof payload === "string" ? Buffer.from(payload) : payload);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, `/work/${filename}`, typeof payload === "string" ? Buffer.from(payload) : payload);
   const signal = new AbortController().signal;
   const context: CommandContext = {
-    command: "curl", args, cwd: "/work", env: {}, fs: fs.fuse, signal,
+    command: "curl", args, cwd: "/work", env: {}, fs, signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   };
   const body = createBody(context, parseArguments(args, defaultNetworkLimits), defaultNetworkLimits)!;

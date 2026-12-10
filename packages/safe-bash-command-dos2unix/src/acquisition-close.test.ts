@@ -1,7 +1,8 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import type { CommandContext, InvocationCleanup } from "safe-bash-contracts";
 import { createDos2unixCommand } from "./index.js";
 
@@ -14,11 +15,11 @@ function deferred() {
 for (const origin of ['caller', 'registered-close'] as const) {
   for (const held of [false, true]) {
     test(`admitted native open acquisition cleanup after ${origin}, held ${held}`, async testContext => {
-      const memory = new MemoryFileSystem(), caller = new AbortController(), release = deferred();
-      await memory.writeFile('/input', Uint8Array.of(65, 13, 10));
+      const memory = createMemoryFuseFileSystem(), caller = new AbortController(), release = deferred();
+      await writeFuseFile(memory, '/input', Uint8Array.of(65, 13, 10));
       let close: InvocationCleanup | undefined, closure: Promise<void> | undefined;
       let acquisitions = 0, returns = 0, pulls = 0, settled = false;
-      const core = memory.fuse!, open = core.open, releaseHandle = core.release;
+      const core = { ...memory }, open = core.open, releaseHandle = core.release;
       let inputHandle: import("@poe-code/safe-fs/runtime-core").FuseFileHandle | undefined;
       core.open = async (...args) => {
         acquisitions++;
@@ -48,8 +49,8 @@ for (const origin of ['caller', 'registered-close'] as const) {
         assert.equal(pulls, 0);
         release.resolve();
         await assert.rejects(execution, error => origin === 'caller' ? Object.is(error, false) : error instanceof Error);
-        assert.deepEqual((await memory.readdir('/')).map(entry => entry.name), ['input']);
-        assert.deepEqual(await memory.readFile('/input'), Uint8Array.of(65, 13, 10));
+        assert.deepEqual((await readFuseDirectory(memory, '/')).map(entry => new TextDecoder().decode(entry.name)), ['input']);
+        assert.deepEqual(await readFuseFile(memory, '/input'), Uint8Array.of(65, 13, 10));
       } finally { release.resolve(); await execution.catch(() => {}); await closure; }
     });
   }

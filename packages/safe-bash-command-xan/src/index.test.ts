@@ -1,9 +1,10 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getEventListeners } from "node:events";
 import { Budget } from "./budget.js";
 import { defaultLimits } from "./options.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createXanCommand } from "./index.js";
 
@@ -12,7 +13,7 @@ test("xan help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createXanCommand().execute({
   command: "xan", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -24,10 +25,10 @@ test("xan help works through the standalone portable factory", async () => {
 async function run(args: string[], input = 'name,score\nbob,2\nalice,10\ncarol,2\n', limits = {}) {
  const values = createCommandArguments(args);
  let stdout = '', stderr = '';
- const fs = createMemoryFileSystem();
- await fs.writeFile('/right.csv', new TextEncoder().encode('name,city\nalice,Paris\nbob,Rome\nbob,Oslo\n'));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, '/right.csv', new TextEncoder().encode('name,city\nalice,Paris\nbob,Rome\nbob,Oslo\n'));
  const result = await createXanCommand({ limits }).execute({
-  command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
+  command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
   stdin: toByteSource(input), signal: new AbortController().signal,
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -160,17 +161,17 @@ test('from JSON converts objects into CSV columns', async () => {
  assert.deepEqual(await run(['from', '-f', 'json'], '[{"name":"bob","score":2}]'), { exitCode: 0, stdout: 'name,score\nbob,2\n', stderr: '' });
 });
 test('split writes CSV chunks through the virtual filesystem', async () => {
- const fs = createMemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  const values = createCommandArguments(['split', '-S', '2', '-O', '/chunks']);
  let errors = '';
  const result = await createXanCommand().execute({
-  command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs: fs.fuse!,
+  command: 'xan', args: values.args, argumentValues: values, cwd: '/', env: {}, fs,
   stdin: toByteSource('n\n1\n2\n3\n'), signal: new AbortController().signal,
   stdout: { async write() {} }, stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } },
  });
  assert.equal(result.exitCode, 0, errors);
- assert.equal(new TextDecoder().decode(await fs.readFile('/chunks/0.csv')), 'n\n1\n2\n');
- assert.equal(new TextDecoder().decode(await fs.readFile('/chunks/2.csv')), 'n\n3\n');
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/chunks/0.csv')), 'n\n1\n2\n');
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/chunks/2.csv')), 'n\n3\n');
 });
 
 test('duplicate keys and replacements consume live memory rather than cumulative memory', async () => {

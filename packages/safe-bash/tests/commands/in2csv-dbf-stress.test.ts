@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utf8Codec, pythonCodecs } from 'safe-bash-command-csvkit';
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { csvkitCommands } from '../../src/commands/csvkit/index.js';
 
 const options = {
@@ -33,35 +34,35 @@ const scalarCases = [
 ];
 for (const item of scalarCases) {
   test(`in2csv DBF independent native differential: ${item.name}`, async () => {
-    const fs = new MemoryFileSystem(); const input = dbf(item.type, item.values.map(from64));
-    await fs.writeFile('/input.dbf', input);
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    const fs = createMemoryFuseFileSystem(); const input = dbf(item.type, item.values.map(from64));
+    await writeFuseFile(fs, '/input.dbf', input);
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     try {
       const result = await shell.exec('in2csv -f dbf /input.dbf');
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: item.stdout, stderr: '', status: 0 });
-      assert.deepEqual(await fs.readFile('/input.dbf'), input);
-      assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['input.dbf']);
+      assert.deepEqual(await readFuseFile(fs, '/input.dbf'), input);
+      assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => Buffer.from(entry.name).toString()), ['input.dbf']);
     } finally { await shell.dispose(); }
   });
 }
 
 test('in2csv DBF memo out-of-file pointer reports native header error without effects', async () => {
-  const fs = new MemoryFileSystem(); const input = dbf('M', [from64('/////w==')], 48); const companion = new Uint8Array(512);
+  const fs = createMemoryFuseFileSystem(); const input = dbf('M', [from64('/////w==')], 48); const companion = new Uint8Array(512);
   new DataView(companion.buffer).setUint16(6, 512, false);
-  await fs.writeFile('/input.dbf', input); await fs.writeFile('/input.fpt', companion);
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await writeFuseFile(fs, '/input.dbf', input); await writeFuseFile(fs, '/input.fpt', companion);
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec('in2csv -f dbf /input.dbf');
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: '', stderr: 'error: unpack requires a buffer of 8 bytes\n', status: 1 });
-    assert.deepEqual(await fs.readFile('/input.dbf'), input); assert.deepEqual(await fs.readFile('/input.fpt'), companion);
+    assert.deepEqual(await readFuseFile(fs, '/input.dbf'), input); assert.deepEqual(await readFuseFile(fs, '/input.fpt'), companion);
   } finally { await shell.dispose(); }
 });
 
 test('in2csv DBF actual Shell named stream preserves reused producer bytes and awaits stdout backpressure', async () => {
-  const fs = new MemoryFileSystem(); const input = dbf('C', [ascii('alpha'), ascii('omega')]);
-  await fs.writeFile('/input.dbf', input);
+  const fs = createMemoryFuseFileSystem(); const input = dbf('C', [ascii('alpha'), ascii('omega')]);
+  await writeFuseFile(fs, '/input.dbf', input);
   let returns = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const chunk = new Uint8Array(1);
   const native = { ...core,
     async read(...args: Parameters<typeof core.read>) {
@@ -78,18 +79,18 @@ test('in2csv DBF actual Shell named stream preserves reused producer bytes and a
     await writing; assert.equal(settled, false); release();
     const result = await pending;
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: 'v\nalpha\nomega\n', stderr: '', status: 0 });
-    assert.equal(returns, 1); assert.deepEqual(await fs.readFile('/input.dbf'), input);
+    assert.equal(returns, 1); assert.deepEqual(await readFuseFile(fs, '/input.dbf'), input);
   } finally { release(); await shell.dispose(); }
 });
 
 test('in2csv DBF actual Shell cancellation drains admitted cooperative named input', async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile('/input.dbf', dbf('C', [ascii('hello')]));
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, '/input.dbf', dbf('C', [ascii('hello')]));
   let started!: () => void; let release!: () => void; let returns = 0;
   let closing!: () => void; let finishCleanup!: () => void;
   const cleanupStarted = new Promise<void>(resolve => { closing = resolve; });
   const cleanupGate = new Promise<void>(resolve => { finishCleanup = resolve; });
   const reading = new Promise<void>(resolve => { started = resolve; }); const gate = new Promise<void>(resolve => { release = resolve; });
-  const core = fs.fuse!;
+  const core = fs;
   const native = { ...core,
     async read(...args: Parameters<typeof core.read>) {
       const signal = args[4]?.signal;

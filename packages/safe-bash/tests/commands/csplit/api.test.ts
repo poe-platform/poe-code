@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import * as entry from "../../../src/commands/csplit/index.js";
 import { createCsplitCommandWithExecutor, evalSyncCsplit } from "safe-bash-command-csplit/command";
 import { RegexExecutor } from "../../../src/commands/regex-execution/portable.js";
@@ -32,7 +32,7 @@ test("internal executor factory remains available for preset composition", async
 
 test("csplit declares owned creation and rejects an absent operation", () => {
   const command = entry.createCsplitCommand();
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   assert.equal(evaluateCommandSupport(command, fs).status, "partial");
   const restricted = new Proxy(fs, { get(target, key) { return key === "create" ? undefined : Reflect.get(target, key); } });
   assert.equal(evaluateCommandSupport(command, restricted).status, "unsupported");

@@ -1,25 +1,26 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { run, wrap, deferred } from "./helpers.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { CommandRegistry } from "../../../../src/contracts/index.js";
 import { createCompressionCommands } from "../../../../src/commands/bytes/compression/index.js";
 
 test("actual Shell exec/dispose drains an admitted planning stat", { timeout: 3000 }, async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("hello\n"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("hello\n"));
   const entered = deferred();
   const release = deferred();
   let acquisitions = 0;
   const fs = wrap(memory, {
     async lookup(...args) {
-      const stat = await memory.fuse!.lookup(...args);
+      const stat = await memory.lookup(...args);
       if (new TextDecoder().decode(args[1]) === "input") { entered.resolve(); await release.promise; }
       return stat;
     },
-    async publish(...args) { acquisitions++; return memory.fuse!.publish!(...args); },
+    async publish(...args) { acquisitions++; return memory.publish!(...args); },
   });
   const shell = new Shell({ fs, cwd: "/", commands: new CommandRegistry(createCompressionCommands()) });
   const controller = new AbortController();
@@ -46,11 +47,11 @@ test("actual Shell exec/dispose drains an admitted planning stat", { timeout: 30
 });
 
 for (const phase of ["lookup", "open"] as const) test(`${phase} getter cancellation blocks method admission`, async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("hello\n"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("hello\n"));
   const controller = new AbortController();
   let calls = 0;
-  const fs = new Proxy(memory.fuse!, { get(target, key) {
+  const fs = new Proxy(memory, { get(target, key) {
     if (key === phase) { controller.abort(false); return () => { calls++; assert.fail("method admitted after cancellation"); }; }
     return Reflect.get(target, key, target);
   } });

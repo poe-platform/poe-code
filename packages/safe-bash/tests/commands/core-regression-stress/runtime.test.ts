@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { Shell, ShellLimitError, agentCommands, createMemoryFileSystem, collectBytes, toByteSource, writeBytes, type CommandInvokeOptions } from "../../../src/index.js";
+
+import { Shell, ShellLimitError, agentCommands, createMemoryFuseFileSystem, collectBytes, toByteSource, writeBytes, type CommandInvokeOptions } from "../../../src/index.js";
 
 for (const [source, expected] of [
   ["LOCAL=hidden; export PUBLIC=parent; PREFIX=temporary env -i A=first A=last B=two env -u A; printf '<%s><%s><%s>\\n' \"$LOCAL\" \"$PUBLIC\" \"${PREFIX-unset}\"", "B=two\n<hidden><parent><unset>\n"],
@@ -10,7 +11,7 @@ for (const [source, expected] of [
   ["printf 'é\\n' | env -i env -i cat | wc -c", "3\n"],
   ["env -i A=one B=two A=replaced env -u absent", "A=replaced\nB=two\n"],
 ] as const) test(`actual env shell chain: ${source}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { INHERITED: "secret" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { INHERITED: "secret" } }).use(agentCommands());
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -20,7 +21,7 @@ for (const [source, expected] of [
 });
 
 for (const mode of ["omitted", "false", "true"] as const) test(`actual invoker keeps legacy merge boundary: ${mode}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { PARENT: "value" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { PARENT: "value" } }).use(agentCommands());
   const observed: Record<string, string>[] = [];
   shell.register({ name: "start", async execute(context) {
     const original = { ...context.env };
@@ -43,11 +44,11 @@ for (const mode of ["omitted", "false", "true"] as const) test(`actual invoker k
 });
 
 test("actual env -C middleware sees exact child map and shared virtual FS/stdin", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.mkdir("/work/child");
-  await fs.symlink("child", "/work/alias");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { SECRET: "parent" } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await mkdirFusePath(fs, "/work/child");
+  await symlinkFusePath(fs, "child", "/work/alias");
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { SECRET: "parent" } }).use(agentCommands());
   const observed: unknown[] = [];
   shell.use(async (context, next) => {
     if (context.command === "capture") observed.push({ cwd: context.cwd, env: { ...context.env }, args: context.args });
@@ -63,7 +64,7 @@ test("actual env -C middleware sees exact child map and shared virtual FS/stdin"
     const result = await shell.exec("env -i -C alias CHILD=yes capture 'literal arg'", { stdin: Uint8Array.from([0, 255, 195, 169]) });
     assert.equal(result.stdout, "/work/child"); assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(observed, [{ cwd: "/work/child", env: { CHILD: "yes" }, args: ["literal arg"] }]);
-    assert.deepEqual(await fs.readFile("/work/child/data"), Uint8Array.from([0, 255, 195, 169]));
+    assert.deepEqual(await readFuseFile(fs, "/work/child/data"), Uint8Array.from([0, 255, 195, 169]));
     assert.equal((await shell.exec("pwd; printf '%s' \"$SECRET\"")).stdout, "/work\nparent");
   } finally { await shell.dispose(); }
 });
@@ -73,13 +74,13 @@ for (const [source, limits, limit] of [
   ["env -i printf abcdef", { maxOutputBytes: 3 }, "maxOutputBytes"],
   ["env -i sh -c 'while true; do :; done'", { maxLoopIterations: 2 }, "maxLoopIterations"],
 ] as const) test(`actual env retains ${limit}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try { await assert.rejects(shell.exec(source, { limits }), error => error instanceof ShellLimitError && error.limit === limit); }
   finally { await shell.dispose(); }
 });
 
 test("actual replacement invoker forwards supplied stdin without reviving parent environment", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { SECRET: "secret" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { SECRET: "secret" } }).use(agentCommands());
   shell.register({ name: "replace", execute(context) { return context.invoke!("env", ["cat"], { replaceEnv: true, stdin: toByteSource("replacement") }); } });
   try { const result = await shell.exec("replace", { stdin: "parent input" }); assert.equal(result.stdout, "replacement"); assert.equal(result.exitCode, 0, result.stderr); }
   finally { await shell.dispose(); }

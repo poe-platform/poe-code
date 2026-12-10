@@ -1,11 +1,11 @@
+import { mkdirFusePath, readFuseFile, renameFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createDocumentArchive, readDocumentArchive, writeDocumentArchive, createDocxCommandEngine, DocxUsageError } from "../../../safe-bash-command-docx/src/sdk.js";
 import { createDocxCommand, docxCommands, type DocxCommandEngine } from "../../src/commands/docx/index.js";
 import { collectBytes, writeBytes } from "../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { agentCommands, createAgentCommands } from "../../src/plugins/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { FsError } from "../../src/contracts/errors.js";
@@ -18,9 +18,9 @@ async function packFixture() {
   const { createDocxInspectionCommandEngine } = await import("../../../safe-bash-command-docx/src/inspection-command.js");
   const archive = await createDocumentArchive({ kind: "dotx", dialect: "strict", content: { version: 1, blocks: [{ kind: "paragraph", text: "  Coast café 日本語  " }] } }, { limits, signal: new AbortController().signal });
   const directory = "/work/coast café 日本語";
-  const volume = new MemoryFileSystem();
-  await volume.mkdir(directory, { recursive: true });
-  await volume.writeFile("/work/existing.dotx", encoder.encode("Preserve destination"));
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, directory, { recursive: true });
+  await writeFuseFile(volume, "/work/existing.dotx", encoder.encode("Preserve destination"));
   const entries = archive.members.filter(member => !member.directory).map(member => ({
     part: member.name === "[Content_Types].xml" ? member.name : `/${member.name}`,
     path: member.name,
@@ -30,13 +30,13 @@ async function packFixture() {
   })).sort((left, right) => left.part < right.part ? -1 : left.part > right.part ? 1 : 0);
   for (const member of archive.members.filter(member => !member.directory)) {
     const path = `${directory}/${member.name}`;
-    await volume.mkdir(path.slice(0, path.lastIndexOf("/")), { recursive: true });
-    await volume.writeFile(path, Buffer.from(member.bytes));
+    await mkdirFusePath(volume, path.slice(0, path.lastIndexOf("/")), { recursive: true });
+    await writeFuseFile(volume, path, Buffer.from(member.bytes));
   }
   const inventory = { version: 1, kind: archive.kind, dialect: archive.dialect, entries };
-  await volume.writeFile(`${directory}/inventory.json`, Buffer.from(JSON.stringify(inventory)));
-  await volume.writeFile(`${directory}/unknown.bin`, Buffer.from("Do not import this file"));
-  const fs = { ...volume.fuse! };
+  await writeFuseFile(volume, `${directory}/inventory.json`, Buffer.from(JSON.stringify(inventory)));
+  await writeFuseFile(volume, `${directory}/unknown.bin`, Buffer.from("Do not import this file"));
+  const fs = { ...volume };
   fs.readdir = async () => { assert.fail("Pack scanned unlisted files"); };
   fs.create = async () => { assert.fail("Rejected output acquired staging"); };
   fs.publish = async () => { assert.fail("Rejected output reached publication"); };
@@ -61,7 +61,7 @@ test("docx pack reads a quoted Unicode VFS inventory and preserves every admitte
 test("docx pack consumes stdin inventory with explicit VFS records through a shell pipe", async () => {
   const { archive, directory, shell, inventory, volume } = await packFixture();
   const explicit = { ...inventory, entries: inventory.entries.map(entry => ({ ...entry, path: `${directory}/${entry.path}` })) };
-  await volume.writeFile("/work/explicit.json", Buffer.from(JSON.stringify(explicit)));
+  await writeFuseFile(volume, "/work/explicit.json", Buffer.from(JSON.stringify(explicit)));
   try {
     const result = await shell.exec("cat explicit.json | docx pack - --output -");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -75,7 +75,7 @@ test("docx pack consumes stdin inventory with explicit VFS records through a she
 
 test("docx pack rejects a missing relationship payload before binary publication", async () => {
   const { directory, inventory, volume, shell } = await packFixture();
-  await volume.writeFile(`${directory}/inventory.json`, Buffer.from(JSON.stringify({ ...inventory, entries: inventory.entries.filter(entry => entry.part !== "/word/styles.xml") })));
+  await writeFuseFile(volume, `${directory}/inventory.json`, Buffer.from(JSON.stringify({ ...inventory, entries: inventory.entries.filter(entry => entry.part !== "/word/styles.xml") })));
   try {
     const result = await shell.exec(`docx pack '${directory}/inventory.json' --output -`);
     assert.equal(result.exitCode, 1, result.stderr);
@@ -96,16 +96,16 @@ test("docx pack output conflicts preserve existing files and reject input-tree d
       assert.equal(envelope.data, null);
       assert.equal(envelope.errors[0].code, "conflict");
     }
-    assert.equal(String(Buffer.from(await volume.readFile("/work/existing.dotx"))), "Preserve destination");
-    await assert.rejects(volume.stat(`${directory}/new.dotx`), (error: unknown) => error instanceof FsError && error.code === "ENOENT");
+    assert.equal(String(Buffer.from(await readFuseFile(volume, "/work/existing.dotx"))), "Preserve destination");
+    await assert.rejects(statFusePath(volume, `${directory}/new.dotx`), (error: unknown) => error instanceof FsError && error.code === "ENOENT");
   } finally { await shell.dispose(); }
 });
 
 test("docx pack refuses VFS payload symlinks even when their target is admitted", async () => {
   const { directory, volume, shell } = await packFixture();
   const payload = `${directory}/word/document.xml`;
-  await volume.rename(payload, `${directory}/word/original.xml`);
-  await volume.symlink("original.xml", payload);
+  await renameFusePath(volume, payload, `${directory}/word/original.xml`);
+  await symlinkFusePath(volume, "original.xml", payload);
   try {
     const result = await shell.exec(`docx pack '${directory}/inventory.json' --dry-run --json`);
     assert.equal(result.exitCode, 1, result.stderr);
@@ -128,7 +128,7 @@ test("docx pack cancellation during VFS admission leaves stdout unpublished", as
 
 test("docx registers only by opt-in and refuses collisions before deliberate replacement", async () => {
   assert.equal(createAgentCommands().some(command => command.name === "docx"), false);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   assert.equal(shell.commands.has("docx"), false);
   assert.equal((await shell.exec("docx")).exitCode, 127);
   const engine: DocxCommandEngine = { async execute(request) {
@@ -141,7 +141,7 @@ test("docx registers only by opt-in and refuses collisions before deliberate rep
   assert.equal(first.exitCode, 4);
   assert.equal(shell.commands.has("docx"), true);
   const original = shell.commands.get("docx");
-  const collision = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: shell.commands }).use(docxCommands({ engine }));
+  const collision = new Shell({ fs: (createMemoryFuseFileSystem()), commands: shell.commands }).use(docxCommands({ engine }));
   await assert.rejects(collision.exec("docx"), /already registered/);
   assert.equal(shell.commands.get("docx"), original);
   shell.use(docxCommands({ engine: { async execute(request) {
@@ -155,9 +155,9 @@ test("docx registers only by opt-in and refuses collisions before deliberate rep
 });
 
 test("docx dispatch preserves literal byte arguments streams and SDK archive behavior", async () => {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = volume.fuse!;
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = volume;
   const seen: Uint8Array[][] = [];
   let cleaned = false;
   const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands());
@@ -205,7 +205,7 @@ test("docx cancellation waits for registered cleanup and rejects invalid exit st
   const controller = new AbortController();
   let cleanupFinished = false;
   let observedSignal: AbortSignal | undefined;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(docxCommands({ engine: {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(docxCommands({ engine: {
     async execute(request) {
       observedSignal = request.signal;
       request.registerCleanup?.(async () => { await Promise.resolve(); cleanupFinished = true; });
@@ -218,7 +218,7 @@ test("docx cancellation waits for registered cleanup and rejects invalid exit st
   assert.equal(cleanupFinished, true);
   await shell.dispose();
   const failures: unknown[] = [];
-  const invalid = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError(error) { failures.push(error); } })
+  const invalid = new Shell({ fs: (createMemoryFuseFileSystem()), onInternalError(error) { failures.push(error); } })
     .use(docxCommands({ engine: { async execute() { return { exitCode: 256 }; } } }));
   assert.equal((await invalid.exec("docx")).exitCode, 1);
   assert.equal(failures.length, 1);
@@ -229,7 +229,7 @@ test("docx cancellation waits for registered cleanup and rejects invalid exit st
 test("docx shared grammar rejects invalid byte text and conflicting stdin before handler I/O", async () => {
   let calls = 0;
   let reads = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(docxCommands({ engine: createDocxCommandEngine({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(docxCommands({ engine: createDocxCommandEngine({
     async execute() { calls++; return { exitCode: 0 }; },
   }) }));
   try {
@@ -262,7 +262,7 @@ test("docx shared grammar rejects invalid byte text and conflicting stdin before
 
 test("docx grammar dispatch keeps quoted JSON Unicode and shell syntax literal", async () => {
   const calls: unknown[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(docxCommands({ engine: createDocxCommandEngine({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(docxCommands({ engine: createDocxCommandEngine({
     async execute(invocation) { calls.push(invocation); return { exitCode: 0 }; },
   }) }));
   try {
@@ -290,7 +290,7 @@ test("docx parsed invocation preserves binary stdin stdout without text conversi
       return { exitCode: 0 };
     },
   });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(docxCommands({ engine }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(docxCommands({ engine }));
   try {
     const result = await shell.exec("docx text replace - --find old --with '' --all --output -", { stdin: payload });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -302,7 +302,7 @@ test("docx parsed invocation preserves binary stdin stdout without text conversi
 test("docx discovery executes through Shell without document handler or stream acquisition", async () => {
   let calls = 0;
   let reads = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(docxCommands({ engine: createDocxCommandEngine({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(docxCommands({ engine: createDocxCommandEngine({
     async execute() { calls++; return { exitCode: 0 }; },
   }) }));
   try {
@@ -335,7 +335,7 @@ test("docx discovery executes through Shell without document handler or stream a
 });
 
 test("docx human source diagnostics escape terminal controls while JSON remains one structured value", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(docxCommands({ engine: createDocxCommandEngine({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(docxCommands({ engine: createDocxCommandEngine({
     async readSource() { throw new DocxUsageError("Coastal detail \u001b[2J\r\u007f" + "🌊".repeat(1500)); },
     async execute() { assert.fail("invalid input reached the document handler"); },
   }) }));
@@ -368,7 +368,7 @@ test("docx read-only engine inspects stdin through Shell without filesystem muta
   const chunks: Uint8Array[] = [];
   await writeDocumentArchive(archive, { async write(bytes) { chunks.push(new Uint8Array(bytes)); } }, { order: "name", compression: "store" }, context);
   const bytes = new Uint8Array(Buffer.concat(chunks));
-  const fs = { ...new MemoryFileSystem().fuse! };
+  const fs = { ...createMemoryFuseFileSystem() };
   fs.read = async () => { assert.fail("unexpected filesystem read"); };
   fs.create = async () => { assert.fail("unexpected filesystem mutation"); };
   fs.publish = async () => { assert.fail("unexpected filesystem publication"); };

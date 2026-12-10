@@ -1,8 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, createMemoryFileSystem, iconvCommands } from "../../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, iconvCommands } from "../../../src/index.js";
 import { run } from "./helpers.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
 
 const input = new TextEncoder().encode("Changed café\n");
 const expected = Uint8Array.from(Buffer.from("004300680061006e006700650064002000630061006600e9000a", "hex"));
@@ -21,41 +21,41 @@ test("iconv preserves retained sink chunks across repeated scratch-buffer flushe
 
 for (const option of ["-o result", "-oresult", "--output=result", "--output result"]) {
   for (const operand of ["source", "", "-"]) test(`iconv ${option} converts ${operand || "stdin"} to a VFS file`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/source", input);
-    await fs.writeFile("/work/result", new TextEncoder().encode("old longer content must be truncated"));
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(iconvCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/source", input);
+    await writeFuseFile(fs, "/work/result", new TextEncoder().encode("old longer content must be truncated"));
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(iconvCommands());
     try {
       const result = await shell.exec(`iconv -f UTF-8 -t UTF-16BE ${option} ${operand}`, { stdin: input });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdoutBytes.length, 0);
       assert.equal(result.stderr, "");
-      assert.deepEqual(await fs.readFile("/work/result"), expected);
-      assert.deepEqual(await fs.readFile("/work/source"), input);
+      assert.deepEqual(await readFuseFile(fs, "/work/result"), expected);
+      assert.deepEqual(await readFuseFile(fs, "/work/source"), input);
     } finally { await shell.dispose(); }
   });
 }
 
 test("iconv output '-' uses stdout and repeated options select the last destination", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(iconvCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv -f UTF-8 -t UTF-16BE -o unused --output=-", { stdin: input });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(result.stdoutBytes, expected);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   } finally { await shell.dispose(); }
 });
 
 test("iconv concatenates converted inputs into one output file", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/source", input);
-  const shell = new Shell({ fs: fs.fuse! }).use(iconvCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source", input);
+  const shell = new Shell({ fs: fs }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv -f UTF-8 -t UTF-16BE -o result source source");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile("/result"), Uint8Array.from([...expected, ...expected]));
+    assert.deepEqual(await readFuseFile(fs, "/result"), Uint8Array.from([...expected, ...expected]));
   } finally { await shell.dispose(); }
 });
 
@@ -67,7 +67,7 @@ for (const option of ["-o", "--output"]) test(`iconv ${option} requires a destin
 });
 
 test("iconv reports output filesystem errors without emitting converted stdout", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(iconvCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv -f UTF-8 -t UTF-16BE --output=missing/result", { stdin: input });
     assert.equal(result.exitCode, 1);
@@ -77,28 +77,28 @@ test("iconv reports output filesystem errors without emitting converted stdout",
 });
 
 test("iconv file output enforces the conversion output budget", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const result = await run(["-f", "UTF-8", "-t", "UTF-16BE", "-o", "result"], input,
-    { limits: { maxOutputBytes: expected.length - 1 } }, { fs: fs.fuse! });
+    { limits: { maxOutputBytes: expected.length - 1 } }, { fs: fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdoutHex, "");
   assert.match(Buffer.from(result.stderrHex, "hex").toString(), /output bytes limit exceeded/);
-  assert.deepEqual(await fs.readFile("/result"), new Uint8Array());
+  assert.deepEqual(await readFuseFile(fs, "/result"), new Uint8Array());
 });
 
 test("iconv cancellation drains its admitted filesystem writer", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const reason = new Error("stop conversion");
   let retired = false;
-  fs.fuse!.write = async (_ino, _fh, _offset, bytes) => {
+  fs.write = async (_ino, _fh, _offset, bytes) => {
     assert.deepEqual(bytes, expected);
     controller.abort(reason);
     return bytes.length;
   };
-  const release = fs.fuse!.release.bind(fs.fuse!);
-  fs.fuse!.release = async (...args) => { try { await release(...args); } finally { retired = true; } };
+  const release = fs.release.bind(fs);
+  fs.release = async (...args) => { try { await release(...args); } finally { retired = true; } };
   await assert.rejects(run(["-f", "UTF-8", "-t", "UTF-16BE", "-o", "result"], input, {},
-    { fs: fs.fuse!, signal: controller.signal }), error => error === reason);
+    { fs: fs, signal: controller.signal }), error => error === reason);
   assert.equal(retired, true);
 });

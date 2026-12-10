@@ -1,9 +1,10 @@
+import { linkFusePath, readFuseDirectory, readFuseFile, removeFusePath, resolveFusePath, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../src/contracts/index.js";
-import { resolveFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../src/fs/mount/index.js";
+
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../src/fs/mount/index.js";
 import { compareCopyIdentity } from "../../src/commands/copy-identity.js";
 import { fixture, run } from "./helpers.js";
 
@@ -15,30 +16,30 @@ function proxy(base: FuseFileSystem, methods: { [Key in keyof FuseFileSystem]?: 
 }
 
 test("cp permits colliding display inode coordinates from independent mounts", async () => {
-  const left = createMemoryFileSystem(), right = createMemoryFileSystem();
-  await left.writeFile("/source", Buffer.from("copied")); await right.writeFile("/target", Buffer.from("old"));
-  const source = await left.stat("/source"), target = await right.stat("/target");
-  assert.equal(source.ino, target.ino); assert.equal(source.dev, target.dev); assert.notEqual(source.identityScope, target.identityScope);
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/left": left, "/right": right } });
+  const left = createMemoryFuseFileSystem(), right = createMemoryFuseFileSystem();
+  await writeFuseFile(left, "/source", Buffer.from("copied")); await writeFuseFile(right, "/target", Buffer.from("old"));
+  const source = await statFusePath(left, "/source"), target = await statFusePath(right, "/target");
+  assert.equal(source.ino, target.ino); assert.equal(source.dev, target.dev); assert.notEqual(source.identityDomain, target.identityDomain);
+  const fs = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/left",core:left,readOnly:false},{path:"/right",core:right,readOnly:false}]);
   const result = await run("cp", ["/left/source", "/right/target"], { fs, cwd: "/" });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(Buffer.from(await right.readFile("/target")).toString(), "copied");
-  assert.equal(Buffer.from(await left.readFile("/source")).toString(), "copied");
+  assert.equal(Buffer.from(await readFuseFile(right, "/target")).toString(), "copied");
+  assert.equal(Buffer.from(await readFuseFile(left, "/source")).toString(), "copied");
 });
 
 test("cp rejects aliases before opening the destination", async () => {
-  const base = await fixture({ source: "sentinel" }); await base.link("/work/source", "/work/alias");
+  const base = await fixture({ source: "sentinel" }); await linkFusePath(base, "/work/source", "/work/alias");
   let copies = 0;
-  const fs = proxy(base.fuse!, { create: async () => { copies++; throw new Error("must not copy"); } });
+  const fs = proxy(base, { create: async () => { copies++; throw new Error("must not copy"); } });
   const result = await run("cp", ["source", "alias"], { fs });
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /same file/u); assert.equal(copies, 0);
-  assert.equal(Buffer.from(await base.readFile("/work/source")).toString(), "sentinel");
+  assert.equal(Buffer.from(await readFuseFile(base, "/work/source")).toString(), "sentinel");
 });
 
 test("copy identity uses retained native tokens, never display metadata", async () => {
   const base = await fixture({ source: "new", target: "old" });
-  await base.link("/work/source", "/work/alias");
-  const native = base.fuse!;
+  await linkFusePath(base, "/work/source", "/work/alias");
+  const native = base;
   const source = await resolveFusePath(native, "/work/source");
   const alias = await resolveFusePath(native, "/work/alias");
   const target = await resolveFusePath(native, "/work/target");
@@ -54,67 +55,67 @@ test("copy identity uses retained native tokens, never display metadata", async 
     });
     const result = await run("cp", ["source", "target"], { fs });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(Buffer.from(await base.readFile("/work/target")).toString(), "new");
+    assert.equal(Buffer.from(await readFuseFile(base, "/work/target")).toString(), "new");
   } finally { await Promise.all([source.forget(), alias.forget(), target.forget()]); }
 });
 
 test("cp -f does not unlink destination after an EACCES-shaped caller abort", async () => {
   const base = await fixture({ source: "source", target: "keep" }), controller = new AbortController();
   const reason = new FsError("EACCES", { message: "caller stopped" }); let removes = 0;
-  const fs = proxy(base.fuse!, { open: async () => { controller.abort(reason); throw reason; }, unlink: async () => { removes++; } });
+  const fs = proxy(base, { open: async () => { controller.abort(reason); throw reason; }, unlink: async () => { removes++; } });
   await assert.rejects(run("cp", ["-f", "source", "target"], { fs, signal: controller.signal }), error => error === reason);
-  assert.equal(removes, 0); assert.equal(Buffer.from(await base.readFile("/work/target")).toString(), "keep");
+  assert.equal(removes, 0); assert.equal(Buffer.from(await readFuseFile(base, "/work/target")).toString(), "keep");
 });
 
 test("ENOENT-shaped lookup abort is not reinterpreted as a missing path", async () => {
   const base = await fixture({ source: "source", target: "keep" }), controller = new AbortController();
   const reason = new FsError("ENOENT", { message: "caller stopped" }); let mutations = 0;
-  const fs = proxy(base.fuse!, { lookup: async () => { controller.abort(reason); throw reason; }, create: async () => { mutations++; throw new Error("must not create"); } });
+  const fs = proxy(base, { lookup: async () => { controller.abort(reason); throw reason; }, create: async () => { mutations++; throw new Error("must not create"); } });
   await assert.rejects(run("cp", ["source", "target"], { fs, signal: controller.signal }), error => error === reason);
   assert.equal(mutations, 0);
 });
 
 test("cp -f refuses absent native unlink authority after EACCES", async () => {
   const base = await fixture({ source: "source", target: "keep" });
-  const fs = proxy(base.fuse!, { open: async () => { throw new FsError("EACCES"); }, unlink: undefined });
+  const fs = proxy(base, { open: async () => { throw new FsError("EACCES"); }, unlink: undefined });
   const result = await run("cp", ["-f", "source", "target"], { fs });
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /ENOTSUP/u);
-  assert.equal(Buffer.from(await base.readFile("/work/source")).toString(), "source"); assert.equal(Buffer.from(await base.readFile("/work/target")).toString(), "keep");
+  assert.equal(Buffer.from(await readFuseFile(base, "/work/source")).toString(), "source"); assert.equal(Buffer.from(await readFuseFile(base, "/work/target")).toString(), "keep");
 });
 
 test("cp -f rechecks a destination replaced by a source hardlink before unlink", async () => {
   const base = await fixture({ source: "source", target: "keep" }); let removals = 0;
-  const fs = proxy(base.fuse!, { open: async () => { await base.rm("/work/target"); await base.link("/work/source", "/work/target"); throw new FsError("EACCES"); }, unlink: async () => { removals++; } });
+  const fs = proxy(base, { open: async () => { await removeFusePath(base, "/work/target"); await linkFusePath(base, "/work/source", "/work/target"); throw new FsError("EACCES"); }, unlink: async () => { removals++; } });
   const result = await run("cp", ["-f", "source", "target"], { fs });
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /same file/u); assert.equal(removals, 0);
-  assert.equal(Buffer.from(await base.readFile("/work/source")).toString(), "source"); assert.equal(Buffer.from(await base.readFile("/work/target")).toString(), "source");
+  assert.equal(Buffer.from(await readFuseFile(base, "/work/source")).toString(), "source"); assert.equal(Buffer.from(await readFuseFile(base, "/work/target")).toString(), "source");
 });
 
 test("cp -f retains legitimate unlink retry, but uses exclusive replacement creation", async () => {
   const base = await fixture({ source: "source", target: "keep" }); let copies = 0;
-  const native = base.fuse!;
+  const native = base;
   const fs = proxy(native, {
     open: async (ino, options) => { if (options?.access === "write") { copies++; throw new FsError("EACCES"); } return native.open(ino, options); },
     create: async (parent, name, options) => { copies++; assert.equal(options.flag, "wx"); return native.create!(parent, name, options); },
   });
   const result = await run("cp", ["-f", "source", "target"], { fs });
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(copies, 2);
-  assert.equal(Buffer.from(await base.readFile("/work/source")).toString(), "source"); assert.equal(Buffer.from(await base.readFile("/work/target")).toString(), "source");
+  assert.equal(Buffer.from(await readFuseFile(base, "/work/source")).toString(), "source"); assert.equal(Buffer.from(await readFuseFile(base, "/work/target")).toString(), "source");
 });
 
 test("cp refuses directory self-traversal through a second native mount before creating children", async () => {
   const memory = await fixture({ "source/file": "sentinel" });
-  const mounted = createMountFileSystem({ root: memory, mounts: { "/alias": memory } });
-  mounted.fuse!.mkdir = async () => assert.fail("self-traversal must refuse before creating a destination");
+  const mounted = createMountFuseFileSystem([{path:'/',core:memory,readOnly:false},{path:"/alias",core:memory,readOnly:false}]);
+  mounted.mkdir = async () => assert.fail("self-traversal must refuse before creating a destination");
   const result = await run("cp", ["-r", "/work/source", "/alias/work/source/nested"], { fs: mounted });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /cannot copy a directory into itself/);
-  assert.deepEqual((await memory.readdir("/work/source")).map(entry => entry.name), ["file"]);
+  assert.deepEqual((await readFuseDirectory(memory, "/work/source")).map(entry => Buffer.from(entry.name).toString()), ["file"]);
 });
 
 test("cp refuses unknown native identity before opening an existing destination", async () => {
   const memory = await fixture({ source: "source", target: "target" });
-  const fs = memory.fuse!;
+  const fs = memory;
   fs.sameInode = async () => undefined;
   let opened = false;
   const open = fs.open;
@@ -123,5 +124,5 @@ test("cp refuses unknown native identity before opening an existing destination"
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /ENOTSUP/);
   assert.equal(opened, false);
-  assert.equal(new TextDecoder().decode(await memory.readFile("/work/target")), "target");
+  assert.equal(new TextDecoder().decode(await readFuseFile(memory, "/work/target")), "target");
 });

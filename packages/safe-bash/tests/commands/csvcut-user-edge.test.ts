@@ -4,7 +4,7 @@ import { utf8Codec } from "safe-bash-command-csvkit";
 import reference from "../../../../docs/csvkit/raw-operation-reference.json" with { type: "json" };
 import parserReference from "../../../../docs/csvkit/oracle-3.14.2.json" with { type: "json" };
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -19,7 +19,7 @@ const options: CsvkitCommandsOptions = {
 for (const [index, item] of reference.cases.entries()) {
   if (item.command !== "csvcut") continue;
   test(`csvcut user frozen exact-byte case ${index}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
     try {
       const command = ["csvcut", ...item.argv.map(arg => "'" + arg.replaceAll("'", "'\\''") + "'")].join(" ");
       const result = await shell.exec(command, { stdin: item.stdin });
@@ -31,7 +31,7 @@ for (const [index, item] of reference.cases.entries()) {
 }
 
 test("csvcut user parser exits never read input and retain original executable identity", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const stdin = { [Symbol.asyncIterator]: () => ({
     next: async () => { throw new Error("parser exit must not read stdin"); },
     return: async () => ({ done: true as const, value: undefined })
@@ -55,7 +55,7 @@ test("csvcut user parser exits never read input and retain original executable i
 });
 
 test("csvcut user pending stdin cancellation cooperatively closes once and preserves falsey reason", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const controller = new AbortController();
   let admitted!: () => void;
   const started = new Promise<void>(resolve => { admitted = resolve; });

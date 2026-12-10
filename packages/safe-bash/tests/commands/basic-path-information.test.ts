@@ -18,7 +18,7 @@ for (const name of ["basename", "dirname"]) for (const option of ["--help", "--v
       assert.equal(direct.stderr, expected.stderr);
       assert.deepEqual(direct.stdoutBytes, expected.stdoutBytes);
       for (const middleware of [false, true]) {
-        const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
+        const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(basicCommands()) });
         if (middleware) shell.use((_context, next) => next());
         try {
           for (const script of [`${name} ${prefix}`, `result=$(${name} ${prefix}); status=$?; printf '%s\\n' "$result"; exit "$status"`]) {
@@ -73,7 +73,7 @@ for (const middleware of [false, true]) for (const posix of ["", "1"]) {
     { script: "result=$(basename dir/file--vers --vers); printf '%s\\n' \"$result\"", output: "file\n" },
     { script: "result=$(basename -- --he); printf '%s\\n' \"$result\"", output: "--he\n" },
   ]) test(`${entry.script} POSIXLY_CORRECT=${JSON.stringify(posix)} middleware=${middleware}`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(basicCommands()) });
     const intercepted: string[] = [];
     if (middleware) shell.use(async (context, next) => { intercepted.push(context.command); return next(); });
     try {
@@ -96,7 +96,7 @@ for (const entry of [
   { script: "export POSIXLY_CORRECT=1; f() { local POSIXLY_CORRECT=; dirname dir/file --help; }; f", stop: true },
 ]) for (const middleware of [false, true]) {
   test(`dirname uses exported POSIX profile ${entry.script} middleware=${middleware}`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(basicCommands()) });
     const intercepted: string[] = [];
     if (middleware) shell.use(async (context, next) => { intercepted.push(context.command); return next(); });
     try {

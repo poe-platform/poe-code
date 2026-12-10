@@ -8,7 +8,7 @@ import { Shell } from "../../src/shell/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 
 test("external GNU echo retains literal Unicode escapes", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec("env echo -e '\\u0041\\U0001f433'", { env: { LC_ALL: "C.UTF-8" } });
     assert.equal(result.exitCode, 0);
@@ -38,14 +38,14 @@ for (const locale of ["C", "POSIX", "C.UTF-8"]) {
     const chunks: Uint8Array[] = [];
     await basicCommands().find(command => command.name === "echo")!.execute({
       command: "echo", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: locale },
-      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
     });
     assert.equal(Buffer.concat(chunks).toString("hex"), expected);
   });
   test(`echo Unicode shell invocation routes under ${locale}`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(basicCommands()) });
     try {
       for (const script of [
         "echo -ne '\\u00e9'",

@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createBoundedRegexProvider } from "../../../src/commands/regex-execution/bounded-provider.js";
 import { createNodeRegexProvider } from "../../../src/commands/regex-execution/client.js";
 import { RegexExecutor, withRegexSession } from "../../../src/commands/regex-execution/portable.js";
@@ -42,7 +43,7 @@ for (const reason of [false, null, 0, ""]) test(`actual Shell searchBre preserve
   } };
   const executor = new RegexExecutor(provider);
   const selected: BreSearchDescriptor = { kind: "bre-search", pattern: Buffer.from("\\(a\\|aa\\)*b"), profile: "byte", limits: exprMatchCeilings };
-  const shell = new Shell({ fs: new MemoryFileSystem().fuse! }).use({ name: "independent-bre", setup(host) {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use({ name: "independent-bre", setup(host) {
     host.commands.register({ name: "bre-review", async execute(context) {
       return withRegexSession(context, executor, async session => {
         await session.searchBre(selected, Buffer.from("a".repeat(32)));
@@ -60,9 +61,9 @@ for (const reason of [false, null, 0, ""]) test(`actual Shell searchBre preserve
 });
 
 for (const prepareOnly of [false, true]) test(`csplit recompilation shares invocation work, prepareOnly=${prepareOnly}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", Buffer.from("a\n".repeat(40)));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", Buffer.from("a\n".repeat(40)));
   const requests: RegexWorkerRequest[] = [];
   const base = createBoundedRegexProvider();
   const provider: BoundedRegexProvider = { createWorker(options) {
@@ -70,7 +71,7 @@ for (const prepareOnly of [false, true]) test(`csplit recompilation shares invoc
     worker.postMessage = request => { requests.push(request); post(request); };
     return worker;
   } };
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csplitCommands({ regexExecutor: provider, limits: { maxWork: 1000 } }));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(csplitCommands({ regexExecutor: provider, limits: { maxWork: 1000 } }));
   try {
     const result = await shell.exec(`csplit input ${prepareOnly ? Array<string>(20).fill("/z/").join(" ") : "/z/"}`);
     assert.equal(result.exitCode, 1);
@@ -85,7 +86,7 @@ for (const prepareOnly of [false, true]) test(`csplit recompilation shares invoc
     }
     if (prepareOnly) assert.ok(requests.every(request => request.rows[0]!.bytes.length === 0));
     else assert.ok(requests.some(request => request.rows[0]!.bytes.length === 1));
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["input"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["input"]);
   } finally { await shell.dispose(); }
 });
 

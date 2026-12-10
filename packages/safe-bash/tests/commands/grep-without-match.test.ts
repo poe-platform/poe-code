@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
 for (const command of ["grep", "egrep", "fgrep"]) {
   for (const flag of ["-L", "--files-without-match", "-Lv", "-Lo", "-LZ", "-Lq"]) {
@@ -11,9 +12,9 @@ for (const command of ["grep", "egrep", "fgrep"]) {
       ["mixed", "x\ny\n", true],
     ] as const) {
       test(`${command} ${flag} status follows selected lines: ${label}`, async () => {
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/input", Buffer.from(input));
-        const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/input", Buffer.from(input));
+        const shell = new Shell({ fs: fs }).use(agentCommands());
         try {
           const hasSelected = flag === "-Lv" ? input.includes("y") : selected;
           const result = await shell.exec(`${command} ${flag} x input`);
@@ -25,10 +26,10 @@ for (const command of ["grep", "egrep", "fgrep"]) {
     }
   }
   test(`${command} -L aggregates selection independently of printed filenames`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/matching", Buffer.from("x\n"));
-    await fs.writeFile("/nonmatching", Buffer.from("y\n"));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/matching", Buffer.from("x\n"));
+    await writeFuseFile(fs, "/nonmatching", Buffer.from("y\n"));
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       for (const files of ["matching nonmatching", "nonmatching matching"]) {
         const result = await shell.exec(`${command} -L x ${files}`);

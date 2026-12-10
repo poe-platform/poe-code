@@ -1,21 +1,22 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
 import { createTarCommand, type ArchiveCommandsOptions } from "../../../../src/commands/archive/index.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { FsError, type ByteSource } from "../../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { archive, extended, fileData, member, opaque, record } from "./fixtures.js";
 
-async function filesystem(): Promise<FileSystem> {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/output");
-  await fs.mkdir("/outside");
-  await fs.writeFile("/outside/keep", Buffer.from("outside unchanged"));
+async function filesystem(): Promise<FuseFileSystem> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/output");
+  await mkdirFusePath(fs, "/outside");
+  await writeFuseFile(fs, "/outside/keep", Buffer.from("outside unchanged"));
   return fs;
 }
 
-async function execute(fs: FileSystem, bytes: Uint8Array, gzip = false, options: ArchiveCommandsOptions = {}, extra: string[] = [], listing = false) {
+async function execute(fs: FuseFileSystem, bytes: Uint8Array, gzip = false, options: ArchiveCommandsOptions = {}, extra: string[] = [], listing = false) {
   const input = gzip ? gzipSync(bytes) : Buffer.from(bytes);
   const stdin: ByteSource = { async *[Symbol.asyncIterator]() {
     for (let offset = 0; offset < input.length; offset += 17) yield input.subarray(offset, offset + 17);
@@ -30,7 +31,7 @@ async function execute(fs: FileSystem, bytes: Uint8Array, gzip = false, options:
   } });
   const result = await createTarCommand(options).execute({
     command: "tar", args: [`-${listing ? "t" : "x"}${gzip ? "z" : ""}f`, "-", ...(listing ? [] : ["-C", "/output"]), ...extra],
-    fs: fs.fuse!, cwd: "/", env: {}, signal: AbortSignal.timeout(4000), stdin, stdout: sink(stdout), stderr: sink(stderr),
+    fs: fs, cwd: "/", env: {}, signal: AbortSignal.timeout(4000), stdin, stdout: sink(stdout), stderr: sink(stderr),
   });
   return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
 }
@@ -38,14 +39,14 @@ async function execute(fs: FileSystem, bytes: Uint8Array, gzip = false, options:
 async function rejected(bytes: Uint8Array, options: ArchiveCommandsOptions = {}, extra: string[] = [], diagnostic = /PAX|checksum|truncated|limit|unsupported|parent|orphan|charset|UTF-8|nonzero/i): Promise<void> {
   for (const gzip of [false, true]) {
     const fs = await filesystem();
-    await fs.writeFile("/output/keep", Buffer.from("destination unchanged"));
+    await writeFuseFile(fs, "/output/keep", Buffer.from("destination unchanged"));
     const result = await execute(fs, bytes, gzip, options, extra);
     assert.notEqual(result.exitCode, 0, `negative control accepted (${gzip ? "gzip" : "plain"})`);
     assert.match(result.stderr, diagnostic);
-    assert.equal(Buffer.from(await fs.readFile("/output/keep")).toString(), "destination unchanged");
-    assert.equal(Buffer.from(await fs.readFile("/outside/keep")).toString(), "outside unchanged");
-    assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name), ["keep"]);
-    assert.deepEqual((await fs.readdir("/outside")).map(entry => entry.name), ["keep"]);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/output/keep")).toString(), "destination unchanged");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/outside/keep")).toString(), "outside unchanged");
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => Buffer.from(entry.name).toString()), ["keep"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/outside")).map(entry => Buffer.from(entry.name).toString()), ["keep"]);
   }
 }
 
@@ -68,15 +69,15 @@ test("I01 opaque optional bytes cannot change effective size, path, type or lite
     assert.equal(listed.stdout.toString(), "renamed-雪\n._literal\nsymbol\nfollowing\n");
     const result = await execute(fs, bytes, gzip);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(Buffer.from(await fs.readFile("/output/renamed-雪")), fileData);
-    assert.equal((await fs.stat("/output/renamed-雪")).size, fileData.length);
-    assert.equal((await fs.lstat("/output/renamed-雪")).type, "file");
-    assert.equal((await fs.lstat("/output/symbol")).type, "symlink");
-    assert.equal(await fs.readlink!("/output/symbol"), "renamed-雪");
-    assert.equal(Buffer.from(await fs.readFile("/output/._literal")).toString(), "ordinary file, not AppleDouble metadata");
-    assert.equal(Buffer.from(await fs.readFile("/output/following")).toString(), "end");
-    assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name).sort(), ["._literal", "following", "renamed-雪", "symbol"]);
-    assert.equal(Buffer.from(await fs.readFile("/outside/keep")).toString(), "outside unchanged");
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/renamed-雪")), fileData);
+    assert.equal((await statFusePath(fs, "/output/renamed-雪")).size, BigInt(fileData.length));
+    assert.equal((await statFusePath(fs, "/output/renamed-雪", {followFinal:false})).type, "file");
+    assert.equal((await statFusePath(fs, "/output/symbol", {followFinal:false})).type, "symlink");
+    assert.equal(await readlinkFusePath(fs, "/output/symbol"), "renamed-雪");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/output/._literal")).toString(), "ordinary file, not AppleDouble metadata");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/output/following")).toString(), "end");
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => Buffer.from(entry.name).toString()).sort(), ["._literal", "following", "renamed-雪", "symbol"]);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/outside/keep")).toString(), "outside unchanged");
   }
 });
 
@@ -128,7 +129,7 @@ test("I04 discarded values still consume PAX, member, archive and effective-size
     const fs = await filesystem();
     const result = await execute(fs, bytes, gzip, { limits: { maxPaxBytes: metadata.length, maxEntryBytes: fileData.length, maxMembers: 2 } });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(Buffer.from(await fs.readFile("/output/keep")), fileData);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/keep")), fileData);
   }
   await rejected(bytes, { limits: { maxPaxBytes: metadata.length - 1 } }, ["--exclude=*"], /limit/i);
   await rejected(bytes, { limits: { maxMembers: 1 } }, ["--exclude=*"], /limit/i);
@@ -146,8 +147,8 @@ test("I05 fixed local nanoseconds and global precedence have separate virtual an
   const fs = await filesystem();
   const virtual = await execute(fs, fixed("1700123401.125"));
   assert.equal(virtual.exitCode, 0, virtual.stderr);
-  assert.equal((await fs.stat("/output/first")).mtimeMs, 1700123401125);
-  assert.equal((await fs.stat("/output/following")).mtimeMs, 1700123400000);
+  assert.equal((await statFusePath(fs, "/output/first")).mtimeNs, 1700123401125000000n);
+  assert.equal((await statFusePath(fs, "/output/following")).mtimeNs, 1700123400000000000n);
 
 });
 
@@ -157,27 +158,27 @@ test("I06 opaque PAX hardlinks share writes and unsupported publication never co
     const fs = await filesystem();
     const result = await execute(fs, bytes, gzip);
     assert.equal(result.exitCode, 0, result.stderr);
-    const original = await fs.lstat("/output/a");
-    assert.ok(original.identityScope);
-    assert.ok(Number.isSafeInteger(original.dev) && original.dev! >= 0);
-    assert.ok(Number.isSafeInteger(original.ino) && original.ino! >= 0);
-    await fs.writeFile("/output/b", Buffer.from("shared"));
-    await fs.appendFile("/output/a", Buffer.from("-append"));
+    const original = await statFusePath(fs, "/output/a", {followFinal:false});
+    assert.ok(original.identityDomain);
+    assert.ok(typeof original.dev === "bigint" && original.dev >= 0n);
+    assert.ok(typeof original.ino === "bigint" && original.ino >= 0n);
+    await writeFuseFile(fs, "/output/b", Buffer.from("shared"));
+    await writeFuseFile(fs, "/output/a", Buffer.from("-append"), {flag:'a'});
     for (const name of ["a", "b", "c"]) {
-      const stat = await fs.lstat(`/output/${name}`);
+      const stat = await statFusePath(fs, `/output/${name}`, {followFinal:false});
       assert.equal(stat.type, "file");
-      assert.equal(stat.identityScope, original.identityScope);
+      assert.equal(stat.identityDomain, original.identityDomain);
       assert.equal(stat.dev, original.dev);
       assert.equal(stat.ino, original.ino);
-      assert.equal(stat.nlink, 3);
-      assert.equal(Buffer.from(await fs.readFile(`/output/${name}`)).toString(), "shared-append");
+      assert.equal(stat.nlink, 3n);
+      assert.equal(Buffer.from(await readFuseFile(fs, `/output/${name}`)).toString(), "shared-append");
     }
   }
   for (const missing of [false, true]) {
     const fs = await filesystem();
-    await fs.writeFile("/output/b", Buffer.from("keep b"));
+    await writeFuseFile(fs, "/output/b", Buffer.from("keep b"));
     let linkCalls = 0;
-    const native = fs.fuse!;
+    const native = fs;
     if (missing) delete native.link;
     else native.link = async () => { linkCalls++; throw new FsError("ENOTSUP"); };
     const result = await execute(fs, bytes, missing);
@@ -185,10 +186,10 @@ test("I06 opaque PAX hardlinks share writes and unsupported publication never co
     assert.match(result.stderr, missing ? /support.*hardlink/i : /ENOTSUP/);
     // An available native link can reject this storage domain only when called.
     assert.equal(linkCalls, missing ? 0 : 1);
-    assert.deepEqual(Buffer.from(await fs.readFile("/output/a")), fileData);
-    assert.equal((await fs.stat("/output/a")).nlink, 1);
-    assert.equal(Buffer.from(await fs.readFile("/output/b")).toString(), "keep b");
-    await assert.rejects(fs.lstat("/output/c"), { code: "ENOENT" });
-    assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name).sort(), ["a", "b"]);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/a")), fileData);
+    assert.equal((await statFusePath(fs, "/output/a")).nlink, 1n);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/output/b")).toString(), "keep b");
+    await assert.rejects(statFusePath(fs, "/output/c", {followFinal:false}), { code: "ENOENT" });
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => Buffer.from(entry.name).toString()).sort(), ["a", "b"]);
   }
 });

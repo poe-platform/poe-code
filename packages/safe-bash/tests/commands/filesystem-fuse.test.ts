@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../safe-fs/src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { toByteSource, type CommandContext } from "../../src/contracts/index.js";
 
@@ -15,24 +16,24 @@ async function run(fs: CommandContext["fs"], name: string, args: string[]) {
 }
 
 test("filesystem command family operates on the inode-only contract", async () => {
-  const backing = new MemoryFileSystem();
-  const fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  const fs = backing;
   assert.deepEqual(await run(fs, "mkdir", ["-p", "/work/sub"]), { exitCode: 0, stderr: "" });
-  await backing.writeFile("/work/file", Uint8Array.of(7));
+  await writeFuseFile(backing, "/work/file", Uint8Array.of(7));
   assert.deepEqual(await run(fs, "ln", ["/work/file", "/work/alias"]), { exitCode: 0, stderr: "" });
   assert.deepEqual(await run(fs, "mv", ["/work/alias", "/work/moved"]), { exitCode: 0, stderr: "" });
-  assert.deepEqual(await backing.readFile("/work/moved"), Uint8Array.of(7));
+  assert.deepEqual(await readFuseFile(backing, "/work/moved"), Uint8Array.of(7));
   assert.deepEqual(await run(fs, "rmdir", ["/work/sub"]), { exitCode: 0, stderr: "" });
   await fs.destroy();
 });
 
 test("recursive rm permanently unlinks and never calls explicit trash", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/work/sub", { recursive: true });
-  await backing.writeFile("/work/sub/file", Uint8Array.of(7));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work/sub", { recursive: true });
+  await writeFuseFile(backing, "/work/sub/file", Uint8Array.of(7));
+  const core = backing;
   const fs = { ...core, async trashPut() { assert.fail("rm must never send entries to trash"); } };
   assert.deepEqual(await run(fs, "rm", ["-r", "/work"]), { exitCode: 0, stderr: "" });
-  await assert.rejects(backing.stat("/work"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(backing, "/work"), { code: "ENOENT" });
   await core.destroy();
 });

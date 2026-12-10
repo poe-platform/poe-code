@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, createBoundedRegexProvider } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, createBoundedRegexProvider } from "../../src/index.js";
 import { toByteSource, type CommandContext } from "../../src/contracts/index.js";
 
 const cases: readonly [string, string, string, number][] = [
@@ -30,7 +30,7 @@ const cases: readonly [string, string, string, number][] = [
 ];
 
 for (const [source, input, output, status] of cases) test(`bounded BRE literals: ${source}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(source, { stdin: input });
     assert.equal(result.exitCode, status, result.stderr);
@@ -41,7 +41,7 @@ for (const [source, input, output, status] of cases) test(`bounded BRE literals:
 
 for (const pattern of ["\\1"]) {
   test(`bounded BRE retains unsupported ${pattern}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     try {
       const result = await shell.exec(`grep '${pattern}'`, { stdin: "aa\n" });
       assert.equal(result.exitCode, 2);
@@ -52,7 +52,7 @@ for (const pattern of ["\\1"]) {
 }
 
 test("bounded BRE literal operators retain match-count admission", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
   try {
     const selected = await shell.exec("grep 'a+b'", { stdin: "a+b a+b\n" });
     assert.equal(selected.exitCode, 0, selected.stderr);
@@ -65,12 +65,12 @@ test("bounded BRE literal operators retain match-count admission", async () => {
 });
 
 for (const reason of [false, Object.freeze({ abort: "BRE literal output" })]) test(`bounded BRE preserves ${typeof reason} cancellation`, async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {
-    command: "grep", args: ["-o", "a+b"], stdin: toByteSource("a+b a+b\n"), cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
+    command: "grep", args: ["-o", "a+b"], stdin: toByteSource("a+b a+b\n"), cwd: "/", env: {}, fs: fs, signal: controller.signal,
     stdout: { async write(bytes) { if (bytes.length) { assert.deepEqual(bytes, new TextEncoder().encode("a+b")); writes++; controller.abort(reason); } } },
     stderr: { async write() { throw new Error("unexpected cancellation diagnostic"); } },
   };

@@ -1,3 +1,4 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -5,7 +6,7 @@ import { CommandRegistry, createCommandArguments, toByteSource, type ByteSource,
 import { shellValueFromBytes } from "../../src/contracts/value.js";
 import { fmtCommand } from "../../src/commands/fmt.js";
 import type { FmtProfile } from "../../src/commands/fmt/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/index.js";
 
@@ -34,7 +35,7 @@ async function format(input: ByteSource, overrides: Partial<CommandContext> = {}
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const result = await fmtCommand(profile === undefined ? {} : { profile }).execute({
-    command: "fmt", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
+    command: "fmt", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     stdin: input, signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } },
     stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } },
@@ -61,24 +62,24 @@ function partition(input: Uint8Array, sizes: readonly number[]): ByteSource {
 }
 
 for (const entry of snapshot.cases) test(`fmt independent GNU 8.30 bytes: ${entry.name}`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [path, contents] of Object.entries(entry.files)) {
-    if (contents === null) await fs.mkdir(`/${path}`);
-    else await fs.writeFile(`/${path}`, Buffer.from(contents, "base64"));
+    if (contents === null) await mkdirFusePath(fs, `/${path}`);
+    else await writeFuseFile(fs, `/${path}`, Buffer.from(contents, "base64"));
   }
   const argumentValues = createCommandArguments(entry.argv.map(argument => shellValueFromBytes(Buffer.from(argument, "base64"))));
   const input = Buffer.from(entry.stdin, "base64");
   const expected = { status: entry.status, stdout: Buffer.from(entry.stdout, "base64"), stderr: Buffer.from(entry.stderr, "base64") };
   const partitions = input.length < 1024 ? [[1], [7, 2, 1]] : [[4999, 1, 1, 997, 1, 1], [5000, 998, 3]];
   for (const sizes of partitions) {
-    assert.deepEqual(await format(partition(input, sizes), { fs: fs.fuse!, args: argumentValues.args, argumentValues, env: { LC_ALL: entry.locale } }, 'gnu-coreutils-8.30-C-bytes'), expected, `chunk sizes ${sizes.join(",")}`);
+    assert.deepEqual(await format(partition(input, sizes), { fs: fs, args: argumentValues.args, argumentValues, env: { LC_ALL: entry.locale } }, 'gnu-coreutils-8.30-C-bytes'), expected, `chunk sizes ${sizes.join(",")}`);
   }
 });
 
 for (const [profile, entries] of [["apostrophe-question-mark", quotingSnapshot.cases], ["ASCII apostrophe", asciiQuotingSnapshot.cases]] as const) for (const entry of entries) test(`fmt GNU ${profile} quoting: ${entry.name}`, async () => {
   const argumentValues = createCommandArguments([shellValueFromBytes(Buffer.from("--")), ...entry.argv.map(argument => shellValueFromBytes(Buffer.from(argument, "base64")))]);
   const expected = { status: entry.status, stdout: Buffer.from(entry.stdout, "base64"), stderr: Buffer.from(entry.stderr, "base64") };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: entry.locale, FILE: argumentValues.args[1]! } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: entry.locale, FILE: argumentValues.args[1]! } }).use(agentCommands());
   try {
     const direct = await format(toByteSource(""), { args: argumentValues.args, argumentValues, env: { LC_ALL: entry.locale } });
     const result = await shell.exec('fmt -- "$FILE"');
@@ -89,9 +90,9 @@ for (const [profile, entries] of [["apostrophe-question-mark", quotingSnapshot.c
 
 for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt Shell cancellation ${String(reason)} drains admitted native lookup`, async () => {
   for (const rejectQuery of [false, true]) {
-    const memory = new MemoryFileSystem();
-    await memory.writeFile("/file", Buffer.from("input"));
-    const fs = memory.fuse!;
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/file", Buffer.from("input"));
+    const fs = memory;
     const admitted = deferred();
     const release = deferred();
     const controller = new AbortController();
@@ -164,9 +165,9 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt Shell cance
 });
 
 for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt drains reentrant native handle acquisition after cancellation ${String(reason)}`, async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/file", Buffer.from("input"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/file", Buffer.from("input"));
+  const fs = memory;
   const retirement = deferred();
   const release = deferred();
   const controller = new AbortController();
@@ -208,9 +209,9 @@ for (const reason of [false, 0, "", null, undefined, NaN]) test(`fmt drains reen
 });
 
 test("fmt Shell cancellation and disposal drain acquired reader retirement", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/file", Buffer.from("input"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/file", Buffer.from("input"));
+  const fs = memory;
   const admitted = deferred();
   const retirement = deferred();
   const release = deferred();
@@ -362,13 +363,13 @@ test("fmt awaits every sink write without pulling through backpressure", async (
 });
 
 for (const script of ["{ read -n1 ignored; fmt -w12 - -; cat; }", "{ fmt -w12 file; fmt -w12; cat; }"]) test(`fmt shares shell stdin without local registry leakage: ${script}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("file words"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("file words"));
   const commands = new CommandRegistry([fmtCommand(), { name: "cat", async execute(context) {
     for await (const bytes of context.stdin) await context.stdout.write(bytes);
     return { exitCode: 0 };
   } }]);
-  const shell = new Shell({ fs: fs.fuse!, commands });
+  const shell = new Shell({ fs: fs, commands });
   try {
     const result = await shell.exec(script, { stdin: "Xone two three four" });
     assert.deepEqual({ status: result.exitCode, stdout: Buffer.from(result.stdoutBytes), stderr: Buffer.from(result.stderrBytes) }, {

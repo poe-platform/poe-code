@@ -1,9 +1,10 @@
+import { mkdirFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { dirname, join, resolve, sep } from "node:path";
 import { toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { createByteCommands } from "../../../src/commands/bytes/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
 export interface Fixture {
   readonly files?: Readonly<Record<string, string | Uint8Array>>;
@@ -18,24 +19,24 @@ function safe(root: string, name: string): string {
   return path;
 }
 
-export async function memory(fixture: Fixture = {}): Promise<MemoryFileSystem> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  for (const directory of fixture.directories ?? []) await fs.mkdir(safe("/work", directory), { recursive: true });
+export async function memory(fixture: Fixture = {}): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  for (const directory of fixture.directories ?? []) await mkdirFusePath(fs, safe("/work", directory), { recursive: true });
   for (const [name, data] of Object.entries(fixture.files ?? {})) {
     const path = safe("/work", name);
-    await fs.mkdir(dirname(path), { recursive: true });
-    await fs.writeFile(path, Buffer.from(data));
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, Buffer.from(data));
   }
   for (const [name, target] of Object.entries(fixture.links ?? {})) {
     const path = safe("/work", name); safe("/work", join(dirname(name), target));
-    await fs.mkdir(dirname(path), { recursive: true });
-    await fs.symlink(target, path);
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await symlinkFusePath(fs, target, path);
   }
   return fs;
 }
 
-export async function run(name: string, args: readonly string[] = [], stdin: string | Uint8Array | ByteSource = "", fixture: Fixture = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem | FuseFileSystem } = {}) {
+export async function run(name: string, args: readonly string[] = [], stdin: string | Uint8Array | ByteSource = "", fixture: Fixture = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FuseFileSystem } = {}) {
   const fs = await memory(fixture);
   const stdout: Buffer[] = []; const stderr: Buffer[] = [];
   const definition = createByteCommands().find(command => command.name === name);
@@ -47,7 +48,7 @@ export async function run(name: string, args: readonly string[] = [], stdin: str
     stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
     ...overrides,
-    fs: overrides.fs ? ("getattr" in overrides.fs ? overrides.fs : overrides.fs.fuse!) : fs.fuse!,
+    fs: overrides.fs ? (overrides.fs) : fs,
   });
   return { ...result, stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr), fs };
 }
@@ -56,8 +57,8 @@ export async function* chunks(bytes: Uint8Array, size: number): ByteSource {
   for (let offset = 0; offset < bytes.length; offset += size) yield bytes.subarray(offset, offset + size);
 }
 
-export function wrap(fs: FileSystem | FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
-  const core = "getattr" in fs ? fs : fs.fuse!;
+export function wrap(fs: FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
+  const core = fs;
   return new Proxy(core, { get(target, property) {
     if (Object.hasOwn(overrides, property)) return Reflect.get(overrides, property);
     return Reflect.get(target, property, target);

@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createCsvkitCommands, csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options = {
@@ -41,7 +42,7 @@ const cases = [
 
 for (const [args, stdin, stdout] of cases) {
   test(`csvstat stress oracle: ${args} (${JSON.stringify(stdin)})`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
     try {
       const result = await shell.exec(`csvstat -y 0 ${args}`, { stdin });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout, stderr: "", status: 0 });
@@ -51,7 +52,7 @@ for (const [args, stdin, stdout] of cases) {
 
 test("csvstat integer formatting retains significant trailing zeroes", async () => {
   // Frozen csvkit 2.2.0 reports 5 here; the portable formatter preserves 50.
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y 0 --sum -G --decimal-format %.0f", { stdin: "x\n20\n30\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "50\n", stderr: "", status: 0 });
@@ -71,7 +72,7 @@ test("csvstat stress owns reusable producer chunks and returns input exactly onc
       }
     } finally { returned++; storage.fill(121); }
   } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y 0 --sum", { stdin });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "50\n", stderr: "", status: 0 });
@@ -81,7 +82,7 @@ test("csvstat stress owns reusable producer chunks and returns input exactly onc
 
 for (const operation of ["count", "sum"] as const) {
   test(`csvstat stress ${operation} cancellation closes cooperative pending named input`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -90,8 +91,8 @@ for (const operation of ["count", "sum"] as const) {
     release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  await fs.writeFile("/pending.csv", new Uint8Array());
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/pending.csv", new Uint8Array());
+  const core = fs;
   const native = {
     ...core,
     async read(...args: Parameters<typeof core.read>) {
@@ -128,7 +129,7 @@ test("csvstat stress registered count awaits sink backpressure and idempotent cl
   let settled = false;
   const execution = Promise.resolve(definition.execute({
     command: "csvstat", args: ["--count", "-y0"], cwd: "/", env: {},
-    fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
+    fs: (createMemoryFuseFileSystem()), signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]: () => ({
       async next() {
         assert.ok(cleanups.length > 0, "cleanup must precede acquisition");
@@ -168,7 +169,7 @@ test("csvstat stress formatter failure remains observable instead of omitted sta
   try {
     await assert.rejects(Promise.resolve(definition.execute({
       command: "csvstat", args: ["-y0", "--sum"], cwd: "/", env: {},
-      fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
+      fs: (createMemoryFuseFileSystem()), signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield new TextEncoder().encode("x\n2\n3\n"); } },
       stdout: { async write() { assert.fail("failed formatter must not output a statistic"); } },
       stderr: { async write() { assert.fail("host failure must propagate"); } },
@@ -179,7 +180,7 @@ test("csvstat stress formatter failure remains observable instead of omitted sta
 
 test("csvstat stress formatter cancellation keeps original falsy abort reason", async () => {
   const controller = new AbortController();
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     locale: { ...options.locale, formatNumber: () => { controller.abort(false); return "5.000"; } }
   }));
   try {
@@ -188,15 +189,15 @@ test("csvstat stress formatter cancellation keeps original falsy abort reason", 
 });
 
 test("csvstat stress named typed report pipeline redirects exact bytes without changing source", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const source = new TextEncoder().encode("n,label\r\n20,a\r\n30,b\r\n");
-  await fs.writeFile("/input.csv", source);
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await writeFuseFile(fs, "/input.csv", source);
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y0 --csv -c n /input.csv | csvcut -c column_name,type,sum > /summary.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "", stderr: "", status: 0 });
-    assert.deepEqual(await fs.readFile("/summary.csv"), new TextEncoder().encode("column_name,type,sum\nn,Number,50\n"));
-    assert.deepEqual(await fs.readFile("/input.csv"), source);
+    assert.deepEqual(await readFuseFile(fs, "/summary.csv"), new TextEncoder().encode("column_name,type,sum\nn,Number,50\n"));
+    assert.deepEqual(await readFuseFile(fs, "/input.csv"), source);
   } finally { await shell.dispose(); }
 });
 
@@ -206,7 +207,7 @@ test("csvstat stress typed Decimal admission budget closes input and emits no st
     try { yield new TextEncoder().encode("n\n20\n30\n"); }
     finally { returned++; }
   } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     limits: { maxDecimalDigits: 1 }
   }));
   try {

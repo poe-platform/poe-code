@@ -6,7 +6,7 @@ import { CommandRegistry } from "../../src/contracts/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 for (const flag of ["--help", "--version"]) test(`external false ${flag} retains failure status`, async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const builtin = await shell.exec(`false ${flag}`);
     assert.equal(builtin.exitCode, 1);

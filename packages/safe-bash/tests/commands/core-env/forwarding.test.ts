@@ -1,15 +1,16 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type CommandContext, type CommandInvokeOptions, toByteSource } from "../../../src/contracts/index.js";
 import { directExecutor, executionCommands } from "../../../src/commands/execution.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+
 import { run } from "../helpers.js";
 
 function context(args: readonly string[]): CommandContext {
   return {
     command: "env", args, cwd: "/", env: { PUBLIC: "parent", DROP: "remove", PWD: "/" },
-    fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   };
 }

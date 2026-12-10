@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { crc32 } from "../../../../office-package/src/index.js";
@@ -5,25 +6,25 @@ import { writeArchive } from "../../../../safe-bash-docx-engine/src/index.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { textFixture, run, textContext } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const control = (properties: string, text: string, id = 17) => `<w:sdt><w:sdtPr><w:id w:val="${id}"/><w:tag w:val="harbor"/>${properties}</w:sdtPr><w:sdtContent>${run(text)}</w:sdtContent></w:sdt>`;
 async function fixture(properties: string, text = "Old value", body = `<w:p>${control(properties, text)}</w:p>`, input?: Uint8Array, files: Record<string, Buffer> = {}) {
   const bytes = input ?? await textFixture(body);
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/form with spaces.docx": Buffer.from(bytes), "/work/existing.docx": "destination retained", ...files })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = volume.fuse!;
+  const fs = volume;
   const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   return { shell, volume };
 }
 
 test("docx fills explicit plain controls through quoted VFS paths and binary stdin pipelines", async () => {
   const { shell, volume } = await fixture("<w:text/><w:showingPlcHdr/>");
-  await volume.writeFile("/work/fill.sh", Buffer.from("docx controls set 'form with spaces.docx' --control 1 --text 'Script value' --output - | docx text -\n"));
+  await writeFuseFile(volume, "/work/fill.sh", Buffer.from("docx controls set 'form with spaces.docx' --control 1 --text 'Script value' --output - | docx text -\n"));
   try {
     const result = await shell.exec("docx controls set 'form with spaces.docx' --control 1 --text 'Café coast' --output - | docx text -");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -79,12 +80,12 @@ test("docx picture controls acquire replacement PNG only through the declared co
     "word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="picture" Type="${relationships}/image" Target="media/old.png"/></Relationships>`,
     "word/document.xml": `<w:document xmlns:w="${word}" xmlns:r="${relationships}"><w:body><w:p><w:sdt><w:sdtPr><w:id w:val="19"/><w:picture/></w:sdtPr><w:sdtContent>${drawing}</w:sdtContent></w:sdt></w:p></w:body></w:document>`,
   };
-  const volume = new MemoryFileSystem();
+  const volume = createMemoryFuseFileSystem();
   for (const [path, content] of Object.entries({ "/archive": "" })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  await writeArchive({ comment: new Uint8Array(), members: [...Object.entries(xml).map(([name, value]) => ({ name, bytes: new TextEncoder().encode(value), directory: false, modified: new Date("2025-01-02T03:04:06Z") })), { name: "word/media/old.png", bytes: pixel(20), directory: false, modified: new Date("2025-01-02T03:04:06Z") }] }, { async write(bytes) { await volume.appendFile("/archive", Buffer.from(bytes)); } }, { order: "input", compression: "store" }, textContext);
-  const { shell } = await fixture("", "", "", await volume.readFile("/archive"), { "/work/new pixel.png": Buffer.from(pixel(30)) });
+  await writeArchive({ comment: new Uint8Array(), members: [...Object.entries(xml).map(([name, value]) => ({ name, bytes: new TextEncoder().encode(value), directory: false, modified: new Date("2025-01-02T03:04:06Z") })), { name: "word/media/old.png", bytes: pixel(20), directory: false, modified: new Date("2025-01-02T03:04:06Z") }] }, { async write(bytes) { await writeFuseFile(volume, "/archive", Buffer.from(bytes), {flag:'a'}); } }, { order: "input", compression: "store" }, textContext);
+  const { shell } = await fixture("", "", "", await readFuseFile(volume, "/archive"), { "/work/new pixel.png": Buffer.from(pixel(30)) });
   try {
     const result = await shell.exec("docx controls set 'form with spaces.docx' --control 1 --file 'new pixel.png' --output - | docx controls list - --json");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -113,7 +114,7 @@ test("docx refuses locked and bound control filling while preserving input and d
   for (const properties of ['<w:text/><w:lock w:val="contentLocked"/>', '<w:text/><w:dataBinding w:storeItemID="{00000000-0000-0000-0000-000000000001}" w:xpath="/value"/>']) {
     const body = `<w:p>${control(properties, "Old value")}</w:p><w:p>${control("<w:text/>", "Sibling", 18)}</w:p>`;
     const { shell, volume } = await fixture(properties, "Old value", body);
-    const before = Buffer.from(await volume.readFile("/work/form with spaces.docx"));
+    const before = Buffer.from(await readFuseFile(volume, "/work/form with spaces.docx"));
     try {
       const result = await shell.exec("docx controls set 'form with spaces.docx' --control 1 --text new --output existing.docx --force --json");
       assert.notEqual(result.exitCode, 0);
@@ -122,8 +123,8 @@ test("docx refuses locked and bound control filling while preserving input and d
       assert.equal(report.data, null);
       assert.equal(report.affected, 0);
       assert.equal(report.errors[0].code, "unsupported-edit");
-      assert.deepEqual(Buffer.from(await volume.readFile("/work/form with spaces.docx")), before);
-      assert.equal(Buffer.from(await volume.readFile("/work/existing.docx")).toString("utf8"), "destination retained");
+      assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/form with spaces.docx")), before);
+      assert.equal(Buffer.from(await readFuseFile(volume, "/work/existing.docx")).toString("utf8"), "destination retained");
       const sibling = await shell.exec("docx controls set 'form with spaces.docx' --control 2 --text 'New sibling' --output - | docx text -");
       assert.equal(sibling.exitCode, 0, sibling.stderr);
       assert.equal(sibling.stdout, "Old value\nNew sibling");
@@ -135,7 +136,7 @@ test("docx mixed control kinds refuse all filling atomically while one matching 
   const checkbox = '<w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w14:checked w14:val="0"/><w14:checkedState w14:val="2612" w14:font="Control Glyphs"/><w14:uncheckedState w14:val="2610" w14:font="Control Glyphs"/></w14:checkbox>';
   const body = `<w:p>${control("<w:text/>", "Old value")}</w:p><w:p>${control(checkbox, "☐", 18)}</w:p>`;
   const { shell, volume } = await fixture("", "", body);
-  const before = Buffer.from(await volume.readFile("/work/form with spaces.docx"));
+  const before = Buffer.from(await readFuseFile(volume, "/work/form with spaces.docx"));
   try {
     const result = await shell.exec("docx controls set 'form with spaces.docx' --all --text new --output existing.docx --force --json");
     assert.notEqual(result.exitCode, 0);
@@ -144,8 +145,8 @@ test("docx mixed control kinds refuse all filling atomically while one matching 
     assert.equal(report.data, null);
     assert.equal(report.affected, 0);
     assert.equal(report.errors[0].code, "unsupported-edit");
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/form with spaces.docx")), before);
-    assert.equal(Buffer.from(await volume.readFile("/work/existing.docx")).toString("utf8"), "destination retained");
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/form with spaces.docx")), before);
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/existing.docx")).toString("utf8"), "destination retained");
     const selected = await shell.exec("docx controls set 'form with spaces.docx' --control 1 --text new --output - | docx text -");
     assert.equal(selected.exitCode, 0, selected.stderr);
     assert.equal(selected.stdout, "new\n☐");

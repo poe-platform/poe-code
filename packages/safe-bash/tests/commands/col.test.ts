@@ -1,11 +1,12 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
 test("col removes backspace overstrikes and colrm removes inclusive columns", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("printf 'ab\\bc\\n' | col -b; echo \"rc=$?\"; printf 'abcdef\\n' | colrm 2 4; echo \"rc=$?\"");
     assert.equal(result.stdout, "ac\nrc=0\naef\nrc=0\n");
@@ -15,7 +16,7 @@ test("col removes backspace overstrikes and colrm removes inclusive columns", as
 });
 
 test("col -bx removes overstrikes and expands tabs in a pipeline", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec("printf 'ab\\bc\\tZ\\n' | col -bx");
     assert.equal(result.stdout, "ac      Z\n");
@@ -25,7 +26,7 @@ test("col -bx removes overstrikes and expands tabs in a pipeline", async () => {
 });
 
 for (const name of ["col", "colrm"] as const) test(`${name} limits supplied through agentCommands are enforced`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({
     [name]: { limits: { maxInputBytes: 2 } },
   }));
   try {

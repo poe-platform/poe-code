@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { before, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -53,7 +54,7 @@ before(async () => {
   browser = runInContext(`(function(module, require){ ${compiled.outputFiles![0]!.text}; return module.exports; })({ exports: {} }, name => { if (name !== "poe-code/safe-fs/core") throw new Error(name); return canonical; })`, sandbox) as BrowserShell;
   assert.equal(runInContext("typeof Buffer + ':' + typeof process + ':' + typeof require", sandbox), "undefined:undefined:undefined");
   assert.equal(browser.FsError, sandbox.canonical.FsError);
-  assert.equal(browser.MemoryFileSystem, sandbox.canonical.MemoryFileSystem);
+  assert.equal(browser.createMemoryFuseFileSystem, sandbox.canonical.createMemoryFuseFileSystem);
 });
 
 const cases = [
@@ -78,11 +79,11 @@ const cases = [
 for (const source of ["stdin", "file"] as const) {
   for (const specimen of cases) {
     test(`portable cut: ${specimen.name} from ${source}`, async () => {
-      const fs = new browser.MemoryFileSystem();
-      const shell = new browser.Shell({ fs: fs.fuse! }).use(browser.agentCommands());
+      const fs = browser.createMemoryFuseFileSystem();
+      const shell = new browser.Shell({ fs: fs }).use(browser.agentCommands());
       try {
         const bytes = new TextEncoder().encode(specimen.input);
-        if (source === "file") await fs.writeFile("/input", bytes);
+        if (source === "file") await writeFuseFile(fs, "/input", bytes);
         const result = await shell.exec(`cut ${specimen.args}${source === "file" ? " /input" : ""}`, source === "stdin" ? { stdin: bytes } : {});
         assert.equal(result.stderr, "");
         assert.equal(result.exitCode, 0);
@@ -93,7 +94,7 @@ for (const source of ["stdin", "file"] as const) {
 }
 
 test("portable cut: explicit delimiter in a browser shell pipeline", async () => {
-  const shell = new browser.Shell({ fs: (new browser.MemoryFileSystem()).fuse! }).use(browser.agentCommands());
+  const shell = new browser.Shell({ fs: (browser.createMemoryFuseFileSystem()) }).use(browser.agentCommands());
   try {
     const result = await shell.exec("printf 'one,two,three\\n' | cut -d , -f 2");
     assert.equal(result.stderr, "");

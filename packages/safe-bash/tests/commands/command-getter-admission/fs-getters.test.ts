@@ -1,18 +1,19 @@
+import { type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createPrCommand } from "../../../src/commands/pr/index.js";
 import { createTsortCommand } from "../../../src/commands/tsort/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 
 for (const [name, create, args] of [["pr", createPrCommand, ["-t", "input"]], ["tsort", createTsortCommand, ["input"]]] as const) {
   for (const family of ["lookup", "getattr", "open", "read"] as const) {
     for (const reason of [false, 0, "", null]) {
       test(`${name} ${family} accessor cancellation blocks method admission ${JSON.stringify(reason)}`, async () => {
-        const backing = new MemoryFileSystem();
-        await backing.writeFile("/input", Buffer.from("12 18\n"));
-        const fs = backing.fuse!;
+        const backing = createMemoryFuseFileSystem();
+        await writeFuseFile(backing, "/input", Buffer.from("12 18\n"));
+        const fs = backing;
         const method = fs[family]!;
         const caller = new AbortController();
         let getters = 0, calls = 0, writes = 0;

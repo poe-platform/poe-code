@@ -19,7 +19,7 @@ for (const selection of [
 ]) {
   for (const source of ["stdin", "file"]) {
     test(`cut rejects repeated lists (${source}): ${selection}`, async () => {
-      const shell = new Shell({ fs: (await fixture({ input: "left:right\nlast:field" })).fuse!, cwd: "/work", commands: new CommandRegistry(commands) });
+      const shell = new Shell({ fs: (await fixture({ input: "left:right\nlast:field" })), cwd: "/work", commands: new CommandRegistry(commands) });
       try {
         const result = await shell.exec(`cut ${selection} ${source === "stdin" ? "< input" : "input"}`);
         assert.equal(result.exitCode, 1);
@@ -32,7 +32,7 @@ for (const selection of [
 
 for (const selection of ["-d: -f1,2", "-b1-", "-c1-"]) {
   test(`cut preserves a single list with multiple positions: ${selection}`, async () => {
-    const shell = new Shell({ fs: (await fixture({ input: "left:right\nlast:field" })).fuse!, cwd: "/work", commands: new CommandRegistry(commands) });
+    const shell = new Shell({ fs: (await fixture({ input: "left:right\nlast:field" })), cwd: "/work", commands: new CommandRegistry(commands) });
     try {
       const result = await shell.exec(`cut ${selection} input`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -99,7 +99,7 @@ for (const option of ["--he", "--ver"]) {
 }
 
 test("cut abbreviations work in shell pipelines and substitutions", async () => {
-  const shell = new Shell({ fs: (await fixture({ input: "a:b:c" })).fuse!, cwd: "/work", commands: new CommandRegistry(commands) });
+  const shell = new Shell({ fs: (await fixture({ input: "a:b:c" })), cwd: "/work", commands: new CommandRegistry(commands) });
   try {
     for (const source of ["cut --comp -b2 input | cut --out / -b1,3", "result=$(cut --comp -b2 input | cut --out / -b1,3); cut --b=1- <<< \"$result\""]) {
       const result = await shell.exec(source);

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -13,7 +13,7 @@ const options: CsvkitCommandsOptions = {
 };
 
 test("csvgrep Python assertions and escapes flow through the registered Shell engine", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [pattern, stdout] of [
       ["(?<=foo)bar", "a\nfoobar\n"],
@@ -27,7 +27,7 @@ test("csvgrep Python assertions and escapes flow through the registered Shell en
 });
 
 test("csvgrep stress complements aggregate AND and OR and preserves short rows", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const input = "a,b\nx,x\nx,y\ny,x\ny,y\nx\n";
     for (const [flags, stdout] of [
@@ -45,7 +45,7 @@ test("csvgrep stress complements aggregate AND and OR and preserves short rows",
 });
 
 test("csvgrep stress empty substring is omitted and header-only output succeeds", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [flags, stdin, stdout] of [
       ["-m ''", "a\nx\ny\n", "a\nx\ny\n"],
@@ -61,7 +61,7 @@ test("csvgrep stress empty substring is omitted and header-only output succeeds"
 });
 
 test("csvgrep stress line-number selectors filter original source positions", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [argv, stdout] of [
       ["-l -c a -m keep", "line_numbers,a\n2,keep\n4,keep\n"],
@@ -78,7 +78,7 @@ test("csvgrep stress line-number selectors filter original source positions", as
 
 test("csvgrep stress names still eagerly opens and closes the match file without consuming it", async () => {
   const events: string[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     async openMatchFile(path, settings) {
       events.push(`open:${path}:${settings.cwd}`);
       settings.signal.throwIfAborted();
@@ -94,7 +94,7 @@ test("csvgrep stress names still eagerly opens and closes the match file without
 
 test("csvgrep stress match-file rstrip removes Unicode trailing whitespace without removing leading whitespace", async () => {
   const events: string[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     async openMatchFile() {
       events.push("open");
       return { async *lines() { events.push("read"); yield "x \t\u00a0\r\n"; yield " y\n"; }, async close() { events.push("close"); } };
@@ -108,7 +108,7 @@ test("csvgrep stress match-file rstrip removes Unicode trailing whitespace witho
 });
 
 test("csvgrep stress missing selected cells participate in exact empty match-file membership", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     async openMatchFile() {
       return { async *lines() { yield "\n"; }, async close() {} };
     }
@@ -120,7 +120,7 @@ test("csvgrep stress missing selected cells participate in exact empty match-fil
 });
 
 test("csvgrep stress Python regex Unicode decimal and ASCII flag classifications differ", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [pattern, stdin, stdout] of [
       ["\\d", "a\n١\n2\nX\n", "a\n١\n2\n"],
@@ -134,7 +134,7 @@ test("csvgrep stress Python regex Unicode decimal and ASCII flag classifications
 });
 
 test("csvgrep stress unqualified Unicode ignore-case remains an explicit blocker", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvgrep -c a -r '(?i)^x$'", { stdin: "a\n١\nX\n" });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -144,7 +144,7 @@ test("csvgrep stress unqualified Unicode ignore-case remains an explicit blocker
 });
 
 test("csvgrep stress regex work budget accumulates across rows", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, limits: { maxRegexWork: 6 } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, limits: { maxRegexWork: 6 } }));
   try {
     const single = await shell.exec("csvgrep -c a -r x", { stdin: "a\nx\n" });
     assert.deepEqual({ status: single.exitCode, stdout: single.stdout, stderr: single.stderr }, { status: 0, stdout: "a\nx\n", stderr: "" });
@@ -156,7 +156,7 @@ test("csvgrep stress regex work budget accumulates across rows", async () => {
 });
 
 test("csvgrep stress cancellation during header backpressure retires borrowed stdin", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const controller = new AbortController();
   let entered!: () => void;
   const writing = new Promise<void>(resolve => { entered = resolve; });

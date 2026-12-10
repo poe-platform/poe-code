@@ -1,16 +1,17 @@
+import { statFusePath, type FuseFileHandle, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { Shell, ShellLimitError, cloudflareWorkerLimits } from "../../src/shell/index.js";
 import { archiveCommands, type ArchiveCommandsOptions } from "../../src/commands/archive/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import type { FuseFileHandle, FuseInode } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+
 
 async function streamingArchive(t: TestContext, size: number, actualSize = size, backingSize = 64 * 1024) {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input.zip", new Uint8Array());
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input.zip", new Uint8Array());
   const observed = { opened: 0, bytes: 0, closed: 0 };
-  const fs = memory.fuse!;
+  const fs = memory;
   const archives = new Set<FuseInode>(), slabs = new Map<FuseFileHandle, Uint8Array>();
   const lookup = fs.lookup.bind(fs), getattr = fs.getattr.bind(fs), open = fs.open.bind(fs);
   const read = fs.read.bind(fs), release = fs.release.bind(fs), fileInfo = fs.fileInfo!.bind(fs);
@@ -197,10 +198,10 @@ test("family limits are snapshotted and validated before invocation", async t =>
 });
 
 test("an independent archive ceiling preserves the registered stream chunk size", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.zip", new Uint8Array(22));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.zip", new Uint8Array(22));
   const requested: number[] = [];
-  const native = fs.fuse!, read = native.read.bind(native);
+  const native = fs, read = native.read.bind(native);
   const input = await native.lookup(native.root, new TextEncoder().encode("input.zip"));
   t.after(() => native.forget(input.ino, 1));
   native.fileInfo = async () => ({ seekable: false });
@@ -216,9 +217,9 @@ test("an independent archive ceiling preserves the registered stream chunk size"
 });
 
 test("Worker archive profile preserves valid zip, unzip and tar workflows", async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/source", Buffer.from("archive payload\n"));
-  const shell = new Shell({ fs: fs.fuse!, limits: cloudflareWorkerLimits }).use(archiveCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source", Buffer.from("archive payload\n"));
+  const shell = new Shell({ fs: fs, limits: cloudflareWorkerLimits }).use(archiveCommands());
   t.after(() => shell.dispose());
   for (const source of ["zip -q -0 /input.zip /source", "unzip -t /input.zip", "tar -cf /input.tar /source", "tar -tf /input.tar"]) {
     const result = await shell.exec(source);
@@ -228,6 +229,6 @@ test("Worker archive profile preserves valid zip, unzip and tar workflows", asyn
   for (const source of ["zip -q -0 /other.zip /source", "tar -cf /other.tar /source"]) {
     const result = await shell.exec(source, { limits: { commandLimits: { archive: { maxEntryBytes: 1 } } } });
     assert.notEqual(result.exitCode, 0, source);
-    await assert.rejects(fs.stat(source.includes("other.zip") ? "/other.zip" : "/other.tar"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, source.includes("other.zip") ? "/other.zip" : "/other.tar"), { code: "ENOENT" });
   }
 });

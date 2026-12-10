@@ -1,10 +1,11 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDocumentArchive, parseDocumentXml, writeArchive, type XmlElement } from "../../../../safe-bash-docx-engine/src/index.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const limits = { maxArchiveBytes: 131072, maxEntryBytes: 65536, maxTotalBytes: 131072, maxMembers: 32,
@@ -18,14 +19,14 @@ const attribute = (node: XmlElement, name: string) => node.attributes.find(value
 async function fixture() {
   const archive = await createDocumentArchive({}, context);
   const xml = new TextEncoder().encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:pPr><w:r><w:t>North coast</w:t></w:r></w:p><w:p><w:r><w:t>South coast</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>');
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/source.docx": "" })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
   await writeArchive({ ...archive, members: archive.members.map(member => member.name === "word/document.xml" ? { ...member, bytes: xml } : member) },
-    { async write(bytes) { await volume.appendFile("/work/source.docx", Buffer.from(bytes)); } }, { order: "input", compression: "store" }, context);
-  const fs = volume.fuse!;
+    { async write(bytes) { await writeFuseFile(volume, "/work/source.docx", Buffer.from(bytes), {flag:'a'}); } }, { order: "input", compression: "store" }, context);
+  const fs = volume;
   const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   return { shell, volume };
 }
@@ -74,7 +75,7 @@ test("docx sections set applies explicit page geometry and policy to one section
     assert.equal(attribute(child(final, "pgSz"), "h"), "15840");
     assert.ok(xml.stdout.includes("North coast"));
     assert.ok(xml.stdout.includes("South coast"));
-    assert.equal((await volume.readdir("/work")).map(entry => entry.name).length, 1);
+    assert.equal((await readFuseDirectory(volume, "/work")).map(entry => Buffer.from(entry.name).toString()).length, 1);
   } finally { await shell.dispose(); }
 });
 
@@ -143,7 +144,7 @@ for (const kind of ["headers", "footers"]) {
       assert.equal(records[3].part, records[0].part);
       assert.equal(records[1].text, "Coastal ledger");
       assert.equal(records[2].text, "Coastal ledger");
-      assert.equal((await volume.readdir("/work")).map(entry => entry.name).length, 1);
+      assert.equal((await readFuseDirectory(volume, "/work")).map(entry => Buffer.from(entry.name).toString()).length, 1);
     } finally { await shell.dispose(); }
   });
 }
@@ -174,7 +175,7 @@ test("docx story paragraphs and text replacement preserve body text", async () =
 test("docx failed story edits preserve source and preexisting destination bytes", async () => {
   const { shell, volume } = await fixture();
   try {
-    await volume.writeFile("/work/destination.docx", Buffer.from("Existing destination bytes"));
+    await writeFuseFile(volume, "/work/destination.docx", Buffer.from("Existing destination bytes"));
     const before = (await snapshotFiles(volume));
     for (const options of [
       "--section 1 --link-to-previous true",
@@ -208,7 +209,7 @@ test("docx list creation and restarts publish through the optional Shell with in
     const restart = await shell.exec('docx lists set source.docx --paragraph 4 --restart true --start 4 --output restarted.docx --json');
     assert.equal(restart.exitCode, 0, restart.stderr);
     const { readDocumentArchive } = await import("../../../../safe-bash-docx-engine/src/index.js");
-    const archive = await readDocumentArchive(await volume.readFile("/work/restarted.docx"), context);
+    const archive = await readDocumentArchive(await readFuseFile(volume, "/work/restarted.docx"), context);
     const edge = archive.package.relationships("/" + archive.mainPart).find(e => e.reltype.endsWith("/numbering"))!;
     const numbering = parseDocumentXml(edge.target_part.bytes).root;
     const body = child(parseDocumentXml(archive.members.find(m => m.name === archive.mainPart)!.bytes).root, "body");
@@ -222,16 +223,16 @@ test("docx list creation and restarts publish through the optional Shell with in
     const retained = overrides.find(n => attribute(n, "ilvl") === "0")!;
     assert.equal(attribute(child(restarted, "startOverride"), "val"), "4");
     assert.equal(attribute(child(retained, "startOverride"), "val"), "1");
-    const saved = await volume.readFile("/work/restarted.docx");
+    const saved = await readFuseFile(volume, "/work/restarted.docx");
     const failed = await shell.exec('docx lists set restarted.docx --paragraph 4 --level 9 --in-place --json');
     assert.equal(failed.exitCode, 2);
-    assert.deepEqual(await volume.readFile("/work/restarted.docx"), saved);
+    assert.deepEqual(await readFuseFile(volume, "/work/restarted.docx"), saved);
   } finally { await shell.dispose(); }
 });
 
 test("docx list failures retain an existing forced destination and report no effects", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/existing.docx", Buffer.from("unchanged destination"));
+  await writeFuseFile(volume, "/work/existing.docx", Buffer.from("unchanged destination"));
   const before = (await snapshotFiles(volume));
   try {
     const result = await shell.exec('docx lists set source.docx --paragraph 2 --restart true --output existing.docx --force --json');

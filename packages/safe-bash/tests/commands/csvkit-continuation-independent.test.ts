@@ -1,9 +1,10 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Volume } from "memfs";
 import { utf8Codec } from "poe-code/csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -89,7 +90,7 @@ const cases = [
 ] as const;
 
 for (const item of cases) test(`csvkit independent composition: ${item.name}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(item.command, { stdin: item.stdin });
     assert.deepEqual({ stdout: result.stdoutBytes, stderr: result.stderrBytes, status: result.exitCode }, {
@@ -100,7 +101,7 @@ for (const item of cases) test(`csvkit independent composition: ${item.name}`, a
 
 for (const [quoting, stdout] of [[2, "a,b\n1.0,\n"], [4, "a,b\n1.0,\n"], [5, "a,b\n1,\n"]] as const)
   test(`csvkit independent csvcut preserves numeric/null cells for quoting ${quoting}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
     try {
       const result = await shell.exec(`csvcut -u ${quoting}`, { stdin: '"a","b"\n1,\n' });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout, stderr: "", status: 0 });
@@ -112,7 +113,7 @@ for (const [quoting, stdout] of [[2, "a,b\n1.0,\n"], [4, "a,b\n1.0,\n"], [5, "a,
 // These assertions verify honest refusals. They do not qualify csvkit parity.
 for (const [command, stdout] of [["csvgrep -c 1 -m 1", "a,b\n"], ["csvsort -y 0", ""], ["csvstack", "a,b\n"]] as const)
   for (const quoting of [2, 4, 5]) test(`csvkit independent explicit BLOCKER: ${command} quoting ${quoting}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
     try {
       const result = await shell.exec(`${command} -u ${quoting}`, { stdin: '"a","b"\n1,\n' });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -123,7 +124,7 @@ for (const [command, stdout] of [["csvgrep -c 1 -m 1", "a,b\n"], ["csvsort -y 0"
 
 for (const [quoting, stdout] of [[2, "a,b\n1.0,\n"], [4, "a,b\n1.0,\n"], [5, "a,b\n1,\n"]] as const)
   test(`csvkit independent numeric/null projection: csvcut quoting ${quoting}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
     try {
       const result = await shell.exec(`csvcut -u ${quoting}`, { stdin: '"a","b"\n1,\n' });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -134,10 +135,10 @@ for (const [quoting, stdout] of [[2, "a,b\n1.0,\n"], [4, "a,b\n1.0,\n"], [5, "a,
 
 test("csvkit independent stack preserves source files and completed rows on surplus-field failure", async () => {
   const volume = Volume.fromJSON({ "/one.csv": "a,b\nleft,right\n", "/two.csv": "b,c\nnext,last\ntoo,many,cells\n" });
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   // Seed the native in-memory filesystem from the independent source fixture.
-  for (const path of ["/one.csv", "/two.csv"]) await fs.writeFile(path, new Uint8Array(volume.readFileSync(path) as Buffer));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  for (const path of ["/one.csv", "/two.csv"]) await writeFuseFile(fs, path, new Uint8Array(volume.readFileSync(path) as Buffer));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstack -l --filenames one.csv two.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -145,6 +146,6 @@ test("csvkit independent stack preserves source files and completed rows on surp
       stderr: "ValueError: dict contains fields not in fieldnames: None\n", status: 1
     });
     for (const path of ["/one.csv", "/two.csv"])
-      assert.deepEqual(await fs.readFile(path), new Uint8Array(volume.readFileSync(path) as Buffer));
+      assert.deepEqual(await readFuseFile(fs, path), new Uint8Array(volume.readFileSync(path) as Buffer));
   } finally { await shell.dispose(); }
 });

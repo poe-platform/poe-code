@@ -1,7 +1,8 @@
+import { mkdirFusePath, symlinkFusePath, type FuseInode, type FuseStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FuseStat, FuseInode } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
@@ -14,13 +15,13 @@ const characterMetadata = {
 } satisfies Partial<FuseStat>;
 
 async function fixture(metadata: Partial<FuseStat> = { ...characterMetadata, rdevMajor: 12n, rdevMinor: 34n }): Promise<Shell> {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/character", new Uint8Array());
-  await memory.writeFile("/regular", new TextEncoder().encode("data"), { mode: 0o644 });
-  await memory.mkdir("/directory");
-  await memory.symlink("/character", "/link");
-  await memory.symlink("/absent", "/dangling");
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/character", new Uint8Array());
+  await writeFuseFile(memory, "/regular", new TextEncoder().encode("data"), { mode: 0o644 });
+  await mkdirFusePath(memory, "/directory");
+  await symlinkFusePath(memory, "/character", "/link");
+  await symlinkFusePath(memory, "/absent", "/dangling");
+  const core = memory;
   const devices = new Set<FuseInode>();
   const fs = new Proxy(core, { get(target, key) {
     if (key === "lookup") return async (...args: Parameters<typeof core.lookup>) => {

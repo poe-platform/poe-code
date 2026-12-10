@@ -1,9 +1,10 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, Shell, agentCommands } from "../../src/index.js";
+import { createMemoryFuseFileSystem, Shell, agentCommands } from "../../src/index.js";
 
 test("Shell executes all 18 new commands end-to-end over VFS", async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ muscleMemory: true }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ muscleMemory: true }));
   t.after(() => shell.dispose());
 
   // 1. Identity & platform shims (mentioning Sandbox and VFS-ish/GNU)
@@ -71,9 +72,9 @@ test("Shell executes all 18 new commands end-to-end over VFS", async t => {
 
 
 test("sqlite3 64-bit bigint, REAL affinity formatting, index B-tree persistence, ncal, and Cloudflare injectable engine", async t => {
-  const memfs = createMemoryFileSystem();
-  await memfs.mkdir("/tmp", { recursive: true });
-  const shell = new Shell({ fs: memfs.fuse! }).use(agentCommands({ muscleMemory: true }));
+  const memfs = createMemoryFuseFileSystem();
+  await mkdirFusePath(memfs, "/tmp", { recursive: true });
+  const shell = new Shell({ fs: memfs }).use(agentCommands({ muscleMemory: true }));
   t.after(() => shell.dispose());
 
   const createRes = await shell.exec(`
@@ -97,7 +98,7 @@ test("sqlite3 64-bit bigint, REAL affinity formatting, index B-tree persistence,
 
   // Verify Cloudflare Workers injectable engine support
   const calls: string[] = [];
-  const injectedShell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(
+  const injectedShell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(
     agentCommands({
       sqlite3: {
         engine: async ({ dbPath }) => ({

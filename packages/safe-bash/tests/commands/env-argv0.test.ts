@@ -1,16 +1,17 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "../shell/helpers.js";
 import { printfCommand } from "../../src/commands/basic.js";
 import { executionCommands } from "../../src/commands/execution.js";
 import { toByteSource, type CommandHandler } from "../../src/contracts/index.js";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 async function run(command: string, args: string[], options: { execute?: CommandHandler } = {}) {
   let stderr = "";
   const definition = executionCommands(options.execute ?? (() => ({ exitCode: 0 }))).find(entry => entry.name === command)!;
-  const result = await definition.execute({ command, args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+  const result = await definition.execute({ command, args, fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, stderr };
 }
@@ -39,7 +40,7 @@ for (const [index, form] of forms.entries()) test(`env argv0 form ${form}`, asyn
     assert.equal((await shell.exec(`env ${form} identity operand`)).exitCode, 17);
     const explicit = await shell.exec(`env ${form} sh -c 'printf "%s" "$0"' explicit`);
     assert.equal(explicit.stdout, "explicit");
-    await fs.writeFile("/binary", Uint8Array.of(254, 0, 13, 10));
+    await writeFuseFile(fs, "/binary", Uint8Array.of(254, 0, 13, 10));
     const bytes = await shell.exec(`env ${form} cat /binary`);
     assert.deepEqual(Array.from(bytes.stdoutBytes), [254, 0, 13, 10]);
   } finally { await shell.dispose(); }

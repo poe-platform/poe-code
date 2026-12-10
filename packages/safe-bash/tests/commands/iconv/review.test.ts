@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { unicodePolicy } from "./unicode-policy.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
 import { createCommandArguments } from "../../../src/contracts/index.js";
@@ -18,12 +19,12 @@ test("one admitted argv snapshot determines the only opened path", async () => {
   let reads = 0;
   const args: string[] = [];
   Object.defineProperty(args, 0, { get() { return ++reads <= 2 ? "a" : "oversized"; }, enumerable: true });
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a", Uint8Array.of(65)); await fs.writeFile("/oversized", Uint8Array.of(66));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", Uint8Array.of(65)); await writeFuseFile(fs, "/oversized", Uint8Array.of(66));
   const opened: string[] = [];
-  const lookup = fs.fuse!.lookup.bind(fs.fuse!);
-  fs.fuse!.lookup = async (parent, name, options) => { opened.push("/" + Buffer.from(name).toString()); return lookup(parent, name, options); };
-  const result = await run(args, undefined, { limits: { maxArgumentBytes: 1 } }, { fs: fs.fuse! });
+  const lookup = fs.lookup.bind(fs);
+  fs.lookup = async (parent, name, options) => { opened.push("/" + Buffer.from(name).toString()); return lookup(parent, name, options); };
+  const result = await run(args, undefined, { limits: { maxArgumentBytes: 1 } }, { fs: fs });
   assert.deepEqual(result, { exitCode: 0, stdoutHex: "41", stderrHex: "" });
   assert.equal(reads, 1); assert.ok(opened.length > 0); assert.ok(opened.every(path => path === "/a"));
 });
@@ -31,9 +32,9 @@ test("one admitted argv snapshot determines the only opened path", async () => {
 test("argument count is snapshotted before byte admission", async () => {
   let lengths = 0;
   const args = new Proxy(["a", "b"], { get(target, key, receiver) { if (key === "length") return ++lengths === 1 ? 1 : 2; return Reflect.get(target, key, receiver); } });
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a", Uint8Array.of(65)); await fs.writeFile("/b", Uint8Array.of(66));
-  const result = await run(args, undefined, { limits: { maxArguments: 1 } }, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", Uint8Array.of(65)); await writeFuseFile(fs, "/b", Uint8Array.of(66));
+  const result = await run(args, undefined, { limits: { maxArguments: 1 } }, { fs: fs });
   assert.deepEqual(result, { exitCode: 0, stdoutHex: "41", stderrHex: "" }); assert.equal(lengths, 1);
 });
 
@@ -82,7 +83,7 @@ test("writes use the owned-output capability whose consumer lifetime was acquire
 test("actual Shell CPU checkpoint stops further input admission", async context => {
   let now = 0, reads = 0, returned = 0;
   context.mock.method(performance, "now", () => now);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(iconvCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(iconvCommands());
   const stdin = { [Symbol.asyncIterator]() { return {
     async next() {
       reads++;

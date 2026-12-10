@@ -1,6 +1,7 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
 
@@ -13,9 +14,9 @@ for (const [script, expected] of [
   ["env -i A=1 B=2 env -u A A=3", "B=2\nA=3\n"],
 ] as const) {
   test(`env preserves assignment order: ${script}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work", { recursive: true });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work", { recursive: true });
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.exitCode, 0);

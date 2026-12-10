@@ -1,6 +1,7 @@
+import { linkFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/index.js";
 import { agentCommands } from "../../../../src/plugins/index.js";
 import { allBytes, run, sliced } from "./helpers.js";
@@ -11,9 +12,9 @@ for (const [flag, type, input, value, width, end] of [
   ["i", "d4", Uint8Array.of(1, 0, 0, 0), "1", 11, "0000004"],
   ["l", "d8", Uint8Array.of(1, 0, 0, 0, 0, 0, 0, 0), "1", 20, "0000010"],
 ] as const) test(`od: issue 310 -${flag} alias and explicit type through Shell`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", input);
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     for (const option of [`-${flag}`, `-t${type}`]) {
       const actual = await shell.exec(`od ${option} input`);
@@ -49,13 +50,13 @@ test("od: GNU float formatting keeps fixed notation below its significant-digit 
 });
 
 test("od: issue 228 NUL-terminated strings from a file", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("abc\0def\0"));
-  const result = await run("od", ["--strings=3", "input"], "", { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("abc\0def\0"));
+  const result = await run("od", ["--strings=3", "input"], "", { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0000000 abc\n0000004 def\n");
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const actual = await shell.exec("od --strings=3 input");
     assert.equal(actual.exitCode, 0, actual.stderr);
@@ -133,9 +134,9 @@ test("xxd: issue 420 native reverse lexical inputs across chunk boundaries", asy
     assert.equal(actual.exitCode, 0, actual.stderr);
     assert.deepEqual(actual.bytes, Buffer.from(expected, "latin1"));
     assert.equal(actual.stderr, "");
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from(input));
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from(input));
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(`xxd ${args.join(" ")} input`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -157,23 +158,23 @@ test("xxd: normal reversal validates addresses and data", async () => {
 });
 
 test("xxd: unsupported flags preserve every VFS file", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("original"));
-  await fs.writeFile("/output", Buffer.from("preserved"));
-  await fs.symlink("/input", "/alias");
-  await fs.link("/input", "/hardlink");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("original"));
+  await writeFuseFile(fs, "/output", Buffer.from("preserved"));
+  await symlinkFusePath(fs, "/input", "/alias");
+  await linkFusePath(fs, "/input", "/hardlink");
   for (const args of [["-s-1"], ["-c-1"], ["-r", "-l1"], ["-r", "-d"], ["-lbad", "-l1"], ["-wat"], ["input", "-", "extra"]]) {
-    assert.equal((await run("xxd", args, "!!", { fs: fs.fuse! })).exitCode, 2, args.join(" "));
+    assert.equal((await run("xxd", args, "!!", { fs: fs })).exitCode, 2, args.join(" "));
   }
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "original");
-  assert.equal(Buffer.from(await fs.readFile("/output")).toString(), "preserved");
-  assert.equal((await run("xxd", ["-p", "input", "-"], "", { fs: fs.fuse! })).stdout, "6f726967696e616c\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "original");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString(), "preserved");
+  assert.equal((await run("xxd", ["-p", "input", "-"], "", { fs: fs })).stdout, "6f726967696e616c\n");
 });
 
 test("xxd: output operands roundtrip sparse addresses and reverse seeks through Shell", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("AB"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("AB"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     for (const command of ["xxd input encoded", "xxd -r -s4 encoded output"]) {
       const result = await shell.exec(command);
@@ -181,8 +182,8 @@ test("xxd: output operands roundtrip sparse addresses and reverse seeks through 
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
     }
-    assert.deepEqual(Buffer.from(await fs.readFile("/output")), Buffer.from([0, 0, 0, 0, 65, 66]));
-    assert.deepEqual(Buffer.from(await fs.readFile("/input")), Buffer.from("AB"));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output")), Buffer.from([0, 0, 0, 0, 65, 66]));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from("AB"));
   } finally { await shell.dispose(); }
 });
 
@@ -247,14 +248,14 @@ for (const [radix, zero, first, second, terminal] of [
 });
 
 test("od: hexadecimal addresses preserve duplicate suppression and file continuity", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Uint8Array.of(1, 2, 1));
-  await fs.writeFile("/second", Uint8Array.of(2, 3, 4));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Uint8Array.of(1, 2, 1));
+  await writeFuseFile(fs, "/second", Uint8Array.of(2, 3, 4));
   for (const [flags, expected] of [
     [[], "000000 01 02\n*\n000006 03 04\n000008\n"],
     [["-v"], "000000 01 02\n000002 01 02\n000004 01 02\n000006 03 04\n000008\n"],
   ] as const) {
-    const actual = await run("od", ["-Ax", "-tx1", "-w2", ...flags, "first", "-", "second"], sliced(Uint8Array.of(2, 1)), { fs: fs.fuse! });
+    const actual = await run("od", ["-Ax", "-tx1", "-w2", ...flags, "first", "-", "second"], sliced(Uint8Array.of(2, 1)), { fs: fs });
     assert.equal(actual.exitCode, 0, actual.stderr);
     assert.equal(actual.stdout, expected);
   }
@@ -276,12 +277,12 @@ for (const [radix, skip, first, second, terminal] of [
 });
 
 test("od: concatenate files, skip/count and suppress duplicates", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Uint8Array.of(1, 2));
-  await fs.writeFile("/second", Uint8Array.of(3, 4));
-  assert.equal((await run("od", ["-An", "-tx1", "-j1", "-N2", "first", "second"], "", { fs: fs.fuse! })).stdout, " 02 03\n");
-  assert.equal((await run("od", ["-An", "-tx1", "first", "-", "second"], Uint8Array.of(9), { fs: fs.fuse! })).stdout, " 01 02 09 03 04\n");
-  assert.equal((await run("od", ["-j5", "first", "second"], "", { fs: fs.fuse! })).exitCode, 1);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Uint8Array.of(1, 2));
+  await writeFuseFile(fs, "/second", Uint8Array.of(3, 4));
+  assert.equal((await run("od", ["-An", "-tx1", "-j1", "-N2", "first", "second"], "", { fs: fs })).stdout, " 02 03\n");
+  assert.equal((await run("od", ["-An", "-tx1", "first", "-", "second"], Uint8Array.of(9), { fs: fs })).stdout, " 01 02 09 03 04\n");
+  assert.equal((await run("od", ["-j5", "first", "second"], "", { fs: fs })).exitCode, 1);
   assert.equal((await run("od", ["-An", "-tx1", "-w2"], new Uint8Array(6))).stdout, " 00 00\n*\n");
   assert.equal((await run("od", ["-An", "-tx1", "-w2", "-v"], new Uint8Array(6))).stdout, " 00 00\n 00 00\n 00 00\n");
   assert.equal((await run("od", ["-N0"], "abc")).stdout, "0000000\n");
@@ -310,12 +311,12 @@ test("od: incompatible widths use type alignment and repeated widths use the las
 });
 
 test("operands: -- protects literal option-like filenames and aliases", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/-plain", Buffer.from("a"));
-  await fs.writeFile("/-b", Buffer.from("b"));
-  assert.equal((await run("xxd", ["-p", "--", "-plain"], "", { fs: fs.fuse! })).stdout, "61\n");
-  assert.equal((await run("od", ["-An", "-tx1", "--", "-b"], "", { fs: fs.fuse! })).stdout, " 62\n");
-  assert.equal((await run("base64", ["-w0", "--", "-b"], "", { fs: fs.fuse! })).stdout, "Yg==");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/-plain", Buffer.from("a"));
+  await writeFuseFile(fs, "/-b", Buffer.from("b"));
+  assert.equal((await run("xxd", ["-p", "--", "-plain"], "", { fs: fs })).stdout, "61\n");
+  assert.equal((await run("od", ["-An", "-tx1", "--", "-b"], "", { fs: fs })).stdout, " 62\n");
+  assert.equal((await run("base64", ["-w0", "--", "-b"], "", { fs: fs })).stdout, "Yg==");
 });
 
 test("od: full-width integer formats and zero padding", async () => {
@@ -333,10 +334,10 @@ test("od: skip/count numeric bases, suffixes and literal numeric filenames", asy
     const result = await run("od", ["--address-radix=n", "--type=x1", `--skip-bytes=${skip}`, "--read-bytes=0x2"], input);
     assert.equal(result.stdout, " 11 12\n", `${skip}: ${result.stderr}`);
   }
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/123", Uint8Array.of(1));
-  await fs.writeFile("/+10", Uint8Array.of(2));
-  assert.equal((await run("od", ["-An", "-tx1", "123", "+10"], "", { fs: fs.fuse! })).stdout, " 01 02\n");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/123", Uint8Array.of(1));
+  await writeFuseFile(fs, "/+10", Uint8Array.of(2));
+  assert.equal((await run("od", ["-An", "-tx1", "123", "+10"], "", { fs: fs })).stdout, " 01 02\n");
 });
 
 test("options: every supplied value validates before input is read", async () => {
@@ -473,18 +474,18 @@ for (const { name, args, input, expected } of [
   });
 
 test("xxd: binary, include and little-endian issue 160 file reproductions", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("AB"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("AB"));
   for (const [args, expected] of [
     [["-b", "input"], "00000000: 01000001 01000010                                      AB\n"],
     [["-i", "input"], "unsigned char input[] = {\n  0x41, 0x42\n};\nunsigned int input_len = 2;\n"],
   ] as const) {
-    const result = await run("xxd", args, "", { fs: fs.fuse! });
+    const result = await run("xxd", args, "", { fs: fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, expected);
   }
-  await fs.writeFile("/input", Buffer.from("ABCD"));
-  const result = await run("xxd", ["-e", "input"], "", { fs: fs.fuse! });
+  await writeFuseFile(fs, "/input", Buffer.from("ABCD"));
+  const result = await run("xxd", ["-e", "input"], "", { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "00000000: 44434241                              ABCD\n");
 });
@@ -517,9 +518,9 @@ test("xxd: new mode aliases, byte range and invalid grouping", async () => {
 });
 
 for (const args of [["-S5"], ["--strings=5"], ["-vS5"]]) test(`od: issue 928 string length ${args.join(" ")}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("abc\0defgh\0"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("abc\0defgh\0"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec(`od ${args.join(" ")} /input`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -529,9 +530,9 @@ for (const args of [["-S5"], ["--strings=5"], ["-vS5"]]) test(`od: issue 928 str
 });
 
 for (const option of ["-S3", "-vS3", "--strings"]) test(`od: ${option} keeps a following number as a filename`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/5", Buffer.from("abc\0defgh\0"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/5", Buffer.from("abc\0defgh\0"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec(`od ${option} 5`);
     assert.equal(result.exitCode, 0, result.stderr);

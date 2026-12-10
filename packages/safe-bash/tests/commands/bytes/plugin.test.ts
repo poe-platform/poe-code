@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
@@ -9,7 +10,7 @@ import {
   type RegisterCommandOptions,
 } from "../../../src/contracts/index.js";
 import { byteCommands, createByteCommands } from "../../../src/commands/bytes/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
 import { baseAgentCommands } from "../../../src/registry-entry.js";
 import type { DdCommandsOptions } from "../../../src/dd.js";
@@ -19,16 +20,16 @@ const binary = Uint8Array.from({ length: 1025 }, (_, index) => index % 256);
 
 for (const flag of ["-l", "--list"]) {
   test(`gzip ${flag} exposes uncompressed size and pipeline success`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(baseAgentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(baseAgentCommands());
     try {
       const result = await shell.exec(`echo hello > f; gzip f; gzip ${flag} f.gz | awk '{print $2, $4}'; echo \${PIPESTATUS[0]}`);
       assert.equal(result.stdout, "uncompressed uncompressed_name\n6 f\n0\n");
       assert.equal(result.stderr, "");
       assert.equal(result.exitCode, 0);
-      assert.equal((await fs.stat("/work/f.gz")).type, "file");
-      await assert.rejects(fs.stat("/work/f"), { code: "ENOENT" });
+      assert.equal((await statFusePath(fs, "/work/f.gz")).type, "file");
+      await assert.rejects(statFusePath(fs, "/work/f"), { code: "ENOENT" });
     } finally { await shell.dispose(); }
   });
 }
@@ -50,9 +51,9 @@ function host(commands: CommandRegistry): PluginHost {
   };
 }
 
-function setup(): { fs: ReturnType<typeof createMemoryFileSystem>; shell: Shell } {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, limits: { pipeHighWaterMark: 7 } }).use(byteCommands());
+function setup(): { fs: ReturnType<typeof createMemoryFuseFileSystem>; shell: Shell } {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, limits: { pipeHighWaterMark: 7 } }).use(byteCommands());
   return { fs, shell };
 }
 
@@ -78,20 +79,20 @@ for (const [name, createPlugin] of [
   ["base agent", (dd: DdCommandsOptions) => baseAgentCommands({ bytes: { dd } })],
 ] as const) {
   test(`${name} composition enforces configured dd limits before file mutation`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/input", new TextEncoder().encode("abcdef"));
-    await fs.writeFile("/output", new TextEncoder().encode("keep"));
-    const shell = new Shell({ fs: fs.fuse! }).use(createPlugin({
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", new TextEncoder().encode("abcdef"));
+    await writeFuseFile(fs, "/output", new TextEncoder().encode("keep"));
+    const shell = new Shell({ fs: fs }).use(createPlugin({
       maxBlockBytes: 2, maxBufferBytes: 2, maxTransferBytes: 4, maxReadOperations: 2,
     }));
     try {
       const rejected = await shell.exec("dd if=/input of=/output bs=3 count=1 status=none");
       assert.equal(rejected.exitCode, 1);
       assert.equal(rejected.stderr, "dd: block size limit exceeded\n");
-      assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "keep");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "keep");
       const accepted = await shell.exec("dd if=/input of=/output bs=2 count=2 status=none");
       assert.equal(accepted.exitCode, 0, accepted.stderr);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/output")), "abcd");
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/output")), "abcd");
     } finally { await shell.dispose(); }
   });
 }
@@ -175,7 +176,7 @@ test("replacement plugin also installs into an empty registry", async () => {
 });
 
 test("Shell registration remains opt-in and waits for plugin setup", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   assert.equal(shell.commands.has("base64"), false);
   assert.equal((await shell.exec("base64")).exitCode, 127);
   const result = await shell.use(byteCommands()).exec("base64", { stdin: "abc" });
@@ -198,28 +199,28 @@ for (const [label, input] of [["empty", new Uint8Array()], ["binary", binary]] a
 
 test("filesystem compression/base32/decode/gunzip pipeline feeds a checksum", async () => {
   const { fs, shell } = setup();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/payload", binary);
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/payload", binary);
   const result = await shell.exec("set -o pipefail; gzip -c payload | base32 | base32 -d | gunzip -c | sha256sum", {
     cwd: "/work", signal: AbortSignal.timeout(5000),
   });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, `${createHash("sha256").update(binary).digest("hex")}  -\n`);
-  assert.deepEqual(await fs.readFile("/work/payload"), binary);
-  assert.deepEqual((await fs.readdir("/work")).map((entry) => entry.name), ["payload"]);
+  assert.deepEqual(await readFuseFile(fs, "/work/payload"), binary);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map((entry) => Buffer.from(entry.name).toString()), ["payload"]);
 });
 
 test("xxd reverse output remains binary through compression, redirection, and od", async () => {
   const { fs, shell } = setup();
   const bytes = Uint8Array.of(0, 255, 10, 128, 65);
-  await fs.writeFile("/input", bytes);
+  await writeFuseFile(fs, "/input", bytes);
   const result = await shell.exec("set -o pipefail; xxd -p input | xxd -r -p | gzip -c | zcat > restored; od -An -tx1 -v restored", {
     signal: AbortSignal.timeout(5000),
   });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.deepEqual(await fs.readFile("/restored"), bytes);
+  assert.deepEqual(await readFuseFile(fs, "/restored"), bytes);
   assert.equal(result.stdout.trim().replace(/\s+/gu, " "), "00 ff 0a 80 41");
 });
 
@@ -243,7 +244,7 @@ test("base32 round-trip feeds the POSIX cksum known vector", async () => {
 
 test("checksum manifests survive encoding and compression before verification", async () => {
   const { fs, shell } = setup();
-  await fs.writeFile("/payload", binary);
+  await writeFuseFile(fs, "/payload", binary);
   const result = await shell.exec("set -o pipefail; sha256sum payload | gzip -c | base64 | base64 -d | zcat | sha256sum -c", {
     signal: AbortSignal.timeout(5000),
   });
@@ -275,13 +276,13 @@ for (const [command, input] of [["base64 -d", "!"], ["zcat", "not gzip"]] as con
 
 test("invalid compression options do not publish or remove files", async () => {
   const { fs, shell } = setup();
-  await fs.writeFile("/payload", binary);
+  await writeFuseFile(fs, "/payload", binary);
   const result = await shell.exec("gzip --not-supported payload");
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdoutBytes.length, 0);
   assert.match(result.stderr, /^gzip:/u);
-  assert.deepEqual(await fs.readFile("/payload"), binary);
-  assert.deepEqual((await fs.readdir("/")).map((entry) => entry.name), ["payload"]);
+  assert.deepEqual(await readFuseFile(fs, "/payload"), binary);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map((entry) => Buffer.from(entry.name).toString()), ["payload"]);
 });
 
 test("cross-family pipeline awaits external stdout backpressure", { timeout: 5000 }, async () => {

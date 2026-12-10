@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 import { utf8Codec, CsvkitDiagnostic, type DatabaseProvider, type DatabaseResult, type DatabaseSession } from "safe-bash-command-csvkit";
 
@@ -22,8 +23,8 @@ function fixture(answer: (sql: string) => DatabaseResult = () => ({ columns: nul
       };
     }
   };
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({
     codecs: [utf8Codec], databases: [provider],
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unqualified locale"); } },
     clock: { now: () => 0 },
@@ -138,20 +139,20 @@ test("csvsql hook empty segments execute and rollback replaces commit after a ho
 
 test("csvsql existing query paths take precedence over literal SQL and input files stay unchanged", async () => {
   const { effects, fs, shell } = fixture();
-  await fs.writeFile("/queries.sql", new TextEncoder().encode("from-file;next-file;"));
+  await writeFuseFile(fs, "/queries.sql", new TextEncoder().encode("from-file;next-file;"));
   try {
     const result = await shell.exec("csvsql -y 0 --db sqlite:///:memory: --query /queries.sql --query literal", { stdin: "" });
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "", 0]);
     assert.deepEqual(effects.filter(effect => effect.startsWith("query:")), ["query:from-file", "query:next-file", "query:literal"]);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/queries.sql")), "from-file;next-file;");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/queries.sql")), "from-file;next-file;");
   } finally { await shell.dispose(); }
 });
 
 test("csvsql hooks execute once per nonempty loaded table and only remove outer filename extension", async () => {
   const { effects, fs, shell } = fixture();
-  await fs.writeFile("/first.part.csv", new TextEncoder().encode("value\nx\n"));
-  await fs.writeFile("/empty.csv", new TextEncoder().encode("value\n"));
-  await fs.writeFile("/second.csv", new TextEncoder().encode("value\ny\n"));
+  await writeFuseFile(fs, "/first.part.csv", new TextEncoder().encode("value\nx\n"));
+  await writeFuseFile(fs, "/empty.csv", new TextEncoder().encode("value\n"));
+  await writeFuseFile(fs, "/second.csv", new TextEncoder().encode("value\ny\n"));
   try {
     const result = await shell.exec("csvsql --db sqlite:///:memory: --insert --no-create --before-insert before --after-insert after -y 0 -I /first.part.csv /empty.csv /second.csv");
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "", 0]);
@@ -161,7 +162,7 @@ test("csvsql hooks execute once per nonempty loaded table and only remove outer 
     assert.ok(queries[1]?.startsWith('query:INSERT INTO "first.part"'));
     assert.ok(queries[4]?.startsWith("query:INSERT INTO second"));
     for (const [path, text] of [["/first.part.csv", "value\nx\n"], ["/empty.csv", "value\n"], ["/second.csv", "value\ny\n"]]) {
-      assert.equal(new TextDecoder().decode(await fs.readFile(path!)), text);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, path!)), text);
     }
   } finally { await shell.dispose(); }
 });

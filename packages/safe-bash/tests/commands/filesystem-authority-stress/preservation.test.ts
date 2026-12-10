@@ -1,7 +1,8 @@
+import { mkdirFusePath, readlinkFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { bytes, command, effects, payload, previous, provider, unchanged } from "./helpers.js";
 
 for (const existing of [false, true]) test(`mv: failed native publication preserves source and destination, existing=${existing}`, async () => {
@@ -56,7 +57,7 @@ for (const existing of [false, true]) test(`mv: native destination revision reje
   const { base, fs } = await provider({ target: existing });
   const publish = fs.publish!;
   fs.publish = async (...args) => {
-    await base.writeFile("/target", previous);
+    await writeFuseFile(base, "/target", previous);
     return publish(...args);
   };
   const result = await command("mv", ["/source", "/target"], fs);
@@ -69,7 +70,7 @@ test("mv: conditional removal rejects source replacement after publication", asy
   const { base, fs } = await provider({ target: false });
   const unlink = fs.unlink!;
   fs.unlink = async (...args) => {
-    await base.writeFile("/source", previous);
+    await writeFuseFile(base, "/source", previous);
     return unlink(...args);
   };
   const result = await command("mv", ["/source", "/target"], fs);
@@ -80,11 +81,11 @@ test("mv: conditional removal rejects source replacement after publication", asy
 });
 
 test("mv: all directory publications precede cleanup", async () => {
-  const base = createMemoryFileSystem();
-  await base.mkdir("/source");
-  await base.writeFile("/source/first", payload);
-  await base.writeFile("/source/second", previous);
-  const fs = base.fuse!, publish = fs.publish!;
+  const base = createMemoryFuseFileSystem();
+  await mkdirFusePath(base, "/source");
+  await writeFuseFile(base, "/source/first", payload);
+  await writeFuseFile(base, "/source/second", previous);
+  const fs = base, publish = fs.publish!;
   let publications = 0, removals = 0;
   fs.rename = async () => { throw new FsError("EXDEV"); };
   fs.publish = async (...args) => {
@@ -105,35 +106,35 @@ test("mv: all directory publications precede cleanup", async () => {
 
 for (const unknown of [false, true]) test(`cp -P: native symlink identity controls replacement, unknown=${unknown}`, async () => {
   const { base, fs, events } = await provider({ comparison: unknown ? "unknown" : "actual" });
-  await base.symlink("source", "/source-link");
-  await base.symlink("target", "/target-link");
+  await symlinkFusePath(base, "source", "/source-link");
+  await symlinkFusePath(base, "target", "/target-link");
   const result = await command("cp", ["-P", "/source-link", "/target-link"], fs);
   assert.equal(result.exitCode, unknown ? 1 : 0, result.stderr);
   if (unknown) { assert.match(result.stderr, /ENOTSUP/u); assert.deepEqual(effects(events), []); }
-  assert.equal(await base.readlink("/target-link"), unknown ? "target" : "source");
+  assert.equal(await readlinkFusePath(base, "/target-link"), unknown ? "target" : "source");
   await unchanged(base);
 });
 
 test("cp -P: native readlink failure precedes destination removal", async () => {
   const { base, fs, events } = await provider();
-  await base.symlink("source", "/source-link");
-  await base.symlink("target", "/target-link");
+  await symlinkFusePath(base, "source", "/source-link");
+  await symlinkFusePath(base, "target", "/target-link");
   fs.readlink = async () => { throw new FsError("EIO", { syscall: "readlink" }); };
   const result = await command("cp", ["-P", "/source-link", "/target-link"], fs);
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /EIO.*readlink/u);
   assert.deepEqual(effects(events), []);
-  assert.equal(await base.readlink("/target-link"), "target");
+  assert.equal(await readlinkFusePath(base, "/target-link"), "target");
 });
 
 test("cp -P: raced missing symlink destination is not overwritten", async () => {
   const { base, fs } = await provider();
-  await base.symlink("source", "/soft");
+  await symlinkFusePath(base, "source", "/soft");
   const symlink = fs.symlink!;
-  fs.symlink = async (...args) => { await base.writeFile("/new", previous); return symlink(...args); };
+  fs.symlink = async (...args) => { await writeFuseFile(base, "/new", previous); return symlink(...args); };
   const result = await command("cp", ["-P", "/soft", "/new"], fs);
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /EEXIST/u);
   assert.deepEqual(await bytes(base, "/new"), previous);
-  assert.equal(await base.readlink("/soft"), "source");
+  assert.equal(await readlinkFusePath(base, "/soft"), "source");
 });
 
 test("mv -n: native alias remains an intentional successful skip", async () => {

@@ -1,3 +1,4 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture, run } from "./helpers.js";
@@ -5,7 +6,7 @@ import { agentCommands } from "../../src/plugins/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 test("ls long-format ownership variants work through shell pipelines", async context => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch a; ls -n a | awk '{print NF}'; ls -g a | awk '{print NF}'; ls -o a | awk '{print NF}'; ls -lG a | awk '{print NF}'");
   assert.equal(result.exitCode, 0);
@@ -19,8 +20,8 @@ for (const [flags, ownership] of [
   ["-gn", ["456"]], ["-on", ["123"]], ["-gGl", []], ["-n1", ["123", "456"]],
 ] as const) test(`ls selects ownership columns with ${flags}`, async () => {
   const fs = await fixture({ a: "" });
-  const lookup = fs.fuse!.lookup;
-  fs.fuse!.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, uid: 123, gid: 456 } }; };
+  const lookup = fs.lookup;
+  fs.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, uid: 123, gid: 456 } }; };
   const result = await run("ls", [flags, "a"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
@@ -56,7 +57,7 @@ for (const [flags, expected] of [
 });
 
 test("ls layout selectors work through the shell and pipeline", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(agentCommands());
   const result = await shell.exec("touch a b c; ls -m; ls -x; ls -C; ls -w 1; ls --format=commas; ls --format=single-column; ls --format=long | wc -l");
   assert.equal(result.exitCode, 0);
   assert.equal(result.stderr, "");
@@ -89,7 +90,7 @@ test("ls groups file operands and keeps directory layouts separate", async () =>
 
 test("ls layouts preserve quoting, indicators, recursion and empty directories", async () => {
   const fs = await fixture({ "dir/a": "", "dir/b": "" });
-  await fs.mkdir("/work/empty");
+  await mkdirFusePath(fs, "/work/empty");
   const result = await run("ls", ["-mQpR"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, '".":\n"dir"/, "empty"/\n\n"./dir":\n"a", "b"\n\n"./empty":\n');

@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -132,10 +133,10 @@ test("failed later member preserves original files and forced destination conten
     const data = { files: { "input.gz": archive, ...(args.includes("-f") || args.includes("-fk") ? { input: "PROTECTED" } : {}) } };
     const result = await run("gunzip", [...args, "input.gz"], "", data);
     assert.notEqual(result.exitCode, 0);
-    assert.deepEqual(Buffer.from(await result.fs.readFile("/work/input.gz")), archive);
-    if (data.files.input) assert.equal(Buffer.from(await result.fs.readFile("/work/input")).toString(), "PROTECTED");
-    else await assert.rejects(result.fs.lstat("/work/input"), { code: "ENOENT" });
-    assert.deepEqual((await result.fs.readdir("/work")).map(entry => entry.name).sort(), Object.keys(data.files).sort());
+    assert.deepEqual(Buffer.from(await readFuseFile(result.fs, "/work/input.gz")), archive);
+    if (data.files.input) assert.equal(Buffer.from(await readFuseFile(result.fs, "/work/input")).toString(), "PROTECTED");
+    else await assert.rejects(statFusePath(result.fs, "/work/input", {followFinal:false}), { code: "ENOENT" });
+    assert.deepEqual((await readFuseDirectory(result.fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort(), Object.keys(data.files).sort());
   }
 });
 
@@ -143,9 +144,9 @@ test("filename header never chooses a virtual output path", async () => {
   const archive = storedMember(Buffer.from("safe body"), true);
   const actual = await run("gunzip", ["archive.gz"], "", { files: { "archive.gz": archive } });
   assert.equal(actual.exitCode, 0, actual.stderr.toString());
-  assert.equal(Buffer.from(await actual.fs.readFile("/work/archive")).toString(), "safe body");
-  assert.deepEqual((await actual.fs.readdir("/work")).map(entry => entry.name), ["archive"]);
-  await assert.rejects(actual.fs.lstat("/not-an-output-name"), { code: "ENOENT" });
+  assert.equal(Buffer.from(await readFuseFile(actual.fs, "/work/archive")).toString(), "safe body");
+  assert.deepEqual((await readFuseDirectory(actual.fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["archive"]);
+  await assert.rejects(statFusePath(actual.fs, "/not-an-output-name", {followFinal:false}), { code: "ENOENT" });
 });
 
 for (const level of [1, 6, 9]) test(`gzip level ${level} streaming output retains gzip headers and roundtrips`, async () => {
@@ -159,7 +160,7 @@ test("gzip stdout over several input files is a concatenated native-readable str
   const fixture = { files: { first: bytes(4097), empty: "", second: bytes(65537) } };
   const actual = await run("gzip", ["-cn", "first", "empty", "second"], "", fixture);
   assert.equal(actual.exitCode, 0); assert.deepEqual(gunzipSync(actual.stdout), Buffer.concat([fixture.files.first, fixture.files.second]));
-  for (const [name, value] of Object.entries(fixture.files)) assert.deepEqual(Buffer.from(await actual.fs.readFile(`/work/${name}`)), Buffer.from(value));
+  for (const [name, value] of Object.entries(fixture.files)) assert.deepEqual(Buffer.from(await readFuseFile(actual.fs, `/work/${name}`)), Buffer.from(value));
 });
 
 test("publication follows keep/force suffix flags without appending old destination bytes", async () => {
@@ -173,15 +174,15 @@ test("source append during streaming is detected before file publication", async
   const fs = await memory({ files: { input: "original" } });
   let appended = false;
   const wrapped = wrap(fs, { async read(...args) {
-    const chunk = await fs.fuse!.read(...args);
-    if (!appended) { appended = true; await fs.appendFile("/work/input", Buffer.from("changed")); }
+    const chunk = await fs.read(...args);
+    if (!appended) { appended = true; await writeFuseFile(fs, "/work/input", Buffer.from("changed"), {flag:'a'}); }
     return chunk;
   } });
   const result = await run("gzip", ["input"], "", {}, { fs: wrapped });
   assert.notEqual(result.exitCode, 0); assert.match(result.stderr.toString(), /changed/u);
-  assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), "originalchanged");
-  await assert.rejects(fs.lstat("/work/input.gz"), { code: "ENOENT" });
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["input"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/input")).toString(), "originalchanged");
+  await assert.rejects(statFusePath(fs, "/work/input.gz", {followFinal:false}), { code: "ENOENT" });
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()), ["input"]);
 });
 
 test("configured decoded output cap protects existing files without retaining expanded data", { timeout: 15000 }, async context => {
@@ -190,7 +191,7 @@ test("configured decoded output cap protects existing files without retaining ex
   const fs = await memory({ files: { "input.gz": archive, input: "PROTECTED" } });
   let consumed = 0;
   const wrapped = wrap(fs, { async publish(parent, name, source, options) {
-    return fs.fuse!.publish!(parent, name, { async *[Symbol.asyncIterator]() {
+    return fs.publish!(parent, name, { async *[Symbol.asyncIterator]() {
       for await (const chunk of source) { consumed += chunk.length; yield chunk; }
     } }, options);
   } });
@@ -199,9 +200,9 @@ test("configured decoded output cap protects existing files without retaining ex
   const result = await shell.exec("gunzip -f input.gz");
   assert.equal(result.exitCode, 1); assert.match(result.stderr, /decompression decoded byte limit exceeded/u);
   assert.equal(consumed, 256 * 1024);
-  assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), "PROTECTED");
-  assert.deepEqual(Buffer.from(await fs.readFile("/work/input.gz")), archive);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["input", "input.gz"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/input")).toString(), "PROTECTED");
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/input.gz")), archive);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort(), ["input", "input.gz"]);
 });
 
 test("publication failure keeps source and previous destination without staging remnants", async () => {
@@ -209,9 +210,9 @@ test("publication failure keeps source and previous destination without staging 
   const wrapped = wrap(fs, { async publish() { throw new FsError("EACCES", { message: "independent publication failure" }); } });
   const result = await run("gzip", ["-f", "input"], "", {}, { fs: wrapped });
   assert.equal(result.exitCode, 1); assert.match(result.stderr.toString(), /publication failure/u);
-  assert.equal(Buffer.from(await fs.readFile("/work/input")).toString(), "new body");
-  assert.equal(Buffer.from(await fs.readFile("/work/input.gz")).toString(), "old body");
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["input", "input.gz"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/input")).toString(), "new body");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/input.gz")).toString(), "old body");
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort(), ["input", "input.gz"]);
 });
 
 test("junk or an incomplete next gzip member fails both reference and virtual validation", async () => {

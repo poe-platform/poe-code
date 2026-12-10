@@ -1,7 +1,8 @@
+import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 import { utf8Codec, type DatabaseProvider, type DatabaseResult, type DatabaseSession } from "safe-bash-command-csvkit";
 
@@ -26,8 +27,8 @@ function setup(change: (session: DatabaseSession, effects: string[]) => Database
     async close() { effects.push("close"); }
   }, effects);
   const provider: DatabaseProvider = { schemes: ["sqlite"], profile: "user-stress", connect: connect ?? (async () => { effects.push("connect"); return session; }) };
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({
     codecs: [utf8Codec], databases: [provider],
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unqualified locale"); } },
     clock: { now: () => 0 },
@@ -81,12 +82,12 @@ test("csvsql user cancellation during connect disposes the late acquired session
 
 test("csvsql an existing directory query path fails as a file instead of executing literal SQL", async () => {
   const { effects, fs, shell } = setup();
-  await fs.mkdir("/query-directory");
+  await mkdirFusePath(fs, "/query-directory");
   try {
     const result = await shell.exec("csvsql --db sqlite:// --query /query-directory -y 0", { stdin: "" });
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "IsADirectoryError: [Errno 21] Is a directory: '/query-directory'\n", 1]);
     assert.deepEqual(effects, ["connect", "begin", "rollback", "close"]);
-    assert.equal((await fs.stat("/query-directory")).type, "directory");
+    assert.equal((await statFusePath(fs, "/query-directory")).type, "directory");
   } finally { await shell.dispose(); }
 });
 
@@ -115,8 +116,8 @@ test("csvsql repeated engine options use last-key precedence and preserve Python
 
 test("csvsql repeated prefixes and custom SQL delimiter preserve literal hook order for each table", async () => {
   const { effects, fs, shell } = setup();
-  await fs.writeFile("/one.csv", new TextEncoder().encode("a\nx\n"));
-  await fs.writeFile("/two.csv", new TextEncoder().encode("a\ny\n"));
+  await writeFuseFile(fs, "/one.csv", new TextEncoder().encode("a\nx\n"));
+  await writeFuseFile(fs, "/two.csv", new TextEncoder().encode("a\ny\n"));
   try {
     const result = await shell.exec("csvsql --db sqlite:// --insert --no-create -I -y 0 --prefix OR --prefix IGNORE --sql-delimiter '|' --before-insert 'first|second' --after-insert 'last|' --tables alpha,beta /one.csv /two.csv");
     assert.deepEqual([result.stdout, result.stderr, result.exitCode], ["", "", 0]);

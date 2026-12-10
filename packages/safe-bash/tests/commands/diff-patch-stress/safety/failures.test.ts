@@ -1,3 +1,4 @@
+import { linkFusePath, readFuseDirectory, removeFusePath, renameFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../../src/contracts/index.js";
@@ -12,7 +13,7 @@ for (const method of ["lookup", "open", "read"] as const) {
       let injected = false;
       const observed = instrument(backing, {
         before(operation) {
-          assert.equal(operation.signal, ["release", "forget", "releasedir"].includes(operation.method) ? undefined : controller.signal);
+          assert.equal(operation.signal?.aborted, ["release", "forget", "releasedir"].includes(operation.method) ? undefined : false);
           if (operation.method === method && operation.path === `${cwd}/second`) {
             injected = true;
             throw new FsError(code, { syscall: method, path: operation.path });
@@ -35,7 +36,7 @@ for (const failedIndex of [0, 1, 2]) {
     test(`atomic extension ${operation} failure at commit ${failedIndex + 1} preserves precisely the completed prefix`, async () => {
       const names = ["first", "second", "third"];
       const backing = await memory(Object.fromEntries(names.map(name => [name, "old\n"])));
-      const identities = await Promise.all(names.map(name => backing.lstat(`${cwd}/${name}`)));
+      const identities = await Promise.all(names.map(name => statFusePath(backing, `${cwd}/${name}`, {followFinal:false})));
       const observed = instrument(backing, {
         before(call) {
           if (call.method === operation && call.path === `${cwd}/${names[failedIndex]!}`) throw new FsError("EROFS", { path: call.path });
@@ -50,15 +51,15 @@ for (const failedIndex of [0, 1, 2]) {
       assert.equal(result.stdout, "");
       assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), names.slice(0, failedIndex + 1).map(name => [operation, `${cwd}/${name}`]));
       for (const [index, name] of names.entries()) {
-        if (operation === "unlink" && index < failedIndex) await assert.rejects(backing.lstat(`${cwd}/${name}`), { code: "ENOENT" });
+        if (operation === "unlink" && index < failedIndex) await assert.rejects(statFusePath(backing, `${cwd}/${name}`, {followFinal:false}), { code: "ENOENT" });
         else {
           await assertBytes(backing, name, index < failedIndex ? "new\n" : "old\n");
-          const inode = (await backing.lstat(`${cwd}/${name}`)).ino;
+          const inode = (await statFusePath(backing, `${cwd}/${name}`, {followFinal:false})).ino;
           if (index < failedIndex) assert.notEqual(inode, identities[index]!.ino, "completed publication installs its staged inode");
           else assert.equal(inode, identities[index]!.ino, "failed and unattempted targets retain their original inodes");
         }
       }
-      assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), operation === "unlink" ? names.slice(failedIndex) : names);
+      assert.deepEqual((await readFuseDirectory(backing, cwd)).map(entry => Buffer.from(entry.name).toString()).sort(), operation === "unlink" ? names.slice(failedIndex) : names);
     });
   }
 }
@@ -69,8 +70,8 @@ for (const operation of ["publish", "unlink"] as const) {
     const observed = instrument(backing, {
       async before(call) {
         if (call.method !== operation || call.path !== `${cwd}/second`) return;
-        if (operation === "publish") await backing.writeFile(call.path, bytes("partially accepted host bytes"));
-        else await backing.rm(call.path);
+        if (operation === "publish") await writeFuseFile(backing, call.path, bytes("partially accepted host bytes"));
+        else await removeFusePath(backing, call.path);
         throw new FsError("EIO", { path: call.path });
       },
     });
@@ -80,10 +81,10 @@ for (const operation of ["publish", "unlink"] as const) {
     assert.match(result.stderr, /1\/3 files committed; failing operation may have side effects/u);
     await assertBytes(backing, "first", "new\n");
     if (operation === "publish") await assertBytes(backing, "second", "partially accepted host bytes");
-    else await assert.rejects(backing.lstat(`${cwd}/second`), { code: "ENOENT" });
+    else await assert.rejects(statFusePath(backing, `${cwd}/second`, {followFinal:false}), { code: "ENOENT" });
     await assertBytes(backing, "third", "old\n");
     assert.deepEqual(observed.mutations().map(call => call.path), [`${cwd}/first`, `${cwd}/second`]);
-    assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), operation === "unlink" ? ["first", "third"] : ["first", "second", "third"]);
+    assert.deepEqual((await readFuseDirectory(backing, cwd)).map(entry => Buffer.from(entry.name).toString()).sort(), operation === "unlink" ? ["first", "third"] : ["first", "second", "third"]);
   });
 }
 
@@ -102,27 +103,27 @@ for (const operation of ["publish", "unlink"] as const) {
     assert.match(result.stderr, /1\/3 files committed; failing operation may have side effects/u);
     await assertBytes(backing, "first", "new\n");
     if (operation === "publish") await assertBytes(backing, "second", "new\n");
-    else await assert.rejects(backing.lstat(`${cwd}/second`), { code: "ENOENT" });
+    else await assert.rejects(statFusePath(backing, `${cwd}/second`, {followFinal:false}), { code: "ENOENT" });
     await assertBytes(backing, "third", "old\n");
     assert.deepEqual(observed.mutations().map(call => call.path), [`${cwd}/first`, `${cwd}/second`]);
-    assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), operation === "unlink" ? ["first", "third"] : ["first", "second", "third"]);
+    assert.deepEqual((await readFuseDirectory(backing, cwd)).map(entry => Buffer.from(entry.name).toString()).sort(), operation === "unlink" ? ["first", "third"] : ["first", "second", "third"]);
   });
 }
 
 test("exclusive creation refuses a competing new file without cleanup unlink", async () => {
   const backing = await memory({ first: "old\n", third: "old\n" });
-  let competingIdentity: number | undefined;
+  let competingIdentity: bigint | undefined;
   const observed = instrument(backing, {
     async before(call) {
       if (call.method === "publish" && call.path === `${cwd}/created`) {
-        await backing.writeFile(call.path, bytes("competitor\n"));
-        competingIdentity = (await backing.lstat(call.path)).ino;
+        await writeFuseFile(backing, call.path, bytes("competitor\n"));
+        competingIdentity = (await statFusePath(backing, call.path, {followFinal:false})).ino;
       }
     },
   });
   const fs = observed.fs;
-  const publish = fs.fuse!.publish!;
-  fs.fuse!.publish = (parent, name, source, options) => {
+  const publish = fs.publish!;
+  fs.publish = (parent, name, source, options) => {
     if (new TextDecoder("utf-8", { ignoreBOM: true }).decode(name) === "created") assert.equal(options.expected, null, "new destinations require atomic absence checking");
     return publish(parent, name, source, options);
   };
@@ -133,9 +134,9 @@ test("exclusive creation refuses a competing new file without cleanup unlink", a
   await assertBytes(backing, "first", "new\n");
   await assertBytes(backing, "created", "competitor\n");
   await assertBytes(backing, "third", "old\n");
-  assert.equal((await backing.lstat(`${cwd}/created`)).ino, competingIdentity);
+  assert.equal((await statFusePath(backing, `${cwd}/created`, {followFinal:false})).ino, competingIdentity);
   assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/first`], ["publish", `${cwd}/created`]]);
-  assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), ["created", "first", "third"]);
+  assert.deepEqual((await readFuseDirectory(backing, cwd)).map(entry => Buffer.from(entry.name).toString()).sort(), ["created", "first", "third"]);
 });
 
 for (const change of ["content", "symlink", "hardlink", "removed", "parent"] as const) {
@@ -147,11 +148,11 @@ for (const change of ["content", "symlink", "hardlink", "removed", "parent"] as 
       async after(call) {
         if (injected || call.method !== "release" || call.path !== `${cwd}/dir/second`) return;
         injected = true;
-        if (change === "content") await backing.writeFile(`${cwd}/first`, bytes("concurrent\n"));
-        if (change === "symlink") { await backing.rm(`${cwd}/first`); await backing.symlink("sentinel", `${cwd}/first`); }
-        if (change === "hardlink") await backing.link(`${cwd}/first`, `${cwd}/alias`);
-        if (change === "removed") await backing.rm(`${cwd}/first`);
-        if (change === "parent") { await backing.rename(`${cwd}/dir`, `${cwd}/moved`); await backing.symlink("moved", `${cwd}/dir`); }
+        if (change === "content") await writeFuseFile(backing, `${cwd}/first`, bytes("concurrent\n"));
+        if (change === "symlink") { await removeFusePath(backing, `${cwd}/first`); await symlinkFusePath(backing, "sentinel", `${cwd}/first`); }
+        if (change === "hardlink") await linkFusePath(backing, `${cwd}/first`, `${cwd}/alias`);
+        if (change === "removed") await removeFusePath(backing, `${cwd}/first`);
+        if (change === "parent") { await renameFusePath(backing, `${cwd}/dir`, `${cwd}/moved`); await symlinkFusePath(backing, "moved", `${cwd}/dir`); }
         changedState = await snapshot(backing);
       },
     });
@@ -168,7 +169,7 @@ test("rename capability and rename failures are not used as an atomicity fallbac
   const backing = await memory();
   const observed = instrument(backing, { before(call) { if (call.method === "rename") throw new FsError("EXDEV"); } });
   const fs = observed.fs;
-  delete fs.fuse!.rename;
+  delete fs.rename;
   const result = await invoke(fs, "patch", { input: replacement() });
   assert.equal(result.exitCode, 0, result.stderr);
   await assertBytes(backing, "target", "new\n");
@@ -199,13 +200,13 @@ test("failed diagnostic sink rejects rather than reporting successful handling",
 
 for (const phase of ["preflight", "publication"] as const) test(`same-byte replacement during ${phase} preserves the publication identity boundary`, async () => {
   const backing = await memory();
-  const initial = (await backing.lstat(`${cwd}/target`)).ino;
-  let replacementIdentity: number | undefined;
+  const initial = (await statFusePath(backing, `${cwd}/target`, {followFinal:false})).ino;
+  let replacementIdentity: bigint | undefined;
   let targetReads = 0;
   const replaceTarget = async (path: string) => {
-    await backing.rm(path);
-    await backing.writeFile(path, bytes("old\n"));
-    replacementIdentity = (await backing.lstat(path)).ino;
+    await removeFusePath(backing, path);
+    await writeFuseFile(backing, path, bytes("old\n"));
+    replacementIdentity = (await statFusePath(backing, path, {followFinal:false})).ino;
   };
   const observed = instrument(backing, {
     async before(call) {
@@ -222,7 +223,7 @@ for (const phase of ["preflight", "publication"] as const) test(`same-byte repla
   else assert.equal(result.stderr, "");
   assert.notEqual(replacementIdentity, undefined);
   assert.notEqual(replacementIdentity, initial);
-  const finalIdentity = (await backing.lstat(`${cwd}/target`)).ino;
+  const finalIdentity = (await statFusePath(backing, `${cwd}/target`, {followFinal:false})).ino;
   if (phase === "publication") assert.equal(finalIdentity, replacementIdentity);
   else {
     assert.notEqual(finalIdentity, replacementIdentity);
@@ -230,7 +231,7 @@ for (const phase of ["preflight", "publication"] as const) test(`same-byte repla
   }
   await assertBytes(backing, "target", phase === "publication" ? "old\n" : "new\n");
   assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/target`]]);
-  assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name), ["target"]);
+  assert.deepEqual((await readFuseDirectory(backing, cwd)).map(entry => Buffer.from(entry.name).toString()), ["target"]);
 });
 
 test("recursive diff later lstat failure preserves valid comparisons and continues", async () => {
@@ -270,8 +271,8 @@ for (const method of ["open", "read", "readdir"] as const) {
       },
     });
     const fs = observed.fs;
-    const release = fs.fuse!.release;
-    fs.fuse!.release = async (...args) => { await release(...args); failedReadClosed = true; };
+    const release = fs.release;
+    fs.release = async (...args) => { await release(...args); failedReadClosed = true; };
     const result = await invoke(fs, "diff", { args: ["-r", "left", "right"] });
     assert(injected);
     if (method === "read") assert.equal(failedReadClosed, true, "the retained input closes after its payload read fails");

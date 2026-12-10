@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Volume } from "memfs";
@@ -5,7 +6,7 @@ import { Document } from "../../../../safe-bash-docx-engine/src/index.js";
 import { paragraph, textFixture, textContext } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -30,22 +31,16 @@ const original = grid(
 async function fixture(body = original) {
   const input = await textFixture(body);
   const volume = Volume.fromJSON({ "/input.docx": Buffer.from(input) });
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile(
-    "/work/input.docx",
-    new Uint8Array(volume.readFileSync("/input.docx") as Buffer)
-  );
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" })
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input.docx", new Uint8Array(volume.readFileSync("/input.docx") as Buffer));
+  const shell = new Shell({ fs: fs, cwd: "/work" })
     .use(agentCommands())
     .use(
       docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) })
     );
   const batch = async (operations: object[], flags = "--json") => {
-    await fs.writeFile(
-      "/work/ops.json",
-      new TextEncoder().encode(JSON.stringify({ version: 1, operations }))
-    );
+    await writeFuseFile(fs, "/work/ops.json", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
     return shell.exec(`docx batch input.docx --ops-file ops.json ${flags}`);
   };
   return { input, fs, shell, batch };
@@ -68,16 +63,10 @@ test("table model growth and formatting publish through a virtual script and bin
       action("model.table.Table.cell.call", first, { rowIdx: 2, colIdx: 2 }, "cell"),
       action("model.table._Cell.text.set", named("cell"), { value: "  0007 海  " })
     ];
-    await fs.writeFile(
-      "/work/ops.json",
-      new TextEncoder().encode(JSON.stringify({ version: 1, operations }))
-    );
-    await fs.writeFile(
-      "/work/table.sh",
-      new TextEncoder().encode(
+    await writeFuseFile(fs, "/work/ops.json", new TextEncoder().encode(JSON.stringify({ version: 1, operations })));
+    await writeFuseFile(fs, "/work/table.sh", new TextEncoder().encode(
         'cat input.docx | docx batch - --ops-json "$(cat ops.json)" -o - > edited.docx\ndocx tables get edited.docx --table 1 --json\n'
-      )
-    );
+      ));
     const result = await shell.exec("sh table.sh");
     assert.equal(result.exitCode, 0, result.stderr);
     const envelope = JSON.parse(result.stdout);
@@ -86,14 +75,14 @@ test("table model growth and formatting publish through a virtual script and bin
     assert.equal(envelope.ok, true);
     assert.equal(envelope.data.item.details.rows, 3);
     assert.equal(envelope.data.item.details.columns, 3);
-    const document = await Document(await fs.readFile("/work/edited.docx"), textContext);
+    const document = await Document(await readFuseFile(fs, "/work/edited.docx"), textContext);
     const table = document.tables[0]!;
     assert.equal(table.autofit, false);
     assert.equal(table.rows.at(2).height?.pt, 12);
     assert.equal(table.columns.at(2).width?.inches, 1);
     assert.equal(table.cell(2, 2).text, "  0007 海  ");
     assert.equal(table.cell(0, 0).text, "North");
-    assert.deepEqual(await fs.readFile("/work/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), input);
   } finally {
     await shell.dispose();
   }
@@ -116,7 +105,7 @@ test("table model rectangle merges preserve ordered content and dry runs publish
     assert.equal(envelope.data.publication.output, null);
     assert.equal(envelope.data.results.at(-1).data, "North\nEast\nSouth\nWest");
     assert.deepEqual(envelope.data.results.map((item: {operation: string; version: number; ok: boolean}) => [item.operation, item.version, item.ok]), operations.map(item => [item.operation, 1, true]));
-    assert.deepEqual(await fs.readFile("/work/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), input);
     const published = await batch(operations, "-o -");
     assert.equal(published.exitCode, 0, published.stderr);
     const doc = await Document(published.stdoutBytes, textContext);
@@ -147,7 +136,7 @@ test("table model slices use checked zero based bounds through binary stdin", as
     assert.equal(JSON.parse(result.stdout).data.results.at(-1).data, "South");
     assert.equal(JSON.parse(result.stdout).data.publication, null);
     assert.equal(JSON.parse(result.stdout).affected, 0);
-    assert.deepEqual(await fs.readFile("/work/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), input);
   } finally {
     await shell.dispose();
   }
@@ -158,7 +147,7 @@ test("invalid table model bounds fail before publication and retain existing des
     const { input, fs, shell, batch } = await fixture();
     try {
       const marker = new TextEncoder().encode("existing destination");
-      await fs.writeFile("/work/out.docx", marker);
+      await writeFuseFile(fs, "/work/out.docx", marker);
       const result = await batch(
         [
           ...select,
@@ -171,8 +160,8 @@ test("invalid table model bounds fail before publication and retain existing des
       assert.equal(result.exitCode, 1, result.stderr);
       assert.equal(JSON.parse(result.stdout).ok, false);
       assert.equal(JSON.parse(result.stdout).affected, 0);
-      assert.deepEqual(await fs.readFile("/work/out.docx"), marker);
-      assert.deepEqual(await fs.readFile("/work/input.docx"), input);
+      assert.deepEqual(await readFuseFile(fs, "/work/out.docx"), marker);
+      assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), input);
     } finally {
       await shell.dispose();
     }
@@ -198,7 +187,7 @@ test("partial overlap table model merges reject without publishing earlier edits
     );
     assert.equal(result.exitCode, 1, result.stderr);
     assert.equal(result.stdoutBytes.length, 0);
-    assert.deepEqual(await fs.readFile("/work/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), input);
   } finally {
     await shell.dispose();
   }

@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, createBoundedRegexProvider } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, createBoundedRegexProvider } from "../../src/index.js";
 import { toByteSource, type CommandContext } from "../../src/contracts/index.js";
 
 const html = '<div class="section-title">⚽ Alternate Plan: Football Fans</div>\n';
@@ -9,9 +10,9 @@ for (const source of [
   "grep -n 'section-title' /day5.html",
   "LC_ALL=C grep -n 'Alternate Plan' /day5.html",
 ]) test(`ordinary UTF-8 grep: ${source}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/day5.html", Buffer.from(html));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/day5.html", Buffer.from(html));
+  const shell = new Shell({ fs: fs }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -33,7 +34,7 @@ for (const [source, input, output, status] of [
   ["grep -Eo '^..$'", "é😀\nabc\n", "é😀\n", 0],
   ["grep -Eo '.'", "e\u0301\n", "e\n\u0301\n", 0],
 ] as const) test(`ordinary UTF-8 grep exact bytes: ${source} / ${status}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
   try {
     const result = await shell.exec(source, { stdin: Buffer.from(input) });
     assert.equal(result.exitCode, status, result.stderr);
@@ -44,7 +45,7 @@ for (const [source, input, output, status] of [
 
 for (const bytes of [Uint8Array.of(255, 97, 10), Uint8Array.of(0, 97, 10)]) {
   test(`ordinary literal grep extracts from subject containing byte ${bytes[0]}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
     try {
       const result = await shell.exec("grep -ao a", { stdin: bytes });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -55,9 +56,9 @@ for (const bytes of [Uint8Array.of(255, 97, 10), Uint8Array.of(0, 97, 10)]) {
 }
 
 test("grep accepts UTF-8 literals, counts and extended alternatives in a script", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("printf 'café\\n✓ done\\n' > f; grep 'café' f; echo $?; grep -c '✓' f; echo $?; grep -E 'é|x' f; echo $?");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -81,7 +82,7 @@ for (const [source, input, output, status] of [
   ["LC_ALL=en_US.UTF-8 grep -E 'é|x'", "café\n", "café\n", 0],
   ["grep -Eo '\ufeffx|é'", "x\n\ufeffx\n", "\ufeffx\n", 0],
 ] as const) test(`UTF-8 grep patterns: ${source}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(source, { stdin: input });
     assert.equal(result.exitCode, status, result.stderr);
@@ -96,7 +97,7 @@ for (const [options, input] of [
   [{ maxTotalMatches: 1 }, "é\n😀\n"],
   [{ maxResultBytes: 16 }, "é😀\n"],
 ] as const) test(`ordinary UTF-8 grep retains ${Object.keys(options)[0]}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider(options) }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider(options) }));
   try {
     const admitted = await shell.exec("grep -Eo .", { stdin: "é\n" });
     assert.equal(admitted.exitCode, 0, admitted.stderr);
@@ -109,12 +110,12 @@ for (const [options, input] of [
 });
 
 for (const reason of [false, Object.freeze({ cancelled: "UTF-8 output" })]) test(`ordinary UTF-8 grep preserves ${typeof reason} cancellation`, async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {
-    command: "grep", args: ["-Eo", "."], stdin: toByteSource("é😀\n"), cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
+    command: "grep", args: ["-Eo", "."], stdin: toByteSource("é😀\n"), cwd: "/", env: {}, fs: fs, signal: controller.signal,
     stdout: { async write(bytes) {
       if (!bytes.length) return;
       assert.deepEqual(bytes, new Uint8Array(Buffer.from("é")));
@@ -131,7 +132,7 @@ for (const reason of [false, Object.freeze({ cancelled: "UTF-8 output" })]) test
 });
 
 test("ordinary UTF-8 grep awaits extracted byte output", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
   let release!: () => void, started!: () => void;
   const blocked = new Promise<void>(resolve => { release = resolve; });
   const first = new Promise<void>(resolve => { started = resolve; });
@@ -156,7 +157,7 @@ test("ordinary UTF-8 grep awaits extracted byte output", async () => {
 });
 
 test("ordinary UTF-8 grep output limits count original bytes", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
   let written = 0;
   try {
     await assert.rejects(shell.exec("grep -Eo .", {

@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createCommandArguments, toByteSource, type ByteSink, type CommandContext } from "../../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { printfCommand } from "../../../src/commands/basic.js";
@@ -11,7 +12,7 @@ import { createGetoptCommand, createGetoptCommands, getoptCommands, type GetoptC
 async function run(args: readonly string[] = [], options: GetoptCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createGetoptCommand(options).execute({
-    command: "getopt", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
+    command: "getopt", args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(value) { stdout.push(Uint8Array.from(value)); } },
     stderr: { async write(value) { stderr.push(Uint8Array.from(value)); } }, ...overrides,
@@ -27,7 +28,7 @@ function deferred() {
 
 test("three public factories preserve registration and replacement policy", async () => {
   assert.deepEqual(createGetoptCommands().map(command => command.name), ["getopt"]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(getoptCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(getoptCommands());
   try {
     await shell.exec(":");
     assert.throws(() => getoptCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -37,9 +38,9 @@ test("three public factories preserve registration and replacement policy", asyn
 });
 
 test("actual saved script can eval quoted re-emission without losing bytes", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/saved.sh", Buffer.from("parsed=$(getopt -o a: -- -a \"a b\" \"O'Reilly\")\neval \"set -- $parsed\"\nprintf '<%s>\\n' \"$@\"\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(getoptCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/saved.sh", Buffer.from("parsed=$(getopt -o a: -- -a \"a b\" \"O'Reilly\")\neval \"set -- $parsed\"\nprintf '<%s>\\n' \"$@\"\n"));
+  const shell = new Shell({ fs: fs }).use(getoptCommands());
   shell.commands.register(printfCommand);
   try {
     const result = await shell.exec("sh /saved.sh");
@@ -178,7 +179,7 @@ for (const destination of ["stdout", "stderr"] as const) for (const reason of [f
       consumerClosed: new AbortController().signal,
       async write() { entered.resolve(); await gate.promise; completed = true; },
     } };
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(getoptCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(getoptCommands());
     const execution = shell.exec(destination === "stdout" ? "getopt -o ''" : "getopt --bad", { signal: caller.signal, [destination]: sink });
     void execution.then(() => { settled = true; }, () => { settled = true; });
     let disposal: Promise<void> | undefined;
@@ -217,7 +218,7 @@ for (const reason of [false, 0, "", null]) test(`owned consumer close drains lat
 test("ordinary opaque Shell output remains interruptible", async () => {
   const entered = deferred(), gate = deferred();
   const caller = new AbortController();
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(getoptCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(getoptCommands());
   let settled = false;
   const execution = shell.exec("getopt -o ''", { signal: caller.signal, stdout: { async write() { entered.resolve(); await gate.promise; } } });
   void execution.then(() => { settled = true; }, () => { settled = true; });

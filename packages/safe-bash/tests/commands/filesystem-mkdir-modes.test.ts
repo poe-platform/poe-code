@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture, run } from "./helpers.js";
@@ -7,13 +8,13 @@ import { agentCommands } from "../../src/plugins/index.js";
 for (const warm of [false, true]) for (const args of ["-- -p", "-- --parents", "-- --", "-p -- -p", "--parents -- --parents", "-p -- -p --parents --", "--parents -- -p --parents --"]) {
   test(`mkdir preserves option-like operands in ${args} (warm=${warm})`, async context => {
     const fs = await fixture();
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     context.after(() => shell.dispose());
     if (warm) assert.equal((await shell.exec("")).exitCode, 0);
     const result = await shell.exec(`mkdir ${args}`);
     assert.equal(result.exitCode, 0, result.stderr);
     const operands = args.slice(args.indexOf("-- ") + 3).split(" ");
-    for (const operand of operands) assert.equal((await fs.stat(`/work/${operand}`)).type, "directory");
+    for (const operand of operands) assert.equal((await statFusePath(fs, `/work/${operand}`)).type, "directory");
   });
 }
 
@@ -22,20 +23,20 @@ for (const [mode, expected] of [["u=rwx,go=rx", 0o755], ["a=rx", 0o555], ["+t", 
     const fs = await fixture();
     const result = await run("mkdir", ["-p", "-m", mode, "parent/child"], { fs });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await fs.stat("/work/parent/child")).mode & 0o7777, expected);
+    assert.equal((await statFusePath(fs, "/work/parent/child")).mode! & 0o7777, expected);
   });
 }
 
 test("mkdir symbolic modes use the shell's current umask and preserve parent modes", async context => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("umask 077; mkdir -p -m +t parent/child; mkdir -m u+rwx user; mkdir -m a=rx readonly");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await fs.stat("/work/parent")).mode & 0o7777, 0o700);
-  assert.equal((await fs.stat("/work/parent/child")).mode & 0o7777, 0o1700);
-  assert.equal((await fs.stat("/work/user")).mode & 0o7777, 0o700);
-  assert.equal((await fs.stat("/work/readonly")).mode & 0o7777, 0o555);
+  assert.equal((await statFusePath(fs, "/work/parent")).mode! & 0o7777, 0o700);
+  assert.equal((await statFusePath(fs, "/work/parent/child")).mode! & 0o7777, 0o1700);
+  assert.equal((await statFusePath(fs, "/work/user")).mode! & 0o7777, 0o700);
+  assert.equal((await statFusePath(fs, "/work/readonly")).mode! & 0o7777, 0o555);
 });
 
 test("recursive mkdir does not partially mutate operands before fallback admission", async () => {
@@ -43,12 +44,12 @@ test("recursive mkdir does not partially mutate operands before fallback admissi
   const { filesystemCommands } = await import("../../src/commands/filesystem.js");
   const { toByteSource } = await import("../../src/contracts/index.js");
   const observed: boolean[] = [];
-  const native = fs.fuse!;
+  const native = fs;
   const wrapper = new Proxy(native, {
     get(target, key) {
       if (key === "mkdir") return async (...args: Parameters<NonNullable<typeof native.mkdir>>) => {
         if (new TextDecoder().decode(args[1]) === "first") {
-          observed.push(await fs.stat("/work/first").then(() => true, () => false));
+          observed.push(await statFusePath(fs, "/work/first").then(() => true, () => false));
         }
         return native.mkdir!(...args);
       };
@@ -63,5 +64,5 @@ test("recursive mkdir does not partially mutate operands before fallback admissi
   });
   assert.equal(result.exitCode, 1);
   assert.deepEqual(observed, [false]);
-  assert.equal((await fs.stat("/work/first")).type, "directory");
+  assert.equal((await statFusePath(fs, "/work/first")).type, "directory");
 });

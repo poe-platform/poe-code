@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "poe-code/csvkit";
 
@@ -15,7 +15,7 @@ const options: CsvkitCommandsOptions = {
 // Exact finite cases derived from the frozen precision-28 HALF_EVEN context.
 // No binary-float tolerance applies to executable output.
 test("csvformat numeric Decimal rounding retains ties, sticky digits and carry scale", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvformat -U 2", { stdin:
       "n\n1.2345678901234567890123456785\n1.2345678901234567890123456795\n1.23456789012345678901234567850001\n9.9999999999999999999999999995\n-0.0000000\n" });
@@ -27,7 +27,7 @@ test("csvformat numeric Decimal rounding retains ties, sticky digits and carry s
 });
 
 test("csvsort compares adjacent huge integers and exponent decimals without float collapse", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const input = "n,label\n9007199254740993,30\n9007199254740992,20\n9007199254740994,40\n-9007199254740993,10\n1E-7,50\n0.0000001000,60\n-0.00,70\n0.00,80\n";
     for (const [argv, output] of [

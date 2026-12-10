@@ -1,19 +1,20 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { textFixture, run, textContext } from "../../../../safe-bash-docx-engine/tests/fixtures/text.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 test("docx notes use VFS scripts, binary pipes and unchanged dry-run inputs", async () => {
   const bytes = await textFixture(`<w:p>${run("Coastal survey")}</w:p>`);
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/input.docx": Buffer.from(bytes), "/work/notes.sh": 'docx notes add input.docx --kind footnote --paragraph 1 --text "Tidal observations" --output - | docx notes get - --note 1 --json\n' })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-  const fs = volume.fuse!;
+  const fs = volume;
   const shell = new Shell({ fs, cwd: "/work" }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits: textContext.limits }) }));
   try {
     const result = await shell.exec("sh ./notes.sh");
@@ -34,7 +35,7 @@ test("docx notes use VFS scripts, binary pipes and unchanged dry-run inputs", as
     assert.equal(dryRun.exitCode, 0, dryRun.stderr);
     assert.equal(JSON.parse(dryRun.stdout).data.dryRun, true);
     assert.equal(JSON.parse(dryRun.stdout).affected, 1);
-    assert.deepEqual(Buffer.from(await volume.readFile("/work/input.docx")), Buffer.from(bytes));
+    assert.deepEqual(Buffer.from(await readFuseFile(volume, "/work/input.docx")), Buffer.from(bytes));
     const missing = await shell.exec("docx notes get input.docx --note 1 --json");
     assert.equal(missing.exitCode, 1);
     assert.equal(JSON.parse(missing.stdout).affected, 0);

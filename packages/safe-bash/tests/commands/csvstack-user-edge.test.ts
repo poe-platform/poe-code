@@ -1,7 +1,8 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "safe-bash-command-csvkit";
 
@@ -24,8 +25,8 @@ const cases = [
 ];
 
 for (const item of cases) test(`csvstack user edge: ${item.name}`, async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({
     codecs: [utf8Codec],
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unexpected type inference"); } },
     clock: { now: () => 0 },
@@ -43,6 +44,6 @@ for (const item of cases) test(`csvstack user edge: ${item.name}`, async () => {
       stdout: item.stdout, stderr: item.stderr ?? "", status: item.status ?? 0
     });
     assert.equal(returned, 1);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   } finally { await shell.dispose(); }
 });

@@ -1,9 +1,10 @@
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Budget } from "../../../src/commands/diff-patch/shared.js";
 import { decodeHeaderPath, safeTarget } from "../../../src/commands/diff-patch/patch-path.js";
 import { unwrapPatch } from "../../../src/commands/diff-patch/patch-envelope.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { filesystem, run } from "./helpers.js";
 import { Shell } from "../../../src/shell/index.js";
@@ -16,10 +17,10 @@ for (const [command, patch] of [
   ["apply_patch", "*** Begin Patch\n*** Update File: /work/left\n@@\n-old\n+new\n*** End Patch\n"],
 ] as const) test(`Shell maxInputBytes bounds ${command}`, async () => {
   const fs = await filesystem({ left: "old\n", right: "new\n" });
-  const originalEntries = await fs.readdir("/work");
-  const originalIdentity = (await fs.lstat("/work/left")).ino;
+  const originalEntries = await readFuseDirectory(fs, "/work");
+  const originalIdentity = (await statFusePath(fs, "/work/left", {followFinal:false})).ino;
   let targetBytes = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const target = await core.lookup((await core.lookup(core.root, Buffer.from("work"))).ino, Buffer.from("left"));
   const read = core.read;
   core.read = async (ino, fh, offset, size, options) => {
@@ -40,9 +41,9 @@ for (const [command, patch] of [
     }
     else if (command.startsWith("diff ")) assert.equal(result.exitCode, 2);
     else assert.notEqual(result.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/left")), "old\n");
-    assert.equal((await fs.lstat("/work/left")).ino, originalIdentity);
-    assert.deepEqual(await fs.readdir("/work"), originalEntries);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/left")), "old\n");
+    assert.equal((await statFusePath(fs, "/work/left", {followFinal:false})).ino, originalIdentity);
+    assert.deepEqual(await readFuseDirectory(fs, "/work"), originalEntries);
     targetBytes = 0;
     const admitted = await shell.exec(command, { stdin: patch, limits: { maxInputBytes: limit + 1 } });
     assert.equal(admitted.exitCode, command.startsWith("diff ") ? 1 : 0, admitted.stderr);
@@ -52,23 +53,23 @@ for (const [command, patch] of [
 
 test("patch preserves Shell maxInputBytes failure while consuming stdin", async () => {
   const fs = await filesystem({ left: "old\n" });
-  const entries = await fs.readdir("/work");
-  const identity = (await fs.lstat("/work/left")).ino;
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
+  const entries = await readFuseDirectory(fs, "/work");
+  const identity = (await statFusePath(fs, "/work/left", {followFinal:false})).ino;
+  const shell = new Shell({ fs: fs, cwd: "/work" });
   for (const definition of createDiffPatchCommands()) shell.register(definition);
   try {
     const patch = "--- left\n+++ left\n@@ -1 +1 @@\n-old\n+new\n";
     await assert.rejects(shell.exec("patch /work/left", { stdin: patch, limits: { maxInputBytes: Buffer.byteLength(patch) - 1 } }), {
       name: "ShellLimitError", limit: "maxInputBytes",
     });
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/left")), "old\n");
-    assert.equal((await fs.lstat("/work/left")).ino, identity);
-    assert.deepEqual(await fs.readdir("/work"), entries);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/left")), "old\n");
+    assert.equal((await statFusePath(fs, "/work/left", {followFinal:false})).ino, identity);
+    assert.deepEqual(await readFuseDirectory(fs, "/work"), entries);
   } finally { await shell.dispose(); }
 });
 
 function context(): CommandContext {
-  return { command: "diff", args: [], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+  return { command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
 }
@@ -88,8 +89,8 @@ test("diff handles more than the former line quota through native reads", async 
   const text = "a\n".repeat(50_001);
   for (const options of [{}, { maxFiles: 2 }, { maxLines: 10 }]) {
     const fs = await filesystem();
-    await fs.writeFile("/left", Buffer.from(text + "a\n"));
-    await fs.writeFile("/right", Buffer.from(text + "b\n"));
+    await writeFuseFile(fs, "/left", Buffer.from(text + "a\n"));
+    await writeFuseFile(fs, "/right", Buffer.from(text + "b\n"));
     const result = await run("diff", ["/left", "/right"], { fs, options });
     assert.equal(result.exitCode, options.maxLines ? 2 : 1, result.stderr);
   }

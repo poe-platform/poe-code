@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { run } from "./helpers.js";
 
 interface Fixture {
@@ -61,9 +62,9 @@ for (const fixture of effective) test(`${fixture.profile === "exact" ? "BSD exac
   assert.deepEqual(native.argv, fixture.args);
   const input = fixture.inputHex === undefined ? Buffer.from(fixture.input ?? "") : Buffer.from(fixture.inputHex, "hex");
   assert.equal(native.stdinHex, input.toString("hex"));
-  const fs = createMemoryFileSystem();
-  for (const [name, text] of Object.entries(fixture.files ?? {})) await fs.writeFile(`/${name}`, Buffer.from(text));
-  const actual = await run(fixture.args, input, {}, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  for (const [name, text] of Object.entries(fixture.files ?? {})) await writeFuseFile(fs, `/${name}`, Buffer.from(text));
+  const actual = await run(fixture.args, input, {}, { fs: fs });
   assert.equal(actual.exitCode, fixture.status);
   assert.equal(actual.stdout, fixture.stdout);
   if (fixture.profile === "exact") {

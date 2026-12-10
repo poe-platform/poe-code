@@ -1,25 +1,26 @@
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { lineEndingCommands } from "../../../src/commands/line-endings/index.js";
 import type { FuseFileSystem } from "../../../src/contracts/index.js";
 
 for (const command of ["dos2unix", "unix2dos"]) {
   test(`${command} preserves a destination created after the publication precheck`, async () => {
-    const memory = new MemoryFileSystem();
+    const memory = createMemoryFuseFileSystem();
     const input = Buffer.from("input\r\n");
     const concurrent = Buffer.from("concurrent writer\n");
-    await memory.writeFile("/in", input);
+    await writeFuseFile(memory, "/in", input);
     let entered!: () => void, release!: () => void;
     const admission = new Promise<void>(resolve => { entered = resolve; });
     const barrier = new Promise<void>(resolve => { release = resolve; });
-    const fs: FuseFileSystem = new Proxy(memory.fuse!, {
+    const fs: FuseFileSystem = new Proxy(memory, {
       get(target, key) {
         if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
           entered();
           await barrier;
-          return await memory.fuse!.publish!(...args);
+          return await memory.publish!(...args);
         };
         const value: unknown = Reflect.get(target, key, target);
         return typeof value === "function" ? value.bind(target) : value;
@@ -29,13 +30,13 @@ for (const command of ["dos2unix", "unix2dos"]) {
     const execution = shell.exec(`${command} -q -n /in /out`);
     try {
       await admission;
-      await memory.writeFile("/out", concurrent, { flag: "wx" });
+      await writeFuseFile(memory, "/out", concurrent, { flag: "wx" });
       release();
       const result = await execution;
-      assert.deepEqual(Buffer.from(await memory.readFile("/out")), concurrent);
+      assert.deepEqual(Buffer.from(await readFuseFile(memory, "/out")), concurrent);
       assert.equal(result.exitCode, 1);
-      assert.deepEqual(Buffer.from(await memory.readFile("/in")), input);
-      assert.deepEqual((await memory.readdir("/")).map(entry => entry.name).sort(), ["in", "out"]);
+      assert.deepEqual(Buffer.from(await readFuseFile(memory, "/in")), input);
+      assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => Buffer.from(entry.name).toString()).sort(), ["in", "out"]);
     } finally {
       release();
       await execution.catch(() => {});
@@ -45,10 +46,10 @@ for (const command of ["dos2unix", "unix2dos"]) {
 
   for (const supported of [true, false]) {
     test(`${command} requires native atomic publication: ${supported}`, async () => {
-      const memory = new MemoryFileSystem();
-      await memory.writeFile("/in", Buffer.from("input\r\n"));
+      const memory = createMemoryFuseFileSystem();
+      await writeFuseFile(memory, "/in", Buffer.from("input\r\n"));
       let mutations = 0;
-      const fs = new Proxy(memory.fuse!, { get(target, key) {
+      const fs = new Proxy(memory, { get(target, key) {
         if (key === "publish" && !supported) return undefined;
         const value = Reflect.get(target, key);
         if (typeof value !== "function") return value;
@@ -61,8 +62,8 @@ for (const command of ["dos2unix", "unix2dos"]) {
       try {
         const result = await shell.exec(`${command} -q -n /in /out`);
         assert.equal(result.exitCode, supported ? 0 : 1);
-        if (supported) assert.equal(Buffer.from(await memory.readFile("/out")).toString(), command === "dos2unix" ? "input\n" : "input\r\n");
-        else { assert.equal(mutations, 0); await assert.rejects(memory.lstat("/out"), { code: "ENOENT" }); }
+        if (supported) assert.equal(Buffer.from(await readFuseFile(memory, "/out")).toString(), command === "dos2unix" ? "input\n" : "input\r\n");
+        else { assert.equal(mutations, 0); await assert.rejects(statFusePath(memory, "/out", {followFinal:false}), { code: "ENOENT" }); }
       } finally { await shell.dispose(); }
     });
   }

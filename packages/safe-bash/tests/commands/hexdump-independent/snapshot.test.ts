@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { createCommandArguments, type ByteSink, type CommandContext, type InvocationCleanup } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../src/shell/types.js";
 import { createHexdumpCommand, hexdumpCommands, type HexdumpCommandsOptions } from "../../../src/commands/hexdump/index.js";
@@ -11,12 +12,12 @@ const expected = "00000000  41                                                |A
 
 function fixture() {
   const caller = new AbortController();
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const writes: Uint8Array[] = [];
   const cleanups: InvocationCleanup[] = [];
   let pulls = 0;
   const context: CommandContext = {
-    command: "hexdump", args: ["-C"], fs: fs.fuse!, cwd: "/", env: { LC_ALL: "C" }, signal: caller.signal,
+    command: "hexdump", args: ["-C"], fs: fs, cwd: "/", env: { LC_ALL: "C" }, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { pulls++; yield Uint8Array.of(65); } },
     stdout: { async write(bytes) { writes.push(new Uint8Array(bytes)); } },
     stderr: { async write() { assert.fail("unexpected diagnostic"); } },
@@ -30,7 +31,7 @@ function fixture() {
 
 test("one args snapshot binds admitted limits and selected input", async () => {
   const setup = fixture();
-  await setup.fs.writeFile("/extra", Uint8Array.of(66));
+  await writeFuseFile(setup.fs, "/extra", Uint8Array.of(66));
   let reads = 0;
   Object.defineProperty(setup.context, "args", { get() { return ++reads < 5 ? ["-C"] : ["-C", "extra"]; } });
   assert.equal((await setup.run({ limits: { maxArguments: 1, maxArgumentBytes: 2 } })).exitCode, 0);
@@ -165,7 +166,7 @@ for (const reason of [false, 0, "", null]) {
 test("actual Shell CPU deadline interrupts skipped bytes before the next input pull", async context => {
   let now = 0, pulls = 0, closed = false;
   context.mock.method(performance, "now", () => now);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(hexdumpCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(hexdumpCommands());
   const stdin = { async *[Symbol.asyncIterator]() {
     try {
       now = 10;

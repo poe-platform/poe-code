@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
-import { Shell, agentCommands, createMemoryFileSystem, createBoundedRegexProvider } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, createBoundedRegexProvider } from "../../src/index.js";
 
 const cases: readonly [string, string, string, number][] = [
   ["grep -w alpha input", "alpha\n", "alpha\n", 0],
@@ -30,9 +31,9 @@ const cases: readonly [string, string, string, number][] = [
 ];
 
 for (const [source, input, output, status] of cases) test(`default grep whole-word matching: ${source} / ${JSON.stringify(input)}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", new TextEncoder().encode(input));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", new TextEncoder().encode(input));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, status, result.stderr);
@@ -63,7 +64,7 @@ test("whole-word fixtures agree with the installed GNU grep in locale C", t => {
 });
 
 test("whole-word C-locale regex output preserves individual UTF-8 bytes", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec("LC_ALL=C grep -wo .", { stdin: "é\n" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -73,7 +74,7 @@ test("whole-word C-locale regex output preserves individual UTF-8 bytes", async 
 });
 
 test("default grep whole-word matching preserves piped stdin", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec("printf 'alpha alphabet (alpha)\\n' | grep -wo alpha");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -83,7 +84,7 @@ test("default grep whole-word matching preserves piped stdin", async () => {
 });
 
 for (const flags of ["-wo", "-Fwo"]) test(`whole-word ${flags} retains match limits without partial output`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
   try {
     const admitted = await shell.exec(`grep ${flags} a`, { stdin: "a\n" });
     assert.equal(admitted.exitCode, 0, admitted.stderr);

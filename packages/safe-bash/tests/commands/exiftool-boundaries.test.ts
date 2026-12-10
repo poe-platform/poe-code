@@ -1,13 +1,14 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, createMemoryFileSystem, standardCommands } from "../../src/core.js";
+import { Shell, createMemoryFuseFileSystem, standardCommands } from "../../src/core.js";
 import { exiftoolCommands } from "../../src/commands/exiftool/index.js";
 
 test("ExifTool public command composes with Shell argv, pipelines and VFS scripts", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+i p1sAAAAASUVORK5CYII=".split(" ").join(""), "base64");
-  await fs.writeFile("/image.png", png);
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(exiftoolCommands());
+  await writeFuseFile(fs, "/image.png", png);
+  const shell = new Shell({ fs: fs }).use(standardCommands()).use(exiftoolCommands());
   try {
     const write = await shell.exec("exiftool -overwrite_original -Title=1e999 /image.png");
     assert.equal(write.exitCode, 0, write.stderr);
@@ -20,7 +21,7 @@ test("ExifTool public command composes with Shell argv, pipelines and VFS script
     assert.equal(csv.exitCode, 0, csv.stderr);
     assert.equal(csv.stdout, "SourceFile,Title\n/image.png,1e999\n/image.png,1e999\n");
     assert.equal(csv.stderr, "    2 image files read\n");
-    await fs.writeFile("/inspect.sh", new TextEncoder().encode("exiftool -j -Title /image.png\n"));
+    await writeFuseFile(fs, "/inspect.sh", new TextEncoder().encode("exiftool -j -Title /image.png\n"));
     const script = await shell.exec("sh /inspect.sh");
     assert.equal(script.exitCode, 0, script.stderr);
     assert.equal(script.stdout, '[{\n  "SourceFile": "/image.png",\n  "Title": "1e999"\n}]\n');
@@ -32,11 +33,11 @@ test("ExifTool public command composes with Shell argv, pipelines and VFS script
     const title = await shell.exec("exiftool -s3 -Title /image.png");
     assert.equal(title.exitCode, 0, title.stderr);
     assert.equal(title.stdout, "café 水😀\n");
-    await fs.writeFile("/args", new TextEncoder().encode("\uFEFF# comment\n-s3\n-Title\n/image.png\n"));
+    await writeFuseFile(fs, "/args", new TextEncoder().encode("\uFEFF# comment\n-s3\n-Title\n/image.png\n"));
     const argfile = await shell.exec("exiftool -@ /args | cat");
     assert.equal(argfile.exitCode, 0, argfile.stderr);
     assert.equal(argfile.stdout, title.stdout);
-    await fs.writeFile("/write-args", new TextEncoder().encode("-Title = from file\n/image.png\n"));
+    await writeFuseFile(fs, "/write-args", new TextEncoder().encode("-Title = from file\n/image.png\n"));
     const argWrite = await shell.exec("exiftool -overwrite_original -@ /write-args '-Title=from argv'");
     assert.equal(argWrite.exitCode, 0, argWrite.stderr);
     assert.equal((await shell.exec("exiftool -b -Title /image.png | cat")).stdout, "from argv");

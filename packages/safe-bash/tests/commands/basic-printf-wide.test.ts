@@ -184,7 +184,7 @@ for (const entry of cases) for (const raw of [false, true]) {
     const chunks: Uint8Array[] = [];
     const result = await formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: "C.UTF-8" },
-      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
     });
@@ -198,7 +198,7 @@ for (const entry of [
   { format: "%4lc", output: "   é" },
 ]) for (const route of ["direct", "assignment", "substitution", "loop", "redirection"]) {
   test(`wide printf ${entry.format} through ${route}`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(basicCommands()) });
     try {
       const invocation = `printf '${entry.format}' "$VALUE"`;
       const script = route === "direct" ? invocation
@@ -226,7 +226,7 @@ for (const entry of [
     const chunks: Uint8Array[] = [];
     const result = await formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: locale },
-      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
     });
@@ -239,7 +239,7 @@ for (const locale of ["C", "POSIX", "C.UTF-8"]) {
   for (const specifier of ["C", "S"]) for (const value of specifier === "C" || locale === "C.UTF-8" ? ["é", "A"] : ["é"]) {
     for (const assignment of [false, true]) {
       test(`uppercase wide printf %${specifier} ${locale} ${value} assignment=${assignment}`, async () => {
-        const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
+        const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(basicCommands()) });
         try {
           const fails = locale !== "C.UTF-8" && value === "é";
           const script = assignment
@@ -268,7 +268,7 @@ for (const format of ["%S", "%.0ls", "%" + "l".repeat(8192) + "s"]) {
       const argumentValues = createCommandArguments([format, "a".repeat(8192)]);
       await assert.rejects(formatPrintf({
         command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: "C.UTF-8" },
-        fs: (await fixture()).fuse!, signal: controller.signal, stdin: toByteSource(""),
+        fs: (await fixture()), signal: controller.signal, stdin: toByteSource(""),
         stdout: { async write() { writes++; } },
         stderr: { async write() { writes++; } },
       }), error => Object.is(error, reason));

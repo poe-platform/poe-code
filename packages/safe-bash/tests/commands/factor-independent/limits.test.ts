@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createFactorCommand, factorCommands, type FactorLimits } from "../../../src/commands/factor/index.js";
 import { createCommandArguments, FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
@@ -10,7 +10,7 @@ import { shellValueFromBytes } from "../../../src/contracts/value.js";
 async function run(args: string[], limits: Partial<FactorLimits>, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createFactorCommand({ limits }).execute({
-    command: "factor", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
+    command: "factor", args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(value) { stdout.push(Uint8Array.from(value)); } },
     stderr: { async write(value) { stderr.push(Uint8Array.from(value)); } }, ...overrides,
@@ -40,7 +40,7 @@ test("large supported-prime work is cumulative without publishing uncompleted re
 
 for (const raw of [false, true]) {
   test(`actual invoke admits UTF-8 bytes before command input acquisition, raw=${raw}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     const command = createFactorCommand({ limits: { maxArgumentBytes: 1 } });
     const stdin: ByteSource = { [Symbol.asyncIterator]() { assert.fail("argument rejection must precede command input acquisition"); } };
     shell.commands.register({ ...command, execute(context) { return command.execute({ ...context, stdin }); } });
@@ -126,7 +126,7 @@ for (const destination of ["stdout", "stderr"] as const) for (const reason of [f
   test(`actual Shell drains faithful ${destination} before caller completion ${JSON.stringify(reason)}`, async () => {
     const entered = deferred(), gate = deferred();
     const caller = new AbortController();
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(factorCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(factorCommands());
     let signal: AbortSignal | undefined;
     let completed = false, settled = false, disposed = false, writes = 0;
     shell.use(async (context, next) => { signal = context.signal; return next(); });

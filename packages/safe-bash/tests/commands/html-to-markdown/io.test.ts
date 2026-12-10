@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { setImmediate as pause } from "node:timers/promises";
 import test from "node:test";
 import { Shell } from "../../../src/shell/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createHtmlToMarkdownCommand, createHtmlToMarkdownCommands, htmlToMarkdownCommands } from "../../../src/commands/html-to-markdown/index.js";
 import { Inputs } from "safe-bash-command-html-to-markdown/input";
 import { standardCommands } from "../../../src/commands/index.js";
@@ -11,33 +12,33 @@ import { FsError, type ByteSource, type CommandContext } from "../../../src/cont
 import { byteChunks, convert, nativeOverride } from "./helpers.js";
 
 test("files and repeated stdin share one cursor and preserve VFS", async () => {
-  const fs = new MemoryFileSystem(); await fs.mkdir("/docs");
-  await fs.writeFile("/docs/a", Buffer.from("<h1>A</h1>"));
-  await fs.writeFile("/docs/-name", Buffer.from("<b>B</b>"));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/docs");
+  await writeFuseFile(fs, "/docs/a", Buffer.from("<h1>A</h1>"));
+  await writeFuseFile(fs, "/docs/-name", Buffer.from("<b>B</b>"));
   let acquired = 0;
   const source: ByteSource = { [Symbol.asyncIterator]() { acquired++; return byteChunks("<p>stdin</p>")[Symbol.asyncIterator](); } };
-  const result = await convert(source, {}, { fs: fs.fuse!, cwd: "/docs", args: ["a", "-", "-", "--", "-name"] });
+  const result = await convert(source, {}, { fs: fs, cwd: "/docs", args: ["a", "-", "-", "--", "-name"] });
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "# A\n\nstdin\n\n**B**\n"); assert.equal(acquired, 1);
-  assert.equal(Buffer.from(await fs.readFile("/docs/a")).toString(), "<h1>A</h1>");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/docs/a")).toString(), "<h1>A</h1>");
 });
 test("native reads retain the same owned operation signal and bounded requests", async () => {
-  const original = new MemoryFileSystem(); const controller = new AbortController();
-  await original.writeFile("/a", Buffer.from("<p>x</p>"));
-  await original.writeFile("/b", Buffer.from("<p>x</p>"));
+  const original = createMemoryFuseFileSystem(); const controller = new AbortController();
+  await writeFuseFile(original, "/a", Buffer.from("<p>x</p>"));
+  await writeFuseFile(original, "/b", Buffer.from("<p>x</p>"));
   const calls: number[] = [];
   let operationSignal: AbortSignal | undefined;
-  const fs = nativeOverride(original.fuse!, {
+  const fs = nativeOverride(original, {
     async open(...args) {
       const signal = args[1]?.signal;
       assert.ok(signal instanceof AbortSignal); assert.notEqual(signal, controller.signal);
       operationSignal ??= signal; assert.equal(signal, operationSignal);
       assert.equal(signal.aborted, false);
-      return original.fuse!.open(...args);
+      return original.open(...args);
     },
     async read(...args) {
       if (args[2] === 0n) calls.push(args[3]);
       assert.equal(args[4]?.signal, operationSignal);
-      return original.fuse!.read(...args);
+      return original.read(...args);
     },
   });
   const result = await convert("", { limits: { maxInputBytes: 16 } }, { fs, signal: controller.signal, args: ["a", "b"] });
@@ -45,8 +46,8 @@ test("native reads retain the same owned operation signal and bounded requests",
   assert.equal(controller.signal.aborted, false);
 });
 test("missing file produces status1 and leaves previous output explicit", async () => {
-  const fs = new MemoryFileSystem(); await fs.writeFile("/a", Buffer.from("<p>A</p>"));
-  const result = await convert("", {}, { fs: fs.fuse!, args: ["/a", "/missing"] });
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/a", Buffer.from("<p>A</p>"));
+  const result = await convert("", {}, { fs: fs, args: ["/a", "/missing"] });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "A\n"); assert.match(result.stderr, /html-to-markdown:/u);
 });
 test("borrowed byteOffset chunks copied before next/finalization", async () => {
@@ -122,17 +123,17 @@ test("help does not read input, unknown options do not masquerade as success", a
   assert.equal((await convert(source, {}, { args: ["--arbitrary"] })).exitCode, 2);
 });
 test("standalone registration and actual VFS pipeline", async () => {
-  const fs = new MemoryFileSystem(); const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(htmlToMarkdownCommands());
+  const fs = createMemoryFuseFileSystem(); const shell = new Shell({ fs: fs }).use(standardCommands()).use(htmlToMarkdownCommands());
   try {
     const result = await shell.exec("printf '<h1>Release</h1><p>ready</p>' | html-to-markdown | cat > /result");
-    assert.equal(result.exitCode, 0, result.stderr); assert.equal(Buffer.from(await fs.readFile("/result")).toString(), "# Release\n\nready\n");
+    assert.equal(result.exitCode, 0, result.stderr); assert.equal(Buffer.from(await readFuseFile(fs, "/result")).toString(), "# Release\n\nready\n");
     assert.deepEqual(createHtmlToMarkdownCommands().map(command => command.name), ["html-to-markdown"]);
   } finally { await shell.dispose(); }
 });
 
 test("explicit curl companion pipeline fetches only through injected authorized transport", async () => {
-  const fs = new MemoryFileSystem(); const seen: string[] = [], approved: string[] = []; let disposed = 0;
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(htmlToMarkdownCommands()).use(networkCommands({
+  const fs = createMemoryFuseFileSystem(); const seen: string[] = [], approved: string[] = []; let disposed = 0;
+  const shell = new Shell({ fs: fs }).use(standardCommands()).use(htmlToMarkdownCommands()).use(networkCommands({
     authorize: request => { approved.push(request.url); return request.url === "https://page.test/document"; },
     transport: async request => {
       seen.push(request.url);
@@ -142,13 +143,13 @@ test("explicit curl companion pipeline fetches only through injected authorized 
   try {
     const result = await shell.exec("curl https://page.test/document | html-to-markdown > /doc.md");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(Buffer.from(await fs.readFile("/doc.md")).toString(), "# Docs\n\n![logo](<https://image.test/x>)\n");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/doc.md")).toString(), "# Docs\n\n![logo](<https://image.test/x>)\n");
     assert.deepEqual(seen, ["https://page.test/document"]); assert.deepEqual(approved, seen); assert.equal(disposed, 1);
   } finally { await shell.dispose(); }
 });
 
 test("normal downstream head closes a finite conversion pipeline", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands()).use(htmlToMarkdownCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands()).use(htmlToMarkdownCommands());
   try {
     const result = await shell.exec("html-to-markdown | head -n 1", { stdin: "<h1>first</h1>" + "<p>later</p>".repeat(1000) });
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "# first\n");
@@ -196,7 +197,7 @@ for (const scenario of cleanupCases) {
     const commandContext: CommandContext = {
       command: "html-to-markdown", args: [], stdin: byteChunks("<p>text</p>"),
       stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() { assert.fail("unexpected diagnostic"); } },
-      cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
     };
     let settled = false;
     const pending = Promise.resolve(createHtmlToMarkdownCommand().execute(commandContext)).finally(() => { settled = true; });
@@ -246,7 +247,7 @@ for (const primary of ["producer", "diagnostic", "cancel"] as const)
       stdout: { async write() { assert.fail("unexpected output"); } },
       stderr: { async write(bytes) { if (primary === "diagnostic") throw reason; diagnostics.push(bytes.slice()); } },
       onInternalError(error) { internalErrors.push(error); },
-      cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: controller.signal,
+      cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: controller.signal,
     };
     let settled = false;
     const pending = Promise.resolve(createHtmlToMarkdownCommand().execute(commandContext)).finally(() => { settled = true; });

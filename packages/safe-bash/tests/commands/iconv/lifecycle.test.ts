@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { type ByteSource } from "../../../src/contracts/index.js";
 import { createIconvCommand, createIconvCommands, iconvCommands, type IconvLimits } from "../../../src/commands/iconv/index.js";
@@ -16,17 +17,17 @@ function deferred() {
 const args = ["-f", "UTF-8", "-t", "UTF-8"];
 test("factories and actual Shell VFS redirection preserve raw bytes", async () => {
   assert.deepEqual(createIconvCommands().map(command => command.name), ["iconv"]);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Uint8Array.of(0, 0x80, 0xe9, 0xff));
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Uint8Array.of(0, 0x80, 0xe9, 0xff));
+  const shell = new Shell({ fs: fs });
   try {
     shell.commands.register(createIconvCommand());
     assert.throws(() => iconvCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
     shell.use(iconvCommands({ replace: true }));
     const result = await shell.exec("iconv -f latin1 -t UTF-8 input > output");
     assert.equal(result.exitCode, 0);
-    assert.equal(Buffer.from(await fs.readFile("/output")).toString("hex"), "00c280c3a9c3bf");
-    assert.equal(Buffer.from(await fs.readFile("/input")).toString("hex"), "0080e9ff");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString("hex"), "00c280c3a9c3bf");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString("hex"), "0080e9ff");
   } finally { await shell.dispose(); }
 });
 
@@ -35,7 +36,7 @@ for (const limit of ["maxArguments", "maxArgumentBytes", "maxInputBytes", "maxBu
 });
 
 test("actual Shell owned output drains before cancellation settles", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(iconvCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(iconvCommands());
   const entered = deferred(), gate = deferred(), caller = new AbortController();
   let writes = 0, settled = false;
   const execution = shell.exec("iconv -f UTF-8 -t UTF-16LE", { stdin: Uint8Array.of(65), signal: caller.signal, stdout: {
@@ -53,12 +54,12 @@ test("actual Shell owned output drains before cancellation settles", async () =>
 
 for (const reason of [false, 0, "", null]) {
   test(`admitted native read drains before ${JSON.stringify(reason)} abort`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Uint8Array.of(65));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Uint8Array.of(65));
     const entered = deferred(), gate = deferred(), caller = new AbortController();
     let settled = false;
-    fs.fuse!.read = async () => { entered.resolve(); await gate.promise; return Uint8Array.of(65); };
-    const execution = run([...args, "input"], undefined, {}, { fs: fs.fuse!, signal: caller.signal });
+    fs.read = async () => { entered.resolve(); await gate.promise; return Uint8Array.of(65); };
+    const execution = run([...args, "input"], undefined, {}, { fs: fs, signal: caller.signal });
     void execution.then(() => { settled = true; }, () => { settled = true; });
     try {
       await entered.promise; caller.abort(reason); await setImmediate(); assert.equal(settled, false);
@@ -81,12 +82,12 @@ for (const reason of [false, 0, "", null]) {
     } finally { gate.resolve(); returnGate.resolve(); await execution.catch(() => {}); }
   });
   for (const method of ["getattr", "lookup", "open", "read"] as const) test(`abort from ${method} method getter prevents invocation: ${JSON.stringify(reason)}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Uint8Array.of(65));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Uint8Array.of(65));
     const caller = new AbortController();
     let calls = 0;
-    Object.defineProperty(fs.fuse!, method, { get() { caller.abort(reason); return () => { calls++; throw new Error("unadmitted call"); }; } });
-    await assert.rejects(run([...args, "input"], undefined, {}, { fs: fs.fuse!, signal: caller.signal }), error => error === reason);
+    Object.defineProperty(fs, method, { get() { caller.abort(reason); return () => { calls++; throw new Error("unadmitted call"); }; } });
+    await assert.rejects(run([...args, "input"], undefined, {}, { fs: fs, signal: caller.signal }), error => error === reason);
     assert.equal(calls, 0);
   });
   test(`abort from write getter prevents invocation: ${JSON.stringify(reason)}`, async () => {
@@ -125,9 +126,9 @@ test("stream chunk count and cumulative file input are bounded", async () => {
   const stdin: ByteSource = { async *[Symbol.asyncIterator]() { try { for (;;) yield Uint8Array.of(65); } finally { closed++; } } };
   const result = await run(args, undefined, { limits: { maxChunks: 2 } }, { stdin });
   assert.equal(result.exitCode, 1); assert.equal(closed, 1); assert.equal(result.stdoutHex, "");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Uint8Array.of(65)); await fs.writeFile("/second", Uint8Array.of(66));
-  const files = await run([...args, "first", "second"], undefined, { limits: { maxInputBytes: 1 } }, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Uint8Array.of(65)); await writeFuseFile(fs, "/second", Uint8Array.of(66));
+  const files = await run([...args, "first", "second"], undefined, { limits: { maxInputBytes: 1 } }, { fs: fs });
   assert.equal(files.exitCode, 1); assert.equal(files.stdoutHex, "41");
 });
 

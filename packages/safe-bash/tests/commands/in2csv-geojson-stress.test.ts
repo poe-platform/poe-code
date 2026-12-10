@@ -1,10 +1,11 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utf8Codec } from 'safe-bash-command-csvkit';
 import reference from '../../../../docs/csvkit/in2csv-geojson-stress-reference.json' with { type: 'json' };
 import extendedReference from '../../../../docs/csvkit/in2csv-geojson-reference.json' with { type: 'json' };
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { csvkitCommands, createCsvkitCommands } from '../../src/commands/csvkit/index.js';
 
 const options = {
@@ -22,10 +23,10 @@ const quote = (value: string) => "'" + value.split("'").join("'\\''") + "'";
 
 for (const [index, item] of observations.entries()) {
   test(`in2csv geojson independent frozen differential ${index}: borrowed chunks and named-file effects`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(item.stdin);
-    await fs.writeFile('/input.geojson', bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    await writeFuseFile(fs, '/input.geojson', bytes);
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     const expected = { stdout: item.stdout, stderr: item.stderr, status: item.status };
     try {
       const stdin = { async *[Symbol.asyncIterator]() {
@@ -39,8 +40,8 @@ for (const [index, item] of observations.entries()) {
       assert.deepEqual({ stdout: streamed.stdout, stderr: streamed.stderr, status: streamed.exitCode }, expected);
       const named = await shell.exec(command + ' /input.geojson');
       assert.deepEqual({ stdout: named.stdout, stderr: named.stderr, status: named.exitCode }, expected);
-      assert.deepEqual(await fs.readFile('/input.geojson'), bytes);
-      assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['input.geojson']);
+      assert.deepEqual(await readFuseFile(fs, '/input.geojson'), bytes);
+      assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => Buffer.from(entry.name).toString()), ['input.geojson']);
     } finally { await shell.dispose(); }
   });
 }
@@ -58,7 +59,7 @@ test('in2csv geojson awaits injected stdout backpressure and registers idempoten
   let returns = 0;
   const input = new TextEncoder().encode(item.stdin);
   const pending = Promise.resolve(command.execute({
-    command: 'in2csv', args: ['-f', 'geojson'], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!,
+    command: 'in2csv', args: ['-f', 'geojson'], cwd: '/', env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() {
       assert.ok(cleanups.length > 0, 'cleanup must be registered before input acquisition');
@@ -92,7 +93,7 @@ test('in2csv geojson caller cancellation drains a cooperative pending borrowed i
   const gate = new Promise<void>(resolve => { finishRead = resolve; });
   let returns = 0;
   const pending = Promise.resolve(command.execute({
-    command: 'in2csv', args: ['-f', 'geojson'], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!, signal: caller.signal,
+    command: 'in2csv', args: ['-f', 'geojson'], cwd: '/', env: {}, fs: createMemoryFuseFileSystem(), signal: caller.signal,
     stdin: { [Symbol.asyncIterator]() {
       assert.ok(cleanups.length > 0);
       return {

@@ -1,9 +1,10 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { toByteSource, type ByteSink, type ByteSource, type CommandContext } from "../../src/contracts/index.js";
-import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+
 import { fixture } from "./helpers.js";
 
 function deferred<Value>() {
@@ -14,7 +15,7 @@ function deferred<Value>() {
 }
 
 async function context(command: string, args: readonly string[] = []): Promise<CommandContext> {
-  return { command, args, fs: (await fixture()).fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
+  return { command, args, fs: (await fixture()), cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
 }
 

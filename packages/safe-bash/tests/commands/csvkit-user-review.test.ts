@@ -1,9 +1,10 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGzipCompressionProvider, utf8Codec } from "safe-bash-command-csvkit";
 import { createCompressionCodec } from "@poe-code/office-package/compression";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { FsError } from "../../src/contracts/index.js";
 
@@ -27,7 +28,7 @@ async function gzip(text: string): Promise<Uint8Array> {
 }
 
 test("csvkit user review gzip cancellation reaches cooperative pending compressed input", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -36,8 +37,8 @@ test("csvkit user review gzip cancellation reaches cooperative pending compresse
     release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  await fs.writeFile("/pending.gz", new Uint8Array());
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/pending.gz", new Uint8Array());
+  const core = fs;
   const native = {
     ...core,
     async read(...args: Parameters<typeof core.read>) {
@@ -79,26 +80,26 @@ test("csvkit user review malformed gzip members stay explicit blockers and never
     valid.subarray(0, valid.length - 1), damagedCrc, damagedLength,
     Uint8Array.from([...valid, 0x1f]), Uint8Array.from([...valid, 0x78])
   ];
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options,
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options,
     compression: [createGzipCompressionProvider(createCompressionCodec())] }));
   try {
     for (const [index, input] of inputs.entries()) {
-      await fs.writeFile("/input.gz", input);
+      await writeFuseFile(fs, "/input.gz", input);
       const result = await shell.exec("csvcut input.gz");
       assert.equal(result.exitCode, 78, `case ${index}`);
       assert.equal(result.stderr, "csvkit: unsupported or unqualified: gzip codec diagnostic (corrupt or truncated stream)\n", `case ${index}`);
       assert.equal(result.stdout, index < 3 ? "" : "a\nx\n", `case ${index}: exact admitted output`);
-      assert.deepEqual(await fs.readFile("/input.gz"), input);
+      assert.deepEqual(await readFuseFile(fs, "/input.gz"), input);
     }
   } finally { await shell.dispose(); }
 });
 
 test("csvkit user review gzip preserves upstream typed source failure rather than codec blocker", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let returned = 0;
-  await fs.writeFile("/private.gz", new Uint8Array());
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/private.gz", new Uint8Array());
+  const core = fs;
   const native = {
     ...core,
     async read() { throw new FsError("EACCES", { path: "/private.gz" }); },
@@ -117,10 +118,10 @@ test("csvkit user review gzip preserves upstream typed source failure rather tha
 
 test("csvkit user review common text decoder owns reusable compressed producer chunks", async () => {
   const input = await gzip("a,b\nx,y\n");
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let returned = 0;
-  await fs.writeFile("/input.gz", input);
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/input.gz", input);
+  const core = fs;
   const reusable = new Uint8Array(1);
   const native = {
     ...core,

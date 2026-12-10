@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -49,19 +50,19 @@ test("cksum verifies issue manifests with every reporting option", async () => {
 
 test("cksum autodetects mixed tagged algorithms through Shell and verifies selected untagged hashes", async () => {
   const fs = await fixture({ input });
-  const shell = new Shell({ fs: fs.fuse!, commands: registry, cwd: "/work" });
+  const shell = new Shell({ fs: fs, commands: registry, cwd: "/work" });
   try {
     assert.equal((await shell.exec("cksum -a sha256 input > manifest; cksum -a md5 input >> manifest; cksum -c manifest")).stdout, "input: OK\ninput: OK\n");
     assert.equal((await shell.exec("cksum -a sha256 --untagged input > plain; cksum -a sha256 -c plain")).exitCode, 0);
     assert.equal((await shell.exec("cksum -c plain")).exitCode, 1);
-    await fs.writeFile("/work/input", new TextEncoder().encode("changed"));
+    await writeFuseFile(fs, "/work/input", new TextEncoder().encode("changed"));
     assert.equal((await shell.exec("cksum --status -c manifest")).exitCode, 1);
   } finally { await shell.dispose(); }
 });
 
 test("cksum rejects incompatible verification options before acquiring input", async () => {
   const fs = await fixture();
-  fs.fuse!.open = async () => { assert.fail("invalid options acquired input"); };
+  fs.open = async () => { assert.fail("invalid options acquired input"); };
   for (const args of [["--quiet"], ["--strict"], ["--ignore-missing"], ["-cz"], ["-cb"], ["-c", "--tag"], ["-c", "--raw"], ["-c", "--base64"]]) {
     assert.equal((await run("cksum", args, { fs })).exitCode, 2);
   }

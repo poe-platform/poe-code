@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, createBoundedRegexProvider, portableSearchCommands } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, createBoundedRegexProvider, portableSearchCommands } from "../../src/index.js";
 import type { BoundedRegexProviderOptions } from "../../src/commands/regex-execution/bounded-provider.js";
 import { toByteSource, type CommandContext } from "../../src/contracts/index.js";
 
@@ -29,7 +30,7 @@ function command(args: readonly string[]): string {
 }
 
 for (const [name, args, input, output, status] of cases) test(`bounded grep -o: ${name}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider() }));
   try {
     const result = await shell.exec(command(args), { stdin: Buffer.from(input) });
     assert.equal(result.exitCode, status, result.stderr);
@@ -43,7 +44,7 @@ for (const [flags, expected, status, input] of [
   ["-Lo", "", 0, "aaa\n"], ["-vo", "", 0, "aaa\nb\n"],
 ] as const) {
   test(`bounded grep ${flags} only needs selection, not extraction ranges`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(portableSearchCommands({ provider: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(portableSearchCommands({ provider: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
     try {
       const result = await shell.exec(`grep ${flags} a`, { stdin: input });
       assert.equal(result.exitCode, status, result.stderr);
@@ -53,10 +54,10 @@ for (const [flags, expected, status, input] of [
 }
 
 test("bounded grep -o uses VFS filenames and byte-preserving fixed extraction", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/one", Buffer.from("éaa\n"));
-  await fs.writeFile("/two", Buffer.from("a\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/one", Buffer.from("éaa\n"));
+  await writeFuseFile(fs, "/two", Buffer.from("a\n"));
+  const shell = new Shell({ fs: fs }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
   try {
     const result = await shell.exec("grep -nFo a /one /two");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -65,7 +66,7 @@ test("bounded grep -o uses VFS filenames and byte-preserving fixed extraction", 
 });
 
 test("bounded grep -o awaits each sink write before emitting another match", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
   let release!: () => void, started!: () => void;
   const blocked = new Promise<void>(resolve => { release = resolve; });
   const first = new Promise<void>(resolve => { started = resolve; });
@@ -90,12 +91,12 @@ test("bounded grep -o awaits each sink write before emitting another match", asy
 });
 
 for (const reason of [false, Object.freeze({ cancelled: "match output" })]) test(`bounded grep -o preserves ${typeof reason} cancellation during output`, async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {
-    command: "grep", args: ["-Fo", "a"], stdin: toByteSource("aaa\n"), cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
+    command: "grep", args: ["-Fo", "a"], stdin: toByteSource("aaa\n"), cwd: "/", env: {}, fs: fs, signal: controller.signal,
     stdout: { async write(bytes) { if (bytes.length) { writes++; controller.abort(reason); } } },
     stderr: { async write() { throw new Error("cancelled invocation emitted a diagnostic"); } },
   };
@@ -107,7 +108,7 @@ for (const reason of [false, Object.freeze({ cancelled: "match output" })]) test
 });
 
 test("bounded grep -o respects the caller's output byte limit", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
   let bytes = 0;
   try {
     await assert.rejects(shell.exec("grep -Fo a", {
@@ -118,7 +119,7 @@ test("bounded grep -o respects the caller's output byte limit", async () => {
 });
 
 test("bounded grep -o extracts literal matches from invalid UTF-8 subjects", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(portableSearchCommands({ provider: createBoundedRegexProvider() }));
   try {
     const result = await shell.exec("grep -Fo a", { stdin: Uint8Array.of(255, 97, 10) });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -130,10 +131,10 @@ test("bounded grep -o extracts literal matches from invalid UTF-8 subjects", asy
 for (const byte of [0, 255]) for (const source of [
   "grep -a", "grep -aF", "grep -aE", "egrep -a", "fgrep -a",
 ]) test(`default ${source} preserves matching records containing byte ${byte}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const record = Uint8Array.of(120, byte, 121, 10);
-  await fs.writeFile("/input", record);
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  await writeFuseFile(fs, "/input", record);
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const result = await shell.exec(`${source} x /input`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -155,7 +156,7 @@ for (const [options, input, diagnostic] of [
   [{ maxInputBytes: 2 }, "aaa\n", "input"],
   [{ maxResultBytes: 16 }, "aa\n", "result"],
 ] as const) test(`bounded grep -o refuses ${Object.keys(options)[0]} before emitting a partial reply`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(portableSearchCommands({ provider: createBoundedRegexProvider(options as BoundedRegexProviderOptions) }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(portableSearchCommands({ provider: createBoundedRegexProvider(options as BoundedRegexProviderOptions) }));
   try {
     const admitted = await shell.exec("grep -Fo a", { stdin: "a\n" });
     assert.equal(admitted.exitCode, 0, admitted.stderr);

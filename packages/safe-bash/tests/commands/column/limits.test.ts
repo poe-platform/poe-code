@@ -1,10 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createColumnCommand, type ColumnLimits } from "../../../src/commands/column/index.js";
 import { FsError, type ByteSource } from "../../../src/contracts/index.js";
 import { run } from "./helpers.js";
 import { Shell, cloudflareWorkerLimits } from "../../../src/shell/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { columnCommands } from "../../../src/commands/column/index.js";
 
 for (const args of [["--json"], ["--tree", "1"], ["-N", ""], ["-S", "2"], ["-c0"], ["-c", "unlimited"], ["-c", "1e3"], ["-c", "-3"], ["-c", "999999999999999999999"], ["-c"], ["-s"], ["-t", "-s", ""], ["-o", "|"], ["-s:"], ["-tx"], ["--table=yes"]]) {
@@ -68,11 +69,11 @@ for (const fixture of cases) test(`cumulative/structural ${fixture.name}`, async
 });
 
 test("cumulative input/rows/cells limits span multiple file operands", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/one", Buffer.from("a b\n"));
-  await fs.writeFile("/two", Buffer.from("c d\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/one", Buffer.from("a b\n"));
+  await writeFuseFile(fs, "/two", Buffer.from("c d\n"));
   for (const limits of [{ maxInputBytes: 7 }, { maxRows: 1 }, { maxCells: 3 }]) {
-    const result = await run(["-t", "/one", "/two"], "", { limits }, { fs: fs.fuse! });
+    const result = await run(["-t", "/one", "/two"], "", { limits }, { fs: fs });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
   }
@@ -167,7 +168,7 @@ test("hidden fields still count toward configured field limits", async () => {
 });
 
 test("Worker shell rejects tiny fields at column admission before stdout rejection", async () => {
-  const instance = new Shell({ fs: (createMemoryFileSystem()).fuse!, limits: { ...cloudflareWorkerLimits, maxOutputBytes: 1024 } })
+  const instance = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { ...cloudflareWorkerLimits, maxOutputBytes: 1024 } })
     .use(columnCommands({ limits: { maxFields: 1000 } }));
   try {
     const result = await instance.exec("column -t -s,", { stdin: ",".repeat(125_000) });

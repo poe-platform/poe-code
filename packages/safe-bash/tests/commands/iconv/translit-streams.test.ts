@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import type { ByteSource } from "../../../src/contracts/index.js";
 import { iconvCommands } from "../../../src/commands/iconv/index.js";
@@ -15,20 +16,20 @@ for (const fixture of [
 });
 
 test("actual Shell redirection preserves native transliteration and input bytes", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = Buffer.from("éß€😀");
-  await fs.writeFile("/input", input);
-  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "POSIX" } }).use(iconvCommands());
+  await writeFuseFile(fs, "/input", input);
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "POSIX" } }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv -f UTF-8 -t ASCII//TRANSLIT < input > output");
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, "");
-    assert.equal(Buffer.from(await fs.readFile("/output")).toString("hex"), "3f73734555523f");
-    assert.equal(Buffer.from(await fs.readFile("/input")).toString("hex"), input.toString("hex"));
+    assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString("hex"), "3f73734555523f");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString("hex"), input.toString("hex"));
   } finally { await shell.dispose(); }
 });
 
 test("actual Shell pipeline uses independent conversion state", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } }).use(iconvCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } }).use(iconvCommands());
   try {
     const result = await shell.exec("iconv -f latin1 -t UTF-8 | iconv -f UTF-8 -t ASCII//TRANSLIT", { stdin: Uint8Array.of(0xe9, 0xdf) });
     assert.equal(result.exitCode, 0); assert.equal(result.stdout, "?ss"); assert.equal(result.stderr, "");

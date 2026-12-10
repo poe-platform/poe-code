@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, toByteSource, type ByteSource } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { textCommands } from "../../../src/commands/text.js";
 import { SortRecordBudget } from "../../../src/commands/sort-admission.js";
 
@@ -36,11 +37,11 @@ for (const args of [[], ["-c"]]) test(`sort ${args.join(" ")} does not copy late
   assert.equal(Uint8Array, originalUint8Array);
 });
 
-async function execute(args: readonly string[], stdin: ByteSource, fs = new MemoryFileSystem(), signal = new AbortController().signal) {
+async function execute(args: readonly string[], stdin: ByteSource, fs = createMemoryFuseFileSystem(), signal = new AbortController().signal) {
   const stdout: Buffer[] = [], stderr: Buffer[] = [];
   const definition = textCommands().find(command => command.name === "sort")!;
   const result = await definition.execute({
-    command: "sort", args, stdin, fs: fs.fuse!, signal, cwd: "/", env: {},
+    command: "sort", args, stdin, fs: fs, signal, cwd: "/", env: {},
     stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Buffer.from(bytes)); } },
   });
@@ -87,10 +88,10 @@ for (const args of [[], ["-u"], ["-n"], ["-k1,1"], ["-c"], ["-cu"], ["-z"]]) {
 }
 
 test("sort shares one record budget across operands and preserves output on refusal", async context => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/one", Buffer.from("a\n"));
-  await fs.writeFile("/two", Buffer.from("b\n"));
-  await fs.writeFile("/out", Buffer.from("unchanged"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/one", Buffer.from("a\n"));
+  await writeFuseFile(fs, "/two", Buffer.from("b\n"));
+  await writeFuseFile(fs, "/out", Buffer.from("unchanged"));
   const owners = new Set<SortRecordBudget>();
   let calls = 0;
   SortRecordBudget.prototype.admit = function (length) {
@@ -103,13 +104,13 @@ test("sort shares one record budget across operands and preserves output on refu
   assert.equal(result.exitCode, 2);
   assert.equal(calls, 2);
   assert.equal(owners.size, 1);
-  assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "unchanged");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString(), "unchanged");
 });
 
 for (const args of [["-c"], ["-cu"]]) {
   test(`sort ${args.join(" ")} stops on disorder before admitting later records`, async context => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/one", Buffer.from(args.includes("-cu") ? "a\na\nc\n" : "b\na\nc\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/one", Buffer.from(args.includes("-cu") ? "a\na\nc\n" : "b\na\nc\n"));
     const admissions: number[] = [];
     SortRecordBudget.prototype.admit = function (length) { admissions.push(length); originalAdmit.call(this, length); };
     context.after(() => { SortRecordBudget.prototype.admit = originalAdmit; });

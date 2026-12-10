@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError, MemoryFileSystem, Shell, standardCommands } from "../../../src/index.js";
+import { FsError, createMemoryFuseFileSystem, Shell, standardCommands } from "../../../src/index.js";
 import { SortRecordBudget } from "../../../src/commands/sort-admission.js";
 
 for (const flags of ["", "-n", "-u", "-c", "-cu", "-z"]) {
@@ -22,7 +23,7 @@ for (const flags of ["", "-n", "-u", "-c", "-cu", "-z"]) {
         return Reflect.construct(target, args, newTarget);
       },
     }) });
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     try {
       const result = await shell.exec(`sort ${flags}`, { stdin: (async function* () { yield bytes; })() });
       assert.equal(result.exitCode, 2, result.stderr);
@@ -50,7 +51,7 @@ for (const [flags, input, expected] of [
   ["-n", [50, 10, 49, 48, 10, 49], [49, 10, 50, 10, 49, 48, 10]],
   ["-u", [98, 10, 97, 10, 98, 10], [97, 10, 98, 10]],
 ] as const) test(`public sort ${flags} preserves byte records ${JSON.stringify(input)}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${flags}`, { stdin: Uint8Array.from(input) });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -59,10 +60,10 @@ for (const [flags, input, expected] of [
 });
 
 test("record admission is invocation-wide across operands and preserves output on refusal", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Buffer.from("a\nb\n"));
-  await fs.writeFile("/second", Buffer.from("c\n"));
-  await fs.writeFile("/out", Buffer.from("unchanged"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Buffer.from("a\nb\n"));
+  await writeFuseFile(fs, "/second", Buffer.from("c\n"));
+  await writeFuseFile(fs, "/out", Buffer.from("unchanged"));
   const descriptor = Object.getOwnPropertyDescriptor(SortRecordBudget.prototype, "admit")!;
   const counts = new WeakMap<SortRecordBudget, number>();
   Object.defineProperty(SortRecordBudget.prototype, "admit", { ...descriptor, value(this: SortRecordBudget, length: number) {
@@ -71,12 +72,12 @@ test("record admission is invocation-wide across operands and preserves output o
     if (count === 3) throw new FsError("EFBIG", { message: "sort buffer limit exceeded" });
     Reflect.apply(descriptor.value, this, [length]);
   } });
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   try {
     const result = await shell.exec("sort -o /out /first /second");
     assert.equal(result.exitCode, 2, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "unchanged");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString(), "unchanged");
     const next = await shell.exec("sort /first");
     assert.equal(next.exitCode, 0, next.stderr);
     assert.equal(next.stdout, "a\nb\n");
@@ -91,7 +92,7 @@ test("record admission failure takes precedence over disorder on that same recor
     if (++records === 3) throw new FsError("EFBIG", { message: "sort buffer limit exceeded" });
     Reflect.apply(descriptor.value, this, [length]);
   } });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   try {
     const result = await shell.exec("sort -c", { stdin: "a\nb\na\n" });
     assert.equal(result.exitCode, 2, result.stderr);
@@ -102,11 +103,11 @@ test("record admission failure takes precedence over disorder on that same recor
 });
 
 test("unterminated operands form independent records, including empty files", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Buffer.from("b"));
-  await fs.writeFile("/empty", new Uint8Array());
-  await fs.writeFile("/second", Buffer.from("a\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Buffer.from("b"));
+  await writeFuseFile(fs, "/empty", new Uint8Array());
+  await writeFuseFile(fs, "/second", Buffer.from("a\n"));
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   try {
     const result = await shell.exec("sort /first /empty /second");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -115,9 +116,9 @@ test("unterminated operands form independent records, including empty files", as
 });
 
 for (const flags of ["-c", "-cu", "-cnu"]) test(`sort ${flags} reports record number across chunks and stops before later source failure`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from(flags === "-c" ? "1\n2\n0\n" : "1\n2\n2\n"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from(flags === "-c" ? "1\n2\n0\n" : "1\n2\n2\n"));
+  const core = fs;
   const entry = await core.lookup(core.root, Buffer.from("input"));
   const read = core.read;
   const release = core.release;
@@ -134,7 +135,7 @@ for (const flags of ["-c", "-cu", "-cnu"]) test(`sort ${flags} reports record nu
     if (ino === entry.ino) closed = true;
     await release(ino, fh);
   };
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${flags} /input`);
     assert.equal(result.exitCode, 1, result.stderr);
@@ -146,9 +147,9 @@ for (const flags of ["-c", "-cu", "-cnu"]) test(`sort ${flags} reports record nu
 });
 
 for (const delimiter of [10, 0]) test(`sort owns reused producer views before pull and completion, delimiter ${delimiter}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("placeholder"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("placeholder"));
+  const core = fs;
   const entry = await core.lookup(core.root, Buffer.from("input"));
   const read = core.read;
   const release = core.release;
@@ -167,7 +168,7 @@ for (const delimiter of [10, 0]) test(`sort owns reused producer views before pu
     if (ino === entry.ino) backing.fill(0);
     await release(ino, fh);
   };
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${delimiter === 0 ? "-z" : ""} /input`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -184,7 +185,7 @@ for (const reason of [null, false, 0, ""]) test(`sort preserves cancellation rea
     try { yield Buffer.from("a\n"); controller.abort(reason); yield Buffer.from("b\n"); }
     finally { closed = true; }
   })();
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   try {
     await assert.rejects(shell.exec("sort", { stdin: source, signal: controller.signal }), error => error === reason);
     assert.equal(closed, true);

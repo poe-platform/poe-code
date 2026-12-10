@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -14,7 +15,7 @@ for (const row of native.observations) test(`sort GNU9.7 byte equality: ${row.na
 });
 
 async function context(input: string, stdout: CommandContext["stdout"], signal = new AbortController().signal): Promise<CommandContext> {
-  return { command: "sort", args: [], cwd: "/work", env: { LC_ALL: "C" }, fs: (await fixture()).fuse!, signal, stdin: toByteSource(input), stdout, stderr: { async write() {} } };
+  return { command: "sort", args: [], cwd: "/work", env: { LC_ALL: "C" }, fs: (await fixture()), signal, stdin: toByteSource(input), stdout, stderr: { async write() {} } };
 }
 const sort = createStandardCommands().find(command => command.name === "sort")!;
 
@@ -52,5 +53,5 @@ test("sort awaits backpressure and aborts a blocked output without later writes"
 test("sort -o reads before replacement and preserves binary output", async () => {
   const fs = await fixture({ input: Buffer.from([255, 0, 128, 0, 65, 0]) });
   const result = await run("sort", ["-z", "-o", "input", "input"], { fs });
-  assert.equal(result.exitCode, 0); assert.deepEqual(Buffer.from(await fs.readFile("/work/input")), Buffer.from([65, 0, 128, 0, 255, 0]));
+  assert.equal(result.exitCode, 0); assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/input")), Buffer.from([65, 0, 128, 0, 255, 0]));
 });

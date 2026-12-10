@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { envsubstCommands } from "../../src/commands/envsubst/index.js";
 
@@ -19,7 +19,7 @@ for (const args of ["-", "-- -", "-v -", "--variables -", "-v -- -", "-x", "--in
       });
       assert.equal(expected.error, undefined);
       assert.equal(expected.status, args === "-x" || args === "--invalid" ? 1 : 0);
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use({
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use({
         name: "basic",
         setup(host) {
           for (const command of basicCommands()) host.commands.register(command);

@@ -7,7 +7,7 @@ import { filesystem, run } from "./helpers.js";
 
 test("diff rejects a newline-dense exclusion file with a normal limit diagnostic", async () => {
   const fs = await filesystem({ exclude: "a\n".repeat(8), left: "same\n", right: "same\n" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(diffPatchCommands({ maxExcludePatterns: 4 }));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(diffPatchCommands({ maxExcludePatterns: 4 }));
   const result = await shell.exec("diff -X exclude left right");
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
@@ -40,7 +40,7 @@ test("diff shares the UTF-8 exclusion byte limit across arguments, files and std
 
 test("diff bounds a single exclusion before compiling or comparing files", async () => {
   const backing = await filesystem({ exclude: "a".repeat(33), left: "same", right: "same" });
-  const core = backing.fuse!;
+  const core = backing;
   const lookup = core.lookup;
   core.lookup = async (parent, name, options) => {
     assert.notEqual(Buffer.from(name).toString(), "left", "comparison must not start after an exclusion limit failure");

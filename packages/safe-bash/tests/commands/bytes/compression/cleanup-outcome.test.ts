@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import {
   CommandRegistry,
@@ -21,19 +22,19 @@ function deferred() {
 
 for (const cleanupFailure of [false, 0, "", null, undefined]) {
   test(`command surfaces native publication aggregate with cleanup reason ${JSON.stringify(cleanupFailure)} without root replay`, async (context) => {
-    const fs = new MemoryFileSystem(),
+    const fs = createMemoryFuseFileSystem(),
       seen: unknown[] = [];
     const failure = new TypeError("private write failure");
     const shell = new Shell({
-      fs: fs.fuse!,
+      fs: fs,
       commands: new CommandRegistry(createCompressionCommands()),
       onInternalError(error) {
         seen.push(error);
       },
     });
     context.after(() => shell.dispose());
-    await fs.writeFile("/input", Uint8Array.of(65));
-    fs.fuse!.publish = async () => {
+    await writeFuseFile(fs, "/input", Uint8Array.of(65));
+    fs.publish = async () => {
       throw new AggregateError([failure, cleanupFailure], "native publication and cleanup failed");
     };
     const result = await shell.exec("gzip /input");
@@ -44,15 +45,15 @@ for (const cleanupFailure of [false, 0, "", null, undefined]) {
     assert.equal(seen[0].errors.length, 2);
     assert.equal(seen[0].errors[0], failure);
     assert.ok(Object.is(seen[0].errors[1], cleanupFailure));
-    assert.deepEqual(await fs.readFile("/input"), Uint8Array.of(65));
+    assert.deepEqual(await readFuseFile(fs, "/input"), Uint8Array.of(65));
   });
 }
 
 for (const cleanupFailure of [false, 0, "", null, undefined]) {
   test(`source retirement aggregates failures without discarding ${JSON.stringify(cleanupFailure)}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const operation = new FileOperation({
-      command: "gzip", args: [], cwd: "/", env: {}, fs: fs.fuse!,
+      command: "gzip", args: [], cwd: "/", env: {}, fs: fs,
       signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write() {} }, stderr: { async write() {} },
@@ -75,13 +76,13 @@ for (const cleanupFailure of [false, 0, "", null, undefined]) {
       return true;
     });
     assert.equal(closed, 2);
-    await fs.fuse!.destroy();
+    await fs.destroy();
   });
 }
 
 for (const cancelled of [false, true]) {
   test(`held failing cleanup drains before ${cancelled ? "false cancellation" : "handled command outcome"}`, async () => {
-    const fs = new MemoryFileSystem(),
+    const fs = createMemoryFuseFileSystem(),
       entered = deferred(),
       release = deferred(),
       controller = new AbortController();
@@ -89,15 +90,15 @@ for (const cancelled of [false, true]) {
       cleanupFailure = new Error("cleanup private"),
       seen: unknown[] = [];
     const shell = new Shell({
-      fs: fs.fuse!,
+      fs: fs,
       commands: new CommandRegistry(createCompressionCommands()),
       onInternalError(error) {
         seen.push(error);
       },
     });
-    await fs.writeFile("/input", Uint8Array.of(65));
+    await writeFuseFile(fs, "/input", Uint8Array.of(65));
     let settled = false;
-    fs.fuse!.publish = async () => {
+    fs.publish = async () => {
       entered.resolve(); await release.promise;
       throw new AggregateError([failure, cleanupFailure], "native publication and cleanup failed");
     };
@@ -138,7 +139,7 @@ test("unclaimed registered retirement reports failure and explicit close preserv
     args: [],
     cwd: "/",
     env: {},
-    fs: new MemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} },
@@ -187,7 +188,7 @@ test("failed construction cannot silently consume unclaimed retirement failure",
     args: [],
     cwd: "/",
     env: {},
-    fs: new MemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} },
@@ -217,7 +218,7 @@ test("internal caller abort leaves held cleanup failure unclaimed at registered 
     args: [],
     cwd: "/",
     env: {},
-    fs: new MemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} },

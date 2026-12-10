@@ -1,6 +1,7 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
 const cases = [
   [String.raw`printf 'héllo wörld\n' | grep -o '[[:alpha:]]*'`, "héllo\nwörld\n"],
@@ -11,9 +12,9 @@ const cases = [
 
 for (const [script, expected] of [...cases, [cases.map(([script]) => script).join("; "), cases.map(([, output]) => output).join("")] as const]) {
   test(`default grep C.UTF-8 POSIX classes: ${script}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.stdout, expected);

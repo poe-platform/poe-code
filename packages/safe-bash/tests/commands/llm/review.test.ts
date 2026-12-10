@@ -1,10 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createLlmCommands, llmCommands } from "../../../src/commands/llm/command.js";
 import { acceptsMimeType, sniffMimeType } from "../../../src/commands/llm/mime.js";
 import type { LlmProvider, LlmRequest } from "../../../src/commands/llm/types.js";
 import { toByteSource, type CommandContext, type ByteSource } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 function deferred<Value>() {
@@ -18,7 +19,7 @@ async function fixture(complete: LlmProvider["complete"], options: {
   args?: readonly string[]; outputType?: string; attachmentTypes?: readonly string[]; stdin?: ByteSource;
   context?: Partial<CommandContext>;
 } = {}) {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const requests: LlmRequest[] = [];
   const cleanups: (() => void | Promise<void>)[] = [];
@@ -27,7 +28,7 @@ async function fixture(complete: LlmProvider["complete"], options: {
     complete(request) { requests.push(request); return complete(request); },
   };
   const context: CommandContext = {
-    command: "llm", args: options.args ?? [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "llm", args: options.args ?? [], cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: options.stdin ?? toByteSource(""),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
@@ -68,7 +69,7 @@ test("review: exact shell output boundary includes the final text newline and cl
   for (const text of ["123", "1234"]) {
     let closed = 0;
     const run = await fixture(async function* () { try { yield text; } finally { closed++; } });
-    const shell = new Shell({ fs: run.fs.fuse!, limits: { maxOutputBytes: 4 } }).use(llmCommands({ providers: [run.provider], defaultModel: "model" }));
+    const shell = new Shell({ fs: run.fs, limits: { maxOutputBytes: 4 } }).use(llmCommands({ providers: [run.provider], defaultModel: "model" }));
     try {
       if (text.length === 3) assert.equal((await shell.exec("llm")).stdout, "123\n");
       else await assert.rejects(shell.exec("llm"), /maxOutputBytes/);
@@ -96,10 +97,10 @@ test("review: provider iteration never advances while a downstream write is outs
 test("review: attachment snapshots survive an adapter reusing its read buffer", async () => {
   const run = await fixture(async function* () { yield "ok"; }, { args: ["--at", "/one", "image/png", "--at", "/two", "image/png"], attachmentTypes: ["image/*"] });
   const slab = new Uint8Array(3);
-  await run.fs.writeFile("/one", slab);
-  await run.fs.writeFile("/two", slab);
+  await writeFuseFile(run.fs, "/one", slab);
+  await writeFuseFile(run.fs, "/two", slab);
   let reads = 0;
-  run.fs.fuse!.read = async (_ino, _fh, offset) => { if (offset > 0n) return new Uint8Array(); slab.fill(++reads); return slab; };
+  run.fs.read = async (_ino, _fh, offset) => { if (offset > 0n) return new Uint8Array(); slab.fill(++reads); return slab; };
   assert.equal((await run.execute()).exitCode, 0);
   assert.deepEqual(run.requests[0]?.attachments.map(({ bytes }) => {
     assert.ok(bytes);
@@ -112,8 +113,8 @@ test("review: duplicate attachment paths are admitted cumulatively rather than d
     context: { inputBudget: { maxBytes: 10, check(total) { assert.ok(total <= 10); } } },
   });
   const limits: (number | undefined)[] = [];
-  await run.fs.writeFile("/same", new Uint8Array(3));
-  run.fs.fuse!.read = async (_ino, _fh, offset, size) => { if (offset > 0n) return new Uint8Array(); limits.push(size); return new Uint8Array(3); };
+  await writeFuseFile(run.fs, "/same", new Uint8Array(3));
+  run.fs.read = async (_ino, _fh, offset, size) => { if (offset > 0n) return new Uint8Array(); limits.push(size); return new Uint8Array(3); };
   assert.equal((await run.execute()).exitCode, 0);
   assert.deepEqual(limits, [7, 4]);
   assert.equal(run.requests[0]?.attachments.length, 2);
@@ -121,8 +122,8 @@ test("review: duplicate attachment paths are admitted cumulatively rather than d
 
 test("review: all attachment admission finishes before provider acquisition", async () => {
   const run = await fixture(async function* () { yield "must not query"; }, { args: ["-a", "/accepted.png", "-a", "/rejected.mp3"], attachmentTypes: ["image/*"] });
-  await run.fs.writeFile("/accepted.png", Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
-  await run.fs.writeFile("/rejected.mp3", Uint8Array.of(73, 68, 51));
+  await writeFuseFile(run.fs, "/accepted.png", Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
+  await writeFuseFile(run.fs, "/rejected.mp3", Uint8Array.of(73, 68, 51));
   assert.equal((await run.execute()).exitCode, 1);
   assert.equal(run.requests.length, 0);
   assert.equal(Buffer.concat(run.stdout).length, 0);
@@ -179,7 +180,7 @@ test("review: Ogg Theora video is not mistaken for Ogg audio", async () => {
   ogg.set([3, 2, 1], 35);
   assert.equal(sniffMimeType("clip.ogv", ogg), "video/ogg");
   const run = await fixture(async function* () { yield "video accepted"; }, { args: ["-a", "/clip.ogv"], attachmentTypes: ["video/*"] });
-  await run.fs.writeFile("/clip.ogv", ogg);
+  await writeFuseFile(run.fs, "/clip.ogv", ogg);
   assert.equal((await run.execute()).exitCode, 0);
   assert.equal(run.requests[0]?.attachments[0]?.mimeType, "video/ogg");
 });

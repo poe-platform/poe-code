@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { settings as archive } from "../../src/commands/archive/internal.js";
@@ -43,14 +44,14 @@ test("shuf: sample and input quotas are independent", () => {
 import { createArchiveCommands } from "../../src/commands/archive/index.js";
 import { createSplitCommands } from "../../src/commands/split/index.js";
 import { createIconvCommand } from "../../src/commands/iconv/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { toByteSource, type CommandDefinition } from "../../src/contracts/index.js";
 
 async function execute(command: CommandDefinition, args: string[], input = "") {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from(input));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from(input));
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
-  const result = await command.execute({ command: command.name, args, cwd: "/", env: {}, fs: memory.fuse!,
+  const result = await command.execute({ command: command.name, args, cwd: "/", env: {}, fs: memory,
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(bytes) { output.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { errors.push(Uint8Array.from(bytes)); } },
@@ -64,12 +65,12 @@ test("archive retained reads avoid buffering with an independent member limit", 
     const command = createArchiveCommands(limits ? { limits } : {}).find(command => command.name === "tar")!;
     const result = await execute(command, ["-cf", "/result.tar", "input"], input);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.ok((await result.fs.stat("/result.tar")).size > input.length);
+    assert.ok((await statFusePath(result.fs, "/result.tar")).size > input.length);
   }
   const command = createArchiveCommands({ limits: { maxBufferedFileBytes: 1024 * 1024 } }).find(command => command.name === "tar")!;
   const result = await execute(command, ["-cf", "/result.tar", "input"], input);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok((await result.fs.stat("/result.tar")).size > input.length);
+  assert.ok((await statFusePath(result.fs, "/result.tar")).size > input.length);
   const limited = createArchiveCommands({ limits: { maxEntryBytes: 1024 * 1024 } }).find(command => command.name === "tar")!;
   assert.equal((await execute(limited, ["-cf", "/result.tar", "input"], input)).exitCode, 2);
 });
@@ -77,7 +78,7 @@ test("archive retained reads avoid buffering with an independent member limit", 
 test("split permits suffixes beyond the old quota and honors an explicit suffix limit", async () => {
   const result = await execute(createSplitCommands()[0]!, ["-a", "129", "-b", "1", "-", "part"], "a");
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await result.fs.readdir("/")).some(name => name.name.length === 133), true);
+  assert.equal((await readFuseDirectory(result.fs, "/")).some(name => Buffer.from(name.name).toString().length === 133), true);
   const limited = await execute(createSplitCommands({ limits: { maxSuffixLength: 128 } })[0]!, ["-a", "129", "-b", "1"], "a");
   assert.equal(limited.exitCode, 1);
 });
@@ -121,14 +122,14 @@ import { Shell } from "../../src/shell/shell.js";
 import { archiveCommands } from "../../src/commands/archive/index.js";
 
 test("shell input budget covers archive source files and cumulative creation inputs", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/a", new Uint8Array(8).fill(65));
-  await fs.writeFile("/b", new Uint8Array(8).fill(66));
-  const producer = new Shell({ fs: fs.fuse!, cwd: "/" }).use(archiveCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a", new Uint8Array(8).fill(65));
+  await writeFuseFile(fs, "/b", new Uint8Array(8).fill(66));
+  const producer = new Shell({ fs: fs, cwd: "/" }).use(archiveCommands());
   assert.equal((await producer.exec("tar -cf input.tar a")).exitCode, 0);
   assert.equal((await producer.exec("zip -q input.zip a")).exitCode, 0);
   await producer.dispose();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/", limits: { maxInputBytes: 8 } }).use(archiveCommands());
+  const shell = new Shell({ fs: fs, cwd: "/", limits: { maxInputBytes: 8 } }).use(archiveCommands());
   try {
     for (const command of ["tar -cf - a", "zip -q - a"]) {
       const result = await shell.exec(command);
@@ -137,8 +138,8 @@ test("shell input budget covers archive source files and cumulative creation inp
     for (const command of ["tar -cf result.tar a b", "zip -q result.zip a b", "tar -tf input.tar", "unzip -l input.zip"]) {
       await assert.rejects(shell.exec(command), { name: "ShellLimitError", limit: "maxInputBytes" });
     }
-    const tar = await fs.readFile("/input.tar");
-    const zip = await fs.readFile("/input.zip");
+    const tar = await readFuseFile(fs, "/input.tar");
+    const zip = await readFuseFile(fs, "/input.zip");
     assert.equal((await shell.exec("tar -tf input.tar", { limits: { maxInputBytes: tar.length } })).exitCode, 0);
     assert.equal((await shell.exec("tar -tf -", { stdin: tar, limits: { maxInputBytes: tar.length } })).exitCode, 0);
     await assert.rejects(shell.exec("tar -tf -", { stdin: tar, limits: { maxInputBytes: tar.length - 1 } }), { name: "ShellLimitError", limit: "maxInputBytes" });
@@ -150,8 +151,8 @@ test("shell input budget covers archive source files and cumulative creation inp
     await assert.rejects(shell.exec("unzip -l -", { stdin: zip, limits: { maxInputBytes: zip.length - 1 } }), { name: "ShellLimitError", limit: "maxInputBytes" });
     assert.equal((await shell.exec("zip -q - -", { stdin: new Uint8Array(8) })).exitCode, 0);
     await assert.rejects(shell.exec("zip -q - -", { stdin: new Uint8Array(9) }), { name: "ShellLimitError", limit: "maxInputBytes" });
-    assert.deepEqual(await fs.readFile("/a"), new Uint8Array(8).fill(65));
-    assert.deepEqual(await fs.readFile("/b"), new Uint8Array(8).fill(66));
-    await assert.rejects(fs.stat("/result.zip"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/a"), new Uint8Array(8).fill(65));
+    assert.deepEqual(await readFuseFile(fs, "/b"), new Uint8Array(8).fill(66));
+    await assert.rejects(statFusePath(fs, "/result.zip"), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });

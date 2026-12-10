@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { nativeCases } from "./fixtures.js";
 import { extraNativeCases } from "./extra-fixtures.js";
 
@@ -13,7 +13,7 @@ for (const fixture of [...nativeCases, ...extraNativeCases]) test(`${fixture.qua
   const qualification = exponentQualification ?? fixture.qualification;
   const { factorCommands } = await import("../../../src/commands/factor/index.js");
   // Retain the captured uint32 profile as an explicit opt-in magnitude limit.
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C", ...fixture.env } }).use(factorCommands({ limits: { maxValue: 4_294_967_295 } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C", ...fixture.env } }).use(factorCommands({ limits: { maxValue: 4_294_967_295 } }));
   try {
     const args = fixture.args.map(argument => `'${argument.split("'").join("'\\''")}'`);
     const result = await shell.exec(`factor ${args.join(" ")}`, { stdin: Buffer.from(fixture.inputBase64, "base64") });

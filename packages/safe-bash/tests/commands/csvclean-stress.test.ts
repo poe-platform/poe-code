@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import reference from "../../../../docs/csvkit/additional-operation-reference.json" with { type: "json" };
 
@@ -14,7 +15,7 @@ const options: CsvkitCommandsOptions = {
 };
 
 test("csvclean stress reproduces frozen released executable outputs through safe-bash", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const item of reference.cases.filter(item => item.command === "csvclean")) {
       const result = await shell.exec([item.command, ...item.argv].join(" "), { stdin: item.stdin });
@@ -49,30 +50,30 @@ const cases = [
 ];
 
 for (const item of cases) test(`csvclean stress ${item.name}`, async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(`csvclean ${item.argv}`, { stdin: item.stdin });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
       stdout: item.stdout, stderr: item.stderr, status: item.status
     });
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   } finally { await shell.dispose(); }
 });
 
 test("csvclean stress filename label and stderr redirection preserve source bytes", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = new TextEncoder().encode("a,b\nx\n");
-  await fs.writeFile("/source.csv", input);
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await writeFuseFile(fs, "/source.csv", input);
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvclean --length-mismatch --label - source.csv 2> errors.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
       stdout: "a,b\nx\n", stderr: "", status: 1
     });
-    assert.equal(new TextDecoder().decode(await fs.readFile("/errors.csv")), "label,line_number,msg,a,b\nsource.csv,1,\"Expected 2 columns, found 1 columns\",x\n");
-    assert.deepEqual(await fs.readFile("/source.csv"), input);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["errors.csv", "source.csv"]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/errors.csv")), "label,line_number,msg,a,b\nsource.csv,1,\"Expected 2 columns, found 1 columns\",x\n");
+    assert.deepEqual(await readFuseFile(fs, "/source.csv"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()).sort(), ["errors.csv", "source.csv"]);
   } finally { await shell.dispose(); }
 });
 
@@ -89,7 +90,7 @@ test("csvclean stress cancellation drains cooperative pending stdin exactly once
     next: () => { admitted(); return pending; },
     return: async () => { returned++; release(); return { done: true as const, value: undefined }; }
   }) };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const execution = shell.exec("csvclean --length-mismatch", { stdin, signal: controller.signal });
   const rejected = assert.rejects(execution, reason => reason === false);
   try {
@@ -104,7 +105,7 @@ test("csvclean stress cancellation drains cooperative pending stdin exactly once
 });
 
 test("csvclean stress awaits each delayed sink before admitting later row output", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;

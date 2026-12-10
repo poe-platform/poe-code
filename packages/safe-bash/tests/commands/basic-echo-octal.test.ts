@@ -23,7 +23,7 @@ for (const entry of cases) for (const external of [false, true]) {
       const context: CommandContext & { externalInvocation: boolean } = {
         command: "echo", args: values.args, argumentValues: values, cwd: "/work",
         env: posix === undefined ? {} : { POSIXLY_CORRECT: posix }, externalInvocation: external,
-        fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
+        fs: (await fixture()), signal: new AbortController().signal, stdin: toByteSource(""),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
       };
@@ -40,7 +40,7 @@ for (const entry of cases) for (const external of [false, true]) {
 
 for (const entry of cases) for (const middleware of [false, true]) for (const external of [false, true]) {
   test(`Shell echo bare octal ${entry.octal} external=${external} middleware=${middleware}`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([...basicCommands(), ...createEnvCommands()]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([...basicCommands(), ...createEnvCommands()]) });
     const intercepted: string[] = [];
     if (middleware) shell.use(async (context, next) => { intercepted.push(context.command); return next(); });
     try {

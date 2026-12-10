@@ -1,6 +1,7 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, CommandRegistry, createMemoryFileSystem, Shell, type CommandInvokeOptions } from "../../../src/index.js";
+import { agentCommands, CommandRegistry, createMemoryFuseFileSystem, Shell, type CommandInvokeOptions } from "../../../src/index.js";
 
 for (const vector of [
   { script: "env -i A=1 B=2 C=3 env", expected: "A=1\nB=2\nC=3\n" },
@@ -8,9 +9,9 @@ for (const vector of [
   { script: "env -i A=1 B=2 printenv", expected: "A=1\nB=2\n" },
   { script: "env -i A=1 B=2 env | head -1", expected: "A=1\n" },
 ]) test(`env preserves insertion order through the shell: ${vector.script}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(vector.script);
     assert.equal(result.exitCode, 0);
@@ -33,7 +34,7 @@ for (const vector of [
       { name: "invoke-probe", execute(context) { return context.invoke!("capture-env", [], vector.options); } },
       { name: "capture-env", execute(context) { observed.push({ ...context.env }); assert.equal(context.cwd, "/"); return { exitCode: 0 }; } },
     ]);
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands, env: { PUBLIC: "parent" } });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands, env: { PUBLIC: "parent" } });
     try {
       assert.equal((await shell.exec("invoke-probe")).exitCode, 0);
       assert.deepEqual(observed, [vector.expected]);
@@ -46,7 +47,7 @@ for (const vector of [
   { script: "env -u PUBLIC env", expected: "PWD=/\nSHLVL=1\n" },
   { script: "PREFIX=temporary env -i env", expected: "" },
 ]) test(`actual env registry chain acceptance: ${vector.script}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { PUBLIC: "parent" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { PUBLIC: "parent" } }).use(agentCommands());
   try {
     const result = await shell.exec(vector.script);
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
@@ -57,7 +58,7 @@ for (const vector of [
 test("actual env child cannot inherit locals or alter parent export/local values", async () => {
   const observed: Record<string, string>[] = [];
   const commands = new CommandRegistry([{ name: "capture-env", execute(context) { observed.push({ ...context.env }); context.env.PUBLIC = "child-change"; return { exitCode: 0 }; } }]);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands, env: { PUBLIC: "parent" } }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands, env: { PUBLIC: "parent" } }).use(agentCommands());
   try {
     const result = await shell.exec("SECRET=private; env -i KEEP=value capture-env; printf '<%s><%s>\\n' \"$SECRET\" \"$PUBLIC\"");
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");

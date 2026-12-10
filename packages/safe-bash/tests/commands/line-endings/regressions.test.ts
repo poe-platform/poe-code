@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/node.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { FsError, toByteSource, type ByteSource } from "../../../src/contracts/index.js";
 import { createDos2unixCommand, createUnix2dosCommand } from "../../../src/commands/line-endings/index.js";
 
@@ -13,7 +14,7 @@ for (const create of [createDos2unixCommand, createUnix2dosCommand]) {
     const outputEnding = command.name === "dos2unix" ? "\n" : "\r\n";
     const chunks: Uint8Array[] = [];
     const result = await command.execute({
-      command: command.name, args: [], cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs: new MemoryFileSystem().fuse!,
+      command: command.name, args: [], cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs: createMemoryFuseFileSystem(),
       signal: new AbortController().signal, stdin: toByteSource(lines.join(inputEnding) + inputEnding),
       stdout: { async write(chunk) { chunks.push(chunk); } },
       stderr: { async write(chunk) { assert.fail(new TextDecoder().decode(chunk)); } },
@@ -22,8 +23,8 @@ for (const create of [createDos2unixCommand, createUnix2dosCommand]) {
     assert.ok(chunks.length > 1);
     assert.ok(Buffer.concat(chunks).equals(Buffer.from(lines.join(outputEnding) + outputEnding)), "retained line-ending output must match every converted byte");
   });
-  async function run(stdin: ByteSource, args: string[] = [], fs = new MemoryFileSystem(), events: string[] = []) {
-    const result = await command.execute({ command: command.name, args, fs: fs.fuse!, cwd: "/", env: { LC_ALL: "C.UTF-8" }, signal: new AbortController().signal, stdin,
+  async function run(stdin: ByteSource, args: string[] = [], fs = createMemoryFuseFileSystem(), events: string[] = []) {
+    const result = await command.execute({ command: command.name, args, fs: fs, cwd: "/", env: { LC_ALL: "C.UTF-8" }, signal: new AbortController().signal, stdin,
       stdout: { async write(bytes) { events.push(`out:${Buffer.from(bytes).toString()}`); } },
       stderr: { async write(bytes) { events.push(`err:${Buffer.from(bytes).toString()}`); } } });
     return { ...result, events };
@@ -32,14 +33,14 @@ for (const create of [createDos2unixCommand, createUnix2dosCommand]) {
     assert.equal((await run(toByteSource(Buffer.from(hex, "hex")))).exitCode, 1);
   });
   for (const hex of ["fffe00d8", "fffe00d84100"]) test(`${command.name} preserves invalid file and isolates next file ${hex}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const invalid = Buffer.from(hex, "hex");
-    await fs.writeFile("/invalid", invalid);
-    await fs.writeFile("/valid", Buffer.from("fffe61000d000a00", "hex"));
+    await writeFuseFile(fs, "/invalid", invalid);
+    await writeFuseFile(fs, "/valid", Buffer.from("fffe61000d000a00", "hex"));
     const result = await run(toByteSource(""), ["/invalid", "-r", "/valid"], fs);
     assert.equal(result.exitCode, 1);
-    assert.deepEqual(Buffer.from(await fs.readFile("/invalid")), invalid);
-    assert.equal(Buffer.from(await fs.readFile("/valid")).toString(), command.name === "dos2unix" ? "a\n" : "a\r\n");
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/invalid")), invalid);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/valid")).toString(), command.name === "dos2unix" ? "a\n" : "a\r\n");
   });
   test(`${command.name} reports surrogate before CRLF on its original line`, async () => {
     const result = await run(toByteSource(Buffer.from("fffe61000a0000d80d000a00", "hex")));

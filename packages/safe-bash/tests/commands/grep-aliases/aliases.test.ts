@@ -1,15 +1,16 @@
+import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createNodeRegexProvider } from "../../../src/node.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CommandRegistry, type CommandDefinition, type PluginHost } from "../../../src/contracts/index.js";
 import { createGrepAliasCommands, egrepCommand, fgrepCommand, grepAliasCommands } from "../../../src/commands/grep-aliases/index.js";
 import { grepCommands } from "../../../src/commands/grep.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { run } from "./helpers.js";
 
 test("standalone plugin pipes grep aliases without registered grep", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(grepAliasCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(grepAliasCommands());
   try {
     const result = await shell.exec("egrep 'cat|dog' | fgrep 'cat'", { stdin: "cat\ndog\nno\n" });
     assert.equal(result.exitCode, 0);
@@ -21,10 +22,10 @@ test("standalone plugin pipes grep aliases without registered grep", async () =>
 });
 
 test("rgrep searches cwd by default and preserves explicit stdin through shell pipelines", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/src/nested", { recursive: true });
-  await fs.writeFile("/src/nested/a.ts", Buffer.from("Needle\nneedle\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/src" }).use(grepAliasCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/src/nested", { recursive: true });
+  await writeFuseFile(fs, "/src/nested/a.ts", Buffer.from("Needle\nneedle\n"));
+  const shell = new Shell({ fs: fs, cwd: "/src" }).use(grepAliasCommands());
   try {
     const recursive = await shell.exec("rgrep -n -i --include='*.ts' needle", { stdin: "unrelated\n" });
     assert.equal(recursive.exitCode, 0, recursive.stderr);
@@ -39,10 +40,10 @@ test("rgrep searches cwd by default and preserves explicit stdin through shell p
 });
 
 test("literal invoke argv, middleware, VFS and parent state survive aliases", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const pattern = "$(touch /escape); * [x]";
-  await fs.writeFile("/a b", Buffer.from(`${pattern}\nno\n`));
-  const shell = new Shell({ fs: fs.fuse! }).use(grepAliasCommands());
+  await writeFuseFile(fs, "/a b", Buffer.from(`${pattern}\nno\n`));
+  const shell = new Shell({ fs: fs }).use(grepAliasCommands());
   const visits: string[] = [];
   shell.use(async (context, next) => { visits.push(context.command); return next(); });
   shell.register({ name: "literal", async execute(context) {
@@ -61,7 +62,7 @@ test("literal invoke argv, middleware, VFS and parent state survive aliases", as
     assert.equal(result.stdout, `${pattern}\n`);
     assert.equal(result.exitCode, 0);
     assert.deepEqual(visits, ["literal", "fgrep"]);
-    await assert.rejects(fs.stat("/escape"), { code: "ENOENT" });
+    await assert.rejects(statFusePath(fs, "/escape"), { code: "ENOENT" });
   } finally { await shell.dispose(); }
 });
 
@@ -70,7 +71,7 @@ for (const name of ["egrep", "fgrep"] as const) {
   const mode = name === "egrep" ? "-E" : "-F";
   const conflict = name === "egrep" ? "-F" : "-E";
   test(`${name} standalone factory never dispatches grep`, async () => {
-    const result = await run(factory({ regexExecutor: createNodeRegexProvider() }), [name === "egrep" ? "cat|dog" : "cat|dog"], "cat\ncat|dog\n", {
+    const result = await run(factory({ regexExecutor: createNodeRegexProvider() }), ["cat|dog"], "cat\ncat|dog\n", {
       command: "untrusted-display-name", invoke: async () => { throw new Error("must not dispatch"); },
     });
     assert.equal(result.stdout.toString(), name === "egrep" ? "cat\ncat|dog\n" : "cat|dog\n");
@@ -96,12 +97,12 @@ for (const name of ["egrep", "fgrep"] as const) {
     { args: ["-Hnz", "a"], input: "no\0a\0" },
   ];
   for (const [index, fixture] of cases.entries()) test(`${name} delegates exact grep profile ${index}: ${fixture.args.join(" ")}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/data", Buffer.from("a\nno\n"));
-    await fs.writeFile("/empty", new Uint8Array());
-    await fs.writeFile("/patterns", Buffer.from("a\n"));
-    const expected = await run(grepCommands({ regexExecutor: createNodeRegexProvider() })[0]!, [mode, ...fixture.args], fixture.input, { fs: fs.fuse!, command: name });
-    const actual = await run(factory({ regexExecutor: createNodeRegexProvider() }), fixture.args, fixture.input, { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/data", Buffer.from("a\nno\n"));
+    await writeFuseFile(fs, "/empty", new Uint8Array());
+    await writeFuseFile(fs, "/patterns", Buffer.from("a\n"));
+    const expected = await run(grepCommands({ regexExecutor: createNodeRegexProvider() })[0]!, [mode, ...fixture.args], fixture.input, { fs: fs, command: name });
+    const actual = await run(factory({ regexExecutor: createNodeRegexProvider() }), fixture.args, fixture.input, { fs: fs });
     assert.deepEqual(actual, expected);
   });
   test(`${name} reports matcher conflict with alias diagnostic`, async () => {

@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 import { utf8Codec, databaseDialects, type DatabaseDialectDescriptor, type DatabaseProvider } from "safe-bash-command-csvkit";
 
 function fixture(databases: readonly DatabaseProvider[] = [], sqlDialects: readonly DatabaseDialectDescriptor[] = []) {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({
     codecs: [utf8Codec], databases, sqlDialects,
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unqualified locale"); } },
     clock: { now: () => 0 },

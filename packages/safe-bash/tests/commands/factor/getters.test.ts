@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createFactorCommand } from "../../../src/commands/factor/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource, type ByteSink, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
 
 async function execute(overrides: Partial<CommandContext>) {
   return createFactorCommand().execute({
-    command: "factor", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
+    command: "factor", args: [], cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource("12"),
     stdout: { async write() {} }, stderr: { async write() {} }, ...overrides,
   });

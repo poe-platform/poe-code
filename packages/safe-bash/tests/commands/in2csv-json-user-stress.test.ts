@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pythonCodecs, utf8Codec } from 'safe-bash-command-csvkit';
@@ -5,7 +6,7 @@ import reference from '../../../../docs/csvkit/in2csv-json-native-reference.json
 import edgeReference from '../../../../docs/csvkit/in2csv-json-user-edge-reference.json' with { type: 'json' };
 import codecReference from '../../../../docs/csvkit/in2csv-json-user-codec-reference.json' with { type: 'json' };
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { csvkitCommands, createCsvkitCommands } from '../../src/commands/csvkit/index.js';
 
 const options = {
@@ -20,10 +21,10 @@ const quote = (value: string) => "'" + value.split("'").join("'\\''") + "'";
 for (const [index, item] of edgeReference.cases.entries()) {
   if (index < 70 || index > 74) continue;
   for (const format of ['json', 'ndjson']) test(`in2csv user trailing-backslash differential ${index} ${format}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(item.stdin);
-    await fs.writeFile('/input', bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    await writeFuseFile(fs, '/input', bytes);
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     try {
       for (const named of [false, true]) {
         const source = { async *[Symbol.asyncIterator]() {
@@ -37,8 +38,8 @@ for (const [index, item] of edgeReference.cases.entries()) {
           stdout: item.stdout, stderr: item.stderr, status: item.status
         });
       }
-      assert.deepEqual(await fs.readFile('/input'), bytes);
-      assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['input']);
+      assert.deepEqual(await readFuseFile(fs, '/input'), bytes);
+      assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => Buffer.from(entry.name).toString()), ['input']);
     } finally { await shell.dispose(); }
   });
 }
@@ -46,10 +47,10 @@ for (const [index, item] of edgeReference.cases.entries()) {
 for (const [index, item] of reference.cases.entries()) {
   if (index < 17) continue;
   test(`in2csv user stress frozen root/value/diagnostic case ${index}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(item.stdin);
-    await fs.writeFile('/input', bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    await writeFuseFile(fs, '/input', bytes);
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     const command = ['in2csv', ...item.argv.map(quote)].join(' ');
     const expected = { stdout: item.stdout, stderr: item.stderr, status: item.status };
     try {
@@ -70,17 +71,17 @@ for (const [index, item] of reference.cases.entries()) {
           : expected;
         assert.deepEqual({ stdout: named.stdout, stderr: named.stderr, status: named.exitCode }, namedExpected);
       }
-      assert.deepEqual(await fs.readFile('/input'), bytes);
-      assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['input']);
+      assert.deepEqual(await readFuseFile(fs, '/input'), bytes);
+      assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => Buffer.from(entry.name).toString()), ['input']);
     } finally { await shell.dispose(); }
   });
 }
 
 for (const [index, item] of codecReference.cases.entries()) test(`in2csv user codec differential ${index}`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Uint8Array.from(item.bytes);
-  await fs.writeFile('/input', bytes);
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await writeFuseFile(fs, '/input', bytes);
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   const command = ['in2csv', ...item.argv.map(quote)].join(' ');
   try {
     for (const named of [false, true]) {
@@ -96,12 +97,12 @@ for (const [index, item] of codecReference.cases.entries()) test(`in2csv user co
         stdout: item.stdout, stderr: item.stderr, status: item.status
       });
     }
-    assert.deepEqual(await fs.readFile('/input'), bytes);
+    assert.deepEqual(await readFuseFile(fs, '/input'), bytes);
   } finally { await shell.dispose(); }
 });
 
 test('JSON consumer closure drains cooperative stdout before invocation cleanup settles', async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const consumer = new AbortController();
   const caller = new AbortController();
   const reason = new Error('JSON stdout consumer closed');
@@ -119,7 +120,7 @@ test('JSON consumer closure drains cooperative stdout before invocation cleanup 
   };
   const command = createCsvkitCommands(options).find(item => item.name === 'in2csv')!;
   await assert.rejects(Promise.resolve(command.execute({
-    command: 'in2csv', args: ['-f', 'json'], cwd: '/', env: {}, fs: fs.fuse!, signal: caller.signal,
+    command: 'in2csv', args: ['-f', 'json'], cwd: '/', env: {}, fs: fs, signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() {
       try { yield new TextEncoder().encode('[{"n":2},{"n":3}]'); }
       finally { inputClosed++; }
@@ -134,5 +135,5 @@ test('JSON consumer closure drains cooperative stdout before invocation cleanup 
   assert.equal(inputClosed, 1);
   assert.equal(active, false);
   assert.equal(caller.signal.aborted, false);
-  assert.deepEqual(await fs.readdir('/'), []);
+  assert.deepEqual(await readFuseDirectory(fs, '/'), []);
 });

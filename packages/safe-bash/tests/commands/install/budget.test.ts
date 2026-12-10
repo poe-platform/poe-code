@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseFile, setattrFusePath, statFusePath, type FuseFileSystem, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem, FsError, withFileSystemQuota } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, FsError, createQuotaFuseFileSystem } from "@poe-code/safe-fs";
 import type { InvocationCleanup } from "../../../src/contracts/index.js";
-import type { FileSystem, FuseInode } from "@poe-code/safe-fs/runtime-core";
+
 import { commandRuntimeIdentity } from "../../../src/contracts/command.js";
 import { installCommands } from "../../../src/commands/install/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
@@ -12,10 +13,10 @@ const content = Uint8Array.of(0, 255, 128, 65);
 const profileOptions = { identity: { uid: 0, gid: 0 }, securityContext: { enabled: false } };
 
 async function fixture() {
-  const backing = createMemoryFileSystem();
-  await backing.writeFile("/source", content, { mode: 0o640 });
-  await backing.utimes("/source", 1000, 2000);
-  const native = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/source", content, { mode: 0o640 });
+  await setattrFusePath(backing, "/source", {atimeNs:BigInt(1000)*1000000n,mtimeNs:BigInt(2000)*1000000n});
+  const native = backing;
   const requests: { flag: string | undefined; mode: number | undefined }[] = [];
   const state = { sourceClosed: 0, activeWriters: 0, writes: 0 };
   const sources = new Set<FuseInode>();
@@ -42,8 +43,8 @@ async function fixture() {
   return { backing, filesystem, requests, state };
 }
 
-async function optionalBytes(filesystem: FileSystem, path: string): Promise<Uint8Array> {
-  try { return await filesystem.readFile(path); }
+async function optionalBytes(filesystem: FuseFileSystem, path: string): Promise<Uint8Array> {
+  try { return await readFuseFile(filesystem, path); }
   catch (error) { if (error instanceof FsError && error.code === "ENOENT") return new Uint8Array(); throw error; }
 }
 
@@ -67,11 +68,11 @@ async function optionalBytes(filesystem: FileSystem, path: string): Promise<Uint
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
-      const metadata = await backing.stat("/target");
-      assert.equal(metadata.mode & 0o7777, 0o755);
-      assert.equal(metadata.atimeMs, 1000);
-      assert.equal(metadata.mtimeMs, 2000);
-      assert.deepEqual(await backing.readFile("/target"), content);
+      const metadata = await statFusePath(backing, "/target");
+      assert.equal(metadata.mode! & 0o7777, 0o755);
+      assert.equal(metadata.atimeNs, 1000000000n);
+      assert.equal(metadata.mtimeNs, 2000000000n);
+      assert.deepEqual(await readFuseFile(backing, "/target"), content);
       assert.deepEqual(requests, [{ flag: "wx", mode: 0o600 }]);
       assert.equal(state.sourceClosed, 1);
       assert.equal(state.activeWriters, 0);
@@ -95,13 +96,13 @@ async function optionalBytes(filesystem: FileSystem, path: string): Promise<Uint
 
   test(`install creates an empty exclusive target without spending output bytes for native handles`, async () => {
     const { backing, filesystem, requests, state } = await fixture();
-    await backing.writeFile("/source", new Uint8Array());
+    await writeFuseFile(backing, "/source", new Uint8Array());
     const shell = new Shell({ fs: filesystem, limits: { maxOutputBytes: 1 } }).use(installCommands(profileOptions));
     try {
       const result = await shell.exec("install /source /target");
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(await backing.readFile("/target"), new Uint8Array());
-      assert.equal((await backing.stat("/target")).mode & 0o7777, 0o755);
+      assert.deepEqual(await readFuseFile(backing, "/target"), new Uint8Array());
+      assert.equal((await statFusePath(backing, "/target")).mode! & 0o7777, 0o755);
       assert.deepEqual(requests, [{ flag: "wx", mode: 0o600 }]);
       assert.equal(state.sourceClosed, 1);
       assert.equal(state.activeWriters, 0);
@@ -110,15 +111,15 @@ async function optionalBytes(filesystem: FileSystem, path: string): Promise<Uint
 
   test(`install shares output admission across destination files for native handles`, async () => {
     const { backing, filesystem, state } = await fixture();
-    await backing.writeFile("/other", content);
-    await backing.mkdir("/directory");
+    await writeFuseFile(backing, "/other", content);
+    await mkdirFusePath(backing, "/directory");
     const shell = new Shell({ fs: filesystem, limits: { maxOutputBytes: 6 } }).use(installCommands(profileOptions));
     try {
       await assert.rejects(shell.exec("install /source /other /directory"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-      assert.deepEqual(await backing.readFile("/directory/source"), content);
-      assert.equal((await backing.stat("/directory/source")).mode & 0o7777, 0o755);
-      assert.deepEqual(await backing.readFile("/directory/other"), new Uint8Array());
-      assert.equal((await backing.stat("/directory/other")).mode & 0o7777, 0o600);
+      assert.deepEqual(await readFuseFile(backing, "/directory/source"), content);
+      assert.equal((await statFusePath(backing, "/directory/source")).mode! & 0o7777, 0o755);
+      assert.deepEqual(await readFuseFile(backing, "/directory/other"), new Uint8Array());
+      assert.equal((await statFusePath(backing, "/directory/other")).mode! & 0o7777, 0o600);
       assert.equal(state.activeWriters, 0);
     } finally { await shell.dispose(); }
   });
@@ -130,8 +131,8 @@ test("native output budget rejection retains admitted prefix and releases handle
   const shell = new Shell({ fs: host, limits: { maxOutputBytes: 3 } }).use(installCommands(profileOptions));
   try {
     await assert.rejects(shell.exec("install /source /target"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-    assert.deepEqual(await backing.readFile("/target"), content.subarray(0, 2));
-    assert.equal((await backing.stat("/target")).mode & 0o7777, 0o600);
+    assert.deepEqual(await readFuseFile(backing, "/target"), content.subarray(0, 2));
+    assert.equal((await statFusePath(backing, "/target")).mode! & 0o7777, 0o600);
     assert.equal(state.sourceClosed, 1);
     assert.equal(state.activeWriters, 0);
   } finally { await shell.dispose(); }
@@ -139,7 +140,7 @@ test("native output budget rejection retains admitted prefix and releases handle
 
 test("quota-backed native output retains exact committed prefix and preserves exclusive mode", async () => {
   const { backing } = await fixture();
-  const quota = withFileSystemQuota(backing, { maxBytes: 6 }).fuse!;
+  const quota = createQuotaFuseFileSystem(backing, { maxBytes: 6 });
   let closed = 0;
   const host = wrapped(quota, {
     read: (ino, handle, offset, size, options) => quota.read(ino, handle, offset, Math.min(size, 2), options),
@@ -148,8 +149,8 @@ test("quota-backed native output retains exact committed prefix and preserves ex
   const result = await run(["/source", "/target"], host);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, "install: error writing '/target': No space left on device\n");
-  assert.deepEqual(await backing.readFile("/target"), content.subarray(0, 2));
-  assert.equal((await backing.stat("/target")).mode & 0o7777, 0o600);
+  assert.deepEqual(await readFuseFile(backing, "/target"), content.subarray(0, 2));
+  assert.equal((await statFusePath(backing, "/target")).mode! & 0o7777, 0o600);
   assert.equal(closed, 2);
 });
 
@@ -173,8 +174,8 @@ test("actual Shell cancellation drains an admitted native read and writer", asyn
     await reading;
     controller.abort(reason);
     await rejected;
-    assert.deepEqual(await backing.readFile("/target"), content.subarray(0, 2));
-    assert.equal((await backing.stat("/target")).mode & 0o7777, 0o600);
+    assert.deepEqual(await readFuseFile(backing, "/target"), content.subarray(0, 2));
+    assert.equal((await statFusePath(backing, "/target")).mode! & 0o7777, 0o600);
     assert.equal(state.sourceClosed, 1);
     assert.equal(state.activeWriters, 0);
   } finally { await shell.dispose(); }
@@ -193,8 +194,8 @@ test("native write failure after a committed prefix is not replayed", async () =
   const result = await run(["/source", "/target"], host);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stderr, "install: error writing '/target': No space left on device\n");
-  assert.deepEqual(await backing.readFile("/target"), content.subarray(0, 2));
-  assert.equal((await backing.stat("/target")).mode & 0o7777, 0o600);
+  assert.deepEqual(await readFuseFile(backing, "/target"), content.subarray(0, 2));
+  assert.equal((await statFusePath(backing, "/target")).mode! & 0o7777, 0o600);
   assert.deepEqual(requests, [{ flag: "wx", mode: 0o600 }]);
   assert.equal(state.sourceClosed, 1);
   assert.equal(state.activeWriters, 0);
@@ -204,7 +205,7 @@ test("native write failure after a committed prefix is not replayed", async () =
 for (const registered of [false, true]) {
   test(`standalone native cancellation drains the borrowed writer; registered cleanup=${registered}`, async () => {
     const { backing, filesystem, state } = await fixture();
-    const sourceIdentity = (await backing.stat("/source")).ino;
+    const sourceIdentity = (await statFusePath(backing, "/source")).ino;
     const controller = new AbortController(), cleanups: InvocationCleanup[] = [];
     let entered!: () => void, release!: () => void;
     const started = new Promise<void>(resolve => { entered = resolve; });
@@ -247,9 +248,9 @@ for (const registered of [false, true]) {
     }
     assert.equal(active, false);
     assert.equal(state.sourceClosed, 1);
-    assert.equal((await backing.stat("/source")).ino, sourceIdentity);
-    assert.deepEqual(await backing.readFile("/source"), content);
-    assert.deepEqual(await backing.readFile("/target"), new Uint8Array());
-    assert.equal((await backing.stat("/target")).mode & 0o7777, 0o600);
+    assert.equal((await statFusePath(backing, "/source")).ino, sourceIdentity);
+    assert.deepEqual(await readFuseFile(backing, "/source"), content);
+    assert.deepEqual(await readFuseFile(backing, "/target"), new Uint8Array());
+    assert.equal((await statFusePath(backing, "/target")).mode! & 0o7777, 0o600);
   });
 }

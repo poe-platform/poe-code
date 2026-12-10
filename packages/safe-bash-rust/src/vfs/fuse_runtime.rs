@@ -8,7 +8,7 @@ pub use directory::{
     FuseDirectoryStream, FuseReadDirectoryOptions, iterate_fuse_directory, read_fuse_directory,
 };
 pub use driver::run_fuse_future;
-pub(crate) use io::{combine_cleanup, open_resolved};
+pub(crate) use io::{combine_cleanup, open_resolved, read_resolved_fuse_file_stream};
 pub use io::{
     FuseReadOptions, FuseReadStream, OpenedFuseFile, open_fuse_file, read_fuse_file,
     read_fuse_file_stream,
@@ -18,6 +18,7 @@ pub use mutations::{
     mkdir_fuse_path, remove_fuse_path, rename_fuse_path, resolve_fuse_parent, rmdir_fuse_path,
     setattr_fuse_path, symlink_fuse_path,
 };
+pub(crate) use output::FuseOutputStream;
 pub use output::{
     OpenFuseOutputOptions, open_fuse_output, write_fuse_file, write_fuse_file_stream,
 };

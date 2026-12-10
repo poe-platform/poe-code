@@ -9,7 +9,7 @@ for (const [style, linked, currency] of [["N137", true, true], ["N0", true, true
 for (const streamed of [false, true]) it.each(["2006", "2008"] as const)(`exports the embedded ODS column chart with live bindings in XLSX %s (source: ${streamed}, style: ${style}, linked: ${linked})`, async edition => {
   const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" } };
-  const input = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/normal-column-chart.ods", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/safe-bash-command-soffice/normal-column-chart.ods", import.meta.url));
   const modified = readZipArchiveEntries(input);
   const content = new TextDecoder().decode(modified.get("Object 1/content.xml")!);
   const start = content.indexOf('<style:style style:name="ch7"'), end = content.indexOf('</style:style>', start);
@@ -58,7 +58,7 @@ for (const streamed of [false, true]) it.each(["2006", "2008"] as const)(`export
 it("keeps multiple chart relationships distinct and rejects missing bitmap data before writing", async () => {
   const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" } };
-  const book = await readOdf(readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/normal-column-chart.ods", import.meta.url)), context);
+  const book = await readOdf(readFileSync(new URL("./fixtures/safe-bash-command-soffice/normal-column-chart.ods", import.meta.url)), context);
   const sheet = book.sheets[0]!;
   const frame = sheet.unsupportedRecords!.find(record => record.kind === "frame")!;
   const multiple = { ...book, sheets: [{ ...sheet, unsupportedRecords: [...sheet.unsupportedRecords!, frame] }] };
@@ -79,7 +79,7 @@ it("keeps multiple chart relationships distinct and rejects missing bitmap data 
 it.each([false, true])("keeps chart axis number styles separate from cell styles (display alias: %s)", async alias => {
   const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" } };
-  const input = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/normal-column-chart.ods", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/safe-bash-command-soffice/normal-column-chart.ods", import.meta.url));
   const entries = readZipArchiveEntries(input);
   let content = new TextDecoder().decode(entries.get("Object 1/content.xml")!);
   const start = content.indexOf('<style:style style:name="ch7"'), end = content.indexOf('</style:style>', start);

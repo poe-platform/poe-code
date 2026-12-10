@@ -9,7 +9,7 @@ import { createXlsxWriter, readXlsx } from "./xlsx.js";
 
 const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
   environment: { env: {}, locale: "C", timezone: "UTC" } };
-const original = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/merged-autofill.ods", import.meta.url));
+const original = readFileSync(new URL("./fixtures/safe-bash-command-soffice/merged-autofill.ods", import.meta.url));
 
 for (const [family, size, digitPoints] of [["Calibri", 11, 5.55], ["Times New Roman", 12, 6]] as const) {
   it(`preserves ODS physical widths with Normal ${family} ${size}`, async () => {

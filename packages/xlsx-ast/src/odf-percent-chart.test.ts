@@ -8,7 +8,7 @@ import { createXlsxWriter, createXlsxStreamWriter } from "./xlsx.js";
 // LibreOffice/core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573, MPL-2.0:
 // chart2/qa/extras/chart2dump/data/percent_stacked_column_chart.ods, unmodified.
 // SHA256: 84cd4f898787996eb4bd707c5ae177a3682bd46b52cd7589b90a7288a13bda14.
-const original = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/percent-stacked-column-chart.ods", import.meta.url));
+const original = readFileSync(new URL("./fixtures/safe-bash-command-soffice/percent-stacked-column-chart.ods", import.meta.url));
 const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
   environment: { env: {}, locale: "C", timezone: "UTC" } };
 

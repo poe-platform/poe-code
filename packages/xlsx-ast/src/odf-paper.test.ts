@@ -16,7 +16,7 @@ for (const manual of [false, true]) it.each([
   ["400pt", "600pt", "portrait", undefined],
   ["600pt", "400pt", "landscape", undefined]
 ])(`preserves ODS paper geometry (manual break: ${manual}): %s x %s %s`, async (width, height, orientation, paperSize) => {
-  const input = readFileSync(new URL(`../../safe-bash-command-soffice/src/fixtures/merged-autofill${manual ? "-manual-break" : ""}.ods`, import.meta.url));
+  const input = readFileSync(new URL(`./fixtures/safe-bash-command-soffice/merged-autofill${manual ? "-manual-break" : ""}.ods`, import.meta.url));
   const parts = readZipArchiveEntries(input);
   parts.set("styles.xml", new TextEncoder().encode(new TextDecoder().decode(parts.get("styles.xml"))
     .replaceAll('fo:page-width="21.001cm"', `fo:page-width="${width}"`)

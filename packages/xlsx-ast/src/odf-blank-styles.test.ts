@@ -11,7 +11,7 @@ import { createStoredZipArchive, readZipArchiveEntries } from "@poe-code/office-
 it("preserves the source blank borders without values", async () => {
   const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" } };
-  const input = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/normal-column-chart.ods", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/safe-bash-command-soffice/normal-column-chart.ods", import.meta.url));
   const book = await readOdf(input, context);
   const output = await createXlsxWriter("2008")(book, [], context);
   const xml = new TextDecoder().decode(readZipArchiveEntries(output).get("xl/worksheets/sheet1.xml")!);
@@ -52,7 +52,7 @@ for (const kind of ["table-cell", "covered-table-cell"]) for (const streamed of 
 for (const streamed of [false, true]) it(`preserves explicit empty covered styles around ODS merges (streamed: ${streamed})`, async () => {
   const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
     environment: { env: {}, locale: "C", timezone: "UTC" } };
-  const book = await readOdf(readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/merged-autofill.ods", import.meta.url)), context);
+  const book = await readOdf(readFileSync(new URL("./fixtures/safe-bash-command-soffice/merged-autofill.ods", import.meta.url)), context);
   const chunks: Uint8Array[] = [];
   if (streamed) for await (const chunk of createXlsxStreamWriter("2008")(book, [], context)) chunks.push(chunk);
   const output = streamed ? Buffer.concat(chunks) : await createXlsxWriter("2008")(book, [], context);

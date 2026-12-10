@@ -10,7 +10,7 @@ const context: CapabilityContext = { signal: new AbortController().signal, own()
 const limits = { maxArchiveBytes: 1000000, maxEntryBytes: 1000000, maxTotalBytes: 1000000, maxMembers: 100, maxPathBytes: 1024, maxDepth: 32, maxPaxBytes: 10000, maxTextBytes: 1000000, chunkSize: 4096 };
 // LibreOffice/core 8d2c7f9d472e7445b58f10df5fb1a365ebbb5573 (MPL-2.0),
 // sc/qa/unit/data/xlsx/Book1_custom.xlsx; only revision metadata removed.
-const input = new Uint8Array(readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/custom-table-style.xlsx", import.meta.url)));
+const input = new Uint8Array(readFileSync(new URL("./fixtures/safe-bash-command-soffice/custom-table-style.xlsx", import.meta.url)));
 for (const edition of ["2006", "2008"] as const) it(`roundtrips custom table styles and namespaced identities (${edition})`, async () => {
   const original = await readXlsx(input, context);
   const records = (book: typeof original) => book.unsupportedRecords?.filter(r => ["dxfs", "tableStyles"].includes(r.kind));

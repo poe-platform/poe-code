@@ -8,7 +8,7 @@ import { createXlsxWriter, readXlsx } from "./xlsx.js";
 
 const context = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
   environment: { env: {}, locale: "C", timezone: "UTC" } };
-const original = readFileSync(new URL("../../safe-bash-command-soffice/src/fixtures/font-charset.xlsx", import.meta.url));
+const original = readFileSync(new URL("./fixtures/safe-bash-command-soffice/font-charset.xlsx", import.meta.url));
 const decoder = new TextDecoder(), encoder = new TextEncoder();
 
 for (const edition of ["2006", "2008"] as const) for (const family of ["Liberation Sans", "Times New Roman"]) {

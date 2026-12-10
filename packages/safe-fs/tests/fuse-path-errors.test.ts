@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import { FsError } from "../src/contracts/errors.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
-import { resolveFusePath } from "../src/fs/fuse-runtime.js";
+import { resolveFusePath, resolveFusePublicationTarget } from "../src/fs/fuse-runtime.js";
 test("FUSE path traversal preserves the requested operand in missing-entry diagnostics", async () => {
     const backing = createMemoryFuseFileSystem();
     await mkdirFusePath(backing, "/dir");
@@ -38,3 +38,31 @@ test("FUSE path error annotation preserves cancellation reasons including falsey
     }
     await fs.destroy();
 });
+
+for (const resolve of [resolveFusePath, resolveFusePublicationTarget])
+    test(`${resolve.name} preserves foreign failures when lookup also cancels`, async () => {
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/dir");
+        const foreign = new Error("provider failure");
+        try {
+            for (const failure of [foreign, { code: "E_CANCELLED" }, new AggregateError([foreign], "foreign failures"), null, false, 0, ""]) {
+                const controller = new AbortController();
+                let forgotten = 0;
+                const failing = { ...fs,
+                    async lookup(...args: Parameters<typeof fs.lookup>) {
+                        if (args[0] !== fs.root) {
+                            controller.abort(new Error("caller cancelled"));
+                            throw failure;
+                        }
+                        return fs.lookup(...args);
+                    },
+                    async forget(...args: Parameters<typeof fs.forget>) {
+                        forgotten += args[1];
+                        await fs.forget(...args);
+                    },
+                };
+                await assert.rejects(resolve(failing, "/dir/operand", { signal: controller.signal }), error => error === failure);
+                assert.equal(forgotten, 1);
+            }
+        } finally { await fs.destroy(); }
+    });

@@ -59,7 +59,7 @@ export async function resolveFusePath(fs: FuseFileSystem, path: FusePath, option
     if (bytes.includes(0)) fail("EINVAL", "resolve");
     return await walkFusePath(fs, bytes, options);
   } catch (error) {
-    options.signal?.throwIfAborted();
+    if (isFsError(error)) options.signal?.throwIfAborted();
     if (typeof path === "string" && isFsError(error) && error.path === undefined) {
       const annotated = toFsError(error, { path });
       annotated.message = `${error.message} '${path}'`;
@@ -320,7 +320,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
       return absence;
     }
     await finishCleanup(forget, true);
-    signal?.throwIfAborted();
+    if (isFsError(error)) signal?.throwIfAborted();
     throw error;
   } finally {
     for (const deadline of deadlines.values()) deadline.dispose();

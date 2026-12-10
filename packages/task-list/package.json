@@ -27,10 +27,10 @@
     "directory": "packages/task-list"
   },
   "dependencies": {
-    "@poe-code/process-runner": "^0.0.1",
-    "@poe-code/user-error": "*",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.1",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "yaml": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
   "imports": {
     "#task-list-host": {

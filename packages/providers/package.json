@@ -16,8 +16,8 @@
     "test:unit": "cd ../.. && vitest run packages/providers/src"
   },
   "dependencies": {
-    "@poe-code/agent-defs": "*",
-    "auth-store": "*"
+    "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
+    "auth-store": "npm:@poe-platform/auth-store@0.0.1"
   },
   "files": [
     "dist"

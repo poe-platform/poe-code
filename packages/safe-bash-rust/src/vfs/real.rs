@@ -134,6 +134,32 @@ mod tests {
     }
 
     #[test]
+    fn directory_sync_uses_the_open_directory_after_rename() {
+        let tree = Tree::new();
+        let fs = RealFuse::open(&tree.0, &Default::default()).unwrap();
+        let options = FuseOptions::default();
+        std::fs::create_dir(tree.0.join("original")).unwrap();
+        let entry = fs.lookup(fs.root(), b"original", &options).unwrap();
+        let dh = fs.opendir(entry.ino, &options).unwrap();
+        fs.forget(entry.ino, 1).unwrap();
+        std::fs::rename(tree.0.join("original"), tree.0.join("renamed")).unwrap();
+        std::fs::create_dir(tree.0.join("original")).unwrap();
+        let replacement = fs.lookup(fs.root(), b"original", &options).unwrap();
+        assert!(fs.fsyncdir(replacement.ino, dh, false, &options).unwrap_err().starts_with("EBADF:"));
+        fs.fsyncdir(entry.ino, dh, false, &options).unwrap();
+        fs.fsyncdir(entry.ino, dh, true, &options).unwrap();
+        let cancel = crate::CancellationToken::default();
+        cancel.cancel();
+        assert!(fs.fsyncdir(entry.ino, dh, true, &FuseOptions {
+            cancel: Some(&cancel),
+            ..Default::default()
+        }).unwrap_err().starts_with("ECANCELED:"));
+        fs.releasedir(entry.ino, dh).unwrap();
+        assert!(fs.fsyncdir(entry.ino, dh, false, &options).is_err());
+        fs.forget(replacement.ino, 1).unwrap();
+    }
+
+    #[test]
     fn unit_real_fuse_retained_handles_and_crud() {
         block_on(async {
             let tree = Tree::new();

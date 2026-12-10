@@ -1014,5 +1014,17 @@ pub trait FuseFileSystem: Send + Sync {
         max_entries: usize,
         options: &FuseOptions<'_>,
     ) -> Result<FuseDirectoryPage, String>;
+    /// Synchronize changes through the open directory handle, including after
+    /// its name changes. Failure leaves the handle owned by the caller.
+    fn fsyncdir(
+        &self,
+        _ino: FuseInode,
+        _dh: FuseDirectoryHandle,
+        _data_only: bool,
+        options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        Err("ENOTSUP: directory synchronization unavailable".into())
+    }
     fn releasedir(&self, ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
 }

@@ -280,6 +280,7 @@ mod tests {
             "/",
             &Default::default(),
             fs,
+            &crate::ExecutionBudget::default(),
         )
         .unwrap()
     }

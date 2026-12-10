@@ -642,3 +642,23 @@ support from import-only smoke tests or substitute APIs.
   ExcelJS, PDFKit and TypeScript workflows (5,195,688 compressed bytes, five WASM
   modules). No new default library or installation step was added. CI on newer
   main remains pending; no publication/deployment claim.
+
+- Stats identity support is verified on remote main as cb15153f61. Actual
+  recursive Archiver use reproduced missing callback readdir, then missing
+  readlinkSync and path.relative for symbolic links. Added callback/promise
+  directory reads over the same bounded enumerator, raw-byte link-target reads,
+  and cwd-aware POSIX relative paths. Directory options are captured before
+  callbacks run; unsupported recursion remains rejected.
+- Archive verification preserves Unicode files, hidden binary files, empty
+  directories, dangling links and parent links without following them. This
+  workflow exceeds 1,000 operations and passes with an explicit 10,000 cap.
+  Link reads preserve raw invalid-UTF8 bytes and physical parent traversal;
+  success, provider failure, cancellation and fatal byte limits release lookup
+  references. Directory callback/promise limits and cancellation release handles.
+  Relative paths match native Node across roots, dotdot, Unicode, empty paths,
+  NUL-containing lexical strings and working-directory changes.
+- Verification passes 239 units, 44 integrations, 14 public boundary cases,
+  scoped lint/typecheck and maintained workspace build. Workerd passes the
+  complete archive workflow and checks actual ZIP symlink mode bits in addition
+  to the baseline, ExcelJS, PDFKit and TypeScript workflows (5,338,018 compressed
+  bytes, five WASM modules). No default-library expansion or publication.

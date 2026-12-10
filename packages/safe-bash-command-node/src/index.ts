@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, realpathFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, statFusePath, mkdirFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -432,6 +432,20 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (typeof values[0] === 'number') throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
               await writeFuseFile(fs, path(values[0]), new Uint8Array(values[1]), { signal }); break;
             }
+            case 'readlink': {
+              const entry = await resolveFusePath(fs, path(values[0]), { signal, followFinal: false });
+              let readFailed = false;
+              let readError: unknown;
+              try {
+                const bytes = await fs.readlink(entry.ino, { signal });
+                check(); bound(bytes.length, limits.fileBytes, 'link target');
+                value = Array.from(bytes);
+              } catch (error) { readFailed = true; readError = error; }
+              try { await entry.forget(); }
+              catch (error) { if (!readFailed) throw error; }
+              if (readFailed) throw readError;
+              break;
+            }
             case 'stat':
             case 'lstat': {
               const stat = await statFusePath(fs, path(values[0]), { signal, followFinal: op === 'stat' });
@@ -511,6 +525,10 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (method === 'join') value = posixPath.join(...values.slice(1) as string[]);
               else if (method === 'basename') value = posixPath.basename(String(values[1]));
               else if (method === 'extname') value = posixPath.extname(String(values[1]));
+              else if (method === 'relative') {
+                if (typeof values[1] !== 'string' || typeof values[2] !== 'string') throw new TypeError('Expected string paths');
+                value = posixPath.relative(posixPath.resolve(cwd, values[1]), posixPath.resolve(cwd, values[2]));
+              }
               else throw new Error('Unsupported path operation');
               break;
             }

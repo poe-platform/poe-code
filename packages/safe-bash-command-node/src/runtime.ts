@@ -99,6 +99,16 @@ const fileEncoding = (options, allowBuffer = false) => {
   }
   return allowBuffer && options === 'buffer' ? options : encoding(options);
 };
+const directoryOptions = options => {
+  if (typeof options === 'string') options = {encoding:options};
+  options ??= {};
+  if (typeof options !== 'object') throw new TypeError('Expected directory options');
+  for (const key of Object.keys(options)) if (!['encoding','withFileTypes','recursive'].includes(key)) throw new TypeError('Unsupported directory option: ' + key);
+  if (options.recursive !== undefined && options.recursive !== false) throw new TypeError('Recursive directory reads are unsupported');
+  const enc = options.encoding || 'utf8';
+  if (enc !== 'buffer') encoding(enc);
+  return {encoding:enc,withFileTypes:!!options.withFileTypes};
+};
 class Dirent {
   #type;
   constructor(name, type, parentPath) { this.name = name; this.#type = type; this.parentPath = parentPath; }
@@ -114,16 +124,23 @@ class Dirent {
 const fs = {
   Dirent,
   readdirSync(path, options) {
-    if (typeof options === 'string') options = {encoding:options};
-    options ??= {};
-    if (typeof options !== 'object') throw new TypeError('Expected directory options');
-    for (const key of Object.keys(options)) if (!['encoding','withFileTypes','recursive'].includes(key)) throw new TypeError('Unsupported directory option: ' + key);
-    if (options.recursive !== undefined && options.recursive !== false) throw new TypeError('Recursive directory reads are unsupported');
-    const enc = options.encoding || 'utf8';
-    if (enc !== 'buffer') encoding(enc);
+    options = directoryOptions(options);
+    const enc = options.encoding;
     return call('readdir', path).map(entry => {
       const bytes = Buffer.from(entry.name), name = enc === 'buffer' ? bytes : bytes.toString(enc);
       return options.withFileTypes ? new Dirent(name, entry.type, path) : name;
+    });
+  },
+  readdir(path, options, callback) {
+    if (typeof options === 'function') { callback = options; options = undefined; }
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    if (typeof path !== 'string' || path.includes('\0')) throw new TypeError('Expected a virtual path');
+    options = directoryOptions(options);
+    setImmediate(() => {
+      let entries;
+      try { entries = fs.readdirSync(path, options); }
+      catch (error) { return callback(error); }
+      return callback(null, entries);
     });
   },
   readFileSync(path, enc) {
@@ -170,6 +187,10 @@ const fs = {
     });
   },
   existsSync(path) { try { call('stat', path); return true; } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return false; throw e; } },
+  readlinkSync(path, options) {
+    const enc = fileEncoding(options, true), bytes = Buffer.from(call('readlink', path));
+    return enc === 'buffer' ? bytes : bytes.toString(enc);
+  },
   mkdirSync(path, options = {}) { call('mkdir', path, options.recursive === true); },
 };
 for (const native of [false, true]) {
@@ -184,6 +205,7 @@ for (const native of [false, true]) {
 fs.promises = {
   async readFile(path, encoding) { return fs.readFileSync(path, encoding); },
   async writeFile(path, data, encoding) { fs.writeFileSync(path, data, encoding); },
+  async readdir(path, options) { return fs.readdirSync(path, options); },
 };
 ${fileStatsSource}
 const https = {
@@ -236,6 +258,7 @@ function __setup(config, platformSource) {
     join: (...parts) => call('path', 'join', ...parts),
     basename: value => call('path', 'basename', value),
     extname: value => call('path', 'extname', value),
+    relative: (from, to) => call('path', 'relative', from, to),
   };
   path.posix = path;
   ${builtinsSource}

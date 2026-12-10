@@ -47,7 +47,7 @@ async function parents(context: CommandContext, root: string, path: string, reta
         } else if (allowMissing) break;
         else throw error;
       }
-      if (node.attr.type !== "directory") fail(`unsafe non-directory or symlink ancestor: ${display(path)}`);
+      if (node.attr.type !== "directory") fail(`unsafe non-directory or symlink ancestor: ${display(prefix)}`);
       ino = node.ino;
       retained.set(prefix, ino);
     }

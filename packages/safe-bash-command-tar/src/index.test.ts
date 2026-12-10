@@ -24,6 +24,22 @@ test("tar preserves an existing archive's permissions when replacing its inode",
   } finally { await fs.destroy(); }
 });
 
+test("tar identifies the symlink ancestor that prevents extraction", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await mkdirFusePath(fs, "/dest");
+    await mkdirFusePath(fs, "/outside");
+    await symlinkFusePath(fs, "/outside", "/dest/link");
+    const archive = Buffer.concat([headerBytes({ name: "link/file", type: "0", linkname: "", size: 0, mode: 0o644, uid: 0, gid: 0, mtime: 0 }), new Uint8Array(1024)]);
+    await writeFuseFile(fs, "/archive", archive);
+    assert.deepEqual(await run(createTarCommand(), ["xf", "archive", "-C", "dest"], "", fs), {
+      exitCode: 2, stdout: "", stderr: "tar: unsafe non-directory or symlink ancestor: /dest/link\n",
+    });
+    assert.deepEqual(await readFuseDirectory(fs, "/outside"), []);
+    assert.equal(await readlinkFusePath(fs, "/dest/link"), "/outside");
+  } finally { await fs.destroy(); }
+});
+
 test("tar excludes VCS metadata and backup files from a source tree", async () => {
   const fs = createMemoryFuseFileSystem();
   for (const dir of ["/s/.git", "/s/src"]) await mkdirFusePath(fs, dir, { recursive: true });

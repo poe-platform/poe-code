@@ -1,6 +1,8 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Volume } from "memfs";
 import * as api from "safe-bash-command-docx/sdk";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 
 // Keep the public imports on a native main thread, but allocate every document,
@@ -33,13 +35,13 @@ async function execute(request) {
         if (memory.statSync("/output").size) throw Error("Failed SDK published");
       }
     } else {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const retained = new TextEncoder().encode("Retained forced destination");
-      await fs.writeFile("/input", input);
-      await fs.writeFile("/output", retained);
-      await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-      await fs.writeFile("/data", new TextEncoder().encode(JSON.stringify(data)));
-      const shell = new Shell({ fs: fs.fuse }).use(docxCommands({
+      await writeFuseFile(fs, "/input", input);
+      await writeFuseFile(fs, "/output", retained);
+      await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify(batch)));
+      await writeFuseFile(fs, "/data", new TextEncoder().encode(JSON.stringify(data)));
+      const shell = new Shell({ fs }).use(docxCommands({
         engine: api.createDocxInspectionCommandEngine({ limits: request.limits, documentLimits: request.documentLimits }),
       }));
       try {
@@ -48,15 +50,15 @@ async function execute(request) {
             : "docx template apply /input --data-file /data";
         const response = await shell.exec(command + " --output /output --force --json");
         const envelope = JSON.parse(response.stdout);
-        if (Buffer.compare(Buffer.from(await fs.readFile("/input")), Buffer.from(input))) throw Error("Input changed");
+        if (Buffer.compare(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from(input))) throw Error("Input changed");
         if (request.allowed) {
           if (response.exitCode) throw Error(response.stdout + response.stderr);
-          memory.writeFileSync("/output", await fs.readFile("/output"));
+          memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
         } else {
           if (response.exitCode !== 1 || envelope.data !== null || envelope.affected !== 0 || envelope.errors[0]?.code !== "unsupported-edit") throw Error(response.stdout + response.stderr);
-          if (Buffer.compare(Buffer.from(await fs.readFile("/output")), Buffer.from(retained))) throw Error("Destination changed");
+          if (Buffer.compare(Buffer.from(await readFuseFile(fs, "/output")), Buffer.from(retained))) throw Error("Destination changed");
         }
-      } finally { await shell.dispose(); }
+      } finally { await shell.dispose().finally(() => fs.destroy()); }
     }
     return { ok: true, output: Buffer.from(memory.readFileSync("/output")).toString("base64") };
   } catch (error) {

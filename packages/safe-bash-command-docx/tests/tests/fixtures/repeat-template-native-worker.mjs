@@ -1,6 +1,8 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Volume } from "memfs";
 import * as api from "safe-bash-command-docx/sdk";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 import { createInterface } from "node:readline";
 for await (const source of createInterface({
@@ -54,19 +56,19 @@ for await (const source of createInterface({
           throw Error("Failed SDK published");
       }
     } else {
-      const fs = new MemoryFileSystem(),
+      const fs = createMemoryFuseFileSystem(),
         retained = new TextEncoder().encode("Retained forced destination");
-      await fs.writeFile("/input", input);
-      await fs.writeFile("/output", retained);
-      await fs.writeFile(
+      await writeFuseFile(fs, "/input", input);
+      await writeFuseFile(fs, "/output", retained);
+      await writeFuseFile(fs,
         "/ops",
         new TextEncoder().encode(JSON.stringify(batch)),
       );
-      await fs.writeFile(
+      await writeFuseFile(fs,
         "/data",
         new TextEncoder().encode(JSON.stringify(data)),
       );
-      const shell = new Shell({ fs: fs.fuse }).use(
+      const shell = new Shell({ fs }).use(
         docxCommands({
           engine: api.createDocxInspectionCommandEngine({
             limits: request.limits,
@@ -86,14 +88,14 @@ for await (const source of createInterface({
           envelope = JSON.parse(response.stdout);
         if (
           Buffer.compare(
-            Buffer.from(await fs.readFile("/input")),
+            Buffer.from(await readFuseFile(fs, "/input")),
             Buffer.from(input),
           )
         )
           throw Error("Input changed");
         if (request.allowed) {
           if (response.exitCode) throw Error(response.stdout + response.stderr);
-          memory.writeFileSync("/output", await fs.readFile("/output"));
+          memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
         } else {
           if (
             response.exitCode !== 1 ||
@@ -104,14 +106,14 @@ for await (const source of createInterface({
             throw Error(response.stdout + response.stderr);
           if (
             Buffer.compare(
-              Buffer.from(await fs.readFile("/output")),
+              Buffer.from(await readFuseFile(fs, "/output")),
               Buffer.from(retained),
             )
           )
             throw Error("Destination changed");
         }
       } finally {
-        await shell.dispose();
+        await shell.dispose().finally(() => fs.destroy());
       }
     }
     console.log(

@@ -1,6 +1,8 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Volume } from "memfs";
 import * as api from "safe-bash-command-docx/sdk";
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";
 
 // Each request owns its budget, filesystem and shell.
@@ -34,12 +36,12 @@ async function execute(request) {
             context
           );
     else {
-      const fs = new MemoryFileSystem(),
+      const fs = createMemoryFuseFileSystem(),
         retained = new TextEncoder().encode("Retained forced destination");
-      await fs.writeFile("/input", input);
-      await fs.writeFile("/output", retained);
-      await fs.writeFile("/ops", new TextEncoder().encode(JSON.stringify(batch)));
-      const shell = new Shell({ fs: fs.fuse }).use(
+      await writeFuseFile(fs, "/input", input);
+      await writeFuseFile(fs, "/output", retained);
+      await writeFuseFile(fs, "/ops", new TextEncoder().encode(JSON.stringify(batch)));
+      const shell = new Shell({ fs }).use(
         docxCommands({
           engine: api.createDocxInspectionCommandEngine({
             limits: request.limits,
@@ -54,18 +56,18 @@ async function execute(request) {
             : "docx " + request.operation.split(".").join(" ") + " /input --revision 1") +
             " --output /output --force --json"
         );
-        if (Buffer.compare(Buffer.from(await fs.readFile("/input")), Buffer.from(input)))
+        if (Buffer.compare(Buffer.from(await readFuseFile(fs, "/input")), Buffer.from(input)))
           throw Error("Input changed");
         if (response.exitCode) {
-          if (Buffer.compare(Buffer.from(await fs.readFile("/output")), Buffer.from(retained)))
+          if (Buffer.compare(Buffer.from(await readFuseFile(fs, "/output")), Buffer.from(retained)))
             throw Error("Destination changed");
           throw Error(response.stdout + response.stderr);
         }
         const envelope = JSON.parse(response.stdout);
         result = request.route.endsWith("batch") ? envelope.data.results[0].data : envelope.data;
-        memory.writeFileSync("/output", await fs.readFile("/output"));
+        memory.writeFileSync("/output", await readFuseFile(fs, "/output"));
       } finally {
-        await shell.dispose();
+        await shell.dispose().finally(() => fs.destroy());
       }
     }
     return {

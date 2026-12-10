@@ -1,3 +1,5 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { Volume } from 'memfs';
 import * as api from 'safe-bash-command-docx/sdk';
@@ -15,11 +17,11 @@ async function execute(request) {
         else if (request.route === 'sdk-batch')
             await api.executeDocumentBatch(input, ops, { output: '-' }, context);
         else {
-            const { Shell, MemoryFileSystem } = await import('@poe-platform/safe-bash');
+            const { Shell } = await import('@poe-platform/safe-bash');
             const { docxCommands } = await import('@poe-platform/safe-bash/commands/docx');
-            const fs = new MemoryFileSystem();
-            await fs.writeFile('/input', input);
-            const shell = new Shell({ fs: fs.fuse }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 8192, retainedBytes: 2 ** 31, work: 2 ** 31 } }) }));
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, '/input', input);
+            const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits, documentLimits: { xmlDepth: 8192, retainedBytes: 2 ** 31, work: 2 ** 31 } }) }));
             try {
                 const command = request.route === 'cli' ? "docx text replace /input --find Coast --with Shore --all --track-changes --author '' --timestamp 2026-01-02T03:04:06Z --output /output --json" : 'docx batch /input --ops-json ' + JSON.stringify(JSON.stringify(ops)) + ' --output /output --json';
                 const result = await shell.exec(command);
@@ -28,12 +30,12 @@ async function execute(request) {
                     failure.code = JSON.parse(result.stdout).errors[0].code;
                     throw failure;
                 }
-                memory.writeFileSync('/output', await fs.readFile('/output'));
-                if (Buffer.compare(Buffer.from(await fs.readFile('/input')), Buffer.from(input)))
+                memory.writeFileSync('/output', await readFuseFile(fs, '/output'));
+                if (Buffer.compare(Buffer.from(await readFuseFile(fs, '/input')), Buffer.from(input)))
                     throw new Error('Input changed');
             }
             finally {
-                await shell.dispose();
+                await shell.dispose().finally(() => fs.destroy());
             }
         }
         const output = new Uint8Array(memory.readFileSync('/output')), observed = await api.extractDocumentText(output, { limits, signal, budget: budget() }, { view: request.observedView });

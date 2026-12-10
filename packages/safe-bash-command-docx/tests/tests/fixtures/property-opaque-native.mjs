@@ -1,8 +1,10 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Volume } from 'memfs';
 import * as api from 'safe-bash-command-docx/sdk';
-import { Shell, MemoryFileSystem } from '@poe-platform/safe-bash';
+import { Shell } from '@poe-platform/safe-bash';
 import { docxCommands } from '@poe-platform/safe-bash/commands/docx';
 // Public package imports stay on a native main thread. Every request owns fresh state.
 async function execute(req) {
@@ -42,17 +44,17 @@ async function execute(req) {
             await model.save(sink);
         }
         else {
-            const fs = new MemoryFileSystem();
-            await fs.writeFile('/input', input);
-            await fs.writeFile('/out', new TextEncoder().encode('Retained destination'));
-            const shell = new Shell({ fs: fs.fuse }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: req.route === 'model-cli-quota' ? { ...req.limits, maxRetainedBytes: 33554432 } : req.limits, documentLimits }) }));
+            const fs = createMemoryFuseFileSystem();
+            await writeFuseFile(fs, '/input', input);
+            await writeFuseFile(fs, '/out', new TextEncoder().encode('Retained destination'));
+            const shell = new Shell({ fs }).use(docxCommands({ engine: api.createDocxInspectionCommandEngine({ limits: req.route === 'model-cli-quota' ? { ...req.limits, maxRetainedBytes: 33554432 } : req.limits, documentLimits }) }));
             try {
                 if (req.route.startsWith('model-cli')) {
                     const response = await shell.exec('docx batch /input --ops-json ' + JSON.stringify(JSON.stringify({ version: 1, operations: modelOps })) + ' --output /out --force --json');
                     if (req.route === 'model-cli-quota') {
                         assert.equal(response.exitCode, 4, response.stdout + response.stderr);
                         assert.deepEqual(JSON.parse(response.stdout), { version: 1, operation: 'batch', ok: false, data: null, warnings: [], errors: [{ code: 'limit-exceeded', message: 'Document operation failed: limit-exceeded' }], affected: 0, locations: [] });
-                        assert.deepEqual(await fs.readFile('/out'), new TextEncoder().encode('Retained destination'));
+                        assert.deepEqual(await readFuseFile(fs, '/out'), new TextEncoder().encode('Retained destination'));
                     }
                     else {
                         assert.equal(response.exitCode, 0, response.stdout + response.stderr);
@@ -66,22 +68,22 @@ async function execute(req) {
                     verify(items);
                     const edited = await shell.exec((req.route === 'cli' ? 'docx properties set /input --name ' + qualified + ' --value Shore' : 'docx batch /input --ops-json ' + JSON.stringify(JSON.stringify(batch('properties.set')))) + ' --output /out --force --json');
                     assert.equal(edited.exitCode, 0, edited.stdout + edited.stderr);
-                    const prior = await fs.readFile('/out');
+                    const prior = await readFuseFile(fs, '/out');
                     for (const operation of ['properties.set', 'properties.remove']) {
                         const options = { name: req.group + ':Future', ...(operation === 'properties.set' ? { value: 'Guess', type: 'string' } : {}) };
                         const refused = await shell.exec((req.route === 'cli' ? 'docx ' + operation.split('.').join(' ') + ' /input --name ' + options.name + (operation === 'properties.set' ? ' --value Guess --type string' : '') : 'docx batch /input --ops-json ' + JSON.stringify(JSON.stringify({ version: 1, operations: [{ operation, arguments: options }] }))) + ' --output /out --force --json');
                         assert.equal(refused.exitCode, 1, refused.stdout + refused.stderr);
                         assert.equal(JSON.parse(refused.stdout).errors[0].code, 'unsupported-edit');
                         assert.equal(JSON.parse(refused.stdout).affected, 0);
-                        assert.deepEqual(await fs.readFile('/out'), prior);
+                        assert.deepEqual(await readFuseFile(fs, '/out'), prior);
                     }
                 }
-                assert.deepEqual(await fs.readFile('/input'), saved);
+                assert.deepEqual(await readFuseFile(fs, '/input'), saved);
                 if (req.route !== 'model-cli-quota')
-                    mem.writeFileSync('/out', await fs.readFile('/out'));
+                    mem.writeFileSync('/out', await readFuseFile(fs, '/out'));
             }
             finally {
-                await shell.dispose();
+                await shell.dispose().finally(() => fs.destroy());
             }
         }
         assert.deepEqual(input, saved);

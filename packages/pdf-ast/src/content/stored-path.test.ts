@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfPathSegment, PdfPixelStorage } from "../ast.js";
 import { PdfFileSource } from "../source.js";
 import { parseContentRangeEvents } from "./range-events.js";
@@ -35,18 +36,18 @@ it("replays interleaved paths from bounded caller-backed blocks", async () => {
 
 it("spills parser paths without accumulating segments and preserves path grammar", async () => {
   const text = "1 2 m 3 4 l 5 6 7 8 v 9 10 11 12 y h 1 2 3 4 re f " + "1 1 l ".repeat(2000) + "S";
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", new TextEncoder().encode(text));
-  const source = await PdfFileSource.open(fs.fuse!, "/input"), f = backing();
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", new TextEncoder().encode(text));
+  const source = await PdfFileSource.open(fs, "/input"), f = backing();
   try {
     let paths = 0;
-    for await (const event of parseContentRangeEvents(source, {fs:fs.fuse!, directory:"/scratch"}, {pathStorage:f.storage})) {
+    for await (const event of parseContentRangeEvents(source, {fs:fs, directory:"/scratch"}, {pathStorage:f.storage})) {
       if (event.kind !== "path-op") continue;
       expect(event.segments).toEqual([]); expect(event.storedSegments).toBeDefined();
       let count = 0; for await (const ignored of readStoredPath(event.storedSegments!)) { void ignored; count++; }
       expect(count).toBe(paths++ === 0 ? 6 : 2000);
     }
     expect(paths).toBe(2); expect(f.peak()).toBeLessThanOrEqual(4096);
-  } finally { await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); }
+  } finally { await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); }
 });
 
 it.each([
@@ -69,8 +70,8 @@ it.each([
   dictSet(page.pageDict,"Resources",cosDict({Pattern:cosDict({P:document.cos.allocateObject(pattern)})}));
   dictSet(page.pageDict,"Contents",document.cos.allocateObject(cosStream(new TextEncoder().encode(content))));
   const expected = renderDisplayListToBitmap(page.evaluateDisplayList(),{scale:1,transparent:true});
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input",document.save());
-  const source = await PdfFileSource.open(fs.fuse!,"/input"), storage = {fs:fs.fuse!,directory:"/scratch"};
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input",document.save());
+  const source = await PdfFileSource.open(fs,"/input"), storage = {fs:fs,directory:"/scratch"};
   const retained = await PdfRetainedDocument.open(source,storage), f = backing();
   try {
     const retainedPage = (await retained.pages().next()).value!;
@@ -81,7 +82,7 @@ it.each([
       }
     },{x:0,y:0,width:16,height:16},{scale:1,transparent:true});
     expect(actual.data).toEqual(expected.data);
-  } finally { await retained.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); }
+  } finally { await retained.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); }
 });
 
 it("preserves storage failures and cancellation identity", async () => {

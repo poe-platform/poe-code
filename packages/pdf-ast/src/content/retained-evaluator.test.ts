@@ -1,6 +1,7 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -20,18 +21,18 @@ async function fixture(indirectInlineFilter: boolean | "direct" = false) {
   dictSet(page.pageDict, "Resources", resources); dictSet(page.pageDict, "Contents", original.cos.allocateObject(cosStream(bytes)));
   const params = { pageIndex: 0, width: 612, height: 792, resourcesDict: resources };
   const expected = Array.from(evaluateContentStreamSteps({ ...params, nodes: parseContentEvents(bytes), cosDoc: original.cos }));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
   const wholeRead = vi.fn(async () => { throw new Error("whole reads forbidden"); });
   const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, property) {
     if (property === "readFile") return wholeRead;
     const value = Reflect.get(fs, property); return typeof value === "function" ? value.bind(fs) : value;
   } });
-  const source = await PdfFileSource.open(guarded.fuse!, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const storage = { fs:guarded.fuse!, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const storage = { fs:guarded, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
   const retainedPage = (await document.pages().next()).value!;
   const retainedParams = { ...params, resourcesDict: (await retainedPage.attributes()).resources };
   return { document, storage, retainedPage, params: retainedParams, expected, wholeRead, contentBytes: bytes.length,
-    async close() { await document.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
+    async close() { await document.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); } };
 }
 it("evaluates Forms, text and borrowed inline images through retained resources", async () => {
   const f = await fixture(); const actual = [];

@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -56,11 +57,11 @@ it.each(["simple", "cid-even", "cid-odd", "cmap", "unicode", "array", "differenc
         cosDoc: original.cos
       })
     );
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/input", original.save());
-    const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 256, cacheBytes: 512 });
-    const storage = { fs: fs.fuse!, directory: "/scratch" };
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input", original.save());
+    const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 256, cacheBytes: 512 });
+    const storage = { fs: fs, directory: "/scratch" };
     const document = await PdfRetainedDocument.open(source, storage);
     const retainedPage = (await document.pages().next()).value!;
     const data = new Uint8Array(2 * 1024 * 1024);
@@ -98,7 +99,7 @@ it.each(["simple", "cid-even", "cid-odd", "cmap", "unicode", "array", "differenc
     } finally {
       await document.close();
       await source.close();
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     }
   }
 );

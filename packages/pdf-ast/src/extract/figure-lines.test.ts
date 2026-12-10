@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { streamRawTextChunks } from "./raw-text-stream.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
@@ -26,8 +27,8 @@ for (const size of [99.08, 9.908]) for (const mode of ["logical", "layout", "bbo
     const display = page.getDisplayList();
     const extracted = extractPageFromDisplayList(display, { mode });
     const buffered = extracted.blocks.flatMap(b => b.lines.map(l => l.text));
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode });
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs, directory: "/scratch" }, { mode });
     try {
       const retained: string[] = [];
       for await (const block of index.blocks()) for await (const line of block.lines()) {
@@ -56,7 +57,7 @@ for (const size of [99.08, 9.908]) for (const mode of ["logical", "layout", "bbo
         expect(lines).toContain("Body1");
       }
     } finally { await index.close(); }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }
 
@@ -69,8 +70,8 @@ for (const [size, lowerY] of [[32, 308], [16, 308], [0, 308], [32, 300]] as cons
       page.drawText("last line", { x: 533, y: lowerY, size: 16 });
       const display = page.getDisplayList();
       const extracted = extractPageFromDisplayList(display, { mode });
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-      const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode });
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+      const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs, directory: "/scratch" }, { mode });
       try {
         const retained: string[] = [];
         for await (const block of index.blocks()) for await (const line of block.lines()) {
@@ -90,7 +91,7 @@ for (const [size, lowerY] of [[32, 308], [16, 308], [0, 308], [32, 300]] as cons
         if (mode === "raw") {
           for (const crop of [undefined, [0, 0, 792, 792] as const]) {
             let text = "";
-            for await (const chunk of streamRawTextChunks(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, crop ? { crop } : {})) {
+            for await (const chunk of streamRawTextChunks(display.glyphs, { fs: fs, directory: "/scratch" }, crop ? { crop } : {})) {
               text += new TextDecoder().decode(chunk);
             }
             const rows = text.split("\n").map(row => row.trim());

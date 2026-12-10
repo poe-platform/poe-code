@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { PdfDocument, cosArray, cosDict, cosRef, cosString, dictGet, dictSet } from "./index.js";
 import { drainWork } from "./work.js";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "./source.js";
 import { PdfRetainedDocument } from "./retained-document.js";
 import { copyRetainedPagesChunks } from "./edit/retained-page-copy.js";
@@ -27,11 +28,11 @@ for (const mode of ["buffered", "retained"]) for (const missing of ["both", "Jav
       drainWork(output.copyPagesFromSteps(loaded, [0, 1], { preserveCatalog: true }));
       bytes = output.save();
     } else {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/scratch");
-      await fs.writeFile("/input.pdf", input);
-      const storage = { fs: fs.fuse!, directory: "/scratch" };
-      const file = await PdfFileSource.open(fs.fuse!, "/input.pdf");
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch");
+      await writeFuseFile(fs, "/input.pdf", input);
+      const storage = { fs: fs, directory: "/scratch" };
+      const file = await PdfFileSource.open(fs, "/input.pdf");
       const document = await PdfRetainedDocument.open(file, storage);
       try {
         const chunks = [];
@@ -41,8 +42,8 @@ for (const mode of ["buffered", "retained"]) for (const missing of ["both", "Jav
         await document.close();
         await file.close();
       }
-      expect(await fs.readFile("/input.pdf")).toEqual(before);
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseFile(fs, "/input.pdf")).toEqual(before);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     }
     const saved = PdfDocument.load(bytes);
     const root = saved.cos.resolveDict(saved.cos.rootRef)!;

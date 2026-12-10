@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { readPdfDictionaryValue } from "./stored-dictionary.js";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -19,15 +20,15 @@ it.each(["AllOn", "AnyOn", "AllOff", "AnyOff"])("evaluates retained marked prope
   const resources = cosDict({ Properties: original.cos.allocateObject(cosDict({ Layer: membership, Label: actual })) });
   const nodes = parseContentStream(new TextEncoder().encode("/OC /Layer BDC 0 0 10 10 re f EMC /Span /Label BDC BT /F1 12 Tf (A) Tj ET EMC"));
   const expected = [...evaluateContentStreamSteps({ pageIndex: 0, width: 100, height: 100, cosDoc: original.cos, resourcesDict: resources, nodes })];
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
   const readFile = vi.fn(() => { throw new Error("whole-file reads forbidden"); });
   const guarded = new Proxy(fs, { get(target, property) {
     if (property === "readFile") return readFile;
     const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
   } });
-  const source = await PdfFileSource.open(guarded.fuse!, "/input", { chunkBytes: 64, cacheBytes: 128 });
-  const backing = new PagedStorage({fs:guarded.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal});
-  const doc = await PdfRetainedDocument.open(source, { fs:guarded.fuse!, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Properties"]} });
+  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 64, cacheBytes: 128 });
+  const backing = new PagedStorage({fs:guarded,cwd:"/scratch",env:{},signal:new AbortController().signal});
+  const doc = await PdfRetainedDocument.open(source, { fs:guarded, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Properties"]} });
   const work = evaluateContentSteps({ pageIndex: 0, width: 100, height: 100, resourcesDict: resources });
   const input = nodes[Symbol.iterator](); const actualOperations = [];
   try {
@@ -47,7 +48,7 @@ it.each(["AllOn", "AnyOn", "AllOff", "AnyOff"])("evaluates retained marked prope
     expect(actualOperations.at(-1)?.operation).toMatchObject({ kind: "glyph", value: { mcid: 7, actualText: "accessible" } });
     expect(readFile).not.toHaveBeenCalled();
   } finally { work.return(); await doc.close(); await source.close(); await backing.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("preserves a property read failure while closing an input with failing cleanup", () => {
@@ -79,15 +80,15 @@ it.each(["AllOn", "AnyOn", "AllOff", "AnyOff"].flatMap(policy => [false,true].fl
     const appearance = original.cos.allocateObject(cosStream(cosDict({BBox:rect}),new TextEncoder().encode("0 0 10 10 re f")));
     dictSet(page.pageDict,"Annots",cosArray([cosDict({Subtype:cosName("Stamp"),Rect:rect,OC:membership,AP:cosDict({N:appearance})})]));
   } else page.setRawContentStream("/OC /Layer BDC 0 0 10 10 re f EMC");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const signal = new AbortController().signal, storage = {fs:fs.fuse!, directory:"/scratch"}, backing = new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal},4);
-  const source = await PdfFileSource.open(fs.fuse!,"/input"), doc = await PdfRetainedDocument.open(source,storage,{valueArrays:{arrayStorage:backing,storedArrayKeys:["ON","OFF","OCGs"]}});
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
+  const signal = new AbortController().signal, storage = {fs:fs, directory:"/scratch"}, backing = new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal},4);
+  const source = await PdfFileSource.open(fs,"/input"), doc = await PdfRetainedDocument.open(source,storage,{valueArrays:{arrayStorage:backing,storedArrayKeys:["ON","OFF","OCGs"]}});
   try {
     const retained = (await doc.pages().next()).value!; let paths = 0;
     for await (const event of retained.evaluateSteps(storage,{imageStorage:backing})) if(event.operation.kind === "path") paths++;
     expect(paths).toBe(policy === "AnyOn" || policy === "AnyOff" ? 1 : 0);
   } finally { await doc.close(); await source.close(); await backing.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 
@@ -98,13 +99,13 @@ it("does not reread the layer selection list for every membership entry", async 
   const membership=original.cos.allocateObject(cosDict({Type:cosName("OCMD"),P:cosName("AllOn"),OCGs:cosArray(refs)}));
   dictSet(original.cos.resolveDict(original.cos.rootRef)!,"OCProperties",cosDict({D:cosDict({BaseState:cosName("OFF"),ON:cosArray(refs)})}));
   dictSet(page.pageDict,"Resources",cosDict({Properties:cosDict({Layer:membership})}));page.setRawContentStream("/OC /Layer BDC 0 0 10 10 re f EMC");
-  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save());
-  const storage={fs:fs.fuse!,directory:"/scratch"},signal=new AbortController().signal,backing=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal},4);
+  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",original.save());
+  const storage={fs:fs,directory:"/scratch"},signal=new AbortController().signal,backing=new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal},4);
   const read=vi.spyOn(backing,"read");
-  const source=await PdfFileSource.open(fs.fuse!,"/input"),doc=await PdfRetainedDocument.open(source,storage,{valueArrays:{arrayStorage:backing,storedArrayKeys:["ON","OFF","OCGs"]}});
+  const source=await PdfFileSource.open(fs,"/input"),doc=await PdfRetainedDocument.open(source,storage,{valueArrays:{arrayStorage:backing,storedArrayKeys:["ON","OFF","OCGs"]}});
   try{const retained=(await doc.pages().next()).value!;let paths=0;
     for await(const event of retained.evaluateSteps(storage))if(event.operation.kind==="path")paths++;
     expect(paths).toBe(1);expect(read.mock.calls.length).toBeLessThan(128*8);
   }finally{await doc.close();await source.close();await backing.close();}
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import type { PdfPixelStorage, PdfStoredClipPaths } from "../ast.js";
 import { appendStoredClip, readStoredClips } from "./stored-clips.js";
@@ -60,7 +61,7 @@ it.each([
   "0.125 0.375 12 12 re W n q 1.375 0.125 10 11 re W* n 0 0 16 16 re f Q 1 0 0 rg 3 3 10 10 re f",
   "BT /F1 10 Tf 7 Tr " + "1 0 0 1 1 1 Tm (A) Tj ".repeat(128) + "ET 1 0 0 rg 0 0 16 16 re f"
 ])("preserves graphics-state forks and streamed text-clip unions: %s", async (content) => {
-  const { createMemoryFileSystem } = await import("@poe-code/safe-fs");
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs");
   const { PdfDocument } = await import("../document.js");
   const { PdfRetainedDocument } = await import("../retained-document.js");
   const { PdfFileSource } = await import("../source.js");
@@ -92,11 +93,11 @@ it.each([
     scale: 1,
     transparent: true
   });
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/input", original.save());
-  const index = { fs: fs.fuse!, directory: "/scratch" },
-    source = await PdfFileSource.open(fs.fuse!, "/input"),
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input", original.save());
+  const index = { fs: fs, directory: "/scratch" },
+    source = await PdfFileSource.open(fs, "/input"),
     document = await PdfRetainedDocument.open(source, index);
   const bytes = new Uint8Array(8 * 1024 * 1024);
   let end = 0,
@@ -149,7 +150,7 @@ it.each([
     Array.prototype.push = push;
     await document.close();
     await source.close();
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });
 

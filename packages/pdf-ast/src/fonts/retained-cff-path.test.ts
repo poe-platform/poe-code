@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -13,11 +14,11 @@ it.each(["pdfjs-cff_bluescale_small_zones.pdf", "pdfjs-text_clip_cff_cid.pdf"])(
   async (name) => {
     const bytes = readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
     const expected = PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs;
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/input", bytes);
-    const index = { fs: fs.fuse!, directory: "/scratch" },
-      source = await PdfFileSource.open(fs.fuse!, "/input");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input", bytes);
+    const index = { fs: fs, directory: "/scratch" },
+      source = await PdfFileSource.open(fs, "/input");
     const doc = await PdfRetainedDocument.open(source, index);
     const data = new Uint8Array(8 * 1024 * 1024);
     let end = 0;
@@ -72,6 +73,6 @@ it.each(["pdfjs-cff_bluescale_small_zones.pdf", "pdfjs-text_clip_cff_cid.pdf"])(
       await doc.close();
       await source.close();
     }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 );

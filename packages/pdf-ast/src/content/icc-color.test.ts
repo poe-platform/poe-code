@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfError } from "../errors.js";
@@ -44,8 +45,8 @@ it.each([false, true, "filter"])("converts vector colors and preserves invalid-p
   const expected = invalid ? [204, 153, 51] : [221, 154, 34];
   const pixel = page.renderToBitmap({ scale: 1 }).data.slice(0, 3);
   expected.forEach((value, index) => expect(Math.abs(pixel[index]! - value)).toBeLessThanOrEqual(1));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
   const retained = await PdfRetainedDocument.open(source, storage);
   try {
     const color = await convertRetainedContentColor(retained, undefined, "Profile", [.8, .6, .2], resources, storage);
@@ -62,7 +63,7 @@ it.each([false, true, "filter"])("converts vector colors and preserves invalid-p
       finally { decode.mockRestore(); }
     }
   } finally { await retained.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("converts directly into an RGB output profile without clipping through sRGB", () => {
@@ -76,8 +77,8 @@ it("converts directly into an RGB output profile without clipping through sRGB",
 
 it("propagates output-profile limits and cancellation through retained color reads", async () => {
   const input = readFileSync(new URL("../fixtures/verapdf-output-intent-explicit-icc.pdf", import.meta.url));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", input);
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
   const retained = await PdfRetainedDocument.open(source, storage);
   try {
     const doc = PdfDocument.load(input);
@@ -95,5 +96,5 @@ it("propagates output-profile limits and cancellation through retained color rea
       finally { decode.mockRestore(); }
     }
   } finally { await retained.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {expect,test} from "vitest";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {PdfDocument} from "../document.js";
 import {PdfRetainedDocument} from "../retained-document.js";
@@ -12,22 +13,22 @@ test("retained raster stages image pixels and reduction levels in caller storage
  const image=original.embedPng(encodePng({width:257,height:129,data}));
  page.drawImage(image,{x:1,y:2,width:25,height:31});
  const list=page.evaluateDisplayList(),expected=renderDisplayListToBitmap(list,{scale:1});
- const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save());
- const source=await PdfFileSource.open(fs.fuse!,"/input"),storage={fs:fs.fuse!,directory:"/scratch"};
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",original.save());
+ const source=await PdfFileSource.open(fs,"/input"),storage={fs:fs,directory:"/scratch"};
  const document=await PdfRetainedDocument.open(source,storage),retained=(await document.pages().next()).value!;
- const signal=new AbortController().signal,pixels=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal});let staged=0;
+ const signal=new AbortController().signal,pixels=new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal});let staged=0;
  const backing={allocate(length:number){staged+=length;return pixels.allocate(length);},read:pixels.read.bind(pixels),write:pixels.write.bind(pixels)};
  try {
   const operations=async function*(){for await(const event of retained.evaluateSteps(storage,{imageStorage:backing,onAllocation(bytes){if(bytes===data.length)throw Error("whole image allocation");}}))if(!event.captured)yield event.operation;};
   const actual=await renderOperationStreamWindow(list,operations,{x:0,y:0,width:29,height:37},{scale:1});
   expect(actual).toEqual(expected);expect(staged).toBeGreaterThan(data.length);
  }finally{await pixels.close();await document.close();await source.close();}
- expect(await fs.readdir("/scratch")).toEqual([]);
+ expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 test("stored images preserve nested groups, luminosity masks and image clips",async()=>{
- const data=Uint8Array.from({length:24},(_,i)=>i*11),fs=createMemoryFileSystem();await fs.mkdir("/scratch");
- const signal=new AbortController().signal,storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal});
+ const data=Uint8Array.from({length:24},(_,i)=>i*11),fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");
+ const signal=new AbortController().signal,storage=new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal});
  const position=storage.allocate(data.length);await storage.write(position,data);
  const image={name:"test",width:3,height:2,bitsPerComponent:8,colorSpace:"DeviceRGB",matrix:[13,2,1,15,1,1] as const,decodedRgba:data};
  const base={pageIndex:0,width:19,height:21,rotation:0 as const,glyphs:[],paths:[],images:[],annotations:[]};
@@ -44,7 +45,7 @@ test("stored images preserve nested groups, luminosity masks and image clips",as
    expect(await renderOperationStreamWindow(base,source,{x:0,y:0,width:expected.width,height:expected.height},{scale})).toEqual(expected);
   }
  }finally{await storage.close();}
- expect(await fs.readdir("/scratch")).toEqual([]);
+ expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 test.each(["read","write"] as const)("preserves retained pixel %s failures despite source cleanup failure",async method=>{

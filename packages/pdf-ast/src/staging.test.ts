@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, expect, it, vi } from "vitest";
 import { FsError, type FuseStat, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FuseRevision } from "@poe-code/safe-fs/contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "./source.js";
 
 // External-storage spy: records byte counts and checks content, but stores no
@@ -46,13 +47,13 @@ async function* input(length: number) {
 
 describe("caller-owned PDF staging", () => {
   it("uses native anonymous storage without adding namespace entries", async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/authorized");
-    const source = await PdfFileSource.fromStream(fs.fuse!, "/authorized", input(64), options);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/authorized");
+    const source = await PdfFileSource.fromStream(fs, "/authorized", input(64), options);
     expect(await source.read(10, 4)).toEqual(new Uint8Array([10, 11, 12, 13]));
-    expect(await fs.readdir("/authorized")).toHaveLength(0);
+    expect(await readFuseDirectory(fs, "/authorized")).toHaveLength(0);
     await source.close();
-    expect(await fs.readdir("/authorized")).toHaveLength(0);
+    expect(await readFuseDirectory(fs, "/authorized")).toHaveLength(0);
   });
 
   it("spills reused input chunks through bounded writes and owns cleanup until source close", async () => {

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -30,34 +31,34 @@ it.each(["text", "button", "choice", "multi", "new", "direct", "nested", "passwo
   const bytes = original.save(), expected = PdfDocument.load(bytes), name = (mode === "nested" || mode === "inherited") ? "parent.field" : "field", value = mode === "button-off" ? false : mode.startsWith("button") ? true : mode === "multi" ? "one,two" : "one";
   const updates = mode === "repeated" ? [{name,value}, {name:"new",value:false}, {name,value:"changed"}] : [{name,value}];
   for(const update of updates) setDocumentFormField(expected.cos,update.name,update.value);
-  const fs=createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input",bytes); const storage={fs:fs.fuse!,directory:"/scratch"};
-  const source=await PdfFileSource.open(fs.fuse!,"/input"), document=await PdfRetainedDocument.open(source,storage);
+  const fs=createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input",bytes); const storage={fs:fs,directory:"/scratch"};
+  const source=await PdfFileSource.open(fs,"/input"), document=await PdfRetainedDocument.open(source,storage);
   try {
     const edited=await editRetainedDocument(document,storage,{formUpdates:updates});
     try { const chunks=[]; for await(const chunk of saveRetainedDocumentChunks(edited.document,storage)) chunks.push(chunk); expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); }
     finally { await edited.close(); }
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 
 it.each(["producer", "cancel"])("cleans retained form updates after %s failure", async mode => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const input = PdfDocument.create(); input.addPage(); await fs.writeFile("/input", input.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const input = PdfDocument.create(); input.addPage(); await writeFuseFile(fs, "/input", input.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
   const controller = new AbortController(), reason = new Error("form producer failed");
   async function* updates() { yield {name:"first",value:"value"}; if(mode === "cancel") controller.abort(reason); else throw reason; yield {name:"last",value:true}; }
   try { await expect(editRetainedDocument(document, storage, {formUpdates:updates(),signal:controller.signal})).rejects.toBe(reason); }
   finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([32, 64])("streams %i generated updates through bounded caller writes", async count => {
-  const fs=createMemoryFileSystem(); await fs.mkdir("/scratch"); const original=PdfDocument.create(); original.addPage();
-  await fs.writeFile("/input",original.save()); let writes=0, outstanding=0;
-  const guarded={...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+  const fs=createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const original=PdfDocument.create(); original.addPage();
+  await writeFuseFile(fs, "/input",original.save()); let writes=0, outstanding=0;
+  const guarded={...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
           expect(outstanding).toBe(0); expect(args[3].buffer.byteLength).toBeLessThanOrEqual(65536); writes++; outstanding+=args[3].length;
-          try {await Promise.resolve(); return await fs.fuse!.write!(...args);} finally {outstanding-=args[3].length;}
+          try {await Promise.resolve(); return await fs.write!(...args);} finally {outstanding-=args[3].length;}
         }};
   const storage={fs:guarded,directory:"/scratch"},source=await PdfFileSource.open(guarded,"/input"),document=await PdfRetainedDocument.open(source,storage);
   async function* updates(){for(let index=0;index<count;index++) yield {name:"field",value:"generated value ".repeat(256)};}
@@ -66,5 +67,5 @@ it.each([32, 64])("streams %i generated updates through bounded caller writes", 
     try {let size=0; for await(const chunk of saveRetainedDocumentChunks(edited.document,storage)){expect(chunk.buffer.byteLength).toBeLessThanOrEqual(65536);size+=chunk.length;await Promise.resolve();} expect(size).toBeGreaterThan(count*4096);}
     finally {await edited.close();}
   } finally {await document.close();await source.close();}
-  expect(writes).toBeGreaterThan(count); expect(outstanding).toBe(0);expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(writes).toBeGreaterThan(count); expect(outstanding).toBe(0);expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

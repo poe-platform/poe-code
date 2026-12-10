@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -11,8 +12,8 @@ async function fixture(content: string | string[], amend?: (doc: PdfDocument) =>
   dictSet(page.pageDict,"Contents",Array.isArray(content)?cosArray(content.map(stream)):stream(content));dictSet(page.pageDict,"Resources",cosDict({Properties:cosDict({Marked:cosDict({MCID:cosNumber(0)})})}));
   dictSet(original.cos.resolveDict(original.cos.rootRef)!,"StructTreeRoot",cosDict({Type:cosName("StructTreeRoot"),RoleMap:cosDict({Fancy:cosName("H1")}),K:cosDict({S:cosName("Fancy"),Pg:page.ref,K:cosNumber(0)})}));amend?.(original);
   if(backed){const resources=original.cos.resolveDict(dictGet(page.pageDict,"Resources"))!;dictSet(resources,"Properties",original.cos.allocateObject(dictGet(resources,"Properties")!));}
-  const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",original.save());const source=await PdfFileSource.open(fs.fuse!,"/input");const backing=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal});const document=await PdfRetainedDocument.open(source,{fs:fs.fuse!,directory:"/scratch"},{chunkBytes:64,...(backed?{valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Properties"]}}:{})});
-  return {document,fs,source,async close(){await document.close();await backing.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}};
+  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",original.save());const source=await PdfFileSource.open(fs,"/input");const backing=new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal:new AbortController().signal});const document=await PdfRetainedDocument.open(source,{fs:fs,directory:"/scratch"},{chunkBytes:64,...(backed?{valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Properties"]}}:{})});
+  return {document,fs,source,async close(){await document.close();await backing.close();await source.close();expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);}};
 }
 async function collect(document: PdfRetainedDocument, includeText=true){let output="";for await(const item of document.structure({includeText})){const pad="  ".repeat(item.depth);if(item.kind==="element")output+=pad+item.role+(item.mappedRole&&item.mappedRole!==item.role?` / ${item.mappedRole}`:"")+"\n";else if(item.kind==="object")output+=pad+`Object ${item.reference.objectNumber} ${item.reference.generationNumber}\n`;else{const decoder=new TextDecoder("utf-8", { ignoreBOM: true });let text="";for await(const bytes of item.contents())text+=decoder.decode(bytes,{stream:true});text+=decoder.decode();if(text)output+=pad+`"${text}"\n`;}}return output;}
 it.each([
@@ -69,9 +70,9 @@ it("preserves Unicode whitespace and BOMs in structure text",async()=>{
 });
 
 it("preserves staging failures and cleans partial structure text",async()=>{
-  const f=await fixture("/P /Marked BDC BT (text) Tj ET EMC");const baseline=await f.fs.readdir("/scratch"),failure=new Error("structure storage failed");
-  const spy=vi.spyOn(f.fs.fuse!,"write").mockRejectedValue(failure);
-  await expect(collect(f.document)).rejects.toBe(failure);spy.mockRestore();expect(await f.fs.readdir("/scratch")).toEqual(baseline);await f.close();
+  const f=await fixture("/P /Marked BDC BT (text) Tj ET EMC");const baseline=await readFuseDirectory(f.fs, "/scratch"),failure=new Error("structure storage failed");
+  const spy=vi.spyOn(f.fs,"write").mockRejectedValue(failure);
+  await expect(collect(f.document)).rejects.toBe(failure);spy.mockRestore();expect(await readFuseDirectory(f.fs, "/scratch")).toEqual(baseline);await f.close();
 });
 it("yields to timers during staged structure-text reads",async()=>{
   const f=await fixture("/P /Marked BDC BT ("+"word ".repeat(2000)+") Tj ET EMC");const walk=f.document.structure({includeText:true});await walk.next();await walk.next();const item=(await walk.next()).value!;if(item.kind!=="text")throw new Error("missing text");
@@ -85,14 +86,14 @@ it("accounts for retained structure font storage and cleans up on admission fail
     dictSet(resources, "Font", cosDict({ F: cosDict({ Subtype: cosName("Type1"), BaseFont: cosName("Helvetica"), ToUnicode: cmap }) }));
   });
   try {
-    const before = await f.fs.readdir("/scratch");
+    const before = await readFuseDirectory(f.fs, "/scratch");
     const read = async () => {
-      for await (const item of walkRetainedStructure(f.document, { fs: f.fs.fuse!, directory: "/scratch" }, { includeText: true, maxDepth: 100, maxStagingBytes: 512, chunkBytes: 64 })) {
+      for await (const item of walkRetainedStructure(f.document, { fs: f.fs, directory: "/scratch" }, { includeText: true, maxDepth: 100, maxStagingBytes: 512, chunkBytes: 64 })) {
         if (item.kind === "text") for await (const chunk of item.contents()) expect(chunk.length).toBeLessThanOrEqual(64);
       }
     };
     await expect(read()).rejects.toMatchObject({ code: "E_LIMIT" });
-    expect(await f.fs.readdir("/scratch")).toEqual(before);
+    expect(await readFuseDirectory(f.fs, "/scratch")).toEqual(before);
     expect(await collect(f.document)).toContain('"á"');
   } finally { await f.close(); }
 });

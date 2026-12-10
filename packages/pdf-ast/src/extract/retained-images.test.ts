@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { anonymousFileSystem, trackAnonymousFiles } from "../../testing/fuse.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -26,11 +27,11 @@ async function fixture(content: string, amend?: (doc: PdfDocument) => void, back
     }
     dictSet(page.pageDict,"Resources",original.cos.allocateObject(resources));
   }
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const live = trackAnonymousFiles(fs.fuse!); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 64, cacheBytes: 128 });
-  const backing = new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal});
-  const document = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, ...(backed ? {valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Font","XObject","Properties"],storedDictionaryPaths:[["Resources","*"]]}} : {}) });
-  return { document, fs, source, image, live, async close() { await document.close(); await backing.close(); expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]); await source.close(); } };
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const live = trackAnonymousFiles(fs); await writeFuseFile(fs, "/input", original.save());
+  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 64, cacheBytes: 128 });
+  const backing = new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal:new AbortController().signal});
+  const document = await PdfRetainedDocument.open(source, { fs: fs, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128, ...(backed ? {valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Font","XObject","Properties"],storedDictionaryPaths:[["Resources","*"]]}} : {}) });
+  return { document, fs, source, image, live, async close() { await document.close(); await backing.close(); expect(live.size).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await source.close(); } };
 }
 
 it.each([false,true])("streams image occurrences and form cycles (backed resources=%s)", async backed => {
@@ -93,7 +94,7 @@ it("cleans suspended content and graphics-state staging on early return and canc
 
 it("propagates storage failure and cleans partially staged content", async () => {
   const f = await fixture("/I Do");
-  vi.spyOn(f.fs.fuse!, "createAnonymous").mockRejectedValueOnce(new Error("external quota"));
+  vi.spyOn(f.fs, "createAnonymous").mockRejectedValueOnce(new Error("external quota"));
   await expect(f.document.images().next()).rejects.toThrow("external quota"); await f.close();
 });
 
@@ -139,23 +140,23 @@ it("extracts unchanged native JPEG bytes from an encrypted document", async () =
   const handle = original.embedJpeg(jpeg);
   const name = page.ensureXObjectResource(handle.xobjectRef);
   page.setRawContentStream(`/${name} Do`);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  await fs.writeFile("/input", original.save({ encrypt: { revision: 3, userPassword: "secret" } }));
-  const source = await PdfFileSource.open(fs.fuse!, "/input");
-  const document = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { password: "secret", chunkBytes: 64 });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input", original.save({ encrypt: { revision: 3, userPassword: "secret" } }));
+  const source = await PdfFileSource.open(fs, "/input");
+  const document = await PdfRetainedDocument.open(source, { fs: fs, directory: "/scratch" }, { password: "secret", chunkBytes: 64 });
   let count = 0;
   for await (const image of document.images()) {
     const output: number[] = []; for await (const chunk of image.contents({ native: true })) { expect(chunk.buffer.byteLength).toBeLessThanOrEqual(64); output.push(...chunk); }
     expect(Uint8Array.from(output)).toEqual(new Uint8Array(jpeg)); count++;
   }
-  expect(count).toBe(1); await document.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(count).toBe(1); await document.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("admits content staging before writes and removes it when cancelled", async () => {
   const f = await fixture("/I Do"); const { walkRetainedImages } = await import("./retained-images.js");
-  const before = await f.fs.readdir("/scratch");
-  await expect(walkRetainedImages(f.document, { fs: f.fs.fuse!, directory: "/scratch" }, { maxDepth: 10, maxStagingBytes: 1 }).next()).rejects.toThrow("limit");
-  expect(await f.fs.readdir("/scratch")).toEqual(before);
+  const before = await readFuseDirectory(f.fs, "/scratch");
+  await expect(walkRetainedImages(f.document, { fs: f.fs, directory: "/scratch" }, { maxDepth: 10, maxStagingBytes: 1 }).next()).rejects.toThrow("limit");
+  expect(await readFuseDirectory(f.fs, "/scratch")).toEqual(before);
   const abort = new AbortController();
   const page = (await f.document.pages().next()).value!;
   vi.spyOn(f.document, "pages").mockImplementation(async function* () { yield page; });
@@ -163,8 +164,8 @@ it("admits content staging before writes and removes it when cancelled", async (
   vi.spyOn(page, "streamContents").mockImplementation(async function* () {
     try { yield bytes("q "); abort.abort(new Error("cancel content")); yield bytes("/I Do"); } finally { returned = true; }
   });
-  await expect(walkRetainedImages(f.document, { fs: f.fs.fuse!, directory: "/scratch" }, { maxDepth: 10, signal: abort.signal }).next()).rejects.toThrow("cancel content");
-  expect(returned).toBe(true); expect(await f.fs.readdir("/scratch")).toEqual(before); await f.close();
+  await expect(walkRetainedImages(f.document, { fs: f.fs, directory: "/scratch" }, { maxDepth: 10, signal: abort.signal }).next()).rejects.toThrow("cancel content");
+  expect(returned).toBe(true); expect(await readFuseDirectory(f.fs, "/scratch")).toEqual(before); await f.close();
 });
 it("exposes retained raw bytes for inline and XObject decoder recovery", async () => {
   const f = await fixture("/I Do BI /W 1 /H 1 /F /Unsupported ID abc EI");

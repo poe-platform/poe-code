@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosName } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -29,8 +30,8 @@ for (const retained of [false, true]) for (const deviceRgb of [false, true]) {
     }
     let width: number, data: Uint8Array;
     if (retained) {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", deviceRgb ? doc.save() : input);
-      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", deviceRgb ? doc.save() : input);
+      const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
       const document = await PdfRetainedDocument.open(source, storage);
       try {
         const page = (await document.pages().next()).value!;
@@ -39,7 +40,7 @@ for (const retained of [false, true]) for (const deviceRgb of [false, true]) {
         const chunks = []; for await (const chunk of image.pixels) chunks.push(chunk.slice());
         data = new Uint8Array(Buffer.concat(chunks));
       } finally { await document.close(); await source.close(); }
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } else {
       const image = doc.getPage(0).renderToBitmap({ scale: 60 / 72 });
       width = image.width; data = image.data;

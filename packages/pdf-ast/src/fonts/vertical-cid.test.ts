@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
@@ -35,10 +36,10 @@ it.each(["Identity-V", "Identity-H", "embedded-V"])("places %s with CID vertical
     expect(glyphs[0]!.bbox[3]).toBeCloseTo(250.18);
     expect(glyphs[3]!.bbox[3]).toBeCloseTo(216.68);
   }
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-  const index = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+  const index = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
   const retained = await PdfRetainedDocument.open(source, index);
-  const storage = new PagedStorage({fs:fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2);
+  const storage = new PagedStorage({fs:fs, cwd: "/scratch", env: {}, signal: new AbortController().signal}, 2);
   try {
     const retainedPage = (await retained.pages().next()).value!, actual = [];
     for await (const event of retainedPage.evaluateSteps(index, {pathStorage: storage})) {
@@ -48,7 +49,7 @@ it.each(["Identity-V", "Identity-H", "embedded-V"])("places %s with CID vertical
       .toEqual(glyphs.map(({unicode, matrix, bbox, advanceWidth, vertical}) => ({unicode, matrix, bbox, advanceWidth, vertical})));
   } finally {
     await storage.close(); await retained.close(); await source.close();
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });
 

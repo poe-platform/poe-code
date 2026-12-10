@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
@@ -38,10 +39,10 @@ for (const [fontName, undefinedCodes, defined] of [
         expect(page.extractText().replaceAll(" ", "").replaceAll("\n", "").trim()).toBe(expected);
         for (const index of [1, 2, 3, 5]) expect(display.glyphs[index]!.outline?.segments ?? []).toEqual([]);
       }
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
-      const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal });
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+      const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+      const backing = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal });
       const retained = await PdfRetainedDocument.open(source, storage);
       try {
         const retainedPage = (await retained.pages().next()).value!;
@@ -68,7 +69,7 @@ for (const [fontName, undefinedCodes, defined] of [
       } finally {
         await retained.close(); await backing.close(); await source.close();
       }
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     });
   }
 }

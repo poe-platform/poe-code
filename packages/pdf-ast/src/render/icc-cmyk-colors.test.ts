@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -29,8 +30,8 @@ for (const retained of [false, true]) for (const deviceCmyk of [false, true]) {
     }
     let width: number, data: Uint8Array;
     if (retained) {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", deviceCmyk ? doc.save() : input);
-      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", deviceCmyk ? doc.save() : input);
+      const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
       const document = await PdfRetainedDocument.open(source, storage);
       try {
         const page = (await document.pages().next()).value!;
@@ -39,7 +40,7 @@ for (const retained of [false, true]) for (const deviceCmyk of [false, true]) {
         const chunks = []; for await (const chunk of image.pixels) chunks.push(chunk.slice());
         data = new Uint8Array(Buffer.concat(chunks));
       } finally { await document.close(); await source.close(); }
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } else {
       const image = doc.getPage(0).renderToBitmap({ scale: 1100 / 792 });
       width = image.width; data = image.data;
@@ -77,8 +78,8 @@ for (const retained of [false, true]) for (const shading of [false, true]) {
     page.setRawContentStream(shading ? "/Sh sh" : "/Profile cs .2 .7 .9 .1 scn 0 0 10 10 re f");
     let data: Uint8Array;
     if (retained) {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+      const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
       const document = await PdfRetainedDocument.open(source, storage);
       try {
         const page = (await document.pages().next()).value!;
@@ -86,7 +87,7 @@ for (const retained of [false, true]) for (const shading of [false, true]) {
         const chunks = []; for await (const chunk of image.pixels) chunks.push(chunk.slice());
         data = new Uint8Array(Buffer.concat(chunks));
       } finally { await document.close(); await source.close(); }
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } else data = page.renderToBitmap({ scale: 1 }).data;
     // LittleCMS perceptual CMYK to sRGB, also checked independently at the transform layer.
     [185, 97, 51].forEach((channel, i) => expect(Math.abs(data[i]! - channel)).toBeLessThanOrEqual(2));

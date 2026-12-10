@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { cosArray, cosNumber, dictSet } from '../ast.js';
 import { PdfDocument } from '../document.js';
 import { PdfRawTextIndex } from './raw-text-index.js';
@@ -20,8 +21,8 @@ it.each([1, 2])('uses physical Type3 size when nominal size is multiplied by %s'
     const words = extracted.blocks.flatMap(b => b.lines.flatMap(l => l.words));
     expect(words.map(w => Math.round(w.fontSize! * 1.5))).toEqual([20, 20]);
     if (mode === 'layout') expect(formatExtractedPageText(extracted, { mode })).toBe('A\n\n\n\n\nA');
-    const fs = createMemoryFileSystem(); await fs.mkdir('/scratch');
-    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: '/scratch' }, { mode, retainFontNames: true });
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, '/scratch');
+    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs, directory: '/scratch' }, { mode, retainFontNames: true });
     try {
       const sizes: number[] = [];
       for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) {
@@ -34,6 +35,6 @@ it.each([1, 2])('uses physical Type3 size when nominal size is multiplied by %s'
         expect(text).toBe('A\n\n\n\n\nA');
       }
     } finally { await index.close(); }
-    expect(await fs.readdir('/scratch')).toEqual([]);
+    expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);
   }
 });

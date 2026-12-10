@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { extractPageFromDisplayList, formatExtractedPageText } from "./text.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
@@ -12,8 +13,8 @@ for (const control of ["", "-kern300", "-kern300-single", "-kern100", "-duplicat
     const display = PdfDocument.load(source).getPage(0).getDisplayList();
     const page = extractPageFromDisplayList(display, { mode });
     const buffered = mode === "bbox" ? page.blocks.flatMap(b => b.lines.map(l => l.text)).join("\n") : formatExtractedPageText(page, { mode });
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode });
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+    const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs, directory: "/scratch" }, { mode });
     try {
       let retained = "";
       for await (const block of index.blocks()) for await (const line of block.lines()) {
@@ -26,6 +27,6 @@ for (const control of ["", "-kern300", "-kern300-single", "-kern100", "-duplicat
         expect(output.split(phrase)).toHaveLength(absent ? 1 : 2);
       }
     } finally { await index.close(); }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }

@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
 import { extractPageFromDisplayList } from "./text.js";
@@ -31,8 +32,8 @@ it("keeps visually ordered fragments together when joining justified RTL text", 
 async function check(glyphs: PdfPlacedGlyph[], expected: string[]): Promise<void> {
   const display: PdfDisplayList = { pageIndex: 0, width: 400, height: 200, rotation: 0, glyphs, paths: [], images: [], operations: [], annotations: [] };
   expect(extractPageFromDisplayList(display, { mode: "logical" }).blocks.flatMap(block => block.lines.map(line => line.text))).toEqual(expected);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const index = await PdfRawTextIndex.create(glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode: "logical" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const index = await PdfRawTextIndex.create(glyphs, { fs: fs, directory: "/scratch" }, { mode: "logical" });
   try {
     const lines: string[] = [];
     for await (const block of index.blocks()) for await (const line of block.lines()) {
@@ -45,5 +46,5 @@ async function check(glyphs: PdfPlacedGlyph[], expected: string[]): Promise<void
     }
     expect(lines).toEqual(expected);
   } finally { await index.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 }

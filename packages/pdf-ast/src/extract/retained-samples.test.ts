@@ -1,12 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {rangeFileSystem} from '../../testing/fuse.js';
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "../source.js";
 import { decodeRetainedSampleRows } from "./retained-samples.js";
 
 async function fixture(bytes: number[]) {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/input", new Uint8Array(bytes));
-  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 3, cacheBytes: 3 });
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input", new Uint8Array(bytes));
+  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 3, cacheBytes: 3 });
   return source;
 }
 async function collect(input: AsyncIterable<Uint8Array>) { const rows = []; for await (const row of input) rows.push([...row]); return rows; }
@@ -117,8 +118,8 @@ it("shares calibrated and tint color conversion with the buffered decoder", asyn
 });
 
 it("reads narrow sample rows in blocks instead of revalidating each row", async () => {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/input", new Uint8Array(300).fill(17));
-  const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 64 });
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/input", new Uint8Array(300).fill(17));
+  const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 64 });
   const read = vi.spyOn(source, "read");
   try {
     const rows = await collect(decodeRetainedSampleRows(source, 1, 100, 8, { colorSpace: "rgb", components: 3 }));

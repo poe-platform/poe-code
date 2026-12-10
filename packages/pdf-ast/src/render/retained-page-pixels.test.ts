@@ -1,7 +1,8 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { anonymousFileSystem } from "../../testing/fuse.js";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { cosArray, cosDict, cosName, cosNumber, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
@@ -15,10 +16,10 @@ async function fixture(rotation = 0) {
   dictSet(page.pageDict, "MediaBox", cosArray([-5, -7, 32, 22].map(value => cosNumber(value))));
   dictSet(page.pageDict, "CropBox", cosArray([0, 0, 28, 18].map(value => cosNumber(value)))); dictSet(page.pageDict, "Rotate", cosNumber(rotation));
   page.drawText("Test", { x: 1, y: 9, size: 8 }); page.drawRect({ x: 5, y: 2, width: 7, height: 9, fill: { r: 0.2, g: 0.6, b: 0.9 } });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" };
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
+  const source = await PdfFileSource.open(fs, "/input"), storage = { fs: fs, directory: "/scratch" };
   const document = await PdfRetainedDocument.open(source, storage); const retained = (await document.pages().next()).value!;
-  return { page, retained, storage, async close() { await document.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
+  return { page, retained, storage, async close() { await document.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); } };
 }
 for (const backed of [false, true]) for (const rotation of [0, 90, 180, 270]) for (const options of [{ scale: 0.7 }, { dpiX: 90, dpiY: 47, useCropBox: true }, { scale: 1, cropRect: { x: 3, y: 2, width: 13, height: 11 }, transparent: true }] satisfies RenderToPngOptions[]) {
   it(`streams exact retained pixels across tile edges: backed=${backed}, rotation=${rotation}, ${JSON.stringify(options)}`, async () => {
@@ -38,16 +39,16 @@ it("preserves deferred background blending when replaying stored page paints", a
   dictSet(page.pageDict, "Resources", cosDict({ ExtGState: cosDict({ Blend: cosDict({ BM: cosName("Difference"), ca: cosNumber(0.5) }) }) }));
   page.setRawContentStream(new TextEncoder().encode("2 2 20 20 re W n /Blend gs 1 0 0 rg 0 0 18 18 re f 0 0 1 rg 6 6 18 18 re f"));
   const expected = renderDisplayListToBitmap(page.evaluateDisplayList(), { scale: 1 });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
   const document = await PdfRetainedDocument.open(source, storage), retained = (await document.pages().next()).value!;
-  const imageStorage = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+  const imageStorage = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
   try {
     const image = await renderRetainedPagePixels(retained, storage, { scale: 1, tileSize: 8, imageStorage });
     const chunks = []; for await (const chunk of image.pixels) chunks.push(chunk);
     expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.data);
   } finally { await imageStorage.close(); await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 it.each([false, true])("cleans staged pixels when the consumer returns and preserves cancellation identity (backed=%s)", async backed => {
   const f = await fixture(); const before = await readFuseDirectory(f.storage.fs,"/scratch");
@@ -112,10 +113,10 @@ it("reduces a retained image once across page tiles", async () => {
   const doc = PdfDocument.create(), page = doc.addPage([16, 16]);
   const rgb = Uint8Array.from({ length: 80 * 80 * 3 }, (_, i) => i % 251);
   page.drawImage(doc.embedRgbImage(80, 80, rgb), { x: 0, y: 0, width: 16, height: 16 });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
   const document = await PdfRetainedDocument.open(source, storage), retained = (await document.pages().next()).value!;
-  const imageStorage = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+  const imageStorage = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
   const allocate = vi.spyOn(imageStorage, "allocate");
   try {
     const image = await renderRetainedPagePixels(retained, storage, { scale: 1, tileSize: 8, imageStorage });
@@ -123,7 +124,7 @@ it("reduces a retained image once across page tiles", async () => {
     expect(new Uint8Array(Buffer.concat(chunks))).toEqual(renderDisplayListToBitmap(page.evaluateDisplayList(), { scale: 1 }).data);
     for (const size of [40 * 40 * 4, 20 * 20 * 4]) expect(allocate.mock.calls.filter(([length]) => length === size)).toHaveLength(1);
   } finally { await imageStorage.close(); await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([false, true])("awaits cancelled evaluation cleanup before rejecting (backed=%s)", async backed => {

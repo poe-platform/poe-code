@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosStream, dictGet, dictSet } from "../index.js";
 import { normalizeContentBytes, normalizeContentChunks } from "./normalize.js";
 
@@ -10,23 +11,23 @@ const normalized = "q\nBI /W 3 /H 1 /BPC 8 /CS /G ID \r\n\r EI\nQ";
 it("preserves inline-image bytes while normalizing content line endings", async () => {
   const bytes = encode(content);
   expect(normalizeContentBytes(bytes)).toEqual(encode(normalized));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   async function* input() { for (const byte of bytes) yield Uint8Array.of(byte); }
   const chunks = [];
-  for await (const chunk of normalizeContentChunks(input(), { fs: fs.fuse!, directory: "/scratch" })) chunks.push(chunk);
+  for await (const chunk of normalizeContentChunks(input(), { fs: fs, directory: "/scratch" })) chunks.push(chunk);
   expect(new Uint8Array(Buffer.concat(chunks))).toEqual(encode(normalized));
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   expect(bytes).toEqual(encode(content));
 });
 
 it("normalizes CRLF spanning retained read chunks", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const bytes = encode(" ".repeat(16383) + "\r\nq\rQ");
   async function* input() { yield bytes; }
   const chunks = [];
-  for await (const chunk of normalizeContentChunks(input(), { fs: fs.fuse!, directory: "/scratch" })) chunks.push(chunk);
+  for await (const chunk of normalizeContentChunks(input(), { fs: fs, directory: "/scratch" })) chunks.push(chunk);
   expect(new Uint8Array(Buffer.concat(chunks))).toEqual(encode(" ".repeat(16383) + "\nq\nQ"));
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const linearize of [false, true]) it(`normalizes compressed content arrays without changing binary streams or the source (linearize=${linearize})`, () => {

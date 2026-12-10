@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {readFileSync} from "node:fs";
 import {expect,it} from "vitest";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {PdfFileSource} from "../source.js";
 import {Jbig2Image} from "../vendor/pdfjs-image-decoders.mjs";
@@ -27,12 +28,12 @@ it.each([false,true].flatMap(mmr=>[0,1,2,3].flatMap(template=>[false,true].flatM
  "backs halftone pixels mmr=$mmr template=$template clipped=$clipped fill=$fill",async ({mmr,template,clipped,fill})=>{
  const bytes=halftone(mmr,template,clipped,fill),expected=new Jbig2Image().parseChunks([{data:bytes,start:0,end:bytes.length}])!;
  expect(expected.some(byte=>byte!==0)).toBe(true);expect(expected.some(byte=>byte!==255)).toBe(true);
- const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);
- const source=await PdfFileSource.open(fs.fuse!,"/input"),storage=new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",bytes);
+ const source=await PdfFileSource.open(fs,"/input"),storage=new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{const image=await PdfRetainedJbig2.open(source,20,20,{bitmapStorage:storage,maxWorkingBytes:262144});
   try{let y=0;for await(const row of image.rows()){
    for(let x=0;x<20;x++)expect(row[x*4]).toBe(expected[y*3+(x>>3)]!>>(7-(x&7))&1?0:255);
    y++;
   }expect(y).toBe(20);}finally{image.close();}
- }finally{await storage.close();await source.close();expect(await fs.readdir("/scratch")).toEqual([]);}
+ }finally{await storage.close();await source.close();expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);}
 });

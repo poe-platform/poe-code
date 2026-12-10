@@ -1,9 +1,10 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { PdfRetainedDecodedImage } from "../extract/retained-decoded-image.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { renderOperationStreamWindow, renderDisplayListToBitmap } from "../render/raster.js";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -30,16 +31,16 @@ async function fixture(hideAnnotations = false, backed?: "inline" | "indirect") 
   }), Uint8Array.of(255, 0, 0))) }));
   if(backed==="indirect")dictSet(page.pageDict,"Annots",original.cos.allocateObject(dictGet(page.pageDict,"Annots")!));
   const expected = page.evaluateDisplayList({ hideAnnotations });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
   const readFile = vi.fn(async () => { throw new Error("whole reads forbidden"); });
   const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
     if (key === "readFile") return readFile; const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
   } });
-  const source = await PdfFileSource.open(guarded.fuse!, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const storage = { fs:guarded.fuse!, directory: "/scratch" }; const backing=backed?new PagedStorage({fs:fs.fuse!,cwd:"/scratch",env:{},signal:new AbortController().signal},2):undefined;
+  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const storage = { fs:guarded, directory: "/scratch" }; const backing=backed?new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2):undefined;
   const document = await PdfRetainedDocument.open(source, storage, backing?{valueArrays:{dictionaryStorage:backing,storedDictionaryKeys:["Font"],arrayStorage:backing,storedArrayKeys:["Annots"]}}:{});
   const retained = (await document.pages().next()).value!;
-  return { expected, document, retained, storage, readFile, async close() { await document.close(); await source.close(); await backing?.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
+  return { expected, document, retained, storage, readFile, async close() { await document.close(); await source.close(); await backing?.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); } };
 }
 it.each([false, true])("evaluates complete retained pages with appearance resources and widget text (hide=%s)", async hideAnnotations => {
   const f = await fixture(hideAnnotations); const operations = [];

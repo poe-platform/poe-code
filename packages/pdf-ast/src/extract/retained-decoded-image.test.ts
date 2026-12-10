@@ -1,8 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { anonymousFileSystem } from "../../testing/fuse.js";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet, type PdfCosDict } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -18,9 +19,9 @@ async function open(bytes: Uint8Array, entries: PdfCosDict, amend?: (doc: PdfDoc
   const resources = cosDict({ XObject: cosDict({ I: ref }) }); dictSet(page.pageDict, "Resources", resources);
   dictSet(page.pageDict, "Contents", original.cos.allocateObject(cosStream(new TextEncoder().encode("/I Do"))));
   const expected = compare ? decodeXObjectImageToRgba(original.cos, stream, resources) : { width: 0, height: 0, rgba: new Uint8Array() };
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save(password ? { encrypt: { revision: 3, userPassword: password } } : undefined)); const storage = { fs: fs.fuse!, directory: "/scratch" };
-  const source = await PdfFileSource.open(fs.fuse!, "/input"); const document = await PdfRetainedDocument.open(source, storage, { password }); const images = document.images(); const image = (await images.next()).value!;
-  return { image, document, storage, expected, async close() { await images.return(); await document.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save(password ? { encrypt: { revision: 3, userPassword: password } } : undefined)); const storage = { fs: fs, directory: "/scratch" };
+  const source = await PdfFileSource.open(fs, "/input"); const document = await PdfRetainedDocument.open(source, storage, { password }); const images = document.images(); const image = (await images.next()).value!;
+  return { image, document, storage, expected, async close() { await images.return(); await document.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); } };
 }
 async function collect(input: AsyncIterable<Uint8Array>) { const result: number[] = []; for await (const row of input) result.push(...row); return new Uint8Array(result); }
 it.each([

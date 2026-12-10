@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { CFFCompiler, CFFParser, Stream, Type1Font, Type1Parser } from "../vendor/pdfjs-fonts.mjs";
 import { expect, it, vi } from "vitest";
 import {
@@ -170,15 +171,15 @@ for (const [glyphName, unicode] of [
     );
     expect(vertices).toEqual(new Set(["10,10", "70,10", "40,80"]));
     expect(segments.filter((segment) => segment.kind === "cubic")).toHaveLength(0);
-    const { createMemoryFileSystem } = await import("@poe-code/safe-fs"),
+    const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs"),
       { PdfFileSource } = await import("../source.js"),
       { PdfRetainedDocument } = await import("../retained-document.js"),
       { readStoredPath } = await import("../content/stored-path.js");
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/input", doc.save());
-    const source = await PdfFileSource.open(fs.fuse!, "/input"),
-      index = { fs: fs.fuse!, directory: "/scratch" },
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input", doc.save());
+    const source = await PdfFileSource.open(fs, "/input"),
+      index = { fs: fs, directory: "/scratch" },
       retained = await PdfRetainedDocument.open(source, index);
     const data = new Uint8Array(2 * 1024 * 1024);
     let end = 0;
@@ -221,7 +222,7 @@ for (const [glyphName, unicode] of [
       await retained.close();
       await source.close();
     }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }
 

@@ -1,7 +1,8 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import {rangeFileSystem,anonymousFileSystem,trackAnonymousFiles} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { dictGet, type PdfXRefEntry } from "../ast.js";
 import { PdfError } from "../errors.js";
 import { PdfDocument } from "../document.js";
@@ -14,18 +15,18 @@ import { decodeStreamObject } from "./filters.js";
 
 const encode = (s: string) => new TextEncoder().encode(s);
 async function fixture(text: string, entries: PdfXRefEntry[], options = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch"); await fs.writeFile("/input", encode(text));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", encode(text));
   const readFile = vi.fn(async () => { throw new Error("whole read forbidden"); });
   const bytes = encode(text);
   const scratch = new Uint8Array(7);
   const input = rangeFileSystem(()=>(bytes.length),async (offset: number, length: number) => { const part = bytes.subarray(offset, offset + length); scratch.set(part); return scratch.subarray(0, part.length); },async () => {});
   const source = await PdfFileSource.open(input, "/input", { chunkBytes: 7, cacheBytes: 14 });
-  const live = trackAnonymousFiles(fs.fuse!);
-  const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const live = trackAnonymousFiles(fs);
+  const storage = { fs: fs, directory: "/scratch" };
   const index = await PdfObjectIndex.build(entries, storage, { chunkBytes: 32, cacheBytes: 32, runEntries: 2 });
   const reader = new PdfObjectReader(source, index, storage, { chunkBytes: 16, cacheBytes: 32, ...options });
-  return { fs:fs.fuse!, live, source, index, reader, readFile, async close() { await reader.close(); await index.close(); await source.close(); expect(live.size).toBe(0); expect(await fs.readdir("/scratch")).toEqual([]); } };
+  return { fs:fs, live, source, index, reader, readFile, async close() { await reader.close(); await index.close(); await source.close(); expect(live.size).toBe(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); } };
 }
 const plain = (objectNumber: number, offset = 0): PdfXRefEntry => ({ objectNumber, type: "uncompressed", offset });
 const compressed = (objectNumber: number, indexInStream: number): PdfXRefEntry => ({ objectNumber, type: "compressed", objectStreamNumber: 10, indexInStream });
@@ -93,8 +94,8 @@ describe("range-backed PDF object reader", () => {
   });
 
   it.each(["catalog", "trailer"])("preserves caller backing failures during %s bootstrap recovery", async location => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
     const objects = [
       `1 0 obj << /Type /Catalog /Pages 2 0 R ${location === "catalog" ? "/Widths [500]" : ""} >> endobj\n`,
       "2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\n"
@@ -103,8 +104,8 @@ describe("range-backed PDF object reader", () => {
     const offsets = objects.map(object => { const offset = text.length; text += object; return offset; });
     const xref = text.length;
     text += `xref\n0 3\n0000000000 65535 f \n${offsets.map(offset => `${String(offset).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 3 /Root 1 0 R ${location === "trailer" ? "/Widths [500]" : ""} >>\nstartxref\n${xref}\n%%EOF`;
-    await fs.writeFile("/input", encode(text));
-    const source = await PdfFileSource.open(fs.fuse!, "/input");
+    await writeFuseFile(fs, "/input", encode(text));
+    const source = await PdfFileSource.open(fs, "/input");
     const failure = new PdfError("E_PARSE", "caller metadata backing unavailable");
     let failed = false, end = 0;
     const bytes = new Uint8Array(4096);
@@ -121,13 +122,13 @@ describe("range-backed PDF object reader", () => {
     try {
       let opened: Awaited<ReturnType<typeof openPdfObjectReader>> | undefined;
       try {
-        await expect(openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, options).then(value => { opened = value; })).rejects.toBe(failure);
+        await expect(openPdfObjectReader(source, { fs: fs, directory: "/scratch" }, options).then(value => { opened = value; })).rejects.toBe(failure);
       } finally { await opened?.close(); }
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
       // A separate caller retry can succeed; recovery must not retry a failed capability itself.
-      opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, options);
+      opened = await openPdfObjectReader(source, { fs: fs, directory: "/scratch" }, options);
       await opened.close();
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } finally { await source.close(); }
   });
 
@@ -166,9 +167,9 @@ describe("range-backed PDF object reader", () => {
     const doc = PdfDocument.create(); doc.addPage().drawText("lazy objects", { x: 20, y: 30 });
     const bytes = doc.save({ objectStreams: "generate" });
     const expected = PdfDocument.load(bytes).cos;
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-    const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 31, cacheBytes: 62 });
-    const storage = { fs: fs.fuse!, directory: "/scratch" };
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+    const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 31, cacheBytes: 62 });
+    const storage = { fs: fs, directory: "/scratch" };
     const xref = await openPdfCrossReference(source, storage);
     const reader = new PdfObjectReader(source, xref.index, storage);
     const root = await reader.get(xref.rootRef.objectNumber);
@@ -178,7 +179,7 @@ describe("range-backed PDF object reader", () => {
       if (entry.type === "compressed") expect((await reader.get(entry.objectNumber))?.objectNumber).toBe(entry.objectNumber);
     }
     await reader.close(); await xref.index.close(); await source.close();
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 
   it.each([
@@ -430,9 +431,9 @@ describe("range-backed PDF object reader", () => {
     const doc = PdfDocument.create(); doc.addPage().drawText("retained encrypted document", { x: 20, y: 30 });
     const bytes = doc.save({ objectStreams: "generate", encrypt: { userPassword: "secret", revision } });
     const expected = PdfDocument.load(bytes, { password: "secret" }).cos;
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-    const source = await PdfFileSource.open(fs.fuse!, "/input", { chunkBytes: 31, cacheBytes: 62 });
-    const opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { password: "secret", chunkBytes: 31, cacheBytes: 62 });
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+    const source = await PdfFileSource.open(fs, "/input", { chunkBytes: 31, cacheBytes: 62 });
+    const opened = await openPdfObjectReader(source, { fs: fs, directory: "/scratch" }, { password: "secret", chunkBytes: 31, cacheBytes: 62 });
     expect(opened.encryption?.revision).toBe(revision);
     for (const object of expected.objects.values()) {
       if (object.value.kind !== "stream") continue;
@@ -443,7 +444,7 @@ describe("range-backed PDF object reader", () => {
     const info = await opened.reader.get(opened.crossReference.infoRef!.objectNumber);
     expect(info?.value).toMatchObject({ kind: "dict" });
     if (info?.value.kind === "dict") expect(dictGet(info.value, "Producer")).toMatchObject({ bytes: new TextEncoder().encode("@poe-code/pdf-ast") });
-    await opened.close(); expect(await fs.readdir("/scratch")).toEqual([]);
+    await opened.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     expect((await source.read(0, 1))[0]).toBe(37); await source.close();
   });
 
@@ -453,9 +454,9 @@ describe("range-backed PDF object reader", () => {
   ])("matches buffered decryption of independent fixture %s", async (file, password) => {
     const bytes = new Uint8Array(readFileSync(new URL(`../fixtures/${file}`, import.meta.url)));
     const expected = PdfDocument.load(bytes, { password }).cos;
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-    const source = await PdfFileSource.open(fs.fuse!, "/input");
-    const opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { password });
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+    const source = await PdfFileSource.open(fs, "/input");
+    const opened = await openPdfObjectReader(source, { fs: fs, directory: "/scratch" }, { password });
     for await (const entry of opened.crossReference.index.entries()) {
       if (entry.type === "free") continue;
       const object = expected.objects.get(entry.objectNumber);
@@ -464,35 +465,35 @@ describe("range-backed PDF object reader", () => {
       for await (const chunk of opened.reader.decodeStream(entry.objectNumber, entry.generationNumber ?? 0)) for (const byte of chunk) actual.push(byte);
       expect(new Uint8Array(actual)).toEqual(decodeStreamObject(object.value, Infinity, node => expected.resolve(node)));
     }
-    await opened.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]);
+    await opened.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 
   it("removes the owned index on authentication failure", async () => {
     const doc = PdfDocument.create(); doc.addPage();
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    await fs.writeFile("/input", doc.save({ encrypt: { userPassword: "secret", revision: 3 } }));
-    const source = await PdfFileSource.open(fs.fuse!, "/input");
-    await expect(openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { password: "wrong" })).rejects.toThrow();
-    expect(await fs.readdir("/scratch")).toEqual([]); await source.close();
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input", doc.save({ encrypt: { userPassword: "secret", revision: 3 } }));
+    const source = await PdfFileSource.open(fs, "/input");
+    await expect(openPdfObjectReader(source, { fs: fs, directory: "/scratch" }, { password: "wrong" })).rejects.toThrow();
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await source.close();
   });
 
   it("finishes accepted reads before closing its owned index", async () => {
     const doc = PdfDocument.create(); doc.addPage();
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-    const source = await PdfFileSource.open(fs.fuse!, "/input");
-    const opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" });
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+    const source = await PdfFileSource.open(fs, "/input");
+    const opened = await openPdfObjectReader(source, { fs: fs, directory: "/scratch" });
     const pending = opened.reader.get(opened.crossReference.rootRef.objectNumber);
     const closing = opened.close();
     expect((await pending)?.value).toMatchObject({ kind: "dict" });
-    await closing; expect(await fs.readdir("/scratch")).toEqual([]); await source.close();
+    await closing; expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await source.close();
   });
 
   it("cleans discovered indexes when reader configuration is invalid", async () => {
     const doc = PdfDocument.create(); doc.addPage();
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-    const source = await PdfFileSource.open(fs.fuse!, "/input");
-    await expect(openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { objectStreamCacheEntries: 0 })).rejects.toThrow();
-    expect(await fs.readdir("/scratch")).toEqual([]); await source.close();
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+    const source = await PdfFileSource.open(fs, "/input");
+    await expect(openPdfObjectReader(source, { fs: fs, directory: "/scratch" }, { objectStreamCacheEntries: 0 })).rejects.toThrow();
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await source.close();
   });
 
 });
@@ -500,15 +501,15 @@ describe("range-backed PDF object reader", () => {
 it("repairs an intact xref whose trailer root resolves to an Info dictionary", async () => {
   const bytes = new Uint8Array(readFileSync(new URL("../fixtures/pdfjs-issue9418.pdf", import.meta.url)));
   const expected = PdfDocument.load(bytes).cos.rootRef;
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/input");
-  const opened = await openPdfObjectReader(source, { fs: fs.fuse!, directory: "/scratch" }, { recovery: "repair" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input");
+  const opened = await openPdfObjectReader(source, { fs: fs, directory: "/scratch" }, { recovery: "repair" });
   try {
     expect(opened.crossReference.rootRef.objectNumber).toBe(expected.objectNumber);
     const root = await opened.reader.get(expected.objectNumber, expected.generationNumber);
     expect(root?.value.kind === "dict" && dictGet(root.value, "Pages")?.kind).toBe("ref");
   } finally { await opened.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 

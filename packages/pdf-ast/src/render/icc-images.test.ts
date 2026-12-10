@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -26,8 +27,8 @@ for (const bits of [4, 8, 16]) for (const indexed of [false, true]) for (const m
     const expected = mode === "icc" ? [221, 154, 34] : [204, 153, 51];
     const buffered = page.renderToBitmap({ scale: 1 }).data;
     expected.forEach((value, index) => expect(Math.abs(buffered[index]! - value)).toBeLessThanOrEqual(1));
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
-    const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
+    const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
     const retained = await PdfRetainedDocument.open(source, storage);
     try {
       const page = (await retained.pages().next()).value!;
@@ -35,6 +36,6 @@ for (const bits of [4, 8, 16]) for (const indexed of [false, true]) for (const m
       const chunks = []; for await (const chunk of image.pixels) chunks.push(chunk.slice());
       expect(new Uint8Array(Buffer.concat(chunks))).toEqual(buffered);
     } finally { await retained.close(); await source.close(); }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }

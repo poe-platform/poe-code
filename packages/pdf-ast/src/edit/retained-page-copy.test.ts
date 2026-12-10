@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -35,24 +36,24 @@ for (const inherited of [false, true]) for (const encrypted of [false, true]) fo
       if (metadata[name]) dictSet(info, key, cosString(metadata[name]!));
     }
     expected.copyPagesFrom(sourceDocument, [index]);
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-    const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" };
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+    const source = await PdfFileSource.open(fs, "/input"), storage = { fs: fs, directory: "/scratch" };
     const retained = await PdfRetainedDocument.open(source, storage, { password: "reader" });
     try {
       const chunks = []; for await (const bytes of copyRetainedPageChunks(retained, index, storage)) chunks.push(bytes);
       expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save());
     } finally { await retained.close(); await source.close(); }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }
 
 for (const failure of ["cancel", "limit", "return"] as const) {
   it(`cleans page-copy backing after ${failure}`, async () => {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input(false, false));
-    const source = await PdfFileSource.open(fs.fuse!, "/input"), storage = { fs: fs.fuse!, directory: "/scratch" };
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", input(false, false));
+    const source = await PdfFileSource.open(fs, "/input"), storage = { fs: fs, directory: "/scratch" };
     const retained = await PdfRetainedDocument.open(source, storage);
     const controller = new AbortController(), reason = new Error("cancel page copy");
-    const before = await fs.readdir("/scratch");
+    const before = await readFuseDirectory(fs, "/scratch");
     const iterator = copyRetainedPageChunks(retained, 0, storage, { signal: controller.signal, chunkBytes: 32,
       ...(failure === "limit" ? { maxOutputBytes: 16 } : {}) });
     try {
@@ -62,9 +63,9 @@ for (const failure of ["cancel", "limit", "return"] as const) {
         if (failure === "cancel") { controller.abort(reason); await expect(iterator.next()).rejects.toBe(reason); }
         else await iterator.return();
       }
-      expect(await fs.readdir("/scratch")).toEqual(before);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual(before);
     } finally { await iterator.return(); await retained.close(); await source.close(); }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }
 
@@ -73,20 +74,20 @@ for (const indices of [[0, 1], [1, 0], [0, 0, 1], []]) it(`copies streamed page 
   const metadata = sourceDocument.getMetadata(), info = expected.cos.resolveDict(expected.cos.infoRef)!;
   for (const [key, name] of [["Title", "title"], ["Author", "author"], ["Subject", "subject"], ["Keywords", "keywords"], ["Creator", "creator"], ["Producer", "producer"]] as const) if (metadata[name]) dictSet(info, key, cosString(metadata[name]!));
   expected.copyPagesFrom(sourceDocument, indices);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), retained = await PdfRetainedDocument.open(source, storage, { password: "reader" });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), retained = await PdfRetainedDocument.open(source, storage, { password: "reader" });
   async function* selection() { yield* indices; }
   try {
     const chunks = []; for await (const bytes of copyRetainedPagesChunks(retained, selection(), storage)) chunks.push(bytes);
     expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save());
   } finally { await retained.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const mode of ["limit", "cancel", "source-failure", "invalid", "missing"] as const) it(`retires page selections and all backing after ${mode}`, async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input(false, false));
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), retained = await PdfRetainedDocument.open(source, storage);
-  const before = await fs.readdir("/scratch"), controller = new AbortController(), reason = new Error("selection failed"); let closed = false, produced = 0;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", input(false, false));
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), retained = await PdfRetainedDocument.open(source, storage);
+  const before = await readFuseDirectory(fs, "/scratch"), controller = new AbortController(), reason = new Error("selection failed"); let closed = false, produced = 0;
   async function* selection() {
     try {
       for (let i = 0; i < 10000; i++) {
@@ -99,14 +100,14 @@ for (const mode of ["limit", "cancel", "source-failure", "invalid", "missing"] a
   const timer = mode === "cancel" ? setTimeout(() => controller.abort(reason), 0) : undefined;
   try {
     await expect((async () => { for await (const ignored of copyRetainedPagesChunks(retained, selection(), storage, { signal: controller.signal, ...(mode === "limit" ? { maxPages: 2 } : {}) })) void ignored; })()).rejects.toThrow();
-    expect(closed).toBe(true); expect(produced).toBeLessThan(10000); expect(await fs.readdir("/scratch")).toEqual(before);
+    expect(closed).toBe(true); expect(produced).toBeLessThan(10000); expect(await readFuseDirectory(fs, "/scratch")).toEqual(before);
   } finally { clearTimeout(timer); await retained.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("copies a generated repeated selection without collecting input pages or output bytes", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input(false, false));
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), retained = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", input(false, false));
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), retained = await PdfRetainedDocument.open(source, storage);
   let produced = 0, total = 0, chunks = 0;
   async function* selection() { for (let i = 0; i < 1024; i++) { produced++; yield i % 2; } }
   try {
@@ -115,7 +116,7 @@ it("copies a generated repeated selection without collecting input pages or outp
     }
     expect(produced).toBe(1024); expect(total).toBeGreaterThan(100000); expect(chunks).toBeGreaterThan(1024);
   } finally { await retained.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("copies sequential retained documents and releases each before requesting the next", async () => {
@@ -129,26 +130,26 @@ it("copies sequential retained documents and releases each before requesting the
     }
     expected.copyPagesFrom(source, selections[i]!);
   }
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }; let live = 0, closed = 0;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" }; let live = 0, closed = 0;
   async function* documents() {
     for (let i = 0; i < inputs.length; i++) {
-      expect(live).toBe(0); await fs.writeFile("/input", inputs[i]!);
-      const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "reader" }); live++;
+      expect(live).toBe(0); await writeFuseFile(fs, "/input", inputs[i]!);
+      const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "reader" }); live++;
       try { yield { document, indices: selections[i]! }; }
       finally { await document.close(); await source.close(); live--; closed++; }
     }
   }
   const chunks = [];
   for await (const bytes of copyRetainedPagesChunks(documents(), storage)) { expect(live).toBe(0); expect(closed).toBe(2); chunks.push(bytes); }
-  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const mode of ["cumulative-limit", "source-error"] as const) it(`closes sequential sources and backing after ${mode}`, async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input(false, false));
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, reason = new Error("next source failed"); let closed = 0, outputs = 0;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", input(false, false));
+  const storage = { fs: fs, directory: "/scratch" }, reason = new Error("next source failed"); let closed = 0, outputs = 0;
   async function* sources() {
     for (let i = 0; i < 2; i++) {
-      const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
+      const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
       try { yield { document, indices: [0, 1] }; }
       finally { await document.close(); await source.close(); closed++; }
       if (mode === "source-error") throw reason;
@@ -156,13 +157,13 @@ for (const mode of ["cumulative-limit", "source-error"] as const) it(`closes seq
   }
   const operation = (async () => { for await (const ignored of copyRetainedPagesChunks(sources(), storage, { maxPages: 3 })) { void ignored; outputs++; } })();
   if (mode === "source-error") await expect(operation).rejects.toBe(reason); else await expect(operation).rejects.toThrow("limit");
-  expect(outputs).toBe(0); expect(closed).toBe(mode === "source-error" ? 1 : 2); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(outputs).toBe(0); expect(closed).toBe(mode === "source-error" ? 1 : 2); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("serializes an empty source sequence like a newly created document", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const chunks = [];
-  for await (const bytes of copyRetainedPagesChunks([], { fs: fs.fuse!, directory: "/scratch" })) chunks.push(bytes);
-  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(PdfDocument.create().save()); expect(await fs.readdir("/scratch")).toEqual([]);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const chunks = [];
+  for await (const bytes of copyRetainedPagesChunks([], { fs: fs, directory: "/scratch" })) chunks.push(bytes);
+  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(PdfDocument.create().save()); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["direct", "indirect", "inherited"])("overrides %s source rotation before copying indirect objects", async mode => {
@@ -170,13 +171,13 @@ it.each(["direct", "indirect", "inherited"])("overrides %s source rotation befor
   if (mode === "indirect") { const doc = PdfDocument.load(bytes); dictSet(doc.getPage(0).dict, "Rotate", doc.cos.allocateObject(cosNumber(90))); bytes = serializeCosDocument({ objects: [...doc.cos.objects.values()], rootRef: doc.cos.rootRef, infoRef: doc.cos.infoRef }); }
   const buffered = PdfDocument.load(bytes); buffered.getPage(0).setRotation(270);
   const expected = PdfDocument.create(); expected.setTitle("Copied title"); expected.copyPagesFrom(buffered, [0, 1, 0]);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), retained = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), retained = await PdfRetainedDocument.open(source, storage);
   try {
     const chunks = []; for await (const chunk of copyRetainedPagesChunks(retained, [0, 1, 0], storage, { pageRotation: async (document: PdfRetainedDocument, index: number) => { expect(document).toBe(retained); return index === 0 ? 270 : undefined; } })) chunks.push(chunk);
     expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save());
   } finally { await retained.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("composes page copies through an unsaved retained graph", async () => {
@@ -185,8 +186,8 @@ it("composes page copies through an unsaved retained graph", async () => {
   const bytes = new Uint8Array(readFileSync(new URL("../fixtures/qpdf-shared-images.pdf", import.meta.url)));
   const buffered = PdfDocument.load(bytes), first = PdfDocument.create(), expected = PdfDocument.create();
   first.copyPagesFrom(buffered, [2, 0, 2]); expected.copyPagesFrom(first, [2, 0]);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", bytes);
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
   const copy = await createRetainedPageCopy(document, [2, 0, 2], storage, { metadata: {} });
   try {
     const graph = await copy.openDocument(), chunks = [];
@@ -195,7 +196,7 @@ it("composes page copies through an unsaved retained graph", async () => {
     const saved = []; for await (const bytes of copy.chunks()) saved.push(bytes);
     expect(new Uint8Array(Buffer.concat(saved))).toEqual(first.save());
   } finally { await copy.close(); await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("preserves linearized copied-object layout without mutating the copy graph", async () => {
@@ -203,46 +204,46 @@ it("preserves linearized copied-object layout without mutating the copy graph", 
   const { createRetainedPageCopy } = await import("./retained-page-copy.js");
   const input = PdfDocument.create(); input.addPage([100, 200]); dictSet(input.getPage(0).dict, "Linearized", cosNumber(1));
   const expected = PdfDocument.create(); expected.copyPagesFrom(input, [0]);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" };
   const chunks = []; for await (const chunk of serializeRetainedCosDocumentChunks({ objects: input.cos.objects.values(), rootRef: input.cos.rootRef, infoRef: input.cos.infoRef }, storage)) chunks.push(chunk);
-  await fs.writeFile("/input", new Uint8Array(Buffer.concat(chunks)));
-  const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage), copy = await createRetainedPageCopy(document, [0], storage, { metadata: {} });
+  await writeFuseFile(fs, "/input", new Uint8Array(Buffer.concat(chunks)));
+  const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage), copy = await createRetainedPageCopy(document, [0], storage, { metadata: {} });
   try {
     const graph = await copy.openDocument();
     for (let attempt = 0; attempt < 2; attempt++) { const output = []; for await (const chunk of copy.chunks()) output.push(chunk); expect(new Uint8Array(Buffer.concat(output))).toEqual(expected.save()); }
     const pages = []; for await (const page of graph.pages()) pages.push(page); expect(pages).toHaveLength(1); expect(dictGet(pages[0]!.dict, "Type")).toMatchObject({ kind: "name", decoded: "Page" });
   } finally { await copy.close(); await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 it.each([false,true])("overrides copied boxes after inheritance without editing the source (inherited=%s)",async inherited=>{
  const bytes=input(inherited,false),original=PdfDocument.load(bytes),expected=PdfDocument.create();const indices=[1,0,1];
  for(const index of indices){const [page]=expected.copyPagesFrom(original,[index]);if(index===1){dictSet(page!.pageDict,"MediaBox",cosArray([0,0,55,66].map(v=>cosNumber(v))));dictSet(page!.pageDict,"CropBox",cosArray([1,2,50,60].map(v=>cosNumber(v))));}}
- const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",bytes);const storage={fs:fs.fuse!,directory:"/scratch"},source=await PdfFileSource.open(fs.fuse!,"/input"),document=await PdfRetainedDocument.open(source,storage);let calls=0;
- try{const chunks=[];for await(const chunk of copyRetainedPagesChunks(indices.map(index=>({document,indices:[index]})),storage,{metadata:{},pageBoxes(size,index){expect(size).toEqual({width:100,height:80});calls++;return index===1?{mediaBox:[0,0,55,66],cropBox:[1,2,50,60]}:undefined;}}))chunks.push(chunk);expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save());expect(calls).toBe(3);expect(await fs.readFile("/input")).toEqual(bytes);}
- finally{await document.close();await source.close();}expect(await fs.readdir("/scratch")).toEqual([]);
+ const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",bytes);const storage={fs:fs,directory:"/scratch"},source=await PdfFileSource.open(fs,"/input"),document=await PdfRetainedDocument.open(source,storage);let calls=0;
+ try{const chunks=[];for await(const chunk of copyRetainedPagesChunks(indices.map(index=>({document,indices:[index]})),storage,{metadata:{},pageBoxes(size,index){expect(size).toEqual({width:100,height:80});calls++;return index===1?{mediaBox:[0,0,55,66],cropBox:[1,2,50,60]}:undefined;}}))chunks.push(chunk);expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save());expect(calls).toBe(3);expect(await readFuseFile(fs, "/input")).toEqual(bytes);}
+ finally{await document.close();await source.close();}expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
-it("rejects nonfinite copied page boxes and releases backing",async()=>{const fs=createMemoryFileSystem();await fs.mkdir("/scratch");await fs.writeFile("/input",input(false,false));const storage={fs:fs.fuse!,directory:"/scratch"},source=await PdfFileSource.open(fs.fuse!,"/input"),document=await PdfRetainedDocument.open(source,storage);try{const chunks=copyRetainedPagesChunks(document,[0],storage,{pageBoxes:()=>({cropBox:[0,0,NaN,10]})});await expect(chunks.next()).rejects.toThrow("Invalid copied page box");}finally{await document.close();await source.close();}expect(await fs.readdir("/scratch")).toEqual([]);});
+it("rejects nonfinite copied page boxes and releases backing",async()=>{const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",input(false,false));const storage={fs:fs,directory:"/scratch"},source=await PdfFileSource.open(fs,"/input"),document=await PdfRetainedDocument.open(source,storage);try{const chunks=copyRetainedPagesChunks(document,[0],storage,{pageBoxes:()=>({cropBox:[0,0,NaN,10]})});await expect(chunks.next()).rejects.toThrow("Invalid copied page box");}finally{await document.close();await source.close();}expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);});
 
 for (const override of [false, true]) it(`copies long metadata without collecting the source information map (${override})`, async () => {
   const original = PdfDocument.create(); original.addPage();
   original.setMetadata({ title: "abc".repeat(4096) + "😀", author: "café\n()\\".repeat(2048), subject: "", producer: "" });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
   document.info = async () => { throw new Error("full information map forbidden"); };
   try {
     const chunks = []; for await (const bytes of copyRetainedPagesChunks(document, [0], storage, override ? { metadataSource: key => document.streamInfoValue(key) } : {})) chunks.push(bytes);
     const copied = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
     expect(copied.getMetadata()).toMatchObject({ title: original.getMetadata().title, author: original.getMetadata().author, producer: "@poe-code/pdf-ast" });
   } finally { await document.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("cleans metadata staging when a repeatable field stream fails", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const failure = new Error("metadata unavailable");
   async function* metadataSource() { yield "A".repeat(8192); throw failure; }
-  await expect((async () => { for await (const bytes of copyRetainedPagesChunks([], { fs: fs.fuse!, directory: "/scratch" }, { metadataSource })) void bytes; })()).rejects.toBe(failure);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  await expect((async () => { for await (const bytes of copyRetainedPagesChunks([], { fs: fs, directory: "/scratch" }, { metadataSource })) void bytes; })()).rejects.toBe(failure);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const flags of [[true], [false], [undefined], [false, true], [true, false], [undefined, true]]) {
@@ -259,11 +260,11 @@ for (const flags of [[true], [false], [undefined], [false, true], [true, false],
         output = PdfDocument.create();
         for (const doc of documents) output.copyPagesFrom(doc, indices);
       } else {
-        const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-        const storage = { fs: fs.fuse!, directory: "/scratch" };
+        const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+        const storage = { fs: fs, directory: "/scratch" };
         const sources = await Promise.all(documents.map(async (doc, index) => {
-          await fs.writeFile(`/input${index}`, doc.save());
-          const source = await PdfFileSource.open(fs.fuse!, `/input${index}`);
+          await writeFuseFile(fs, `/input${index}`, doc.save());
+          const source = await PdfFileSource.open(fs, `/input${index}`);
           return { source, document: await PdfRetainedDocument.open(source, storage), indices };
         }));
         try {
@@ -273,7 +274,7 @@ for (const flags of [[true], [false], [undefined], [false, true], [true, false],
         } finally {
           for (const source of sources) { await source.document.close(); await source.source.close(); }
         }
-        expect(await fs.readdir("/scratch")).toEqual([]);
+        expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
       }
       const form = output.cos.resolveDict(dictGet(output.cos.resolveDict(output.cos.rootRef)!, "AcroForm"));
       if (indices[0] === 1) { expect(form).toBeUndefined(); return; }

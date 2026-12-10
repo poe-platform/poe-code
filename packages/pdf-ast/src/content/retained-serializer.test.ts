@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { parseContentStream, type PdfContentEvent } from "./parser.js";
 import { parseContentStreamEvents } from "./range-events.js";
@@ -16,24 +17,24 @@ it.each([
   "BT [(A) /Ignored 3 true (B) [1 2] null] TJ ET",
   "BT [<00FF> 1.125 (hello\\\\world)] TJ ET",
 ])("serializes retained content with buffered bytes: %s", async text => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  const signal = new AbortController().signal, storage = { fs: fs.fuse!, directory: "/scratch" };
-  const paths = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal }, 4);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const signal = new AbortController().signal, storage = { fs: fs, directory: "/scratch" };
+  const paths = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal }, 4);
   const input = new TextEncoder().encode(text), chunks: Uint8Array[] = [];
   try {
     const events = parseContentStreamEvents([input], storage, { pathStorage: paths, signal });
     for await (const chunk of serializeContentEventChunks(events, storage, { chunkBytes: 16, signal })) { expect(chunk.buffer.byteLength).toBeLessThanOrEqual(16); chunks.push(chunk); }
     expect(Buffer.concat(chunks)).toEqual(Buffer.from(serializeContentAst(parseContentStream(input))));
   } finally { await paths.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([8193, 131073])("serializes %i external string bytes with bounded reads and owned output", async length => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   let reads = 0, peakRead = 0, consumed = 0;
   const external = { async read(_at: number, count: number) { reads++; peakRead = Math.max(peakRead, count); return new Uint8Array(count).fill(40); }, allocate() { throw new Error("Unexpected allocation"); }, async write() { throw new Error("Unexpected write"); } };
   const events: PdfContentEvent[] = [{ kind: "text-object", end: true, commands: [{ kind: "show-text", token: { kind: "string", format: "literal", bytes: new Uint8Array(), storedBytes: { storage: external, position: 0, byteLength: length } } }] }];
-  const stream = serializeContentEventChunks(events, { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 1024 });
+  const stream = serializeContentEventChunks(events, { fs: fs, directory: "/scratch" }, { chunkBytes: 1024 });
   const prefix = Buffer.from("BT\n("), suffix = Buffer.from(") Tj\nET");
   let previous: Uint8Array | undefined, copy: Uint8Array | undefined;
   for await (const bytes of stream) {
@@ -48,13 +49,13 @@ it.each([8193, 131073])("serializes %i external string bytes with bounded reads 
     previous = bytes; copy = bytes.slice(); const before = reads; await Promise.resolve(); expect(reads).toBe(before);
   }
   expect(consumed).toBe(prefix.length + length * 2 + suffix.length); expect(peakRead).toBeLessThanOrEqual(4096);
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["cancel", "limit", "stop", "source-error"])("cleans serialized group state on %s", async mode => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const controller = new AbortController(), reason = new Error("cancel serializer"); let closed = false, opens = 0, closes = 0;
-  const guarded=new Proxy(fs.fuse!,{get(owner,key){
+  const guarded=new Proxy(fs,{get(owner,key){
     if(key==='createAnonymous')return async(...args:Parameters<NonNullable<typeof owner.createAnonymous>>)=>{const file=await owner.createAnonymous!(...args);opens++;return file;};
     if(key==='release')return async(...args:Parameters<typeof owner.release>)=>{await owner.release(...args);closes++;};
     const value=Reflect.get(owner,key);return typeof value==='function'?value.bind(owner):value;
@@ -67,5 +68,5 @@ it.each(["cancel", "limit", "stop", "source-error"])("cleans serialized group st
   await stream.next(); expect(opens).toBeGreaterThan(0);
   if (mode === "stop") await stream.return(undefined);
   else { if (mode === "cancel") controller.abort(reason); await expect(stream.next()).rejects.toThrow(mode === "limit" ? "limit" : reason.message); }
-  expect(closed).toBe(true); expect(closes).toBe(opens); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(closed).toBe(true); expect(closes).toBe(opens); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

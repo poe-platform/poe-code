@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
 import { extractPageFromDisplayList, formatExtractedPageText } from "./text.js";
@@ -26,8 +27,8 @@ BT 0 100 Td ${matrix} 50 40 Tm [<01>5<05>] TJ ET`);
       if (mode !== "bbox") {
         expect(formatExtractedPageText(page, { mode }).trimStart().startsWith("\u202bבנימין\u202c")).toBe(true);
       }
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-      const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode, pageWidth: display.width });
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+      const index = await PdfRawTextIndex.create(display.glyphs, { fs: fs, directory: "/scratch" }, { mode, pageWidth: display.width });
       try {
         const bounds: number[] = [];
         for await (const block of index.blocks()) for await (const line of block.lines()) bounds.push(line.bbox[1]);
@@ -38,7 +39,7 @@ BT 0 100 Td ${matrix} 50 40 Tm [<01>5<05>] TJ ET`);
           expect(output).toBe(formatExtractedPageText(page, { mode }));
         }
       } finally { await index.close(); }
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     });
   }
 }

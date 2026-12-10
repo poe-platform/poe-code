@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -41,14 +42,14 @@ it.each(modes)("preserves application trailer references through buffered and st
   verify(PdfDocument.load(doc.save(options)).save());
 });
 it.each(modes.slice(0, -1))("preserves retained application trailer references: %j", async options => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", fixture());
-  const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", fixture());
+  const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
   const doc = await PdfRetainedDocument.open(source, storage);
   try {
     const chunks = []; for await (const bytes of saveRetainedDocumentChunks(doc, storage, options)) chunks.push(bytes);
     verify(new Uint8Array(Buffer.concat(chunks)));
   } finally { await doc.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 it("preserves trailer-only streams through garbage collection and AES256 encryption", () => {
   const doc = PdfDocument.load(fixture()); doc.cos.requiresFullRewrite = true;

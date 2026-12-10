@@ -116,9 +116,9 @@ describe("PDF.js calculator function reference vectors", () => {
 
 
 it.each(vectors)("retains native calculator results through stored instructions: %s",async(source,domain,range,input,expected)=>{
- const {createMemoryFileSystem}=await import("@poe-code/safe-fs"),{PagedStorage}=await import("@poe-code/safe-fs/storage");
+ const {createMemoryFuseFileSystem}=await import("@poe-code/safe-fs"),{PagedStorage}=await import("@poe-code/safe-fs/storage");
  const {compileStoredPostScript}=await import("./stored-postscript.js"),{evalShadingFunctionSteps}=await import("./evaluator.js");
- const fs=createMemoryFileSystem(),storage=new PagedStorage({fs:fs.fuse!,cwd:"/",env:{},signal:new AbortController().signal},2),stream=calculator(source,domain,range);
+ const fs=createMemoryFuseFileSystem(),storage=new PagedStorage({fs:fs,cwd:"/",env:{},signal:new AbortController().signal},2),stream=calculator(source,domain,range);
  try{
   const compiled=await compileStoredPostScript({size:stream.rawBytes.length,async read(at,length){return stream.rawBytes.slice(at,at+length);}},storage,()=>{});
   const work=evalShadingFunctionSteps(doc.cos,stream,input,new WeakMap([[stream,compiled]]));let step=work.next();while(!step.done)step=work.next(await step.value.source.read(step.value.position,step.value.length));

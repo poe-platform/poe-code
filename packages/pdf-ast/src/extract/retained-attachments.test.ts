@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {rangeFileSystem} from '../../testing/fuse.js';
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosString, cosStream, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -17,10 +18,10 @@ async function fixture(count = 3) {
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AF", cosArray(specs));
   dictSet(page.pageDict, "AF", cosArray([specs[0]!]));
   dictSet(page.pageDict, "Annots", cosArray([cosDict({ Subtype: cosName("FileAttachment"), FS: specs[1]! })]));
-  const bytes = original.save(); const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
+  const bytes = original.save(); const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const source = await PdfFileSource.open(rangeFileSystem(()=>(bytes.length),async (at: number, count: number) => bytes.slice(at, at + count),async () => {}), "/input", { chunkBytes: 64, cacheBytes: 128 });
-  const document = await PdfRetainedDocument.open(source, { fs: fs.fuse!, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128 });
-  return { document, fs, source, async close() { await document.close(); expect(await fs.readdir("/scratch")).toEqual([]); await source.close(); } };
+  const document = await PdfRetainedDocument.open(source, { fs: fs, directory: "/scratch" }, { chunkBytes: 64, cacheBytes: 128 });
+  return { document, fs, source, async close() { await document.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await source.close(); } };
 }
 
 describe("retained attachment discovery", () => {

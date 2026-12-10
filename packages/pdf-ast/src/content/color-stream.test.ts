@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { convertRetainedContentColor } from "../extract/retained-color.js";
@@ -35,14 +36,14 @@ it.each(["indexed", "icc", "lab", "tint", "stream-resources"])("suspends %s vect
     else if (request.kind === "calibrated") step = work.next(createCalibratedColorSpace(doc.cos, request.family, request.parameters));
     else step = work.next(evalShadingFunctionToComponents(doc.cos, request.node, request.components));
   }
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", doc.save());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", doc.save());
   const wholeRead = vi.fn(async () => { throw new Error("whole read forbidden"); });
   const guarded = new Proxy(fs, { get(target, property) {
     if (property === "readFile") return wholeRead;
     const value = Reflect.get(target, property); return typeof value === "function" ? value.bind(target) : value;
   } });
-  const source = await PdfFileSource.open(guarded.fuse!, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const storage = { fs: fs.fuse!, directory: "/scratch" };
+  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const storage = { fs: fs, directory: "/scratch" };
   const retained = await PdfRetainedDocument.open(source, storage);
   const decode = vi.spyOn(retained.objects, "decodeStream");
   try {
@@ -50,7 +51,7 @@ it.each(["indexed", "icc", "lab", "tint", "stream-resources"])("suspends %s vect
     expect(decode).toHaveBeenCalledTimes(family === "indexed" || family === "icc" ? 1 : 0);
     expect(wholeRead).not.toHaveBeenCalled();
   } finally { await retained.close(); await source.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   if (family === "stream-resources") expect(step.value).toEqual([.3, .15, .075]);
   const [r, g, b] = step.value;
   expect({ r, g, b }).toEqual(paint.operation.value.fillColor); expect(reads).toBeGreaterThan(1);

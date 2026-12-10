@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -40,8 +41,8 @@ for (const need of [false, true]) for (const value of ["2", "Off", "missing"]) {
     const input = fixture(need, value);
     let output: PdfDocument;
     if (retained) {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", input);
-      const storage = { fs: fs.fuse!, directory: "/scratch" }, source = await PdfFileSource.open(fs.fuse!, "/input"), doc = await PdfRetainedDocument.open(source, storage);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", input);
+      const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), doc = await PdfRetainedDocument.open(source, storage);
       try {
         const edited = await editRetainedDocument(doc, storage, { generateAppearances: true });
         try {
@@ -49,8 +50,8 @@ for (const need of [false, true]) for (const value of ["2", "Off", "missing"]) {
           output = PdfDocument.load(new Uint8Array(Buffer.concat(chunks)));
         } finally { await edited.close(); }
       } finally { await doc.close(); await source.close(); }
-      expect(await fs.readFile("/input")).toEqual(input);
-      expect(await fs.readdir("/scratch")).toEqual([]);
+      expect(await readFuseFile(fs, "/input")).toEqual(input);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
     } else {
       output = PdfDocument.load(input); generateDocumentFormAppearances(output.cos);
     }

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet } from "../ast.js";
 import { evaluateRetainedContentSteps } from "../content/retained-evaluator.js";
@@ -41,12 +42,12 @@ it.each([
   // An empty glyph still advances the cursor, so raw extraction retains its gap.
   expect(document.extractText("raw")).toBe(mode === "notdef" ? "team s “text”" : expected);
 
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/input.pdf", bytes);
-  const source = await PdfFileSource.open(fs.fuse!, "/input.pdf");
-  const storage = { fs: fs.fuse!, directory: "/scratch" };
-  const backing = new PagedStorage({ fs: fs.fuse!, cwd: "/scratch", env: {}, signal: new AbortController().signal });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input.pdf", bytes);
+  const source = await PdfFileSource.open(fs, "/input.pdf");
+  const storage = { fs: fs, directory: "/scratch" };
+  const backing = new PagedStorage({ fs: fs, cwd: "/scratch", env: {}, signal: new AbortController().signal });
   const retained = await PdfRetainedDocument.open(source, storage);
   try {
     const page = (await retained.pages().next()).value!;
@@ -61,6 +62,6 @@ it.each([
     await retained.close();
     await backing.close();
     await source.close();
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });

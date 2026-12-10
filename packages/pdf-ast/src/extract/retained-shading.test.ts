@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, dictDelete } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -45,16 +46,16 @@ async function fixture(type = 2, color = "rgb", functionType = 2, override?: {pa
   const shading = original.cos.allocateObject(type >= 4 ? cosStream(dict, payload) : dict);
   const expected = Array.from(evaluateContentStreamSteps({ pageIndex: 0, width: 10, height: 10, cosDoc: original.cos,
     resourcesDict: cosDict({ Shading: cosDict({ S: shading }) }), nodes: parseContentEvents(new TextEncoder().encode("/S sh")) }))[0]!.operation;
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/input", original.save());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", original.save());
   const whole = vi.fn(async () => { throw new Error("whole read forbidden"); });
   const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, property) {
     if (property === "readFile") return whole;
     const value = Reflect.get(fs, property); return typeof value === "function" ? value.bind(fs) : value;
   } });
-  const source = await PdfFileSource.open(guarded.fuse!, "/input", { chunkBytes: 32, cacheBytes: 64 });
-  const storage = { fs:guarded.fuse!, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
+  const source = await PdfFileSource.open(guarded, "/input", { chunkBytes: 32, cacheBytes: 64 });
+  const storage = { fs:guarded, directory: "/scratch" }; const document = await PdfRetainedDocument.open(source, storage);
   return { document, storage, shading, palette, expected, whole, payload, unused,
-    async close() { await document.close(); await source.close(); expect(await fs.readdir("/scratch")).toEqual([]); } };
+    async close() { await document.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); } };
 }
 const settings = { matrix: [1, 0, 0, 1, 0, 0] as [number, number, number, number, number, number], bounds: [0, 0, 10, 10] as [number, number, number, number], alpha: 1, name: "Shading_S", clipRect: undefined, blendMode: undefined };
 it.each([1, 2, 3, 4, 5, 6, 7])("renders retained shading type %s with an unsupported ICC filter fallback", async type => {
@@ -191,7 +192,10 @@ it("spills a wide lattice row with fixed range requests and exact pixels", async
   const f = await fixture(5, "icc", 2, {payload, rowVertices});
   let reads = 0;
   const read = f.storage.fs.read.bind(f.storage.fs);
-  const guarded = {...f.storage.fs, async read(...args: Parameters<typeof read>) {reads++; expect(args[3]).toBeLessThanOrEqual(1024); return read(...args);}};
+  const guarded = new Proxy(f.storage.fs, { get(target, property) {
+    if (property === "read") return async (...args: Parameters<typeof read>) => {reads++; expect(args[3]).toBeLessThanOrEqual(1024); return read(...args);};
+    return Reflect.get(target, property);
+  } });
   try {
     if (f.expected.kind !== "image") throw new Error("Expected lattice image");
     expect(await renderRetainedShading(f.document, f.shading, settings, {...f.storage, fs: guarded}, {chunkBytes: 1024, maxWorkingBytes: 32768})).toEqual(f.expected.value);

@@ -1,8 +1,9 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import {rangeFileSystem} from '../../testing/fuse.js';
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createByteCodec } from "@poe-code/compression";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -13,8 +14,8 @@ import { openPdfCrossReference } from "./cross-reference.js";
 const text = (value: string) => new TextEncoder().encode(value);
 const indexOptions = { runEntries: 2, chunkBytes: 64, cacheBytes: 128 };
 async function fixture(bytes: Uint8Array, chunkBytes = 7) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
   const readFile = vi.fn(async () => { throw new Error("whole read forbidden"); });
   const scratch = new Uint8Array(chunkBytes);
   const input = rangeFileSystem(()=>(bytes.length),async (offset: number, length: number) => {
@@ -22,7 +23,7 @@ async function fixture(bytes: Uint8Array, chunkBytes = 7) {
         scratch.set(slice); return scratch.subarray(0, slice.length);
       },async () => {});
   const source = await PdfFileSource.open(input, "/input.pdf", { chunkBytes, cacheBytes: chunkBytes * 2 });
-  return { source, storage: { fs: fs.fuse!, directory: "/scratch" }, readFile };
+  return { source, storage: { fs: fs, directory: "/scratch" }, readFile };
 }
 function revisions() {
   const head = "%PDF-1.7\n";

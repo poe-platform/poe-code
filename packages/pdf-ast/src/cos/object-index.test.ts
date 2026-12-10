@@ -1,8 +1,9 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import {rangeFileSystem} from '../../testing/fuse.js';
 import {anonymousFileSystem} from '../../testing/fuse.js';
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfXRefEntry } from "../ast.js";
 import { PdfFileSource } from "../source.js";
 import { openPdfCrossReference } from "./cross-reference.js";
@@ -39,9 +40,9 @@ function externalOracle() {
 }
 
 async function storage() {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/authorized");
-  return { fs: fs.fuse!, directory: "/authorized" };
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/authorized");
+  return { fs: fs, directory: "/authorized" };
 }
 const options = { runEntries: 2, chunkBytes: 64, cacheBytes: 128 };
 

@@ -1,5 +1,6 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {expect,it} from "vitest";
-import {createMemoryFileSystem} from "@poe-code/safe-fs";
+import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {compileStoredPostScript} from "./stored-postscript.js";
 import {evalShadingFunctionSteps,evalShadingFunctionToComponents} from "./evaluator.js";
@@ -7,13 +8,13 @@ import {cosStream,cosDict,cosNumber,cosArray} from "../ast.js";
 import {PdfDocument} from "../document.js";
 
 async function evaluate(text:string,signal?:AbortSignal){
- const fs=createMemoryFileSystem(),storage=new PagedStorage({fs:fs.fuse!,cwd:"/",env:{},signal:signal??new AbortController().signal},2),bytes=new TextEncoder().encode(text);
+ const fs=createMemoryFuseFileSystem(),storage=new PagedStorage({fs:fs,cwd:"/",env:{},signal:signal??new AbortController().signal},2),bytes=new TextEncoder().encode(text);
  const stream=cosStream(cosDict({FunctionType:cosNumber(4),Domain:cosArray([]),Range:cosArray([cosNumber(-1e308),cosNumber(1e308)])}),bytes),doc=PdfDocument.create().cos;
  try{
   const source=await compileStoredPostScript({size:bytes.length,async read(at,length){expect(length).toBeLessThanOrEqual(4096);return bytes.slice(at,at+length);}},storage,()=>{},signal);
   const steps=evalShadingFunctionSteps(doc,stream,[],new WeakMap([[stream,source]]));let step=steps.next();while(!step.done)step=steps.next(await step.value.source.read(step.value.position,step.value.length,signal));
   return {actual:step.value,buffered:()=>evalShadingFunctionToComponents(doc,stream,[])};
- }finally{await storage.close();expect(await fs.readdir("/")).toEqual([]);}
+ }finally{await storage.close();expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 }
 it.each([
  '{ '+ '0'.repeat(5000)+'1.25e-2 }',

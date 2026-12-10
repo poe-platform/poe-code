@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -8,7 +9,7 @@ import { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "../as
 import { copyRetainedPagesChunks } from "./retained-page-copy.js";
 
 it("merges nested page labels with source offsets and exact serialization", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, expected = PdfDocument.create();
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" }, expected = PdfDocument.create();
   const label = cosDict({ S: cosName("r"), St: cosNumber(3), P: cosString("日本語") });
   async function* sources() {
     for (let i = 0; i < 2; i++) {
@@ -16,8 +17,8 @@ it("merges nested page labels with source offsets and exact serialization", asyn
       const leaf = original.cos.allocateObject(cosDict({ Nums: cosArray([cosNumber(1), label]) }));
       const root = original.cos.allocateObject(cosDict({ Kids: cosArray([leaf, leaf]) }));
       dictSet(original.cos.resolveDict(original.cos.rootRef)!, "PageLabels", root);
-      const bytes = original.save(); expected.copyPagesFrom(PdfDocument.load(bytes), [0, 1]); await fs.writeFile("/input", bytes);
-      const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage);
+      const bytes = original.save(); expected.copyPagesFrom(PdfDocument.load(bytes), [0, 1]); await writeFuseFile(fs, "/input", bytes);
+      const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
       try { yield { document, indices: [0, 1] }; } finally { await document.close(); await source.close(); }
     }
   }
@@ -25,15 +26,15 @@ it("merges nested page labels with source offsets and exact serialization", asyn
   // The buffered merger copies parsed prefix.format (undefined), hence literal output.
   dictSet(label, "P", { ...cosString("日本語"), format: undefined });
   dictSet(expected.cos.resolveDict(expected.cos.rootRef)!, "PageLabels", expected.cos.allocateObject(cosDict({ Nums: cosArray([cosNumber(1), label, cosNumber(3), label]) })));
-  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["document", "labels"])("bounds generated %s label staging and cancels replay without whole-file I/O", async mode => {
   const { PdfMergeLabels } = await import("./retained-merge-labels.js"), { PdfMutableObjectStore } = await import("../cos/mutable-object-store.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("cancel labels"); let outstanding = 0, peak = 0;
-  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const controller = new AbortController(), reason = new Error("cancel labels"); let outstanding = 0, peak = 0;
+  const guarded = {...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
           expect(outstanding).toBe(0); outstanding += args[3].length; peak = Math.max(peak, outstanding); expect(args[3].buffer.byteLength).toBeLessThanOrEqual(16384);
-          try { await Promise.resolve(); return await fs.fuse!.write!(...args); } finally { outstanding -= args[3].length; }
+          try { await Promise.resolve(); return await fs.write!(...args); } finally { outstanding -= args[3].length; }
         }};
   const storage = { fs:guarded, directory: "/scratch" }, labels = new PdfMergeLabels(storage, controller.signal), target = new PdfMutableObjectStore(storage);
   const rootRef = cosNumber(0);
@@ -49,12 +50,12 @@ it.each(["document", "labels"])("bounds generated %s label staging and cancels r
     const timer = setTimeout(() => controller.abort(reason), 0);
     try { await expect(labels.finish(target, cosDict({}))).rejects.toBe(reason); } finally { clearTimeout(timer); }
   } finally { await labels.close(); await target.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("stops cyclic label trees and preserves depth/lookup failures while cleaning backing", async () => {
   const { PdfMergeLabels } = await import("./retained-merge-labels.js"), { cosRef } = await import("../ast.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, reason = new Error("lookup failed");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" }, reason = new Error("lookup failed");
   for (const mode of ["cycle", "depth", "lookup"]) {
     let lookups = 0;
     const document = { crossReference: { rootRef: cosRef(1) }, async lookup(node: ReturnType<typeof cosRef>) {
@@ -68,6 +69,6 @@ it("stops cyclic label trees and preserves depth/lookup failures while cleaning 
       else if (mode === "lookup") await expect(labels.append(document, 0)).rejects.toBe(reason);
       else await expect(labels.append(document, 0)).rejects.toThrow("depth limit");
     } finally { await labels.close(); }
-    expect(lookups).toBeLessThan(30); expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(lookups).toBeLessThan(30); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
 });

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
@@ -19,34 +20,34 @@ function attach(document: PdfDocument, rows: readonly { name: string; text: stri
   dictSet(document.cos.resolveDict(document.cos.rootRef)!, "Names", document.cos.allocateObject(cosDict({ EmbeddedFiles: tree })));
 }
 it.each([false, true])("merges attachments with exact bytes and first-name precedence (encrypted=%s)", async encrypted => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, expected = PdfDocument.create(); let closed = 0;
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" }, expected = PdfDocument.create(); let closed = 0;
   async function* sources() {
     for (const rows of attachments) {
       const original = PdfDocument.create(); original.addPage([100, 100]).drawText("Page", { x: 10, y: 10 }); attach(original, rows);
-      const bytes = original.save(encrypted ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : {}); expected.copyPagesFrom(PdfDocument.load(bytes, { password: "reader" }), [0]); await fs.writeFile("/input", bytes);
-      const source = await PdfFileSource.open(fs.fuse!, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "reader" });
+      const bytes = original.save(encrypted ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : {}); expected.copyPagesFrom(PdfDocument.load(bytes, { password: "reader" }), [0]); await writeFuseFile(fs, "/input", bytes);
+      const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "reader" });
       try { yield { document, indices: [0] }; } finally { await document.close(); await source.close(); closed++; }
     }
   }
   const chunks = []; for await (const bytes of copyRetainedPagesChunks(sources(), storage, { includeAttachments: true, chunkBytes: 4096 })) { expect(closed).toBe(2); expect(bytes.byteLength).toBeLessThanOrEqual(4096); chunks.push(bytes); }
   attach(expected, [...attachments[0]!, attachments[1]![1]!]);
-  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("yields to cancellation while collecting many small attachments", async () => {
   const { PdfMergeAttachments } = await import("./retained-merge-attachments.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const controller = new AbortController(), reason = new Error("cancel attachments");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const controller = new AbortController(), reason = new Error("cancel attachments");
   let closed = false, produced = 0;
   const document = { async *attachments() { try { for (let i = 0; i < 1000; i++) { produced++; yield { index: i, name: `${i}.txt`, contents: async function* () { yield Uint8Array.of(65); } }; } } finally { closed = true; } } } as unknown as PdfRetainedDocument;
-  const pending = new PdfMergeAttachments({ fs: fs.fuse!, directory: "/scratch" }, controller.signal), timer = setTimeout(() => controller.abort(reason), 0);
+  const pending = new PdfMergeAttachments({ fs: fs, directory: "/scratch" }, controller.signal), timer = setTimeout(() => controller.abort(reason), 0);
   try { await expect(pending.append(document)).rejects.toBe(reason); }
   finally { clearTimeout(timer); await pending.close(); }
-  expect(closed).toBe(true); expect(produced).toBeLessThan(1000); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(closed).toBe(true); expect(produced).toBeLessThan(1000); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it("cancels final attachment allocation without leaking backing", async () => {
   const { PdfMergeAttachments } = await import("./retained-merge-attachments.js"), { PdfMutableObjectStore } = await import("../cos/mutable-object-store.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const storage = { fs: fs.fuse!, directory: "/scratch" }, controller = new AbortController(), reason = new Error("cancel final attachments");
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" }, controller = new AbortController(), reason = new Error("cancel final attachments");
   const document = { async *attachments() { for (let i = 0; i < 200; i++) yield { index: i, name: `${i}.txt`, contents: async function* () { yield Uint8Array.of(65); } }; } } as unknown as PdfRetainedDocument;
   const pending = new PdfMergeAttachments(storage, controller.signal), target = new PdfMutableObjectStore(storage, { signal: controller.signal });
   let allocated = 0; const allocate = target.allocate.bind(target); target.allocate = async value => { allocated++; return allocate(value); };
@@ -54,28 +55,28 @@ it("cancels final attachment allocation without leaking backing", async () => {
     await pending.append(document); const timer = setTimeout(() => controller.abort(reason), 0);
     try { await expect(pending.finish(target, cosDict({}))).rejects.toBe(reason); expect(allocated).toBeLessThan(400); } finally { clearTimeout(timer); }
   } finally { await pending.close(); await target.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["producer", "write"])("preserves %s errors and closes suspended attachment contents", async mode => {
   const { PdfMergeAttachments } = await import("./retained-merge-attachments.js");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); const reason = new Error("attachment failure"); let closed = false;
-  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => { if (mode !== "write") return fs.fuse!.write!(...args);  throw reason; }};
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const reason = new Error("attachment failure"); let closed = false;
+  const guarded = {...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => { if (mode !== "write") return fs.write!(...args);  throw reason; }};
   const document = { async *attachments() { yield { index: 0, name: "generated", contents: async function* () {
     try { const bytes = new Uint8Array(4096); let state = 13; for (let i = 0; i < 100; i++) { for (let at = 0; at < bytes.length; at++) { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; bytes[at] = state >>> 24; } yield bytes; if (mode === "producer") throw reason; } }
     finally { closed = true; }
   } }; } } as unknown as PdfRetainedDocument;
   const pending = new PdfMergeAttachments({ fs:guarded, directory: "/scratch" }, new AbortController().signal);
   try { await expect(pending.append(document)).rejects.toBe(reason); } finally { await pending.close(); }
-  expect(closed).toBe(true); expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each([65536, 262144])("streams %i generated attachment bytes through bounded storage writes", async length => {
   const { PdfMergeAttachments } = await import("./retained-merge-attachments.js"), { PdfMutableObjectStore } = await import("../cos/mutable-object-store.js"), { createCompressionCodec } = await import("@poe-code/compression");
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); let outstanding = 0, peak = 0, started = 0;
-  const guarded = {...fs.fuse!, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let outstanding = 0, peak = 0, started = 0;
+  const guarded = {...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
           expect(outstanding).toBe(0); outstanding += args[3].length; peak = Math.max(peak, outstanding); expect(args[3].buffer.byteLength).toBeLessThanOrEqual(16384);
-          try { await Promise.resolve(); return await fs.fuse!.write!(...args); } finally { outstanding -= args[3].length; }
+          try { await Promise.resolve(); return await fs.write!(...args); } finally { outstanding -= args[3].length; }
         }};
   const storage = { fs:guarded, directory: "/scratch" }, signal = new AbortController().signal, pending = new PdfMergeAttachments(storage, signal), target = new PdfMutableObjectStore(storage);
   const document = { async *attachments() {
@@ -95,5 +96,5 @@ it.each([65536, 262144])("streams %i generated attachment bytes through bounded 
     } } finally { await reader.close(); }
     expect(total).toBe(length); expect(peak).toBeLessThanOrEqual(16384); expect(peak).toBeGreaterThan(0);
   } finally { await pending.close(); await target.close(); }
-  expect(await fs.readdir("/scratch")).toEqual([]);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

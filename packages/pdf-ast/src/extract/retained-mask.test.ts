@@ -1,11 +1,12 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {rangeFileSystem} from '../../testing/fuse.js';
 import { expect, it, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfFileSource } from "../source.js";
 import { applyRetainedImageMask } from "./retained-mask.js";
 async function mask(values: number[]) {
-  const fs = createMemoryFileSystem(); await fs.writeFile("/mask", new Uint8Array(values));
-  return PdfFileSource.open(fs.fuse!, "/mask", { chunkBytes: 4, cacheBytes: 4 });
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/mask", new Uint8Array(values));
+  return PdfFileSource.open(fs, "/mask", { chunkBytes: 4, cacheBytes: 4 });
 }
 async function collect(input: AsyncIterable<Uint8Array>) { const result = []; for await (const row of input) result.push([...row]); return result; }
 async function* rows(count: number, bytes: number[]) { const row = new Uint8Array(bytes); for (let y = 0; y < count; y++) yield row; }

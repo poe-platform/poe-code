@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfRawTextIndex } from "./raw-text-index.js";
 
@@ -27,13 +28,13 @@ for (const { delta, left, right, joined } of [...equalSizeCases, ...mixedSizeCas
     for (const line of reversed ? lines.reverse() : lines) page.drawText(line.text, line);
     const expected = joined ? "tudin line   tas line" : delta < 0 ? "tudin line\n             tas line" : "             tas line\ntudin line";
     expect(page.extractText({ mode: "layout" })).toBe(expected);
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    const index = await PdfRawTextIndex.create(page.evaluateDisplayList().glyphs, { fs: fs.fuse!, directory: "/scratch" }, { mode: "layout", pageWidth: 792 });
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+    const index = await PdfRawTextIndex.create(page.evaluateDisplayList().glyphs, { fs: fs, directory: "/scratch" }, { mode: "layout", pageWidth: 792 });
     try {
       let text = "";
       for await (const part of index.layoutText()) text += part;
       expect(text).toBe(expected);
     } finally { await index.close(); }
-    expect(await fs.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   });
 }

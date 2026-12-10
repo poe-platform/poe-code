@@ -795,7 +795,7 @@ pub(super) fn cmd_mv(
                 let source = from
                     .entry
                     .as_ref()
-                    .ok_or_else(|| format!("ENOENT: no such file or directory, rename '{src}'"))?;
+                    .ok_or_else(|| format!("ENOENT: no such file or directory, rename '{src}' -> '{target}'"))?;
                 let mut options = budget.fuse_path_options(&target)?;
                 options.follow_final = false;
                 let mut held = match resolve_fuse_publication_target(

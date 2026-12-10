@@ -1046,6 +1046,7 @@ fn cmd_mkdir(
                 Err(error) if recursive && error.starts_with("ENOENT:") && ancestor != "/" => {
                     ancestor = ancestor.trim_end_matches('/').rsplit_once('/').map_or("/", |(p, _)| if p.is_empty() { "/" } else { p });
                 }
+                Err(error) if error.starts_with("ENOENT:") => return Err(copy_error(&error, "mkdir", &path)),
                 Err(error) => return Err(copy_error(&error, "lstat", ancestor)),
             }
         };
@@ -1183,24 +1184,24 @@ fn cmd_rmdir(
             let options = budget.fuse_path_options(&path)?;
             let mut authority = resolve_fuse_parent(fs, &stream_string_to_bytes(&path), &options)
                 .map_err(|error| copy_error(&error, "rmdir", &path))?;
-            let result = if authority.path.entry.stat.snapshot_rmdir {
-                Err(format!("ENOTSUP: operation not supported, rmdir '{path}'"))
-            } else if preflight {
-                Ok(())
-            } else {
+            let result = (|| {
+                let entry = fs.lookup(authority.path.entry.ino, &authority.name, &options.operation)?;
+                let directory = entry.stat.metadata.kind == VfsEntryKind::Directory;
+                fs.forget(entry.ino, 1)?;
+                if !directory { return Err("ENOTDIR: not a directory".into()); }
+                if authority.path.entry.stat.snapshot_rmdir {
+                    return Err("ENOTSUP: operation not supported".into());
+                }
+                if preflight { return Ok(()); }
                 run_fuse_future(fs.rmdir(
                     authority.path.entry.ino,
                     &authority.name,
                     &FuseRemoveOptions {
-                        mutation: FuseMutationOptions {
-                            operation: options.operation,
-                            ..Default::default()
-                        },
+                        mutation: FuseMutationOptions { operation: options.operation, ..Default::default() },
                         ..Default::default()
                     },
-                ))
-                .map(|_| ())
-            };
+                )).map(|_| ())
+            })();
             if let Err(error) = combine_cleanup(result, authority.path.forget()) {
                 if ignore_non_empty && error.starts_with("ENOTEMPTY:") {
                     return Ok(());
@@ -1337,6 +1338,8 @@ fn copy_error(error: &str, op: &str, path: &str) -> String {
     }
     let reason = if error.starts_with("ENOENT:") || error.ends_with("(os error 2)") {
         "ENOENT: no such file or directory"
+    } else if error.starts_with("EISDIR:") {
+        "EISDIR: illegal operation on a directory"
     } else if error.starts_with("ENOTDIR:") {
         "ENOTDIR: not a directory"
     } else if error.starts_with("EACCES:") {
@@ -1353,7 +1356,9 @@ fn hard_link_error(error: &str, source: &str, destination: &str) -> String {
     if error.ends_with(&format!(", link '{source}' -> '{destination}'")) {
         return error.to_owned();
     }
-    if error.starts_with("EBUSY:") {
+    if error.starts_with("EPERM:") {
+        format!("EPERM: operation not permitted, link '{source}' -> '{destination}'")
+    } else if error.starts_with("EBUSY:") {
         format!("{error} '{source}'")
     } else if error.starts_with("ENOENT:") || error.starts_with("EACCES:") {
         copy_error(error, "link", destination)
@@ -9008,7 +9013,7 @@ mod tests {
         };
         assert_eq!(
             run(&["/missing/child"]).stderr,
-            "mkdir: ENOENT: no such file or directory, lstat '/missing'\n"
+            "mkdir: ENOENT: no such file or directory, mkdir '/missing/child'\n"
         );
         assert_eq!(run(&["-p", "/new//child"]).exit_code, 0);
         assert_eq!(metadata(&fs, "/new", false).unwrap().kind, VfsEntryKind::Directory);

@@ -184,10 +184,9 @@ Body bytes stream between VFS/stdin, HTTP, stdout and VFS; filesystem providers
 may themselves buffer. A file upload is reopened when replay is necessary, so a
 concurrently modified file is not a snapshot. Stdin initially streams with a
 bounded replay cache: if incomplete or larger than that cache, a retry/307/308
-returns 65 rather than silently sending a truncated body. URL query generation
-and nonstreaming VFS read fallback are bounded buffers.
+returns 65 rather than silently sending a truncated body. URL query generation uses bounded buffers.
 
-VFS output uses `writeStream` when present, otherwise sequential write/append
+VFS output uses retained FUSE handles with bounded write/append
 operations; there is no host-file fallback. Publication/partial-file state follows
 the selected adapter, not a claimed cross-backend atomic transaction. Read-only,
 quota, missing-parent and write failures remain failures. Body/header paths must

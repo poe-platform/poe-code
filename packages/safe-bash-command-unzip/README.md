@@ -4,13 +4,14 @@ List, test and extract ZIP archives in an injected virtual filesystem, or stream
 selected members into a shell pipeline. Use `unzip -p -` to read an archive from stdin.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { unzipCommands } from "@poe-platform/safe-bash/commands/unzip";
 
-const fs = createMemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 // Supply your archive bytes through the filesystem.
-await fs.writeFile("/archive.zip", archiveBytes);
-const shell = new Shell({ fs: fs.fuse! }).use(unzipCommands({
+await writeFuseFile(fs, "/archive.zip", archiveBytes);
+const shell = new Shell({ fs }).use(unzipCommands({
   limits: { maxArchiveBytes: 16 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024 },
 }));
 const result = await shell.exec("unzip -o -d /extracted /archive.zip");

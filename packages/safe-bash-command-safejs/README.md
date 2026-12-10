@@ -5,11 +5,12 @@ command API. The bridge handles source selection, byte streams, output rendering
 cooperative cancellation, and explicitly configured interpreter and I/O budgets.
 
 ```ts
-import { Shell, MemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { nodeCommands } from "@poe-platform/safe-bash/commands/node";
 
 // runtime supplies run, createBudget, makeFsModule, and declareHostOperation.
-const shell = new Shell({ fs: new MemoryFileSystem().fuse! });
+const shell = new Shell({ fs: createMemoryFuseFileSystem() });
 shell.use(nodeCommands({ runtime, limits: { maxSourceBytes: 1024 * 1024 } }));
 await shell.exec('node -e "console.log(42)"');
 await shell.dispose();

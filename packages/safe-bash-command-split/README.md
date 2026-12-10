@@ -15,16 +15,17 @@ targets, bytes `0x80`–`0xff` are accepted and use newline boundaries.
 If an output names the input or aliases an earlier piece, `split` stops before overwriting it. Completed pieces stay in place.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { splitCommands } from "@poe-platform/safe-bash/commands/split";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! }).use(splitCommands({
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(splitCommands({
   limits: { maxFiles: 10, maxInputBytes: 65536, maxOutputBytes: 65536 },
 }));
 try {
   await shell.exec("split -l 1 - /part", { stdin: "one\ntwo\n" });
-  console.log(new TextDecoder().decode(await fs.readFile("/partaa"))); // "one\n"
+  console.log(new TextDecoder().decode(await readFuseFile(fs, "/partaa"))); // "one\n"
 } finally {
   await shell.dispose();
 }

@@ -5,12 +5,13 @@ Safe Bash provides `cp` for copying files and directory trees between configured
 New files and directories respect the shell's umask. Use `-p`, `--preserve=mode` or `-a` to preserve source permissions instead. Overwriting an existing destination keeps its permissions unless mode preservation is requested.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { cpCommands } from "@poe-platform/safe-bash/commands/cp";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/source", new TextEncoder().encode("hello"));
-const shell = new Shell({ fs: fs.fuse! }).use(cpCommands({
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/source", new TextEncoder().encode("hello"));
+const shell = new Shell({ fs }).use(cpCommands({
   limits: { maxDirectoryEntries: 1000, maxRecursiveDirectoryDepth: 32 },
 }));
 await shell.exec("cp /source /copy");

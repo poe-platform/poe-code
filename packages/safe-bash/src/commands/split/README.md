@@ -12,9 +12,10 @@ Configure the default family through `AgentCommandsOptions.split`, not a second
 explicit plugin installation. Aggregate replacement is a top-level option:
 
 ```ts
-import { agentCommands, createMemoryFileSystem, Shell } from "virtual-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { agentCommands, Shell } from "virtual-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands({
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands({
   split: { limits: { maxFiles: 128 } },
 }));
 ```
@@ -102,8 +103,7 @@ These are per invocation, not a replacement for shared Shell budgets. Shell
 pipe/stdout/stderr budgets still apply. Direct VFS payloads do not magically
 become Shell stdout: they have this plugin's separate `maxOutputBytes` budget.
 
-When provided and not explicitly capability-disabled, `readStream` and
-`writeStream` are preferred. Writes are awaited and their sources produce owned
+File input and output use retained FUSE handles. Writes are awaited and their sources produce owned
 byte slices under consumer backpressure. A producer may supply a larger chunk
 than `maxChunkBytes`: split consumes slices without copying the entire chunk,
 and never asks that producer to reuse it before retained slices are copied.

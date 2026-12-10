@@ -3,10 +3,11 @@
 Run `seq` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs. The apostrophe format flag (`%'.0f`) groups thousands in `en_US.utf8` / `en_US.UTF-8` and leaves C/POSIX output ungrouped; numeric locale precedence is `LC_ALL`, `LC_NUMERIC`, then `LANG`.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { seqCommands } from "@poe-platform/safe-bash/commands/seq";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! });
+const shell = new Shell({ fs: createMemoryFuseFileSystem() });
 shell.use(seqCommands());
 const result = await shell.exec("seq --help");
 ```

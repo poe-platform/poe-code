@@ -6,12 +6,13 @@ The aliases default to LZMA format; `--format` can override that default. These 
 command collections. A smaller registry can select just this family:
 
 ```ts
-import { Shell, CommandRegistry, createMemoryFileSystem } from '@poe-platform/safe-bash';
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell, CommandRegistry } from '@poe-platform/safe-bash';
 import { createXzCommands } from '@poe-platform/safe-bash/commands/xz';
 
 const commands = new CommandRegistry();
 for (const command of createXzCommands()) commands.register(command);
-const shell = new Shell({ fs: createMemoryFileSystem().fuse!, commands });
+const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands });
 try {
   const result = await shell.exec('xz -c | xzcat', { stdin: 'hello' });
   console.log(result.stdout);

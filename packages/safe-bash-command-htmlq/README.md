@@ -15,12 +15,13 @@ declarations support both profiles. Local workerd measurements and their limits
 are recorded in the [Worker QA plan](../../docs/plans/html-conversion-worker-memory-qa.md).
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { htmlqCommands } from "@poe-platform/safe-bash/commands/htmlq";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/input.html", new TextEncoder().encode("<p>Hello <b>world</b></p>"));
-const shell = new Shell({ fs: fs.fuse! });
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/input.html", new TextEncoder().encode("<p>Hello <b>world</b></p>"));
+const shell = new Shell({ fs });
 shell.use(htmlqCommands());
 const result = await shell.exec("htmlq p -t -f /input.html"); // Hello world + LF
 await shell.dispose();

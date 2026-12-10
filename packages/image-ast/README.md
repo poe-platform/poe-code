@@ -14,7 +14,7 @@ demand. When an `info` listener needs the exact size before the first chunk, enc
 output is retained in caller backing until consumed. Cancellation awaits cleanup.
 FITS output writes 8-bit or 16-bit grayscale and RGB primary images with bottom-up planes and 2880-byte block padding; alpha is omitted.
 Explicit buffer methods still materialize their results. File paths require an explicit
-native safe-fs `FuseFileSystem` as `filesystem` (for example, `memory.fuse`)
+native safe-fs `FuseFileSystem` as `filesystem` (for example, `createMemoryFuseFileSystem()`)
 and an asynchronous output method; byte inputs also
 support synchronous output. `@poe-code/image-ast/portable` exposes the same `sharp` API alongside codecs and
 pixel operations; `compositeImage` accepts an explicit `readFile` capability.
@@ -193,10 +193,10 @@ Input pixel limits are disabled by default; set `limitInputPixels` to a positive
 integer to enforce a limit, or `Infinity` to explicitly disable it.
 
 ```ts
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import sharp from "@poe-code/image-ast";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
 
-const filesystem = new MemoryFileSystem();
+const filesystem = createMemoryFuseFileSystem();
 await sharp({ create: { width: 32, height: 32, channels: 3, background: "red" }, filesystem })
   .png().toFile("/input.png");
 await sharp("/input.png", { filesystem }).resize(16, 16).toFile("/output.png");

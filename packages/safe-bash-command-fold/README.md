@@ -78,7 +78,7 @@ values must be nonnegative safe integers or `Infinity`. Limits accumulate across
 argument admission also consumes work. Retention accounts encoded storage, owned fallback
 file input and output reservations, not total JS heap. At least 262148 bytes are
 required for the 262144-byte line buffer and decoder; operands/output need additional
-headroom. Without VFS `readStream`, bounded `readFile` is used.
+headroom. File inputs use bounded reads through retained FUSE handles.
 
 Runtime: TypeScript ESM, byte streams, VFS-only I/O, explicit AbortSignal,
 awaited writes and idempotent invocation cleanup. No external runtime dependencies,

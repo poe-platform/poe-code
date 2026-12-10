@@ -18,18 +18,19 @@ host filesystem, environment, process, or network capabilities.
 The injected APIs use the published `poe-code@13.0.0` public SDK route
 `poe-code/safe-js`. The package requires the `poe-code >=13.0.0` peer and pins
 that exact version for development. The command does not install or implicitly
-load an interpreter. Its filesystem adapters are compatibility re-exports of
-`poe-code/safe-fs`; the host and shell must share that installed module graph.
+load an interpreter. The host and shell use the shared inode filesystem from
+`poe-code/safe-fs` and must share that installed module graph.
 The host supplies the legitimate `run`, `Budget`, `makeFsModule` and
 `declareHostOperation` implementations:
 
 ```ts
+import { createMemoryFuseFileSystem, mkdirFusePath } from "poe-code/safe-fs/core";
 import { Budget, declareHostOperation, makeFsModule, run } from "poe-code/safe-js";
-import { MemoryFileSystem, Shell, standardCommands } from "./src/index.js";
+import { Shell, standardCommands } from "./src/index.js";
 import { safeJsCommands } from "./src/commands/safejs/index.js";
 
-const fs = new MemoryFileSystem();
-await fs.mkdir("/work");
+const fs = createMemoryFuseFileSystem();
+await mkdirFusePath(fs, "/work");
 const shell = new Shell({ fs, cwd: "/work", env: { PROJECT: "virtual" } })
   .use(standardCommands())
   .use(safeJsCommands({
@@ -154,11 +155,9 @@ SafeJS closures, promises, internal objects or snapshots.
 
 ### `fs`
 
-The command reuses `makeSafeJsFsModule` from `src/integrations/safejs`, which
-passes `createNodeFsBridge(context.fs, { cwd, signal })` to the injected actual
-SafeJS `makeFsModule`. It never falls back to native filesystem operations.
-The guest's supported fs operations/options are exactly that existing bridge
-and actual module surface, not a new Node compatibility layer. In particular,
+The command passes its shared inode filesystem, cwd, and cancellation signal
+directly to the injected SafeJS `makeFsModule`. The guest's supported filesystem
+operations and options are defined by that module. In particular,
 use explicit text encoding for `readFile(path, "utf8")`; raw Buffer-returning
 fs operations are rejected by the inspected SafeJS module. Use stdio byte arrays
 for binary command pipelines.

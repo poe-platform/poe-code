@@ -5,12 +5,13 @@ Inspect virtual-file or stdin bytes with `hexdump` and its canonical-display ali
 is private and bundled into Safe Bash.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { hexdumpCommands } from "@poe-platform/safe-bash/commands/hexdump";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/sample.txt", new TextEncoder().encode("hello\n"));
-const shell = new Shell({ fs: fs.fuse! }).use(hexdumpCommands());
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/sample.txt", new TextEncoder().encode("hello\n"));
+const shell = new Shell({ fs }).use(hexdumpCommands());
 const result = await shell.exec("hexdump -C /sample.txt");
 await shell.dispose();
 ```

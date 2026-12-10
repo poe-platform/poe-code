@@ -24,10 +24,11 @@ Building from an OpenAPI spec? Use [`toolcraft-openapi`](../toolcraft-openapi/) 
 Install `toolcraft` and `@poe-platform/safe-bash` in the application that owns the shell.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { toolcraftCommands, toolcraftDefaults } from "toolcraft/safe-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse!, env: {} });
+const shell = new Shell({ fs: createMemoryFuseFileSystem(), env: {} });
 shell.use(toolcraftCommands(myToolcraftLibrary));
 const result = await shell.exec("tools list-users --limit 10 --output json");
 await shell.dispose();

@@ -4,10 +4,11 @@ Use xmllint through Safe Bash to validate XML, format documents, canonicalize
 XML, or select nodes and scalar values with bounded XPath queries.
 
 ```ts
-import { Shell, createMemoryFileSystem } from '@poe-platform/safe-bash';
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from '@poe-platform/safe-bash';
 import { xmlCommands } from '@poe-platform/safe-bash/commands/xml';
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(xmlCommands());
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(xmlCommands());
 const result = await shell.exec("xmllint --xpath 'count(/root/item)'", {
   stdin: new TextEncoder().encode('<root><item/><item/></root>')
 });

@@ -5,12 +5,13 @@ provider-reported allocation, inode counts, exclusions, symlink traversal and
 file and directory deduplication scoped to filesystem identity.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { duCommands } from "@poe-platform/safe-bash/commands/du";
 
-const fs = createMemoryFileSystem();
-await fs.writeFile("/payload", new Uint8Array(1024));
-const shell = new Shell({ fs: fs.fuse! }).use(duCommands({
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, "/payload", new Uint8Array(1024));
+const shell = new Shell({ fs }).use(duCommands({
   limits: { maxEntries: 10000, maxOutputBytes: 65536 },
 }));
 try {

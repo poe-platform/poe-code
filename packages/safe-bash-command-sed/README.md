@@ -33,10 +33,11 @@ The `w` command and `s///w` flag accept `/dev/stdout` and `/dev/stderr` to write
 to the command's output streams, including when redirected by the shell.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { sedCommands } from "@poe-platform/safe-bash/commands/sed";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(sedCommands({
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(sedCommands({
   maxProgramInstructions: 100,
   maxSteps: 100_000,
   maxBufferBytes: 1024 * 1024,

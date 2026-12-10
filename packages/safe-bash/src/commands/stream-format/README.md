@@ -14,9 +14,10 @@ explicit plugin again. Aggregate replacement belongs at the top level, not insid
 `streamFormat`:
 
 ```ts
-import { agentCommands, createMemoryFileSystem, Shell } from "virtual-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { agentCommands, Shell } from "virtual-bash";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! }).use(agentCommands({
+const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands({
   streamFormat: { limits: { maxInputBytes: 1024 * 1024 } },
 }));
 ```

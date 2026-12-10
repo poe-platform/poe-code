@@ -72,7 +72,7 @@ The fourth argument optionally bounds storage restoration bytes; omitted limits
 and explicit `Infinity` are unlimited. The bundled provider automatically supplies
 its own memory-backed filesystem for trace capture. Leave `artifactFileSystem`
 unset to use that filesystem; an override must access the same files written by
-the provider and support retained reads (`openReadFile`). Screenshots and PDFs
+the provider and support retained FUSE reads (`open`, `read`, and `release`). Screenshots and PDFs
 return provider bytes directly. Capture performs its file I/O through safe-fs.
 
 The fourth argument also accepts `traceCapture: "archive"`. This explicitly

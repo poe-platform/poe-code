@@ -6,12 +6,13 @@ executable or network access. Use `qrencodeCommands()` from
 `optionalCommands({ commands: ["qrencode"] })`.
 
 ```ts
-import { Shell, createMemoryFileSystem, standardCommands, qrencodeCommands } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, standardCommands, qrencodeCommands } from "@poe-platform/safe-bash";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(qrencodeCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(standardCommands()).use(qrencodeCommands());
 await shell.exec("printf 'https://example.org' | qrencode -o /link.png");
-const png = await fs.readFile("/link.png");
+const png = await readFuseFile(fs, "/link.png");
 await shell.dispose();
 ```
 

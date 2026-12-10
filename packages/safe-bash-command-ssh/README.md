@@ -17,10 +17,11 @@ OpenSSH client (`ssh`) and key/signature utility (`ssh-keygen`) commands for `@p
 ## Usage
 
 ```ts
-import { Shell, createMemoryFileSystem, sshCommands } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell, sshCommands } from "@poe-platform/safe-bash";
 
-const fs = createMemoryFileSystem();
-const shell = new Shell({ fs: fs.fuse! }).use(sshCommands());
+const fs = createMemoryFuseFileSystem();
+const shell = new Shell({ fs }).use(sshCommands());
 
 await shell.exec('ssh-keygen -t ed25519 -f /home/user/.ssh/id_ed25519 -C "alice@example.com" -N ""');
 await shell.exec("ssh-keygen -l -f /home/user/.ssh/id_ed25519.pub");

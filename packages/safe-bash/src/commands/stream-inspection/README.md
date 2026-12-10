@@ -158,9 +158,7 @@ shell sink budget; the family stdout counter does not count diagnostic bytes.
 Each invocation validates arguments/files before opening data. Large legitimate
 files/records are unlimited unless a host selects a budget; exceeding an explicit
 limit is a failure. Selected chunk limits also apply to chunks supplied by the host.
-For adapters without `readStream`, `readFile` receives the signal and a bounded
-`maxBytes`; a large whole-file fallback can be rejected even when total input
-budget is larger. It is not silently treated as a streaming read.
+File inputs use retained FUSE handles, bounded reads, and the invocation signal.
 
 All writes use `writeBytes` with the supplied/combined signal and are awaited.
 Retained data and published sink chunks own their bytes, including Buffer inputs.

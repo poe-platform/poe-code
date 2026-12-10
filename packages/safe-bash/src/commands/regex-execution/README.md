@@ -17,17 +17,15 @@ family's regexes are contained or resolve the public cleanup blocker below.
 ## Public policy
 
 ```ts
-import {
-  MemoryFileSystem, Shell, standardCommands, searchCommands,
-  type RegexExecutionOptions,
-} from "virtual-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell, standardCommands, searchCommands, type RegexExecutionOptions } from "virtual-bash";
 
 const regex: RegexExecutionOptions = {
   requestTimeoutMs: 1000,
   startupTimeoutMs: 3000,
   maxWorkers: 2,
 };
-const shell = new Shell({ fs: new MemoryFileSystem() })
+const shell = new Shell({ fs: createMemoryFuseFileSystem() })
   .use(standardCommands({ regex }))
   .use(searchCommands({ regex }));
 const result = await shell.exec("printf 'cat\\n' | grep -E 'c.t' | rg cat -");

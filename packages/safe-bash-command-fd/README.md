@@ -5,12 +5,13 @@ globs, extensions, metadata filters, and directory ignore files. No host process
 or implicit host filesystem is used.
 
 ```ts
-import { Shell, MemoryFileSystem, agentCommands } from '@poe-platform/safe-bash';
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell, agentCommands } from '@poe-platform/safe-bash';
 
-const fs = new MemoryFileSystem();
-await fs.mkdir('/project/src', { recursive: true });
-await fs.writeFile('/project/src/app.ts', new TextEncoder().encode('export {}'));
-const shell = new Shell({ fs: fs.fuse!, cwd: '/project' }).use(agentCommands());
+const fs = createMemoryFuseFileSystem();
+await mkdirFusePath(fs, '/project/src', { recursive: true });
+await writeFuseFile(fs, '/project/src/app.ts', new TextEncoder().encode('export {}'));
+const shell = new Shell({ fs, cwd: '/project' }).use(agentCommands());
 await shell.exec('fd -e ts'); // src/app.ts\n
 await shell.dispose();
 ```

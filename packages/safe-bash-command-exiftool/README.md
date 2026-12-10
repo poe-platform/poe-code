@@ -44,18 +44,19 @@ unrelated registrations remain intact. `replace` is SDK composition policy, not
 a virtual command argument.
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { exiftoolCommands, inspectPng } from "@poe-platform/safe-bash/commands/exiftool";
 
-const fs = createMemoryFileSystem();
+const fs = createMemoryFuseFileSystem();
 // imageBytes is a valid PNG supplied by your application.
-await fs.writeFile("/image.png", imageBytes);
-const shell = new Shell({ fs: fs.fuse! }).use(exiftoolCommands());
+await writeFuseFile(fs, "/image.png", imageBytes);
+const shell = new Shell({ fs }).use(exiftoolCommands());
 try {
   const result = await shell.exec("exiftool -Title=Example /image.png");
   if (result.exitCode) throw new Error(result.stderr);
   // Default writes retain a byte-identical /image.png_original backup.
-  const metadata = inspectPng(await fs.readFile("/image.png"), {
+  const metadata = inspectPng(await readFuseFile(fs, "/image.png"), {
     signal: new AbortController().signal,
   });
   console.log(metadata.tags);

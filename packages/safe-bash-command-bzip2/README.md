@@ -14,10 +14,11 @@ exports without installing the workspace separately.
 - Concatenated streams, corruption checks, cancellation, and private VFS staging
 
 ```ts
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
+import { Shell } from "@poe-platform/safe-bash";
 import { bzip2Commands } from "@poe-platform/safe-bash/commands/bzip2";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
+const shell = new Shell({ fs: createMemoryFuseFileSystem() })
   .use(bzip2Commands({ limits: { maxDecodedBytes: 1024 * 1024 } }));
 const result = await shell.exec("bzip2 -c | bunzip2 -c", { stdin: "payload" });
 await shell.dispose();

@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertBytes, cwd, instrument, invoke, memory, snapshot } from "./helpers.js";
@@ -9,7 +10,7 @@ for (const [name, encoded] of [
   test(`safely decoded Git-quoted filename ${JSON.stringify(name)} publishes only the selected path`, async () => {
     const backing = await memory({ [name]: "old\n", sentinel: "untouched\n" });
     const before = await snapshot(backing);
-    const identity = (await backing.lstat(`${cwd}/${name}`)).ino;
+    const identity = (await statFusePath(backing, `${cwd}/${name}`, { followFinal: false })).ino;
     const observed = instrument(backing);
     const input = `diff --git "a/${encoded}" "b/${encoded}"\nindex 3367afd..3e75765 100644\n--- "a/${encoded}"\n+++ "b/${encoded}"\n@@ -1 +1 @@\n-old\n+new\n`;
     const result = await invoke(observed.fs, "patch", { args: ["-p1"], input });
@@ -20,7 +21,7 @@ for (const [name, encoded] of [
     await assertBytes(backing, "sentinel", "untouched\n");
     assert.equal(result.exitCode, 0, `Common safe input must apply, not merely reject safely: ${result.stderr}`);
     await assertBytes(backing, name, "new\n");
-    const published = (await backing.lstat(`${cwd}/${name}`)).ino;
+    const published = (await statFusePath(backing, `${cwd}/${name}`, { followFinal: false })).ino;
     assert.notEqual(published, identity, "publication replaces the selected target with its staged file");
     assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/${name}`]]);
     assert.deepEqual(await snapshot(backing), before.map(entry => {
@@ -46,7 +47,7 @@ for (const encoded of ["a/\\056\\056/target", "\\057sandbox/work/target", "a/tar
 test("adjacent slash strip publishes only a safe relative target", async () => {
   const backing = await memory({ target: "old\n", sentinel: "untouched\n" });
   const before = await snapshot(backing);
-  const identity = (await backing.lstat(`${cwd}/target`)).ino;
+  const identity = (await statFusePath(backing, `${cwd}/target`, { followFinal: false })).ino;
   const observed = instrument(backing);
   const input = "--- a//target\n+++ b//target\n@@ -1 +1 @@\n-old\n+new\n";
   const result = await invoke(observed.fs, "patch", { args: ["-p1"], input });
@@ -57,7 +58,7 @@ test("adjacent slash strip publishes only a safe relative target", async () => {
   await assertBytes(backing, "sentinel", "untouched\n");
   assert.equal(result.exitCode, 0, `Safe adjacent slash strip must apply: ${result.stderr}`);
   await assertBytes(backing, "target", "new\n");
-  const published = (await backing.lstat(`${cwd}/target`)).ino;
+  const published = (await statFusePath(backing, `${cwd}/target`, { followFinal: false })).ino;
   assert.notEqual(published, identity, "publication replaces the selected target with its staged file");
   assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/target`]]);
   assert.deepEqual(await snapshot(backing), before.map(entry => {

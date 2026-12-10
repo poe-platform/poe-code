@@ -1,3 +1,4 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ByteSource } from "../../../../src/contracts/index.js";
@@ -120,7 +121,7 @@ for (const method of ["publish", "unlink"] as const) {
       blocked.reject(new Error("late commit failure"));
       await rejected;
       assert.deepEqual(observed.mutations().map(call => [call.method, call.path]), [["publish", `${cwd}/first`], [method, `${cwd}/second`]]);
-      assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), ["first", "second", "third"]);
+      assert.deepEqual((await readFuseDirectory(backing, cwd)).map(entry => Buffer.from(entry.name).toString()).sort(), ["first", "second", "third"]);
     } finally {
       controller.abort(reason);
       blocked.reject(new Error("late commit failure"));
@@ -141,7 +142,7 @@ test("uncooperative publication can finish after cancellation; cleanup waits and
       if (call.method !== "publish" || call.path !== `${cwd}/second`) return;
       entered.resolve();
       await blocked.promise;
-      await backing.writeFile(call.path, bytes("late host side effect\n"));
+      await writeFuseFile(backing, call.path, bytes("late host side effect\n"));
       finished.resolve();
     },
   });
@@ -162,7 +163,7 @@ test("uncooperative publication can finish after cancellation; cleanup waits and
     await assertBytes(backing, "second", "late host side effect\n");
     await assertBytes(backing, "third", "old\n");
     assert.deepEqual(observed.mutations().map(call => call.path), [`${cwd}/first`, `${cwd}/second`]);
-    assert.deepEqual((await backing.readdir(cwd)).map(entry => entry.name).sort(), ["first", "second", "third"]);
+    assert.deepEqual((await readFuseDirectory(backing, cwd)).map(entry => Buffer.from(entry.name).toString()).sort(), ["first", "second", "third"]);
   } finally {
     controller.abort(reason);
     blocked.resolve();

@@ -1,3 +1,4 @@
+import { linkFusePath, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertBytes, cwd, exactUpdate, instrument, invoke, memory, quoted, rejectsWithoutMutation, section, snapshot } from "./helpers.js";
@@ -36,7 +37,7 @@ for (const [first, second] of [
     test(`${dryRun ? "atomic extension " : "GNU default "}coherent normalized sequence ${first} -> ${second} dry=${dryRun}`, async () => {
       const target = first.includes("dir") ? "dir/target" : "target";
       const backing = await memory({ [target]: "old\n", first: "old\n", sentinel: "untouched\n" });
-      const identity = (await backing.lstat(`${cwd}/${target}`)).ino;
+      const identity = (await statFusePath(backing, `${cwd}/${target}`, { followFinal: false })).ino;
       const before = await snapshot(backing);
       const observed = instrument(backing);
       const result = await invoke(observed.fs, "patch", {
@@ -48,11 +49,11 @@ for (const [first, second] of [
       await assertBytes(backing, "first", dryRun ? "old\n" : "new\n");
       await assertBytes(backing, "sentinel", "untouched\n");
       if (dryRun) {
-        assert.equal((await backing.lstat(`${cwd}/${target}`)).ino, identity);
+        assert.equal((await statFusePath(backing, `${cwd}/${target}`, { followFinal: false })).ino, identity);
         assert.deepEqual(observed.mutations(), []);
         assert.deepEqual(await snapshot(backing), before);
       } else {
-        assert.notEqual((await backing.lstat(`${cwd}/${target}`)).ino, identity);
+        assert.notEqual((await statFusePath(backing, `${cwd}/${target}`, { followFinal: false })).ino, identity);
         assert.equal(observed.mutations().length, 3);
         assert(observed.mutations().every(operation => operation.method === "publish" && [target, "first"].some(name => operation.path === `${cwd}/${name}`)));
       }
@@ -68,9 +69,9 @@ for (const kind of ["final-symlink", "ancestor-symlink", "hardlink", "same-inode
   test(`decoded normalized alias rejection ${kind}`, async () => {
     const backing = await memory({ first: "old\n", target: "old\n", "dir/target": "old\n", sentinel: "untouched\n" });
     let alias = "alias";
-    if (kind === "ancestor-symlink") { await backing.symlink("dir", `${cwd}/alias`); alias = "alias/target"; }
-    else if (kind === "final-symlink") await backing.symlink("target", `${cwd}/alias`);
-    else await backing.link(`${cwd}/target`, `${cwd}/alias`);
+    if (kind === "ancestor-symlink") { await symlinkFusePath(backing, "dir", `${cwd}/alias`); alias = "alias/target"; }
+    else if (kind === "final-symlink") await symlinkFusePath(backing, "target", `${cwd}/alias`);
+    else await linkFusePath(backing, `${cwd}/target`, `${cwd}/alias`);
     const before = await snapshot(backing);
     const observed = instrument(backing);
     const prefix = section("a/first") + (kind === "same-inode-two-names" ? section("a/target") : "");

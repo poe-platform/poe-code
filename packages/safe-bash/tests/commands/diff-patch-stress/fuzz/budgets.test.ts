@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import test from "node:test";
@@ -59,7 +60,7 @@ test("legacy asymmetric input charges retained copies and preserves GNU rejectio
   assert.equal(bounded.stderr, "patch: work limit exceeded\n");
   assert.equal(bounded.stdout, "");
   assert.equal(await contents(filesystem), before);
-  assert.deepEqual((await filesystem.readdir("/work")).map(entry => entry.name), ["target"]);
+  assert.deepEqual((await readFuseDirectory(filesystem, "/work")).map(entry => Buffer.from(entry.name).toString()), ["target"]);
   const result = await run("patch", ["-F0"], filesystem, input);
   assert.equal(result.exitCode, 1, result.stderr);
   assert.equal(result.stderr, "");
@@ -67,5 +68,5 @@ test("legacy asymmetric input charges retained copies and preserves GNU rejectio
   assert.equal(await contents(filesystem), before);
   assert.equal(await contents(filesystem, "target.orig"), before);
   assert.equal(await contents(filesystem, "target.rej"), input);
-  assert.deepEqual((await filesystem.readdir("/work")).map(entry => entry.name), ["target", "target.orig", "target.rej"]);
+  assert.deepEqual((await readFuseDirectory(filesystem, "/work")).map(entry => Buffer.from(entry.name).toString()), ["target", "target.orig", "target.rej"]);
 });

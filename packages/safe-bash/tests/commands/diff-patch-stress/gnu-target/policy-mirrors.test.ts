@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { contents, filesystem, run } from "../../diff-patch/helpers.js";
@@ -18,9 +19,10 @@ for (const fixture of fixtures) {
   test(`GNU default mirror: ${fixture.name}`, async () => {
     const result = await run("patch", flags, { files: fixture.files, input: fixture.input });
     const actual: Record<string, string> = {};
-    for (const entry of await result.fs.readdir("/work")) {
+    for (const entry of await readFuseDirectory(result.fs, "/work")) {
       assert.equal(entry.type, "file");
-      actual[entry.name] = await contents(result.fs, entry.name);
+      const name = Buffer.from(entry.name).toString();
+      actual[name] = await contents(result.fs, name);
     }
     assert.equal(result.exitCode, 1, result.stderr);
     assert.deepEqual(actual, fixture.expected);
@@ -33,7 +35,7 @@ for (const fixture of fixtures) {
     assert.equal(result.exitCode, 1, result.stderr);
     assert.equal(result.stdout, "");
     assert.deepEqual(observed.mutations(), []);
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), Object.keys(fixture.files).sort());
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort(), Object.keys(fixture.files).sort());
     for (const [name, before] of Object.entries(fixture.files)) assert.equal(await contents(fs, name), before);
   });
 }

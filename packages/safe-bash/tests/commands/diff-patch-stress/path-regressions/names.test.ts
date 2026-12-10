@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { assertBytes, cwd, exactUpdate, instrument, invoke, memory, quoted, section, snapshot } from "./helpers.js";
@@ -35,7 +36,7 @@ test("Unicode normalization lookalikes and BOM names remain distinct in MemoryFS
   assert.equal(result.exitCode, 0, result.stderr);
   for (const name of names) await assertBytes(backing, name, name === "e\u0301" ? "new\n" : "old\n");
   assert.deepEqual(observed.mutations().map(operation => operation.path), [`${cwd}/e\u0301`]);
-  const identity = await backing.lstat(`${cwd}/e\u0301`);
+  const identity = await statFusePath(backing, `${cwd}/e\u0301`, { followFinal: false });
   assert.deepEqual(await snapshot(backing), before.map(entry => {
     assert(typeof entry === "object" && entry !== null && "path" in entry);
     if (entry.path !== `${cwd}/e\u0301`) return entry;

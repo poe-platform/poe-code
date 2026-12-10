@@ -106,7 +106,7 @@ for (const route of routes) {
   });
 
   test(`${route.name}: terminal budget stops incremental writes and drains handles`, async () => {
-    const { backing, shell, handles } = fixture([Uint8Array.of(1, 2), Uint8Array.of(3, 4)], { maxOutputBytes: 3 });
+    const { backing, shell, handles, state } = fixture([Uint8Array.of(1, 2), Uint8Array.of(3, 4)], { maxOutputBytes: 3 });
     await writeFuseFile(backing, "/out", original);
     try {
       if (route.name === "curl -o") {
@@ -115,9 +115,16 @@ for (const route of routes) {
         assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(1, 2, 3, 4));
       } else {
         await assert.rejects(shell.exec(route.command), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-        const bytes = (await readFuseFile(backing, "/out")).slice(route.append ? original.length : 0);
-        assert.ok(bytes.length <= 2, "over-budget bytes must not reach the file");
-        assert.deepEqual(bytes, Uint8Array.of(1, 2).slice(0, bytes.length));
+        const contents = await readFuseFile(backing, "/out");
+        if (route.name === "tee" && contents.length === original.length) {
+          // Upstream can exhaust the budget while tee is still opening /out.
+          assert.equal(state.writes + state.appends, 0);
+          assert.deepEqual(contents, original);
+        } else {
+          const bytes = contents.slice(route.append ? original.length : 0);
+          assert.ok(bytes.length <= 2, "over-budget bytes must not reach the file");
+          assert.deepEqual(bytes, Uint8Array.of(1, 2).slice(0, bytes.length));
+        }
       }
       assert.equal(handles.size, 0);
     } finally { await shell.dispose(); }
@@ -353,4 +360,35 @@ test("tee preserves successful destinations when one native writer fails", async
     assert.deepEqual(await readFuseFile(backing, "/bad"), new Uint8Array());
     assert.equal(handles.size, 0);
   } finally { await fs.forget(bad.ino, 1); await shell.dispose(); }
+});
+
+test("tee keeps its first committed chunk when the next chunk exceeds the output budget", async () => {
+  let wrote!: () => void;
+  const firstWrite = new Promise<void>(resolve => { wrote = resolve; });
+  const { backing, fs, shell, handles, state } = fixture([], {
+    maxOutputBytes: 6,
+    body: async function* (signal) {
+      yield Uint8Array.of(1, 2);
+      signal.addEventListener("abort", wrote, { once: true });
+      try {
+        signal.throwIfAborted();
+        await firstWrite;
+        signal.throwIfAborted();
+        yield Uint8Array.of(3, 4);
+      } finally { signal.removeEventListener("abort", wrote); }
+    },
+  });
+  const write = fs.write!;
+  fs.write = async (...args) => {
+    const count = await write(...args);
+    wrote();
+    return count;
+  };
+  try {
+    await writeFuseFile(backing, "/out", original);
+    await assert.rejects(shell.exec("curl https://example.invalid/body | tee /out"), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
+    assert.equal(state.writes, 1);
+    assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(1, 2));
+    assert.equal(handles.size, 0);
+  } finally { await shell.dispose(); }
 });

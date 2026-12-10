@@ -1233,6 +1233,21 @@
       "dependsOn": [
         "build"
       ]
+    },
+    "safe-bash-command-egrep#test:unit": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "safe-bash-command-fgrep#test:unit": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
+    "safe-bash-command-rgrep#test:unit": {
+      "dependsOn": [
+        "^build"
+      ]
     }
   }
 }

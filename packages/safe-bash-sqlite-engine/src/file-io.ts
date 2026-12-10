@@ -1,9 +1,11 @@
+import type { FuseGetattrOptions } from '@poe-code/safe-fs/contracts';
 import { FsError, type FuseFileSystem, type FuseInode, type FuseFileHandle, type FuseStat, type FsOptions } from 'safe-bash-contracts';
 import { yieldTurn } from 'safe-bash-contracts/yield';
 
 export interface SqliteFile { readonly fs: FuseFileSystem; readonly ino: FuseInode; readonly fh: FuseFileHandle }
 export interface SqliteReadHandle {
-  stat(options?: FsOptions): Promise<FuseStat>;
+  /** Validate expected against this retained snapshot, or reject with ENOTSUP. */
+  stat(options?: FuseGetattrOptions): Promise<FuseStat>;
   read(position: bigint, count: number, options?: FsOptions): Promise<Uint8Array>;
   close(): Promise<void>;
 }

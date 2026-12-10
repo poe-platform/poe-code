@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test } from "vitest";
 import { Volume } from "memfs";
 import { createMemfsFuseFileSystem } from "../src/memfs-fuse.js";
-import { mkdirFusePath, readFuseFile, removeFusePath, resolveFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { type FuseRevision, type FuseFileHandle, mkdirFusePath, readFuseFile, removeFusePath, resolveFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 function fixture() {
@@ -136,4 +136,22 @@ for (const operation of ["open", "write"] as const) test(`refuses unsupported ${
       : fs.write!(entry.ino, fh, 0n, bytes("new"), options)).rejects.toMatchObject({ code: "ENOTSUP" });
     expect(volume.readFileSync("/file", "utf8")).toBe("original");
   } finally { await fs.release(entry.ino, fh); await entry.forget(); }
+});
+
+
+test("refuses exact revision guards on retained unlinked files without hiding bad handles or cancellation", async () => {
+  const { volume, fs } = fixture();
+  volume.writeFileSync("/file", "held");
+  const file = await fs.lookup(fs.root, bytes("file")), fh = await fs.open(file.ino);
+  volume.unlinkSync("/file");
+  const expected = {} as FuseRevision;
+  try {
+    expect((await fs.getattr(file.ino, fh)).revision).toBeUndefined();
+    await expect(fs.getattr(file.ino, fh, { expected })).rejects.toMatchObject({ code: "ENOTSUP" });
+    await expect(fs.getattr(fs.root, undefined, { expected })).rejects.toMatchObject({ code: "ENOTSUP" });
+    await expect(fs.getattr(file.ino, {} as FuseFileHandle, { expected })).rejects.toMatchObject({ code: "EBADF" });
+    const signal = AbortSignal.abort(new Error("stopped"));
+    await expect(fs.getattr(file.ino, fh, { expected, signal })).rejects.toBe(signal.reason);
+    expect(await fs.read(file.ino, fh, 0n, 4)).toEqual(bytes("held"));
+  } finally { await fs.release(file.ino, fh); await fs.forget(file.ino, 1); }
 });

@@ -144,7 +144,11 @@ export function createMemfsFuseFileSystem(volume: Volume): FuseFileSystem {
       held.references -= count; retire(held);
     }); },
     sameInode(left, right, options = {}) { return run(options, () => inode(left).node === inode(right).node); },
-    getattr(ino, fh, options = {}) { return run(options, () => stat(fh === undefined ? inode(ino).node : file(ino, fh).inode.node)); },
+    getattr(ino, fh, options = {}) { return run(options, () => {
+      const node = fh === undefined ? inode(ino).node : file(ino, fh).inode.node;
+      if (options.expected !== undefined) fail("ENOTSUP");
+      return stat(node);
+    }); },
     access(ino, mask, options = {}) { return run(options, () => {
       if (options.synchronization !== undefined) fail("ENOTSUP");
       permissions(inode(ino).node, mask);

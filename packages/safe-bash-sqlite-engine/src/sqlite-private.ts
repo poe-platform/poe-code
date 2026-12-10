@@ -42,7 +42,10 @@ export async function createPrivateSqliteStorage(options: {
     const value = node(ino);
     if (!value.linked && !value.refs && !value.handles) { nodes.delete(ino); await fs.forget(value.ino, 1); }
   };
-  const metadata = (): FuseStat => ({ ...parent.attr, size: 0n, mode: 0o700, nlink: 1n, treeRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false });
+  const metadata = (): FuseStat => {
+    const { revision: ignoredRevision, ...attr } = parent.attr;
+    return { ...attr, size: 0n, mode: 0o700, nlink: 1n, treeRemoval: false, treeCleanup: false, anonymousFiles: false, atomicPublication: false, preserveIdentityPublication: false };
+  };
   const guards = async (settings: FuseMutationOptions): Promise<void> => {
     for (const binding of settings.ancestors ?? []) {
       const key = name(binding.name);
@@ -51,7 +54,8 @@ export async function createPrivateSqliteStorage(options: {
     for (const binding of settings.entries ?? []) {
       if (binding.parent !== dir) throw new FsError('EAGAIN');
       const ino = names.get(name(binding.name));
-      if (binding.expected === null ? ino !== undefined : ino === undefined || (await fs.getattr(node(ino).ino)).revision !== binding.expected) throw new FsError('EAGAIN');
+      if (binding.expected === null ? ino !== undefined : ino === undefined) throw new FsError('EAGAIN');
+      if (binding.expected !== null) await fs.getattr(node(ino!).ino, undefined, { expected: binding.expected, ...(settings.signal ? { signal: settings.signal } : {}) });
     }
   };
   const core: FuseFileSystem = {
@@ -74,7 +78,11 @@ export async function createPrivateSqliteStorage(options: {
     },
     async access(ino, mask, settings) { if (ino !== root && ino !== dir) await fs.access(node(ino).ino, mask, settings); },
     async getattr(ino, fh, settings) {
-      if (ino === root || ino === dir) return metadata();
+      if (ino === root || ino === dir) {
+        if (fh !== undefined) throw new FsError('EBADF');
+        if (settings?.expected !== undefined) throw new FsError('ENOTSUP');
+        return metadata();
+      }
       return fs.getattr(node(ino).ino, fh === undefined ? undefined : handle(ino, fh).backing, settings);
     },
     async open(ino, settings) {
@@ -94,7 +102,7 @@ export async function createPrivateSqliteStorage(options: {
     async setattr(ino, changes, fh, settings = {}) {
       await guards(settings);
       return fs.setattr!(node(ino).ino, changes, fh === undefined ? undefined : handle(ino, fh, 'write').backing,
-        { ...(settings.signal ? { signal: settings.signal } : {}), ...(settings.expected ? { expected: settings.expected } : {}) });
+        { ...(settings.signal ? { signal: settings.signal } : {}), ...(settings.expected !== undefined ? { expected: settings.expected } : {}) });
     },
     async flush(ino, fh, settings) { await fs.flush?.(node(ino).ino, handle(ino, fh).backing, settings); },
     async fsync(ino, fh, dataOnly, settings) { if (!fs.fsync) throw new FsError('ENOTSUP'); await fs.fsync(node(ino).ino, handle(ino, fh).backing, dataOnly, settings); },
@@ -105,13 +113,15 @@ export async function createPrivateSqliteStorage(options: {
         if (settings.ownCleanup) throw new FsError('ENOTSUP');
         if (ino !== dir) throw new FsError('EACCES');
         let token = names.get(key), creation: 'created' | 'opened' | 'truncated' = 'created';
-        if (settings.expected !== undefined && (settings.expected === null ? token !== undefined : token === undefined || (await fs.getattr(node(token).ino)).revision !== settings.expected)) throw new FsError('EAGAIN');
+        if (settings.expected !== undefined && (settings.expected === null ? token !== undefined : token === undefined)) throw new FsError('EAGAIN');
+        const controls = { ...(settings.signal ? { signal: settings.signal } : {}), ...(settings.expected != null ? { expected: settings.expected } : {}) };
         let backing: FuseFileHandle;
         if (token) {
+          if (settings.expected != null) await fs.getattr(node(token).ino, undefined, controls);
           if (settings.flag.endsWith('x')) throw new FsError('EEXIST');
           creation = settings.flag === 'w' ? 'truncated' : 'opened';
           backing = await fs.open(node(token).ino, { access: settings.access ?? 'readwrite', ...(settings.signal ? { signal: settings.signal } : {}) });
-          if (creation === 'truncated') try { await fs.setattr!(node(token).ino, { size: 0n }, backing, { ...(settings.signal ? { signal: settings.signal } : {}) }); }
+          if (creation === 'truncated') try { await fs.setattr!(node(token).ino, { size: 0n }, backing, controls); }
           catch (error) { await fs.release(node(token).ino, backing, { discard: true }); throw error; }
         } else {
           if (names.size >= maxFiles) throw new FsError('EMFILE');
@@ -133,7 +143,7 @@ export async function createPrivateSqliteStorage(options: {
         if (ino !== dir) throw new FsError('EACCES');
         const token = names.get(key); if (!token) throw new FsError('ENOENT');
         const value = node(token);
-        if (settings.expected && (await fs.getattr(value.ino)).revision !== settings.expected) throw new FsError('EAGAIN');
+        if (settings.expected !== undefined) await fs.getattr(value.ino, undefined, { expected: settings.expected, ...(settings.signal ? { signal: settings.signal } : {}) });
         names.delete(key); value.linked = false; await retire(token);
       });
     },

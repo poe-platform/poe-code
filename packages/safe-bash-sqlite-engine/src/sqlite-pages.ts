@@ -33,10 +33,10 @@ export async function findSqliteRecord(file: SqliteReadHandle, rootPage: number,
   signal.throwIfAborted();
   if (rowid < -(1n << 63n) || rowid >= 1n << 63n) throw new RangeError('SQLite rowid out of range');
   const expected = await file.stat({ signal });
-  verifySqliteSnapshot(expected, expected);
+  await verifySqliteSnapshot(() => expected, expected, signal);
   if (expected.size > BigInt(Number.MAX_SAFE_INTEGER) || expected.size < 100n) return corrupt();
   const fileSize = Number(expected.size);
-  const check = async (): Promise<void> => { signal.throwIfAborted(); verifySqliteSnapshot(await file.stat({ signal }), expected); };
+  const check = async (): Promise<void> => { signal.throwIfAborted(); await verifySqliteSnapshot(() => file.stat({ signal, expected: expected.revision! }), expected, signal); };
   const read = async (position: number, count: number): Promise<Uint8Array> => {
     await check();
     if (!Number.isSafeInteger(position) || position < 0 || count < 0 || count > 65536 || position + count > fileSize) return corrupt();

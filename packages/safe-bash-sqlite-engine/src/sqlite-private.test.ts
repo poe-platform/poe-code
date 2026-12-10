@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory, openFuseFile, removeFusePath, readFuseFile, scopeFuseFileSystem, statFusePath } from '@poe-code/safe-fs/core';
+import { type FuseRevision, type FuseFileHandle, resolveFusePath, createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory, openFuseFile, removeFusePath, readFuseFile, scopeFuseFileSystem, statFusePath } from '@poe-code/safe-fs/core';
 import { createPrivateSqliteStorage } from './sqlite-private.js';
 
 async function fixture() {
@@ -85,4 +85,74 @@ for (const operation of ['open', 'write'] as const) test(`private storage reject
    : storage.fs.write!(file.ino, file.fh, 0n, new Uint8Array([1]), controls), {code:'ENOTSUP'});
   assert.equal((await storage.fs.getattr(file.ino, file.fh)).size, 0n);
  } finally {await file.release(); await storage.close();}
+});
+
+
+test('private getters guard unlinked retained files and refuse fabricated directory revisions', async () => {
+ const {fs,controller}=await fixture(), storage=await createPrivateSqliteStorage({fs,directory:'/work',signal:controller.signal,maxFiles:1});
+ const file=await openFuseFile(storage.fs,storage.directory+'/db',{flag:'wx',access:'readwrite'});
+ const directory=await resolveFusePath(storage.fs,storage.directory);
+ try {
+  await storage.fs.write!(file.ino,file.fh,0n,new Uint8Array([1,2,3]));
+  const expected=(await storage.fs.getattr(file.ino,file.fh)).revision!;
+  assert.equal((await storage.fs.getattr(directory.ino)).revision,undefined);
+  await assert.rejects(storage.fs.getattr(directory.ino,undefined,{expected}),{code:'ENOTSUP'});
+  await assert.rejects(storage.fs.getattr(directory.ino,{} as FuseFileHandle,{expected}),{code:'EBADF'});
+  await storage.fs.unlink!(directory.ino,new TextEncoder().encode('db'),{expected});
+  assert.equal((await storage.fs.getattr(file.ino,file.fh,{expected})).size,3n);
+  await storage.fs.write!(file.ino,file.fh,0n,new Uint8Array([4,5,6]));
+  await assert.rejects(storage.fs.getattr(file.ino,file.fh,{expected}),{code:'EAGAIN'});
+ } finally {await file.release();await directory.forget();await storage.close();}
+});
+
+test('private entry guards accept fresh backend receipts and preserve the original receipt for truncation', async () => {
+ const {fs,controller}=await fixture();
+ const receipts=new WeakMap<FuseRevision,FuseRevision>();
+ const getattr=fs.getattr.bind(fs),setattr=fs.setattr!.bind(fs);
+ const original=(revision:FuseRevision)=>receipts.get(revision)??revision;
+ fs.getattr=async(ino,fh,options)=>{
+  const attr=await getattr(ino,fh,{...options,...(options?.expected!==undefined?{expected:original(options.expected)}:{})});
+  if(!attr.revision)return attr;
+  const revision={} as FuseRevision;receipts.set(revision,attr.revision);return {...attr,revision};
+ };
+ const storage=await createPrivateSqliteStorage({fs,directory:'/work',signal:controller.signal,maxFiles:1});
+ const file=await openFuseFile(storage.fs,storage.directory+'/db',{flag:'wx',access:'readwrite'});
+ const directory=await resolveFusePath(storage.fs,storage.directory),name=new TextEncoder().encode('db');
+ try {
+  await storage.fs.write!(file.ino,file.fh,0n,new Uint8Array([1,2,3]));
+  const expected=(await storage.fs.getattr(file.ino,file.fh)).revision!;
+  assert.notEqual((await storage.fs.getattr(file.ino,file.fh)).revision,expected);
+  let mutationReceipt:FuseRevision|undefined;
+  fs.setattr=(ino,changes,fh,options)=>{
+   mutationReceipt=options?.expected;
+   return setattr(ino,changes,fh,{...options,...(options?.expected!==undefined?{expected:original(options.expected)}:{})});
+  };
+  const truncated=await storage.fs.create!(directory.ino,name,{flag:'w',access:'readwrite',expected,entries:[{parent:directory.ino,name,expected}]});
+  assert.equal(mutationReceipt,expected);
+  assert.equal(truncated.attr.size,0n);
+  await storage.fs.release(truncated.ino,truncated.fh);await storage.fs.forget(truncated.ino,1);
+  await assert.rejects(storage.fs.getattr(file.ino,file.fh,{expected}),{code:'EAGAIN'});
+  const current=(await storage.fs.getattr(file.ino,file.fh)).revision!;
+  await storage.fs.unlink!(directory.ino,name,{expected:current});
+  assert.equal((await storage.fs.getattr(file.ino,file.fh,{expected:current})).size,0n);
+ } finally {await file.release();await directory.forget();await storage.close();}
+});
+
+
+test('private truncation cannot overwrite a change after revision validation', async () => {
+ const {fs,controller}=await fixture(),storage=await createPrivateSqliteStorage({fs,directory:'/work',signal:controller.signal,maxFiles:1});
+ const file=await openFuseFile(storage.fs,storage.directory+'/db',{flag:'wx',access:'readwrite'});
+ const directory=await resolveFusePath(storage.fs,storage.directory);
+ try {
+  await storage.fs.write!(file.ino,file.fh,0n,new Uint8Array([1,2,3]));
+  const expected=(await storage.fs.getattr(file.ino,file.fh)).revision!;
+  const open=fs.open.bind(fs);
+  fs.open=async(ino,options)=>{
+   const fh=await open(ino,options);
+   await fs.write!(ino,fh,0n,new Uint8Array([7,8,9]));
+   return fh;
+  };
+  await assert.rejects(storage.fs.create!(directory.ino,new TextEncoder().encode('db'),{flag:'w',access:'readwrite',expected}),{code:'EAGAIN'});
+  assert.deepEqual(await storage.fs.read(file.ino,file.fh,0n,3),new Uint8Array([7,8,9]));
+ } finally {await file.release();await directory.forget();await storage.close();}
 });

@@ -20,7 +20,7 @@ export async function publishSqliteSnapshot(options: {
   if (!fs.publish) throw new FsError('ENOTSUP', {path, message:'SQLite snapshots require atomic conditional publication'});
   await sources.validate();
   const original = await snapshot.stat({ signal });
-  verifySqliteSnapshot(original, original);
+  await verifySqliteSnapshot(() => original, original, signal);
   if (original.size < 0n) throw new RangeError('Invalid SQLite snapshot size');
   // Copy metadata so callers cannot change offsets while sources are consumed.
   const patches = options.patches.map(patch => ({ ...patch })).sort((a, b) => a.offset - b.offset);
@@ -34,7 +34,7 @@ export async function publishSqliteSnapshot(options: {
   }
   const check = async (): Promise<void> => {
     signal.throwIfAborted();
-    verifySqliteSnapshot(await snapshot.stat({ signal }), original);
+    await verifySqliteSnapshot(() => snapshot.stat({ signal, expected: original.revision! }), original, signal);
   };
   async function* copy(start: bigint, stop: bigint): ByteSource {
     while (start < stop) {

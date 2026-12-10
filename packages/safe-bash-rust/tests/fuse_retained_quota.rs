@@ -78,6 +78,8 @@ fn anonymous_growth_admits_the_replacement_peak_and_reclaims_on_final_release() 
 fn replaced_inode_allocations_release_after_the_last_reader() {
     let storage = MemoryVfs::with_limits(MemoryVfsLimits {
         max_retained_bytes: 8,
+        // Keep the initial write from preallocating the retained capacity.
+        max_file_bytes: 3,
         // The detached inode and its replacement each own three live bytes.
         max_total_bytes: 6,
         ..Default::default()
@@ -116,9 +118,13 @@ fn replaced_inode_allocations_release_after_the_last_reader() {
     let chunk = first.next().unwrap().unwrap();
     assert_eq!(chunk, b"abc");
     drop(first);
-    assert!(publish(b"ghi").is_err());
+    assert!(publish(b"ghi").unwrap_err().starts_with("ENOSPC:"));
     drop(second);
     publish(b"ghi").unwrap();
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs, b"/f", &Default::default())).unwrap(),
+        b"ghi"
+    );
 }
 
 struct Chunks {
@@ -221,8 +227,11 @@ fn retained_names_and_symlink_targets_have_independent_ownership() {
     );
     fuse_async::block_on(fs.unlink(fs.root(), b"a", &Default::default())).unwrap();
     fuse_async::block_on(fs.unlink(fs.root(), b"b", &Default::default())).unwrap();
-    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"aa", Some(0o755), &Default::default())).unwrap();
-    assert!(fuse_async::block_on(fs.mkdir(fs.root(), b"c", Some(0o755), &Default::default())).is_err());
+    let dir =
+        fuse_async::block_on(fs.mkdir(fs.root(), b"aa", Some(0o755), &Default::default())).unwrap();
+    assert!(
+        fuse_async::block_on(fs.mkdir(fs.root(), b"c", Some(0o755), &Default::default())).is_err()
+    );
     assert_eq!(fs.readlink(link.ino, &Default::default()).unwrap(), b"x");
     fs.forget(link.ino, 1).unwrap();
     fs.forget(alias.ino, 1).unwrap();
@@ -240,7 +249,8 @@ fn rename_admits_only_name_growth_and_refuses_without_namespace_effects() {
     })
     .unwrap();
     let fs = storage.fuse();
-    let dir = fuse_async::block_on(fs.mkdir(fs.root(), b"a", Some(0o755), &Default::default())).unwrap();
+    let dir =
+        fuse_async::block_on(fs.mkdir(fs.root(), b"a", Some(0o755), &Default::default())).unwrap();
     fuse_async::block_on(fs.rename(fs.root(), b"a", fs.root(), b"b", &Default::default())).unwrap();
     assert!(
         fuse_async::block_on(fs.rename(fs.root(), b"b", fs.root(), b"cc", &Default::default()))

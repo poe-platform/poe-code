@@ -8,7 +8,7 @@ const position = { sheet: "s", row: 0, column: 0 };
 const context: CapabilityContext = { signal: new AbortController().signal, environment: { env: {}, locale: "C", timezone: "UTC" }, limits: { inputBytes: 100000, outputBytes: 100000, cells: 100, sheets: 10, operations: 100, workbookWork: 100000 }, clock: { now: () => Date.UTC(2024, 0, 1) }, own() {} };
 it.each([
   ["=HDATE_YEAR(2024,1,1)", "=_xlfngnumeric.HDATE_YEAR(2024,1,1)", "of:=ORG.GNUMERIC.HDATE_YEAR(2024;1;1)"],
-  ["=G_DURATION(.1,100,200)", "=_xlfngnumeric.G_DURATION(0.1,100,200)", "of:=PDURATION(0.1;100;200)"],
+  ["=G_DURATION(.1,100,200)", "=_xlfngnumeric.G_DURATION(0.1,100,200)", "of:=ORG.GNUMERIC.G_DURATION(0.1;100;200)"],
   ["=ODF.TIME(-1,0,0)", "=ODF.TIME(-1,0,0)", "of:=TIME(-1;0;0)"],
   ["=TIME(25,0,0)", "=TIME(25,0,0)", "of:=ORG.GNUMERIC.TIME(25;0;0)"],
   ["=EASTERSUNDAY(2024)", "=_xlfngnumeric.EASTERSUNDAY(2024)", "of:=EASTERSUNDAY(2024)"],

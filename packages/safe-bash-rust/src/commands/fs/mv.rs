@@ -1,6 +1,6 @@
 use super::*;
 
-fn admit_rename(fs: &dyn SafeBashFs, path: &str) -> Result<(), String> {
+fn admit_rename(fs: &dyn FuseFileSystem, path: &str, budget: &ExecutionBudget) -> Result<(), String> {
     let mut candidate = path.to_owned();
     loop {
         match fs.access_path(&candidate, true) {
@@ -50,7 +50,8 @@ pub(super) fn cmd_mv(
     stdin: CommandInput,
     cwd: &str,
     env: &std::collections::BTreeMap<String, String>,
-    fs: &dyn SafeBashFs,
+    fs: &dyn FuseFileSystem,
+    budget: &ExecutionBudget,
 ) -> BuiltinOutcome {
     let mut operands: Vec<String> = Vec::new();
     let mut end_opts = false;
@@ -369,12 +370,12 @@ pub(super) fn cmd_mv(
         if plain
             && [src, target]
                 .iter()
-                .all(|p| direct_memory_capabilities(fs, p))
+                .all(|p| direct_memory_capabilities(fs, p, budget))
         {
             return Ok(());
         }
-        admit_rename(fs, src)?;
-        admit_rename(fs, target)
+        admit_rename(fs, src, budget)?;
+        admit_rename(fs, target, budget)
     };
     for operand in sources {
         let Ok((src, display, target)) = paths(operand) else {
@@ -384,7 +385,7 @@ pub(super) fn cmd_mv(
             if !should_skip(&src, &target, operand, &display)? {
                 admit_pair(&src, &target)?;
                 if no_clobber {
-                    admit_rename(fs, &target)?;
+                    admit_rename(fs, &target, budget)?;
                 }
             }
             Ok(())
@@ -413,7 +414,7 @@ pub(super) fn cmd_mv(
                 return Ok(());
             }
             if no_clobber {
-                admit_rename(fs, &target)?;
+                admit_rename(fs, &target, budget)?;
             }
             let inspect_pair = || -> Result<_, String> {
                 let source = inspect(&src)?;
@@ -471,7 +472,7 @@ pub(super) fn cmd_mv(
                     )
                 };
                 if backup_mode != BackupMode::Numbered {
-                    let (simple, _) = backup_path(&target, BackupMode::Simple, &backup_suffix, fs)?;
+                    let (simple, _) = backup_path(&target, BackupMode::Simple, &backup_suffix, fs, budget)?;
                     if basename_posix_path(&src) == basename_posix_path(&simple)
                         && !distinct_entries(&src, &simple)?
                     {
@@ -481,7 +482,7 @@ pub(super) fn cmd_mv(
                 if backup_mode != BackupMode::Simple {
                     fs.command_descriptor_op()?;
                 }
-                let (bak, _) = backup_path(&target, backup_mode, &backup_suffix, fs)?;
+                let (bak, _) = backup_path(&target, backup_mode, &backup_suffix, fs, budget)?;
                 if bak == src || bak == target {
                     return Err(backup_conflict());
                 }

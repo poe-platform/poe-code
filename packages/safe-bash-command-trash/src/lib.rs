@@ -19,11 +19,13 @@ pub struct Location<'a> {
     pub path: String,
 }
 
-pub fn run<'a>(
+pub fn run(
     command: &str,
     args: &[String],
     cwd: &str,
-    locate: impl Fn(&str) -> Result<Option<Location<'a>>, String>,
+    put: impl Fn(&str) -> Result<(), String>,
+    list: impl Fn(&str) -> Result<Vec<Item>, String>,
+    restore: impl Fn(&str, &str) -> Result<(), String>,
 ) -> Result<String, String> {
     let args = args.strip_prefix(&["--".into()]).unwrap_or(args);
     match command {
@@ -43,15 +45,13 @@ pub fn run<'a>(
                 } else {
                     format!("{cwd}/{arg}")
                 };
-                let location = locate(&path)?.ok_or("ENOTSUP: atomic trash is unavailable")?;
-                location.backend.put(&location.path)?;
+                put(&path)?;
             }
             Ok(String::new())
         }
         "trash-list" if args.is_empty() => {
-            let location = locate(cwd)?.ok_or("ENOTSUP: atomic trash is unavailable")?;
             let mut output = String::new();
-            for item in location.backend.list(&location.path)? {
+            for item in list(cwd)? {
                 output.push_str(&format!(
                     "{}\t{}\t{}\n",
                     item.name, item.deletion_date, item.path
@@ -63,14 +63,13 @@ pub fn run<'a>(
             Ok(output)
         }
         "trash-restore" if args.len() == 1 => {
-            let location = locate(cwd)?.ok_or("ENOTSUP: atomic trash is unavailable")?;
             if args[0].is_empty()
                 || args[0].contains(['/', '\0'])
                 || matches!(args[0].as_str(), "." | "..")
             {
                 return Err("invalid trash item".into());
             }
-            location.backend.restore(&location.path, &args[0])?;
+            restore(cwd, &args[0])?;
             Ok(String::new())
         }
         _ => Err(format!(
@@ -109,27 +108,35 @@ mod tests {
     #[test]
     fn routes_operands_and_refuses_unsupported_or_invalid_restore() {
         let backend = Backend(Mutex::new(vec![]));
-        let locate = |path: &str| {
-            Ok(Some(Location {
-                backend: &backend,
-                path: path.into(),
-            }))
+        let command = |name: &str, args: &[String], cwd: &str| {
+            run(
+                name,
+                args,
+                cwd,
+                |path| backend.put(path),
+                |path| backend.list(path),
+                |path, item| backend.restore(path, item),
+            )
         };
-        run(
-            "trash-put",
-            &["note".into(), "/folder".into()],
-            "/work",
-            locate,
-        )
-        .unwrap();
+        command("trash-put", &["note".into(), "/folder".into()], "/work").unwrap();
         assert_eq!(*backend.0.lock().unwrap(), ["/work/note", "/folder"]);
-        assert!(run("trash-put", &["a".into()], "/", |_| Ok(None)).is_err());
-        assert!(run("trash-restore", &["../item".into()], "/", locate).is_err());
         assert!(
-            run("trash-list", &[], "/", locate)
+            run(
+                "trash-put",
+                &["a".into()],
+                "/",
+                |_| Err("ENOTSUP: atomic trash is unavailable".into()),
+                |_| unreachable!(),
+                |_, _| unreachable!()
+            )
+            .is_err()
+        );
+        assert!(command("trash-restore", &["../item".into()], "/").is_err());
+        assert!(
+            command("trash-list", &[], "/")
                 .unwrap()
                 .starts_with("item\t2026-11-25T10:00:00\t/a\n")
         );
-        run("trash-restore", &["item".into()], "/", locate).unwrap();
+        command("trash-restore", &["item".into()], "/").unwrap();
     }
 }

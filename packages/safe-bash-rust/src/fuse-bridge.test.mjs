@@ -5,6 +5,7 @@ import { createDeviceFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { createFuseFileSystem } from "./fuse-bridge.js";
 import { createFuseImports } from "./fuse-driver.js";
 import { bindExternalFs } from "./fuse-host.js";
+import { guestSource } from "./fuse-sources.js";
 import { fuseReferences } from "./fuse-refs.js";
 import { Reader, Writer, decodeResult, encodeRequest } from "./fuse-wire.js";
 import { adapterBytes, createSuspendingCallback } from "./stream-adapter.js";
@@ -63,8 +64,19 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
     }
     return result;
   };
-  const fs = await createFuseFileSystem(request);
+  const fs = await createFuseFileSystem(request, (source, signal) => {
+    const producer = guestSource(source, signal);
+    return { id: 1, retire: producer.close };
+  });
   try {
+    let opened = 0;
+    const source = { [Symbol.asyncIterator]() { opened++; throw new Error("unexpected source acquisition"); } };
+    await assert.rejects(fs.publish(fs.root, sourceName, source, {
+      expected: null, preserveIdentity: true,
+      backup: { parent: fs.root, name: destinationName, expected: null, rename: true },
+    }), error => error.code === "EINVAL");
+    assert.equal(opened, 0);
+    assert.ok(!called.includes("publish"));
     await fs.checkLink(fs.root, sourceName, fs.root, destinationName);
     assert.equal(admissions, 1);
     assert.equal((await statFusePath(fs, "/dev/null")).type, "character");

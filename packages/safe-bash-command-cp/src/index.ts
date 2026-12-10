@@ -35,6 +35,27 @@ async function canonicalMissing(
   return canonical;
 }
 
+async function admitHardLink(context: CommandContext, source: string, target: string): Promise<void> {
+  if (!context.fs.checkLink) throw new FsError("ENOTSUP", { syscall: "cp", path: source, dest: target });
+  const options = { signal: context.signal };
+  const plannedParent = async (path: string) => {
+    for (;;) {
+      try { return await resolveFuseParent(context.fs, path, options); }
+      catch (error) {
+        context.signal.throwIfAborted();
+        if (codeOf(error) !== "ENOENT" || dirname(path) === path) throw error;
+        path = dirname(path);
+      }
+    }
+  };
+  const from = await plannedParent(source);
+  try {
+    const to = await plannedParent(target);
+    try { await context.fs.checkLink(from.ino, from.name, to.ino, to.name, options); }
+    finally { await to.forget(); }
+  } finally { await from.forget(); }
+}
+
 async function copy(
   context: CommandContext, source: string, target: string,
   settings: CopyOptions, readDirectory: DirectoryReader, top = true, ancestors = new Set<string>(),
@@ -110,10 +131,20 @@ async function copy(
   }
   const links = preserve.has("links") && sourceStat.type !== "directory" ? copiedLinks : undefined;
   const identity = sourceEntry.ino;
-  const previous = links?.get(identity!);
+  let previous = links?.get(identity);
+  if (links && !previous && sourceStat.nlink !== 1n) {
+    // Different names in an overlay can have distinct view tokens for the same backing inode.
+    for (const candidate of links.values()) {
+      if (candidate.source.attr.nlink !== 1n && await compareCopyIdentity(context.fs, candidate.source, sourceEntry, { signal: context.signal }) === "same") {
+        previous = candidate;
+        break;
+      }
+    }
+  }
   if (previous) {
     await admitFilesystemModes(context, "cp", ["hardlink"]);
     needCapability(context, "link");
+    if (preflight) await admitHardLink(context, previous.path, target);
     const existing = await maybeStat(context, target, false);
     if (existing?.type === "directory") throw new FsError("EISDIR", { path: target });
     if (!preflight) {
@@ -213,6 +244,7 @@ async function copy(
     const symbolic = flags.has("s");
     await admitFilesystemModes(context, "cp", [symbolic ? "symlink" : "hardlink"]);
     needCapability(context, symbolic ? "symlink" : "link");
+    if (!symbolic && preflight) await admitHardLink(context, preserveLink ? source : physicalSource, target);
     if (symbolic && !displaySource.startsWith("/")
       && dirname(physicalTarget) !== await realpathFusePath(context.fs, context.cwd, { signal: context.signal })) {
       throw new PublicDiagnostic("can make relative symbolic links only in current directory");
@@ -275,7 +307,7 @@ async function copy(
     if (backup && await maybeStat(context, target, false)) await backupCopyTarget(context, source, target, backup, readDirectory, preflight);
     if (preflight) {
       if (links) {
-        links.set(identity!, { path: target });
+        links.set(identity, { source: previousSource ?? sourceEntry, path: target });
         if (!previousSource) {
           settings.copiedTargets.set(physicalTarget, sourceEntry);
           retained.delete(sourceEntry);
@@ -306,7 +338,7 @@ async function copy(
     settings.copiedTargets.set(physicalTarget, sourceEntry);
     retained.delete(sourceEntry);
   }
-  if (links && !previous) links.set(identity!, { path: target, ...preflight ? {} : { entry: await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal }) } });
+  if (links && !previous) links.set(identity, { source: previousSource ?? sourceEntry, path: target, ...preflight ? {} : { entry: await resolveFusePath(context.fs, target, { followFinal: false, signal: context.signal }) } });
   if (!preflight && flags.has("v")) await output(context, `'${escapeText(displaySource, "display")}' -> '${escapeText(displayTarget, "display")}'\n`);
   return exitCode;
   } catch (error) { failed = true; throw error; }

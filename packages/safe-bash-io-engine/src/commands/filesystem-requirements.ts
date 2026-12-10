@@ -19,7 +19,7 @@ export const filesystemCommandRequirements = {
     { id: "attributes-recursive", description: "Copy directory structure without file contents", operations: ["getattr","lookup","readlink","opendir","readdir","releasedir","mkdir"], mutates: true },
     { id: "mode", description: "Preserve file modes", operations: ["setattr"], mutates: true },
     { id: "timestamps", description: "Preserve access and modification times", operations: ["setattr"], mutates: true },
-    { id: "hardlink", description: "Preserve links between copied entries", operations: ["link"], mutates: true },
+    { id: "hardlink", description: "Preserve links between copied entries", operations: ["checkLink","link"], mutates: true },
     { id: "file", description: "Copy file contents", operations: ["getattr","lookup","readlink","create","write","release"], mutates: true },
     { id: "file-create", description: "Create a file exclusively with retained descriptor writes", operations: ["getattr","lookup","readlink","create","open","write"], mutates: true },
     { id: "recursive", description: "Copy directory trees (-r/-R)", operations: ["getattr","lookup","readlink","opendir","readdir","releasedir","mkdir"], mutates: true },

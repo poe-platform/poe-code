@@ -77,7 +77,7 @@ export function copyOptions(context: CommandContext) {
     if (mode !== "none") backup = { mode, suffix: normalizeBackupSuffix(value(parsed, "S") ?? context.env.SIMPLE_BACKUP_SUFFIX) };
   }
   if (backup && parsed.flags.has("n")) throw new UsageError("options --backup and --no-clobber are mutually exclusive");
-  const copiedLinks = new Map<FuseInode, { path: string; entry?: FuseEntry }>();
+  const copiedLinks = new Map<FuseInode, { source: FuseEntry; path: string; entry?: FuseEntry }>();
   const sourceMetadata = new Map<string, FuseStat>();
   const copiedTargets = new Map<string, ResolvedFusePath>();
   return { ...parsed, backup, preserve, update, copiedLinks, sourceMetadata, copiedTargets };

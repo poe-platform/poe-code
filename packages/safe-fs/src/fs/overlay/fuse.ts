@@ -745,6 +745,32 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         } finally { if (existing) await forget(existing, 1); }
       }); } finally { for (const retainedNode of retained) await cleanupAfterFailure(() => forget(retainedNode, 1)); }
     },
+    async checkLink(sourceParent, sourceInput, targetParent, targetInput, options = {}) {
+      options.signal?.throwIfAborted();
+      const source = node(sourceParent), target = node(targetParent);
+      const sourceName = component(sourceInput), targetName = component(targetInput);
+      const retained = new Set([source, target]);
+      for (const parent of retained) parent.references++;
+      try {
+        if (source.boundary !== target.boundary) return fail("EXDEV");
+        if ((await attr(source, options)).type !== "directory" || (await attr(target, options)).type !== "directory") return fail("ENOTDIR");
+        if (!source.upper || !target.upper || !upper.checkLink) return fail("ENOTSUP");
+        const hasEntry = async (side: Side, bytes: Uint8Array): Promise<boolean> => {
+          const entry = await maybe(side, bytes, options);
+          if (!entry) return false;
+          await side.core.forget(entry.ino, 1);
+          return true;
+        };
+        if (source.lower && lowerVisible(childPath(source, sourceName.name))
+          && !await hasEntry(source.upper, sourceName.bytes) && await hasEntry(source.lower, sourceName.bytes)) return fail("ENOTSUP");
+        if (target.lower && lowerVisible(childPath(target, targetName.name))
+          && (!fuseAtomicInspections.has(lower) || !fuseAtomicInspections.has(upper))
+          && !await hasEntry(target.upper, targetName.bytes)) return fail("ENOTSUP");
+        await upper.checkLink(source.upper.ino, sourceName.bytes, target.upper.ino, targetName.bytes, options);
+      } finally {
+        for (const parent of retained) await cleanupAfterFailure(() => forget(parent, 1));
+      }
+    },
     async link(ino, parent, input, options = {}) {
       const source = node(ino), destination = node(parent), { bytes, name } = component(input);
       const retained = new Set([source, destination, ...(options.ancestors ?? []).flatMap(binding => [node(binding.parent), node(binding.ino)])]);

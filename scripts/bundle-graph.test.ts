@@ -99,7 +99,7 @@ it("preserves internal filesystem helpers through the public core entry", async 
     "@poe-code/safe-fs/runtime-core": new URL("../packages/safe-fs/src/runtime-core.ts", import.meta.url).pathname,
   }, external: [] }, canonicalFs);
   const output = await build({ ...graph, stdin: {
-    contents: 'export { isUnmodifiedMemoryFileSystem, retargetScopedFileSystem } from "@poe-code/safe-fs/runtime-core";',
+    contents: 'export { readFuseFile, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";',
     resolveDir: process.cwd(),
   }, bundle: true, write: false, platform: "node", format: "cjs", target: "node22" });
   const module = { exports: {} as typeof filesystem };
@@ -109,9 +109,10 @@ it("preserves internal filesystem helpers through the public core entry", async 
       return filesystem;
     },
   }));
-  expect(module.exports.isUnmodifiedMemoryFileSystem).toBe(filesystem.isUnmodifiedMemoryFileSystem);
-  expect(module.exports.retargetScopedFileSystem).toBe(filesystem.retargetScopedFileSystem);
-  expect(module.exports.isUnmodifiedMemoryFileSystem(new filesystem.MemoryFileSystem())).toBe(true);
+  expect(module.exports.readFuseFile).toBeTypeOf("function");
+  expect(module.exports.readFuseFile).toBe(filesystem.readFuseFile);
+  expect(module.exports.scopeFuseFileSystem).toBeTypeOf("function");
+  expect(module.exports.scopeFuseFileSystem).toBe(filesystem.scopeFuseFileSystem);
 });
 
 it("preserves XML error identity for a canonical route outside the primary workspace", async () => {

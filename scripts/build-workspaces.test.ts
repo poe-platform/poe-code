@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import fastGlob from "fast-glob";
-import { Shell, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell } from "@poe-platform/safe-bash";
+import { createMemoryFuseFileSystem, mkdirFusePath } from "@poe-code/safe-fs/core";
 import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
 import * as workspaceRunner from "./build-workspaces.mjs";
@@ -43,9 +44,9 @@ describe("maintained literal workspace test selectors", () => {
     enumeration: "unavailable" | "empty" | "nonempty"
   ) {
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "packages", workspace, "package.json"), "utf8"));
-    const memory = createMemoryFileSystem();
-    await memory.mkdir(`/packages/${workspace}`, { recursive: true });
-    const shell = new Shell({ fs: memory.fuse!, cwd: `/packages/${workspace}`, env: { PATH: "" } });
+    const memory = createMemoryFuseFileSystem();
+    await mkdirFusePath(memory, `/packages/${workspace}`, { recursive: true });
+    const shell = new Shell({ fs: memory, cwd: `/packages/${workspace}`, env: { PATH: "" } });
     let captured: string[] | undefined;
     shell.commands.register({ name: "vitest", execute({ args }) {
       captured = [...args];
@@ -66,6 +67,7 @@ describe("maintained literal workspace test selectors", () => {
       return { arguments: captured!, stderr: result.stderr };
     } finally {
       await shell.dispose();
+      await memory.destroy();
     }
   }
 

@@ -11,7 +11,7 @@ test('real Python cleans normal and exceptional temporary scopes through support
     import assert from 'node:assert/strict';
     import { Shell, pythonCommands } from '@poe-platform/safe-bash';
     import { createNodePythonWorker } from '@poe-platform/safe-bash/commands/python/node';
-    import { MemoryFileSystem, MountFileSystem, withFileSystemQuota } from '@poe-platform/safe-fs/core';
+    import { createMemoryFuseFileSystem, createMountFuseFileSystem, createQuotaFuseFileSystem, readFuseDirectory, writeFuseFile } from '@poe-platform/safe-fs/core';
     const python = ${JSON.stringify(`import tempfile, pathlib, shutil, os
 assert shutil.rmtree.avoids_symlink_attacks
 for exceptional in (False, True):
@@ -33,10 +33,10 @@ shutil.rmtree("/missing", ignore_errors=True)
 print("normal, exceptional, symlink confinement and error callbacks passed")
 `)};
     for (const profile of ['memory', 'delayed', 'quota', 'mount']) {
-      const memory = new MemoryFileSystem();
-      await memory.writeFile('/unrelated', new TextEncoder().encode('safe'));
-      const fs = profile === 'quota' ? withFileSystemQuota(memory, { maxBytes: 1024 })
-        : profile === 'mount' ? new MountFileSystem({ root: memory })
+      const memory = createMemoryFuseFileSystem();
+      await writeFuseFile(memory, '/unrelated', new TextEncoder().encode('safe'));
+      const fs = profile === 'quota' ? createQuotaFuseFileSystem(memory, { maxBytes: 1024 })
+        : profile === 'mount' ? createMountFuseFileSystem([{ path: '/', core: memory, readOnly: false }])
         : profile === 'delayed' ? new Proxy(memory, { get(target, property) {
           const value = Reflect.get(target, property);
           return typeof value !== 'function' ? value : async (...args) => {
@@ -55,7 +55,7 @@ print("normal, exceptional, symlink confinement and error callbacks passed")
         assert.equal(result.exitCode, 0, profile + ': ' + result.stderr);
         assert.match(result.stdout, /error callbacks passed/);
         assert.equal(retired, 1);
-        assert.deepEqual((await memory.readdir('/')).map(entry => entry.name), ['unrelated']);
+        assert.deepEqual((await readFuseDirectory(memory, '/')).map(entry => new TextDecoder().decode(entry.name)), ['unrelated']);
         console.log(profile + ' passed');
       } finally { await shell.dispose(); }
     }

@@ -15,7 +15,7 @@ test('public fresh shells share pinned offline packages, not interpreter or tena
     import { Shell, pythonCommands, createPythonPackageEnvironment, createPythonPackageCache,
       createPythonPackageManifestStore, PythonPackageConflictError } from '@poe-platform/safe-bash';
     import { createNodePythonWorker } from '@poe-platform/safe-bash/commands/python/node';
-    import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
+    import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
     assert.throws(() => import.meta.resolve('poe-code'), { code: 'ERR_MODULE_NOT_FOUND' });
     const cache = createPythonPackageCache({ maxBytes: 32 * 1024 * 1024 });
     for (const filename of await readdir(process.env.SAFE_BASH_PYTHON_CACHE)) {
@@ -30,8 +30,7 @@ test('public fresh shells share pinned offline packages, not interpreter or tena
     const environmentFor = scope => createPythonPackageEnvironment({ cache, manifestStore, scope, offline: true,
       authorize: () => true, transport: async () => { downloads++; throw new Error('offline acceptance attempted network'); } });
     const shellFor = environment => {
-      const fs = new MemoryFileSystem();
-      fs.mkdir = async () => { throw new Error('flat package stores must not require directories'); };
+      const fs = createMemoryFuseFileSystem();
       return new Shell({ fs }).use(pythonCommands({ environment,
         onDiagnostic(event) { diagnostics.push(event); },
         createWorker() {

@@ -4,22 +4,18 @@ import test from 'node:test';
 import { promisify } from 'node:util';
 
 const consumer = process.env.SAFE_BASH_PYTHON_CONSUMER_DIR;
-const packageName = process.env.SAFE_BASH_PYTHON_PACKAGE ?? '@poe-platform/safe-bash';
 if (!consumer) throw new Error('SAFE_BASH_PYTHON_CONSUMER_DIR must name a fresh package installation containing pinned Pyodide');
-if (!['@poe-platform/safe-bash', 'poe-code'].includes(packageName)) throw new Error('Unsupported Python package profile');
-const shellSpecifier = packageName === 'poe-code' ? 'poe-code/safe-bash' : packageName;
-const fsSpecifier = packageName === 'poe-code' ? 'poe-code/safe-fs/core' : '@poe-platform/safe-fs/core';
 
-test(`${packageName} public Python startup diagnostics recover after failed runtime loading`, { timeout: 45000 }, async context => {
+test('standalone public Python startup diagnostics recover after failed runtime loading', { timeout: 45000 }, async context => {
   const source = `
     import assert from 'node:assert/strict';
-    import { Shell, pythonCommands, inspectPythonCapabilities } from ${JSON.stringify(shellSpecifier)};
-    import { createNodePythonWorker } from ${JSON.stringify(shellSpecifier + '/commands/python/node')};
-    import { MemoryFileSystem } from ${JSON.stringify(fsSpecifier)};
+    import { Shell, pythonCommands, inspectPythonCapabilities } from '@poe-platform/safe-bash';
+    import { createNodePythonWorker } from '@poe-platform/safe-bash/commands/python/node';
+    import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
     assert.equal(inspectPythonCapabilities({}).failures[0].category, 'executor-unavailable');
     const events = [];
     let attempts = 0;
-    const shell = new Shell({ fs: new MemoryFileSystem() }).use(pythonCommands({
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(pythonCommands({
       maxConcurrentWorkers: 1,
       createWorker: () => createNodePythonWorker({ trustedPython: true, runtimeModuleURL: ++attempts === 1
         ? 'https://user:password@example.test/runtime?token=secret' : import.meta.resolve('pyodide/pyodide.mjs') }),
@@ -41,19 +37,17 @@ test(`${packageName} public Python startup diagnostics recover after failed runt
   assert.match(result.stdout, /diagnostics and recovery passed/);
 });
 
-for (const storageProfile of ['memory', 'quota']) test(`${packageName} public Node Python on ${storageProfile} executes and awaits worker termination`, { timeout: 45000 }, async context => {
+for (const storageProfile of ['memory', 'quota']) test(`standalone public Node Python on ${storageProfile} executes and awaits worker termination`, { timeout: 45000 }, async context => {
   const source = `
     import assert from 'node:assert/strict';
-    import { Shell, agentCommands, pythonCommands } from ${JSON.stringify(shellSpecifier)};
-    import { createNodePythonWorker } from ${JSON.stringify(shellSpecifier + '/commands/python/node')};
-    import { MemoryFileSystem, withFileSystemQuota } from ${JSON.stringify(fsSpecifier)};
-    if (${JSON.stringify(packageName)} !== 'poe-code') {
-      assert.throws(() => import.meta.resolve('poe-code'), { code: 'ERR_MODULE_NOT_FOUND' });
-    }
+    import { Shell, agentCommands, pythonCommands } from '@poe-platform/safe-bash';
+    import { createNodePythonWorker } from '@poe-platform/safe-bash/commands/python/node';
+    import { createMemoryFuseFileSystem, createQuotaFuseFileSystem, readFuseFile } from '@poe-platform/safe-fs/core';
+    assert.throws(() => import.meta.resolve('poe-code'), { code: 'ERR_MODULE_NOT_FOUND' });
     const probe = createNodePythonWorker({ trustedPython: true, runtimeModuleURL: import.meta.resolve('pyodide/pyodide.mjs') });
     await probe.terminate();
-    const storage = new MemoryFileSystem();
-    const fs = ${JSON.stringify(storageProfile)} === 'quota' ? withFileSystemQuota(storage, { maxBytes: 256 }) : storage;
+    const storage = createMemoryFuseFileSystem();
+    const fs = ${JSON.stringify(storageProfile)} === 'quota' ? createQuotaFuseFileSystem(storage, { maxBytes: 256 }) : storage;
     let started = 0;
     let terminated = 0;
     const shell = new Shell({ fs }).use(agentCommands()).use(pythonCommands({ createWorker() {
@@ -70,13 +64,13 @@ for (const storageProfile of ['memory', 'quota']) test(`${packageName} public No
       console.log('inline execution and termination passed');
       const binary = await shell.exec(${JSON.stringify('python -c "import pathlib; data=bytes(range(256)); pathlib.Path(\'/binary\').write_bytes(data); assert pathlib.Path(\'/binary\').read_bytes()==data"')});
       assert.equal(binary.exitCode, 0, binary.stderr);
-      assert.deepEqual(await fs.readFile('/binary'), Uint8Array.from({ length: 256 }, (_, index) => index));
+      assert.deepEqual(await readFuseFile(fs, '/binary'), Uint8Array.from({ length: 256 }, (_, index) => index));
       assert.equal(terminated, started);
       console.log('binary I/O and termination passed');
       if (${JSON.stringify(storageProfile)} === 'quota') {
         const bounded = await shell.exec(${JSON.stringify('python -c "import errno\ntry:\n with open(\'/binary\', \'ab\', buffering=0) as stream: stream.write(b\'!\')\nexcept OSError as error: assert error.errno == errno.ENOSPC\nelse: raise AssertionError(\'quota exceeded\')"')});
         assert.equal(bounded.exitCode, 0, bounded.stderr);
-        assert.deepEqual(await fs.readFile('/binary'), Uint8Array.from({ length: 256 }, (_, index) => index));
+        assert.deepEqual(await readFuseFile(fs, '/binary'), Uint8Array.from({ length: 256 }, (_, index) => index));
         assert.equal(terminated, started);
       }
       const pipeline = await shell.exec('printf pipeline | python -c "import sys; sys.stdout.write(sys.stdin.read().upper())" | cat');

@@ -152,7 +152,10 @@ export function resolveOwningLayerOperand(fs: FuseFileSystem, proof: FuseFollowC
 }
 
 type ChildRead = { maxBytes: number; bytes?: Uint8Array };
+type ChildWrite = { bytes: Uint8Array; mode?: number };
 
+export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
+  missing: ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>) | undefined, write: ChildWrite): Promise<ResolvedFusePath | undefined>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   read: ChildRead): Promise<ResolvedFusePath | undefined>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
@@ -162,7 +165,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing?: (parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>): Promise<ResolvedFusePath>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
-  missing?: ChildRead | "target" | "optional" | "mkdir" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>)): Promise<ResolvedFusePath | FusePublicationTarget | FsError | undefined> {
+  missing?: ChildRead | "target" | "optional" | "mkdir" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>), write?: ChildWrite): Promise<ResolvedFusePath | FusePublicationTarget | FsError | undefined> {
   const read = typeof missing === "object" ? missing : undefined;
   if (typeof missing === "object") missing = undefined;
   const { signal, followFinal, [absolutePrefixKey]: absolutePrefix } = options as LayerWalkOptions;
@@ -267,6 +270,20 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
             read.bytes = content;
             return;
           }
+        }
+      }
+      if (write && !pending.length && !requireDirectory && !followed) {
+        const writeChild = fs.writeChild;
+        signal?.throwIfAborted();
+        if (writeChild) {
+          let unsupported = false;
+          try { await writeChild.call(fs, parent.ino, name, write.bytes, { ...controls, ...(write.mode === undefined ? {} : { mode: write.mode }) }); }
+          catch (error) {
+            signal?.throwIfAborted();
+            if (!isFsError(error, "ENOTSUP")) throw error;
+            unsupported = true;
+          }
+          if (!unsupported) { await forget(); return; }
         }
       }
       let entry: FuseEntry;
@@ -393,8 +410,11 @@ export interface OpenFuseFileOptions extends Omit<WriteFileOptions, "flag"> {
   readonly cleanupFailures?: unknown[];
 }
 
+type OpenedFuseFile = FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(options?: FuseReleaseOptions): Promise<void> };
+export async function openFuseFile(fs: FuseFileSystem, path: FusePath, options: OpenFuseFileOptions, write: ChildWrite): Promise<OpenedFuseFile | undefined>;
+export async function openFuseFile(fs: FuseFileSystem, path: FusePath, options: OpenFuseFileOptions): Promise<OpenedFuseFile>;
 export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
-  options: OpenFuseFileOptions): Promise<FuseCreatedEntry & Pick<ResolvedFusePath, "canonicalPath" | "ancestors"> & { release(options?: FuseReleaseOptions): Promise<void> }> {
+  options: OpenFuseFileOptions, write?: ChildWrite): Promise<OpenedFuseFile | undefined> {
   const { signal, pathLimits, mode, flag, writeOperation, synchronization, access = flag === "r" ? "read" : "write", noFollow, ownCleanup, cleanupFailures } = options;
   const root = Object.prototype.hasOwnProperty.call(options, "root") ? options.root : undefined;
   signal?.throwIfAborted();
@@ -437,8 +457,9 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
     })();
   };
   try {
-    resolved = await walkFusePath(fs, bytes, { ...(signal === undefined ? {} : { signal }),
-      ...(root === undefined ? {} : { root }), ...(pathLimits === undefined ? {} : { pathLimits }), followFinal: !exclusive && !noFollow }, flag === "r" ? undefined : async (parent, name) => {
+    const resolution = { ...(signal === undefined ? {} : { signal }),
+      ...(root === undefined ? {} : { root }), ...(pathLimits === undefined ? {} : { pathLimits }), followFinal: !exclusive && !noFollow };
+    const create = flag === "r" ? undefined : async (parent: FuseInode, name: Uint8Array) => {
       const create = fs.create!;
       signal?.throwIfAborted();
       const receipt = await create.call(fs, parent, name, { flag, access, ...(writeOperation === undefined ? {} : { writeOperation }), ...(synchronization === undefined ? {} : { synchronization }), ...(mode === undefined ? {} : { mode }), ...(signal === undefined ? {} : { signal }), ...(ownCleanup ? { ownCleanup: true } : {}) });
@@ -450,7 +471,9 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
         ...(boundary === undefined ? {} : { boundary }), ...(cleanup === undefined ? {} : { cleanup }) };
       unclaimedIno = undefined;
       return created;
-    });
+    };
+    resolved = write ? await walkFusePath(fs, bytes, resolution, create, write) : await walkFusePath(fs, bytes, resolution, create);
+    if (!resolved) return;
     if (created) return { ...created, canonicalPath: resolved.canonicalPath, ancestors: resolved.ancestors, release };
     if (exclusive) throw new FsError("EEXIST");
     if (resolved.attr.type === "symlink") throw new FsError("ELOOP");
@@ -503,25 +526,31 @@ export async function openFuseFile(fs: FuseFileSystem, path: FusePath,
  * Conditional atomic replacement uses publish(), never this convenience API. */
 export async function writeFuseFile(fs: FuseFileSystem, path: FusePath, input: Uint8Array | ByteSource,
   options: Omit<OpenFuseFileOptions, "flag" | "writeOperation" | "synchronization" | "ownCleanup"> & { readonly flag?: OpenFuseFileOptions["flag"]; readonly flush?: boolean } = {}): Promise<void> {
-  const source = input instanceof Uint8Array ? toByteSource(input) : input;
-  if (source === null || typeof source !== "object" || typeof source[Symbol.asyncIterator] !== "function") throw new FsError("EINVAL");
+  const buffer = input instanceof Uint8Array && input.byteLength <= 4 * 1024 * 1024 ? new Uint8Array(input) : undefined;
+  const source = buffer ? undefined : input instanceof Uint8Array ? toByteSource(input) : input;
+  if (!buffer && (source === null || typeof source !== "object" || typeof source[Symbol.asyncIterator] !== "function")) throw new FsError("EINVAL");
   const controls = { ...options, ...(options.signal === undefined ? {} : { signal: options.signal }) };
   if (controls.flush !== undefined && typeof controls.flush !== "boolean") throw new FsError("EINVAL");
   if (controls.flush && !fs.fsync) throw new FsError("ENOTSUP");
   const append = controls.flag === "a" || controls.flag === "ax";
   if (append ? !fs.append : !fs.write) throw new FsError("ENOTSUP");
-  const file = await openFuseFile(fs, path, { ...controls, ...(controls.flush ? { synchronization: "all" } : {}), flag: controls.flag ?? "w", writeOperation: append ? "append" : "write" });
+  const buffered = buffer && (controls.flag === undefined || controls.flag === "w") && (controls.access === undefined || controls.access === "write")
+    && controls.flush !== true && controls.root === undefined ? { bytes: buffer, ...(controls.mode === undefined ? {} : { mode: controls.mode }) } : undefined;
+  const opening: OpenFuseFileOptions = { ...controls, ...(controls.flush ? { synchronization: "all" as const } : {}), flag: controls.flag ?? "w", writeOperation: append ? "append" : "write" };
+  const file = buffered ? await openFuseFile(fs, path, opening, buffered) : await openFuseFile(fs, path, opening);
+  if (!file) return;
+  const content = source ?? toByteSource(buffer!);
   let failed = false;
   let offset = 0n;
   try {
     const chunkSize = preferredChunkSize(file.attr);
-    const iterator = file.attr.type === "character" ? source[Symbol.asyncIterator]() : undefined;
+    const iterator = file.attr.type === "character" ? content[Symbol.asyncIterator]() : undefined;
     let sourceFailed = false;
     let pulls = 0, pendingBytes = 0;
     try {
     // Character-device streams own producer return even after EOF or abort.
     // Ordinary files retain standard iterator exhaustion semantics.
-    const chunks = iterator ? { [Symbol.asyncIterator]: () => ({ next: iterator.next.bind(iterator) }) } : source;
+    const chunks = iterator ? { [Symbol.asyncIterator]: () => ({ next: iterator.next.bind(iterator) }) } : content;
     for await (const bytes of readBytes(chunks, controls.signal)) {
       if (iterator) {
         pendingBytes += bytes.length;

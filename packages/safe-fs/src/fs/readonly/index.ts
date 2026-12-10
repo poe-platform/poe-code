@@ -26,7 +26,7 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
       rename: refuseMutation, checkLink: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation, publishBatch: refuseMutation, publishSymlink: refuseMutation,
       trashPut: refuseMutation, trashRestore: refuseMutation,
       prepareTreeCleanup: refuseMutation,
-      write: refuseMutation, append: refuseMutation, setattr: refuseMutation,
+      write: refuseMutation, writeChild: refuseMutation, append: refuseMutation, setattr: refuseMutation,
       async access(ino, mask, options) {
         if (closed) throw new FsError("EBADF");
         if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError("EINVAL", { syscall: "access" });

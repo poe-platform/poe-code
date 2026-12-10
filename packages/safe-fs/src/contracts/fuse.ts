@@ -359,6 +359,12 @@ export interface FuseFileSystem {
    * unsupported children reject ENOTSUP before reading. Concurrent namespace or
    * content changes may reject ENOENT/EAGAIN, never switch or stale-return bytes. */
   readChild?(parent: FuseInode, name: Uint8Array, maxBytes: number, options?: FsOptions): Promise<Uint8Array>;
+  /** Save one buffer of at most 4 MiB to an ordinary child without a leaf handle.
+   * Atomically create a regular file or replace its contents in place, retaining
+   * an existing inode and mode; mode applies only to creation. Check parent/child
+   * write authority and never follow symlinks. Unsupported targets or controls
+   * reject ENOTSUP before effects. A dispatched failure must never be replayed. */
+  writeChild?(parent: FuseInode, name: Uint8Array, bytes: Uint8Array, options?: FsOptions & { readonly mode?: number }): Promise<void>;
   /** Acquire a read-only half-open byte range on a regular file. Reads use absolute
    * offsets and stop at endExclusive (or EOF); getattr retains full-file metadata.
    * Uses the existing read/getattr/release operations and preserves provider

@@ -900,6 +900,20 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node, held);
       });
     },
+    writeChild(parent, input, bytes, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        if (Reflect.get(options, "ancestors") !== undefined || Reflect.get(options, "entries") !== undefined) fail("ENOTSUP");
+        const node = inode(parent), name = component(input);
+        if (node.type !== "directory") fail("ENOTDIR");
+        return invoke(async () => {
+          if (node.route?.children.has(key(name)) || node.backing === undefined || !node.mount.core.writeChild) fail("ENOTSUP");
+          if (node.mount.readOnly) fail("EROFS");
+          return dispatchMutation(node.mount, node.mount.core.writeChild!, options, node.backing, name, bytes, options);
+        }, node);
+      });
+    },
     readChild(parent, input, maxBytes, options = {}) {
       options = { ...options };
       return invoke(async () => {
@@ -1241,6 +1255,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
   }
   if (!mounts.some(mount => mount.core.readAll)) delete core.readAll;
   if (!mounts.some(mount => mount.core.readChild)) delete core.readChild;
+  if (!mounts.some(mount => mount.core.writeChild)) delete core.writeChild;
   registerFuseIdentity(core, (ino, options) => invoke(async () => {
     const node = inode(ino);
     return invoke(async () => node.backing === undefined ? { domain: core, node, isolated: true }

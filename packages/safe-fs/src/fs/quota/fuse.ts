@@ -414,6 +414,13 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       if (bytes.byteLength > maxBytes) throw new FsError('EFBIG');
       return bytes;
     },
+    writeChild(parent, name, bytes, controls = {}) {
+      name = name.slice(); bytes = bytes.slice(); controls = { ...controls };
+      return wrap(controls, () => {
+        if (!owned.writeChild || limits.maxBytes !== Infinity || bytes.byteLength > limits.maxFileBytes) throw new FsError('ENOTSUP');
+        return owned.writeChild(parent, name, bytes, controls);
+      });
+    },
     async readChild(parent, name, maxBytes, controls = {}) {
       controls = metadataOptions(controls);
       check(controls);
@@ -666,6 +673,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
   }
   if (!owned.readAll) delete core.readAll;
   if (!owned.readChild) delete core.readChild;
+  if (!owned.writeChild) delete core.writeChild;
   registerFuseIdentity(core, (ino, options) => { check(options); return resolveFuseIdentity(owned, ino, options); });
   core.sameInode = async (ino, other, options) => { check(options); return owned.sameInode!(ino, other, options); };
   return core;

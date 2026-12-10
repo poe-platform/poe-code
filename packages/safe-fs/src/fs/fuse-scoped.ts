@@ -486,6 +486,13 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
       if (!fuse.readAll) throw new FsError("ENOTSUP");
       return dispatch(fuse.readAll, controls, ino, maxBytes, controls);
     })),
+    writeChild: (parent, name, bytes, settings = {}) => invoke(settings, controls => onInode(parent, async () => {
+      assertInode(parent);
+      if (writeRoots !== undefined || Reflect.get(controls, "ancestors") !== undefined || Reflect.get(controls, "entries") !== undefined || !fuse.writeChild) throw new FsError("ENOTSUP");
+      const selected = settings.mode === undefined && creationMask !== undefined && (await dispatch(fuse.getattr, controls, parent, undefined, directoryOptions(controls))).permissions === false
+        ? { ...settings, ...controls } : creationOptions({ ...settings, ...controls });
+      return dispatch(fuse.writeChild, controls, parent, name, bytes, selected);
+    }), undefined, true),
     readChild: (parent, name, maxBytes, settings) => invoke(settings, controls => onInode(parent, () => {
       assertInode(parent);
       if (!fuse.readChild) throw new FsError("ENOTSUP");
@@ -668,7 +675,7 @@ export function scopeFuseFileSystem(fuse: FuseFileSystem, charge: () => void, si
     release: (ino, fh, options) => track(() => release(ino, fh, options)),
     forget: (ino, count) => track(() => forget(ino, count)),
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "readAll", "readChild", "openReadRange", "openSnapshot", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "fsyncdir", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "readAll", "readChild", "writeChild", "openReadRange", "openSnapshot", "fileInfo", "seekEnd", "probeRead", "write", "append", "setattr", "flush", "fsync", "fsyncdir", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "checkLink", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!fuse[method]) delete scoped[method];
   }
   const inspection = fuseAtomicInspections.get(fuse);

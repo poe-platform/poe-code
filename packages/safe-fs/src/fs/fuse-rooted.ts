@@ -25,6 +25,8 @@ export function rootFuseFileSystem(core: FuseFileSystem, root: ResolvedFusePath)
   return {
     ...core,
     root: root.ino,
+    // This view cannot express an atomic ancestor guard through writeChild.
+    ...(core.writeChild ? { async writeChild() { throw new FsError('ENOTSUP'); } } : {}),
     async lookup(...args) {
       const entry = await core.lookup(...args);
       if (entry.boundary !== undefined && entry.boundary !== domain) return entry;

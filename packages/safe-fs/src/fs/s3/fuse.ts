@@ -792,10 +792,14 @@ export function createS3FuseFileSystem(options: S3FuseOptions): FuseFileSystem {
               if (previous !== candidate.type) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
               continue;
             }
-            if (candidate.type === 'file') {
-              const children = await listing(candidate.key + '/', controls, '/', 'first');
-              if (children.contents.length || children.prefixes.length) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
-            } else if (await head(candidate.key, controls)) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+            // A complete first page contains both sides of every file/prefix collision.
+            // Partial pages still need to check names that may occur on another page.
+            if (held.started || !eof) {
+              if (candidate.type === 'file') {
+                const children = await listing(candidate.key + '/', controls, '/', 'first');
+                if (children.contents.length || children.prefixes.length) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+              } else if (await head(candidate.key, controls)) throw new FsError('ENOTSUP', { message: 'S3 file/prefix collision' });
+            }
             seen.set(candidate.key, candidate.type);
             entries.push({ name: bytes, type: candidate.type, nextOffset: base + BigInt(entries.length + 1) });
           }

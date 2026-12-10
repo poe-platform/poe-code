@@ -9,6 +9,24 @@ async function fixture(){
  const fs=createS3FuseFileSystem({transport,bucket:'bucket',pageSize:1});return {transport,fs};
 }
 
+test('a complete S3 directory page validates collisions without per-entry requests', async () => {
+ const transport = new MockS3Client({ buckets: ['bucket'] });
+ for (let index = 0; index < 16; index++) {
+  await transport.putObject({ Bucket: 'bucket', Key: `file-${index}`, Body: Uint8Array.of(index) });
+ }
+ await transport.putObject({ Bucket: 'bucket', Key: 'nested/child', Body: Uint8Array.of(1) });
+ const fs = createS3FuseFileSystem({ transport, bucket: 'bucket' });
+ try {
+  const before = transport.requests.length;
+  expect(await readFuseDirectory(fs, '/')).toHaveLength(17);
+  expect(transport.requests.slice(before).map(request => request.operation)).toEqual(['listObjectsV2']);
+  await transport.putObject({ Bucket: 'bucket', Key: 'file-0/child', Body: Uint8Array.of(1) });
+  await expect(readFuseDirectory(fs, '/')).rejects.toMatchObject({ code: 'ENOTSUP' });
+ } finally {
+  await fs.destroy();
+ }
+});
+
 test('S3 directory iteration is lazy, paged, and stops fetching after return',async()=>{
  const {transport,fs}=await fixture();
 

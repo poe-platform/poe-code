@@ -16,7 +16,7 @@ for (const [width, height, sourceWidth, sourceHeight] of [[2, 1, 1, 2], [2, 2, 1
         for (const [name, w, h, samples] of [["/base.png", width, height, base], ["/other.png", sourceWidth, sourceHeight, other]] as const) {
             const bytes = encodeImage({ width: w, height: h, data: Uint8Array.from(samples),
                 ...(highDepth ? { data16: Uint16Array.from(samples, v => v * scale) } : {}),
-                format: "png", space: "srgb", channels: 4, depth: highDepth ? "ushort" : "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
+                format: "png", space: "srgb", channels: 4, depth: highDepth ? "ushort" : "uchar", density: 72, hasAlpha: false }, { format: "png", pngBitDepth: highDepth ? 16 : 8 }).data;
             files.set(name, bytes);
             await writeFuseFile(filesystem, name, bytes);
         }

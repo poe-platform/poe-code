@@ -149,7 +149,7 @@ for (const retained of [false, true]) {
         const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());
         const result = await runConvertCli([...args, "/out.png"], retained ? { filesystem: fs, cwd: "/" } : files);
-        expect(result.exitCode).toBe(1);
+        expect(result.exitCode).toBe(error === "missing argument" ? 11 : 1);
         expect(result.stderr).toContain(error);
         if (retained) await expect(readFuseFile(fs, "/out.png")).rejects.toThrow();
         else expect(files.has("/out.png")).toBe(false);

@@ -58,13 +58,9 @@ for (const retained of [false, true]) {
         const files = new Map([["/in.ppm", input], ["/out.yuv", Buffer.from("KEEP")]]), filesystem = createMemoryFuseFileSystem();
         onTestFinished(() => filesystem.destroy());
         for (const [path, data] of files) await writeFuseFile(filesystem, path, data);
-        const result = runMagickCli(["/in.ppm", "-sampling-factor", "4x2", "/out.yuv"], retained ? { filesystem:filesystem, cwd: "/" } : files);
-        if (retained) await expect(result).rejects.toThrow("sampling factor");
-        else {
-            const failure = await result;
-            expect(failure.exitCode).not.toBe(0);
-            expect(failure.stderr).toContain("sampling factor");
-        }
+        const result = await runMagickCli(["/in.ppm", "-sampling-factor", "4x2", "/out.yuv"], retained ? { filesystem:filesystem, cwd: "/" } : files);
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr).toContain("sampling factor");
         expect(Buffer.from(retained ? await readFuseFile(filesystem, "/out.yuv") : files.get("/out.yuv")!).toString()).toBe("KEEP");
     });
 }

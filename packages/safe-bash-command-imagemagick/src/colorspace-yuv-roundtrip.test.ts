@@ -24,7 +24,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             const pixels = Uint8Array.of(32, 160, 224, 255, 128, 192, 64, 128, 80, 16, 240, 64, 144, 32, 64, 0);
             const input = encodeImage({ width: 4, height: 1, data: pixels,
                 ...(depth === "ushort" ? { data16: Uint16Array.from(pixels, value => value * 257) } : {}),
-                format: "png", space: "srgb", channels: 4, depth, density: 72, hasAlpha: true }, { format: "png" }).data;
+                format: "png", space: "srgb", channels: 4, depth, density: 72, hasAlpha: true }, { format: "png", pngBitDepth: depth === "ushort" ? 16 : 8 }).data;
             expect(decodeImage(input).depth).toBe(depth);
             const cases = [
                 ...roundtrips.map(([count, expected]) => [Array.from({ length: count }, () => ["-colorspace", "YUV", "-colorspace", "sRGB"]).flat(), expected] as const),

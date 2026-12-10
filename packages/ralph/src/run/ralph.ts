@@ -112,10 +112,8 @@ export async function runRalph(options: RalphRunOptions): Promise<RalphRunResult
               logDir: runLogDir,
               logFileName: makeRunLogFileName(specifier.agent),
               ...(options.runtime ? { runtime: options.runtime } : {}),
-              ...(options.runtimeImage ? { runtimeImage: options.runtimeImage } : {}),
               ...(options.runtimeConfigCwd ? { runtimeConfigCwd: options.runtimeConfigCwd } : {}),
               ...(options.detach ? { detach: options.detach } : {}),
-              ...(options.mountPoeCode ? { mountPoeCode: options.mountPoeCode } : {}),
               ...(options.runnerSync ? { runnerSync: options.runnerSync } : {}),
               ...((specifier.model ?? input.model)
                 ? { model: specifier.model ?? input.model }

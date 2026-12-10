@@ -12,11 +12,9 @@ export interface AgentRunInput {
   model?: string;
   skills?: string[];
   hooks?: RalphHooks;
-  runtime?: "host" | "docker";
-  runtimeImage?: string;
+  runtime?: "host";
   runtimeConfigCwd?: string;
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: "both" | "upload" | "none";
   signal?: AbortSignal;
   logDir?: string;
@@ -46,11 +44,9 @@ export interface RalphRunOptions {
   docPath: string;
   maxIterations?: number;
   archive?: boolean;
-  runtime?: "host" | "docker";
-  runtimeImage?: string;
+  runtime?: "host";
   runtimeConfigCwd?: string;
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: "both" | "upload" | "none";
   fs?: FuseFileSystem;
   runAgent?: (input: AgentRunInput) => Promise<AgentRunResult>;

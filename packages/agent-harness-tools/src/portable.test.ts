@@ -149,11 +149,11 @@ it("resolves command execution from an injected config filesystem without Node",
     "/repo/.poe-code/config.json",
     new TextEncoder().encode(
       JSON.stringify({
-        runtime: { type: "docker", image: "test:portable", runner: { detach: true } }
+        runtime: { type: "host", runner: { detach: true } }
       })
     )
   );
-  runtime.registerExecutionEnvFactory({ type: "docker", supportsDetach: true });
+  runtime.registerExecutionEnvFactory({ type: "host", supportsDetach: true });
   const state = {};
   const execution = await runtime.resolvePoeCommandExecution({
     cwd: "/repo",
@@ -163,7 +163,7 @@ it("resolves command execution from an injected config filesystem without Node",
     context: { homeDir: "/home/user", fs, state }
   });
   expect(execution.detach).toBe(true);
-  expect(execution.openSpec.runtime.image).toBe("test:portable");
+  expect(execution.openSpec.runtime).toEqual({ type: "host" });
   expect(execution.state).toBe(state);
 });
 

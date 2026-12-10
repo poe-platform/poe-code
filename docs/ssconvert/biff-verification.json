@@ -3,7 +3,7 @@
   "date": "2026-09-20",
   "status": "Implemented importers with explicitly incomplete full Gnumeric parity",
   "profile": {
-    "dockerContext": "colima",
+    "dockerContext": "[redacted-runtime]",
     "container": "ssconvert-statistics-qa",
     "nativeProductUse": false,
     "sourceArchiveSha256": "2ac135d856572713c1a408b76b50a59f2a9769ed21f1213446b5af255df20a12",

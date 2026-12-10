@@ -19,10 +19,8 @@ import { hasOwnErrorCode } from "./error-codes.js";
 import { selectExecutionEnv, type OpenSpec } from "./execution-env.js";
 
 export type RuntimeOverrideOptions = {
-  runtime?: "host" | "docker";
-  runtimeImage?: string;
+  runtime?: "host";
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: RunnerScope["sync"];
 };
 
@@ -54,7 +52,7 @@ export async function resolvePoeCommandExecution(input: {
   try {
     const runtimeConfigCwd = input.runtimeConfigCwd ?? input.cwd;
     const loaded = await loadRuntimeConfig(runtimeConfigCwd, homeDir, fs, env);
-    const config = applyRuntimeOverrides(loaded, input.runtime, runtimeConfigCwd);
+    const config = applyRuntimeOverrides(loaded, input.runtime);
     const resolved = await resolveRuntime({ cwd: runtimeConfigCwd, config, fs });
     const factory = selectExecutionEnv(resolved.runtime);
 
@@ -74,14 +72,14 @@ export async function resolvePoeCommandExecution(input: {
     });
     if (admission === "detach") {
       throw new UnsupportedRuntimeCapabilityError(
-        `Detach was requested (--detach or runner.detach) but the "${factory.type}" runtime ` +
-          "cannot detach. Re-run with --runtime docker to detach, or drop --detach to run inline."
+        `Detach was requested (runner.detach) but the "${factory.type}" runtime ` +
+          "cannot detach. Run inline without detach."
       );
     }
     if (admission === "transfer") {
       throw new UnsupportedRuntimeCapabilityError(
-        `--runner-sync was requested but the "${factory.type}" runtime has no ` +
-          "transferable workspace. Re-run with --runtime docker, or drop --runner-sync."
+        `runnerSync was requested but the "${factory.type}" runtime has no ` +
+          "transferable workspace. Remove the workspace sync override."
       );
     }
 
@@ -134,8 +132,7 @@ export interface LoadedRuntimeConfig extends ResolvedConfig {
 
 export function applyRuntimeOverrides(
   config: ResolvedConfig | LoadedRuntimeConfig,
-  overrides: RuntimeOverrideOptions | undefined,
-  cwd = globalThis.process?.cwd?.() ?? "/"
+  overrides: RuntimeOverrideOptions | undefined
 ): ResolvedConfig {
   if (!overrides) {
     return { runtime: config.runtime, runner: config.runner };
@@ -148,10 +145,6 @@ export function applyRuntimeOverrides(
   const runtime = parseRuntime({
     ...base,
     ...(overrides.runtime !== undefined ? { type: overrides.runtime } : {}),
-    ...(overrides.runtimeImage !== undefined ? { image: overrides.runtimeImage } : {}),
-    ...(overrides.mountPoeCode === true
-      ? { mounts: [...config.runtime.mounts, createPoeCodeMount(cwd)] }
-      : {})
   });
 
   return {
@@ -168,14 +161,6 @@ function isLoadedRuntimeConfig(
   config: ResolvedConfig | LoadedRuntimeConfig
 ): config is LoadedRuntimeConfig {
   return Object.hasOwn(config, "rawScope");
-}
-
-function createPoeCodeMount(cwd: string): { source: string; target: string; readonly: boolean } {
-  return {
-    source: cwd,
-    target: "/usr/local/lib/poe-code",
-    readonly: true
-  };
 }
 
 async function loadRuntimeConfig(
@@ -214,16 +199,6 @@ function loadState(homeDir: string): StateManager {
 function createMemoryStateManager(): StateManager {
   const jobs = new Map<string, JobEntry>();
   return {
-    templates: {
-      async get() {
-        return null;
-      },
-      async put() {},
-      async remove() {},
-      async list() {
-        return [];
-      }
-    },
     jobs: {
       async get(id) {
         return jobs.get(id) ?? null;

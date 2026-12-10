@@ -236,7 +236,7 @@
   "capture_argv": [
     "docker",
     "--context",
-    "colima-poe-runtime-mediation",
+    "[redacted-runtime]-poe-runtime-mediation",
     "run",
     "--rm",
     "-i",

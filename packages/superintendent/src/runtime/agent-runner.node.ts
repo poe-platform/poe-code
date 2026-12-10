@@ -33,9 +33,7 @@ export async function runHostAgent(input: AutonomousInput): Promise<AutonomousOu
       ...(input.logPath ? { logPath: input.logPath } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
       ...(input.runtime ? { runtime: input.runtime } : {}),
-      ...(input.runtimeImage ? { runtimeImage: input.runtimeImage } : {}),
       ...(input.detach ? { detach: input.detach } : {}),
-      ...(input.mountPoeCode ? { mountPoeCode: input.mountPoeCode } : {}),
       ...(input.runnerSync ? { runnerSync: input.runnerSync } : {})
     });
   }
@@ -55,9 +53,7 @@ export async function runHostAgent(input: AutonomousInput): Promise<AutonomousOu
     tool: input.agent,
     runtime: {
       runtime: input.runtime,
-      runtimeImage: input.runtimeImage,
       detach: input.detach,
-      mountPoeCode: input.mountPoeCode,
       runnerSync: input.runnerSync
     },
     openSpec: {

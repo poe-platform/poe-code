@@ -1,4 +1,4 @@
-import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
+import * as fuseRuntime from "@poe-code/safe-fs/runtime-core";
 import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory, statFusePath, symlinkFusePath, removeFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import { createNativeFs } from "../../../packages/plan-browser/testing/filesystem.js";
@@ -321,8 +321,8 @@ describe.each([
     { label: "per-document configuration", override: false },
     { label: "CLI overrides", override: true }
   ])("previews both docs in order with $label", async ({ override }) => {
-    const docs = await Promise.all(["/repo/docs/a.md", "/repo/docs/b.md"].map(file => resolveFusePath(fs, file)));
-    const open = vi.spyOn(fs, "open");
+    const docs = ["/repo/docs/a.md", "/repo/docs/b.md"];
+    const read = vi.spyOn(fuseRuntime, "readFuseFile");
     const cliOptions = override
       ? ["--agent", "codex", command === "ralph" ? "--iterations" : "--max-experiments", "7"]
       : [];
@@ -360,10 +360,8 @@ describe.each([
             )
           ]
     );
-    expect(
-      open.mock.calls.map(([ino]) => ino).filter(ino => docs.some(doc => doc.ino === ino))
-    ).toEqual(docs.map(doc => doc.ino));
-    await Promise.all(docs.map(doc => doc.forget()));
+    expect(read.mock.calls.filter(([reader, file]) => reader === fs && docs.some(doc => doc === file))
+      .map(([, file]) => file)).toEqual(docs);
   });
 
   it.each(["missing", "malformed"])(
@@ -688,7 +686,7 @@ describe("experiment run command", () => {
     expect(loggerOutput).not.toContain("Run summary");
   });
 
-  it("passes runtime flags to the experiment SDK", async () => {
+  it("rejects removed runtime flags before calling the experiment SDK", async () => {
     const container = createCliContainer({
       fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
@@ -700,7 +698,7 @@ describe("experiment run command", () => {
     const program = createBaseProgram();
     registerExperimentCommand(program, container);
 
-    await program.parseAsync([
+    await expect(program.parseAsync([
       "node",
       "cli",
       "experiment",
@@ -709,19 +707,12 @@ describe("experiment run command", () => {
       "--agent",
       "claude",
       "--runtime",
-      "docker",
+      "host",
       "--detach",
       "--runner-sync",
       "none"
-    ]);
-
-    expect(vi.mocked(sdkRunExperiment)).toHaveBeenCalledWith(
-      expect.objectContaining({
-        runtime: "docker",
-        detach: true,
-        runnerSync: "none"
-      })
-    );
+    ])).rejects.toThrow("unknown option");
+    expect(sdkRunExperiment).not.toHaveBeenCalled();
   });
 
   it("passes worktree flags to the experiment SDK", async () => {
@@ -3104,7 +3095,7 @@ describe("ralph run command", () => {
     expect(vi.mocked(sdkRunRalph)).not.toHaveBeenCalled();
   });
 
-  it("passes runtime flags to the Ralph SDK", async () => {
+  it("rejects removed runtime flags before calling the Ralph SDK", async () => {
     const container = createCliContainer({
       fs: await createMemFs({
         "/repo/docs/loop.md": "# Loop"
@@ -3116,7 +3107,7 @@ describe("ralph run command", () => {
     const program = createBaseProgram();
     registerRalphCommand(program, container);
 
-    await program.parseAsync([
+    await expect(program.parseAsync([
       "node",
       "cli",
       "ralph",
@@ -3127,22 +3118,14 @@ describe("ralph run command", () => {
       "--iterations",
       "5",
       "--runtime",
-      "docker",
+      "host",
       "--runtime-image",
       "poe-code:test",
       "--detach",
       "--runner-sync",
       "upload"
-    ]);
-
-    expect(vi.mocked(sdkRunRalph)).toHaveBeenCalledWith(
-      expect.objectContaining({
-        runtime: "docker",
-        runtimeImage: "poe-code:test",
-        detach: true,
-        runnerSync: "upload"
-      })
-    );
+    ])).rejects.toThrow("unknown option");
+    expect(sdkRunRalph).not.toHaveBeenCalled();
   });
 
   it("reads agent and iterations from frontmatter and skips prompts", async () => {

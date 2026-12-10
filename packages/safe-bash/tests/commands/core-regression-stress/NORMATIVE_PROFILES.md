@@ -89,7 +89,7 @@ or rollback would not recreate GNU's original no-effects result safely.
 ## Linux and safety boundaries
 
 No already-available local Linux runtime was found in the checked executable
-paths/common Docker or Colima locations. **No Linux native control was run**;
+paths/common Docker locations. **No Linux native control was run**;
 no VM/container was started, downloaded, or provisioned. Linux6.12 source's
 setattr_prepare clears unauthorized SGID during mode processing, corroborating
 why a Darwin-only result must not be generalized, but this is not measured

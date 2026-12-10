@@ -55,5 +55,8 @@
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/agent-spawn-rust"
+  },
+  "imports": {
+    "#config-extends-filesystem": "./dist/harness/config/extends/default-filesystem.js"
   }
 }

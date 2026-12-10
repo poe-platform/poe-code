@@ -24,11 +24,9 @@ export {
   parseRuntime,
   resolveRuntime,
   runtimeConfigScope,
-  type DockerRuntime,
   type HostRuntime,
   type RunnerScope,
   type RuntimeConfig,
-  type RuntimeMount,
   type RuntimeResolveResult,
   type RuntimeRunner
 } from "./runtime.js";
@@ -94,8 +92,5 @@ export {
   type JobListFilter,
   type JobRegistry,
   type JobStatus,
-  type StateManager,
-  type TemplateBackend,
-  type TemplateEntry,
-  type TemplateRegistry
+  type StateManager
 } from "./state/index.js";

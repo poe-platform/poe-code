@@ -29,10 +29,8 @@ export interface SpawnAcpOptions {
   skills?: string[];
   hooks?: HookBridgeOptions;
   resumeThreadId?: string;
-  runtime?: "host" | "docker";
-  runtimeImage?: string;
+  runtime?: "host";
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: "both" | "upload" | "none";
   signal?: AbortSignal;
   otelSink?: OtelSink;
@@ -119,9 +117,7 @@ export function spawnAcp(input: SpawnAcpOptions): SpawnAcpResult {
 
   if (
     options.runtime !== undefined ||
-    options.runtimeImage !== undefined ||
     options.detach !== undefined ||
-    options.mountPoeCode !== undefined ||
     options.runnerSync !== undefined
   ) {
     throw new Error("spawnAcp does not support runtime overrides; use spawnStreaming instead.");
@@ -469,7 +465,7 @@ function normalizeSpawnAcpOptions(options: SpawnAcpOptions): SpawnAcpOptions {
   });
   const optionalNames: readonly (keyof SpawnAcpOptions)[] = [
     "cwd", "model", "mcpServers", "skills", "hooks", "resumeThreadId", "runtime",
-    "runtimeImage", "detach", "mountPoeCode", "runnerSync", "signal",
+    "detach", "runnerSync", "signal",
     "otelSink", "middlewares", "env"
   ];
   for (const name of optionalNames) {

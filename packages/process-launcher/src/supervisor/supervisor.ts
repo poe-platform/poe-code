@@ -3,7 +3,6 @@ import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import os from "node:os";
 import path from "node:path";
 import {
-  createDockerRunner,
   createHostRunner,
   type RunHandle,
   type RunSpec,
@@ -14,7 +13,7 @@ import { waitForReady } from "../health/health-check.js";
 import { createLogWriter } from "../logs/log-writer.js";
 import { assertValidManagedProcessId } from "../process-id.js";
 import { createStateStore } from "../state/state-store.js";
-import type { ProcessState, ReadyCheck, Supervisor, SupervisorOptions } from "../types.js";
+import type { ProcessState, Supervisor, SupervisorOptions } from "../types.js";
 
 type LogListener = (line: string, stream: "stdout" | "stderr") => void;
 type SubscribableLog = LogListener & {
@@ -28,6 +27,7 @@ const WORKSPACE_COMMAND_KILL_GRACE_MS = 1_000;
 
 export function createSupervisor(options: SupervisorOptions): Supervisor {
   const { spec } = options;
+  if ("docker" in spec) throw new Error("Container execution is no longer supported.");
   const readyChecker =
     (options as SupervisorOptions & { readyChecker?: typeof waitForReady }).readyChecker ??
     waitForReady;
@@ -42,7 +42,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
   );
   const logSource = createLogSource(options.onLog);
 
-  let state = createInitialState(spec, runner);
+  let state = createInitialState(spec);
   let handle: RunHandle | null = null;
   let runId = 0;
   let startPromise: Promise<void> | null = null;
@@ -152,7 +152,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     const stdoutPump = pipeOutput(nextHandle.stdout, "stdout", logWriter.write, logSource, reportError);
     const stderrPump = pipeOutput(nextHandle.stderr, "stderr", logWriter.write, logSource, reportError);
     const outputSettled = Promise.all([stdoutPump, stderrPump]).then(() => undefined);
-    const readiness = spec.readyCheck === undefined ? null : readyChecker(resolveReadyCheck(spec.readyCheck, spec), {
+    const readiness = spec.readyCheck === undefined ? null : readyChecker(spec.readyCheck, {
       onLog: logSource,
       signal: activeReadyController?.signal
     });
@@ -395,19 +395,15 @@ function resolveRunner(options: SupervisorOptions): Runner {
     return options.runner;
   }
 
-  if (options.spec.docker !== undefined) {
-    return createDockerRunner(options.spec.docker);
-  }
-
   return createHostRunner();
 }
 
-function createInitialState(spec: SupervisorOptions["spec"], runner: Runner): ProcessState {
+function createInitialState(spec: SupervisorOptions["spec"]): ProcessState {
   return {
     id: spec.id,
     pid: null,
     status: "stopped",
-    runtime: spec.docker !== undefined || runner.name === "docker" ? "docker" : "host",
+    runtime: "host",
     restartCount: 0,
     lastExitCode: null,
     lastStartedAt: null,
@@ -780,27 +776,4 @@ function appendWorkspaceCommandMessage(stderr: string, message: string | undefin
 function signalExitCode(signal: NodeJS.Signals | null): number {
   const signalNumber = signal ? os.constants.signals[signal] : undefined;
   return typeof signalNumber === "number" ? 128 + signalNumber : 1;
-}
-
-function resolveReadyCheck(check: ReadyCheck, spec: SupervisorOptions["spec"]): ReadyCheck {
-  if (check.kind !== "tcp" || spec.docker === undefined) {
-    return check;
-  }
-
-  const portMapping = spec.docker.ports?.find(mapping => {
-    if (mapping.container !== check.port) {
-      return false;
-    }
-
-    return mapping.protocol === undefined || mapping.protocol === "tcp";
-  });
-
-  if (portMapping === undefined) {
-    return check;
-  }
-
-  return {
-    ...check,
-    port: portMapping.host
-  };
 }

@@ -115,7 +115,7 @@ async function runExperimentDirect(options: ExperimentRunOptions): Promise<Exper
 function createDefaultExperimentRunAgent(
   options: Pick<
     ExperimentRunOptions,
-    "runtime" | "runtimeImage" | "detach" | "mountPoeCode" | "runnerSync"
+    "runtime" | "detach" | "runnerSync"
   >
 ): NonNullable<ExperimentRunOptions["runAgent"]> {
   return async (input) => {
@@ -126,9 +126,7 @@ function createDefaultExperimentRunAgent(
       ...(input.logDir ? { logDir: input.logDir } : {}),
       ...(input.logFileName ? { logFileName: input.logFileName } : {}),
       ...(options.runtime ? { runtime: options.runtime } : {}),
-      ...(options.runtimeImage ? { runtimeImage: options.runtimeImage } : {}),
       ...(options.detach ? { detach: options.detach } : {}),
-      ...(options.mountPoeCode ? { mountPoeCode: options.mountPoeCode } : {}),
       ...(options.runnerSync ? { runnerSync: options.runnerSync } : {}),
       ...(input.signal ? { signal: input.signal } : {}),
       worktree: false

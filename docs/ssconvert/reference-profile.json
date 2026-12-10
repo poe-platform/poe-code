@@ -1741,7 +1741,7 @@
     },
     "container": {
       "image": "debian@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a",
-      "dockerContext": "colima",
+      "dockerContext": "[redacted-runtime]",
       "architecture": "aarch64",
       "isolation": "QA container; only task-owned evidence directory bind-mounted"
     },
@@ -7604,7 +7604,7 @@
     "date": "2026-09-19",
     "container": {
       "image": "debian@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a",
-      "dockerContext": "colima",
+      "dockerContext": "[redacted-runtime]",
       "architecture": "aarch64",
       "isolation": "QA container; only task-owned evidence directory bind-mounted"
     },

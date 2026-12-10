@@ -1865,7 +1865,7 @@
     "command": [
       "docker",
       "--context",
-      "colima",
+      "[redacted-runtime]",
       "exec",
       "-e",
       "LC_ALL=C",

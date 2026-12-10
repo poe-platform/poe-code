@@ -318,32 +318,6 @@ describe("managed process lifecycle ownership", () => {
             await expect(fixture.start()).resolves.toMatchObject({ daemonPid: 102 });
         }
     });
-    it("holds ownership outside the removed directory until runtime cleanup finishes", async () => {
-        const fixture = createFixture();
-        fixture.release.resolve();
-        await fixture.start();
-        await stopManagedProcess({ ...fixture.common, id: fixture.spec.id });
-        const cleaning = deferred();
-        const releaseCleanup = deferred();
-        const removing = removeManagedProcess({
-            ...fixture.common,
-            id: fixture.spec.id,
-            removeRuntimeArtifacts: async () => {
-                cleaning.resolve();
-                await releaseCleanup.promise;
-            }
-        });
-        try {
-            await cleaning.promise;
-            await expect(listManagedProcesses(fixture.common)).resolves.toEqual([]);
-            await expect(fixture.start()).rejects.toThrow("operation in progress");
-        }
-        finally {
-            releaseCleanup.resolve();
-            await removing;
-        }
-        await expect(fixture.start()).resolves.toMatchObject({ daemonPid: 102 });
-    });
     it("preserves both the operation failure and a failed ownership release", async () => {
         const fixture = createFixture();
         const spawnFailure = new Error("spawn rejected");

@@ -191,10 +191,8 @@ export interface SpawnOptions {
   logDir?: string;
   logFileName?: string;
   runtime?: import("./harness/poe-command-execution.js").RuntimeOverrideOptions["runtime"];
-  runtimeImage?: string;
   runtimeConfigCwd?: string;
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: import("./harness/poe-command-execution.js").RuntimeOverrideOptions["runnerSync"];
 }
 export interface SpawnResult {

@@ -40,7 +40,7 @@
   "nativeQaProfile": {
     "role": "QA oracle only; no product dependency or fallback",
     "container": "ssconvert-statistics-qa",
-    "dockerContext": "colima",
+    "dockerContext": "[redacted-runtime]",
     "platform": "Linux aarch64",
     "binary": "/out/ssconvert-statistics-oracle/prefix/bin/ssconvert",
     "binarySha256": "104f1e5500432c95ac3d46a679d476d05d2bf84e7483e991d212703cb0ed131c",

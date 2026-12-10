@@ -12,10 +12,8 @@ export interface SpawnAcpOptions {
   skills?: string[];
   hooks?: HookBridgeOptions;
   resumeThreadId?: string;
-  runtime?: "host" | "docker";
-  runtimeImage?: string;
+  runtime?: "host";
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: "both" | "upload" | "none";
   signal?: AbortSignal;
   otelSink?: OtelSink;

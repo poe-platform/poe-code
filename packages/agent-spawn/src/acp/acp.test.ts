@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, onTestFinished } from "vitest";
 import { PassThrough, Readable } from "node:stream";
 import { EventEmitter } from "node:events";
 import {
@@ -7,6 +7,7 @@ import {
 } from "node:child_process";
 import {
   registerExecutionEnvFactory,
+  selectExecutionEnv,
   type ExecutionEnvFactory,
   type OpenSpec,
   type RunSpec
@@ -1152,10 +1153,8 @@ describe("spawnAcp", () => {
       spawnAcp({
         agentId: "opencode",
         prompt: "test",
-        runtime: "docker",
-        runtimeImage: "poe-code:test",
+        runtime: "host",
         detach: true,
-        mountPoeCode: true,
         runnerSync: "both"
       })
     ).toThrow("spawnAcp does not support runtime overrides; use spawnStreaming instead.");
@@ -1179,7 +1178,7 @@ describe("spawnAcp", () => {
         },
         mode: "read",
         model: "polluted/model",
-        runtime: "docker"
+        runtime: "host"
       },
       async () => {
         const { events, done } = spawnAcp({
@@ -1482,7 +1481,7 @@ describe("acp/spawnStreaming", () => {
         },
         mode: "read",
         model: "polluted/model",
-        runtime: "docker"
+        runtime: "host"
       },
       async () => {
         const { events, done } = spawnStreaming({
@@ -1771,13 +1770,13 @@ describe("acp/spawnStreaming", () => {
     const stdin = new PassThrough();
     const kill = vi.fn();
 
-    const dockerFactory: ExecutionEnvFactory = {
-      type: "docker",
+    const hostFactory: ExecutionEnvFactory = {
+      type: "host",
       supportsDetach: true,
       async open(openSpec) {
         capturedOpenSpec = openSpec;
         return {
-          id: "docker-test",
+          id: "host-test",
           job: null,
           async uploadWorkspace() {
             return { files: 0, bytes: 0, skipped: [] };
@@ -1791,8 +1790,8 @@ describe("acp/spawnStreaming", () => {
               stdout.write(
                 `${JSON.stringify({
                   type: "text",
-                  sessionID: "ses_docker",
-                  part: { type: "text", messageID: "msg_1", text: "from docker" }
+                  sessionID: "ses_host",
+                  part: { type: "text", messageID: "msg_1", text: "from host" }
                 })}\n`
               );
               stdout.end();
@@ -1821,7 +1820,9 @@ describe("acp/spawnStreaming", () => {
         throw new Error("unused");
       }
     };
-    registerExecutionEnvFactory(dockerFactory);
+    const originalFactory = selectExecutionEnv({ type: "host" });
+    onTestFinished(() => registerExecutionEnvFactory(originalFactory));
+    registerExecutionEnvFactory(hostFactory);
 
     const { events, done } = spawnStreaming({
       agentId: "opencode",
@@ -1829,14 +1830,12 @@ describe("acp/spawnStreaming", () => {
       mode: "yolo",
       cwd: "/tmp",
       env: { WORKSPACE_ID: "workspace-1" },
-      runtime: "docker",
-      runtimeImage: "poe-code:test",
-      mountPoeCode: true
+      runtime: "host"
     });
 
     await expect(collect(events).then(stripMeta)).resolves.toEqual([
-      { event: "session_start", threadId: "ses_docker" },
-      { event: "agent_message", text: "from docker" }
+      { event: "session_start", threadId: "ses_host" },
+      { event: "agent_message", text: "from host" }
     ]);
     await expect(done).resolves.toEqual({
       stdout: "",
@@ -1847,13 +1846,7 @@ describe("acp/spawnStreaming", () => {
     expect(spawnChildProcess).not.toHaveBeenCalled();
     expect(capturedOpenSpec?.execution?.captureStdout).toBe(false);
     expect(capturedOpenSpec?.runtime).toMatchObject({
-      type: "docker",
-      image: "poe-code:test"
-    });
-    expect(capturedOpenSpec?.runtime.mounts).toContainEqual({
-      source: "/tmp",
-      target: "/usr/local/lib/poe-code",
-      readonly: true
+      type: "host"
     });
     expect(capturedOpenSpec?.jobLabel.argv).toContain("inspect api_key=sk-secret");
     expect(capturedOpenSpec?.jobLabel.displayArgv).toContain("[prompt redacted]");

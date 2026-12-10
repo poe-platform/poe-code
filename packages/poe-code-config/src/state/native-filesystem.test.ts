@@ -5,9 +5,8 @@ import { createStateManager } from "./index.js";
 const host = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("#config-filesystem", () => ({ openDefaultFileSystem: host.open }));
 vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: host.open }));
-const job = { id: "job", env_id: "env", env_kind: "docker", tool: "npm", argv: ["test"], cwd: "/repo", started_at: "2026-01-01T00:00:00Z", status: "pending" as const };
-const template = { hash: "build", runtime_type: "docker", dockerfile_path: "/repo/Dockerfile", built_at: "2026-01-01T00:00:00Z" };
-it("stores jobs and templates directly in borrowed native storage", async () => {
+const job = { id: "job", env_id: "env", env_kind: "host", tool: "npm", argv: ["test"], cwd: "/repo", started_at: "2026-01-01T00:00:00Z", status: "pending" as const };
+it("stores jobs directly in borrowed native storage", async () => {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   const destroy = vi.spyOn(fs, "destroy"), state = createStateManager("/home/test", fs);
@@ -15,15 +14,11 @@ it("stores jobs and templates directly in borrowed native storage", async () => 
   expect(await state.jobs.get("job")).toEqual(job);
   expect(await state.jobs.update("job", { status: "running" })).toMatchObject({ status: "running" });
   expect(await state.jobs.list()).toHaveLength(1);
-  await state.templates.put("docker", template);
-  expect(await state.templates.get("docker", "build")).toEqual(template);
-  await state.templates.remove("docker", "build");
-  expect(await state.templates.list()).toEqual([]);
   await state.jobs.remove("job");
   expect(await readFuseDirectory(fs, "/home/test/.poe-code/state/jobs")).toEqual([]);
   expect(destroy).not.toHaveBeenCalled();
 });
-it.each(["jobs", "templates"] as const)("drains default native %s storage on success and failure", async kind => {
+it.each(["jobs"] as const)("drains default native %s storage on success and failure", async kind => {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   const destroy = vi.spyOn(fs, "destroy");

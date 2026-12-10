@@ -36,7 +36,7 @@ export interface HostRunnerOptions {
   detached?: boolean;
 }
 
-export type ExecutionEnvType = "host" | "docker";
+export type ExecutionEnvType = "host";
 export type JobStatus = "running" | "exited" | "killed" | "lost";
 
 export interface ExecutionEnvFactory {
@@ -52,7 +52,6 @@ export interface OpenSpec {
   cwd: string;
   runtime: unknown;
   runner?: unknown;
-  state?: ExecutionState;
   hostRunner?: Runner;
   env: Record<string, string>;
   uploadIgnoreFiles: string[];
@@ -73,22 +72,6 @@ export interface OpenSpec {
     onStderr?(chunk: string): void;
   };
   shellSpec?: RunSpec;
-}
-
-export interface ExecutionState {
-  templates: {
-    get(backend: "docker", hash: string): Promise<TemplateEntry | null>;
-    put(backend: "docker", entry: TemplateEntry): Promise<void>;
-  };
-}
-
-export interface TemplateEntry {
-  hash: string;
-  template_id?: string;
-  image?: string;
-  runtime_type: string;
-  dockerfile_path: string;
-  built_at: string;
 }
 
 export interface UploadResult {
@@ -142,51 +125,6 @@ export interface JobHandle {
   }): AsyncIterable<LogChunk>;
   wait(): Promise<{ exitCode: number }>;
   kill(signal?: NodeJS.Signals): Promise<void>;
-}
-
-export type Engine = "docker" | "podman";
-
-export interface DockerMount {
-  source: string;
-  target: string;
-  readonly?: boolean;
-}
-
-export interface DockerPortMapping {
-  host: number;
-  container: number;
-  protocol?: "tcp" | "udp";
-}
-
-export interface DockerRunnerOptions {
-  image: string;
-  engine?: Engine;
-  context?: string;
-  mounts?: DockerMount[];
-  ports?: DockerPortMapping[];
-  network?: string;
-  extraArgs?: string[];
-  containerName?: string;
-}
-
-export interface DockerRunArgs {
-  engine: Engine;
-  context: string | null;
-  image: string;
-  command: string;
-  args: string[];
-  cwd?: string;
-  env?: Record<string, string>;
-  envFilePath?: string;
-  mounts: DockerMount[];
-  ports: DockerPortMapping[];
-  network?: string;
-  containerName: string;
-  detached: boolean;
-  interactive: boolean;
-  tty: boolean;
-  rm: boolean;
-  extraArgs: string[];
 }
 
 export interface MockRunBehavior {

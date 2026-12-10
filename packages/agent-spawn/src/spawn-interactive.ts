@@ -108,9 +108,7 @@ export async function spawnInteractive(
     tool: resolved.agentId,
     runtime: {
       runtime: options.runtime,
-      runtimeImage: options.runtimeImage,
       detach: options.detach,
-      mountPoeCode: options.mountPoeCode,
       runnerSync: options.runnerSync
     },
     openSpec: {

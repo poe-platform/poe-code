@@ -1765,10 +1765,8 @@ describe("SDK spawn()", () => {
     }));
 
     const { events, result } = spawn("opencode", "test prompt", {
-      runtime: "docker",
-      runtimeImage: "poe-code:test",
+      runtime: "host",
       detach: true,
-      mountPoeCode: true
     });
 
     const received: unknown[] = [];
@@ -1788,10 +1786,8 @@ describe("SDK spawn()", () => {
       expect.objectContaining({
         agentId: "opencode",
         prompt: "test prompt",
-        runtime: "docker",
-        runtimeImage: "poe-code:test",
+        runtime: "host",
         detach: true,
-        mountPoeCode: true
       })
     );
   });
@@ -1806,7 +1802,7 @@ describe("SDK spawn()", () => {
     vi.mocked(getSpawnConfig).mockReturnValue(undefined);
 
     const { result } = spawn("gemini-cli", "test prompt", {
-      runtime: "docker",
+      runtime: "host",
       detach: true
     });
 

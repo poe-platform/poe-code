@@ -5,24 +5,12 @@ import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { createJobRegistry, type JobEntry } from "./jobs.js";
 import { createStateManager } from "./index.js";
-import { createTemplateRegistry, type TemplateEntry } from "./templates.js";
-
-function createTemplate(hash: string, overrides: Partial<TemplateEntry> = {}): TemplateEntry {
-  return {
-    hash,
-    runtime_type: "docker",
-    dockerfile_path: `/repo/${hash}/Dockerfile`,
-    built_at: `2026-05-03T12:00:${hash.padStart(2, "0")}.000Z`,
-    image: `poe-code:${hash}`,
-    ...overrides
-  };
-}
 
 function createJob(id: string, overrides: Partial<JobEntry> = {}): JobEntry {
   return {
     id,
     env_id: `env-${id}`,
-    env_kind: "docker",
+    env_kind: "host",
     tool: "npm",
     argv: ["run", "test"],
     cwd: "/repo",
@@ -71,265 +59,6 @@ async function withObjectPrototypeProperties<T>(
   }
 }
 
-describe("state manager", () => {
-  it("loads template and job registries for the home directory", async () => {
-    const fs = await createMemFs();
-    const state = createStateManager("/home/tester", fs);
-
-    await state.templates.put("docker", createTemplate("alpha"));
-    await state.jobs.put(createJob("job-1"));
-
-    await expect(state.templates.get("docker", "alpha")).resolves.toMatchObject({
-      hash: "alpha"
-    });
-    await expect(state.jobs.get("job-1")).resolves.toMatchObject({
-      id: "job-1"
-    });
-  });
-});
-
-describe("TemplateRegistry", () => {
-  it("preserves concurrent puts", async () => {
-    const fs = await createMemFs();
-    const registry = createTemplateRegistry("/home/tester", fs);
-    const entries = Array.from({ length: 20 }, (_, index) =>
-      createTemplate(String(index).padStart(2, "0"))
-    );
-
-    await Promise.all(entries.map((entry) => registry.put("docker", entry)));
-
-    await expect(registry.list("docker")).resolves.toEqual(entries);
-  });
-
-  it("lists Docker templates with or without an explicit backend", async () => {
-    const fs = await createMemFs();
-    const registry = createTemplateRegistry("/home/tester", fs);
-    const docker = createTemplate("docker-hash");
-
-    await registry.put("docker", docker);
-
-    await expect(registry.list("docker")).resolves.toEqual([docker]);
-    await expect(registry.list()).resolves.toEqual([docker]);
-  });
-
-  it("removes a template by backend and hash", async () => {
-    const fs = await createMemFs();
-    const registry = createTemplateRegistry("/home/tester", fs);
-
-    await registry.put("docker", createTemplate("alpha"));
-    await registry.remove("docker", "alpha");
-
-    await expect(registry.get("docker", "alpha")).resolves.toBeNull();
-  });
-
-  it("preserves stored templates when an interrupted write rejects", async () => {
-    const templatesPath = path.join("/home/tester", ".poe-code", "state", "templates.json");
-    const original = createTemplate("alpha");
-    const base = await createMemFs({
-      [templatesPath]: `${JSON.stringify({ docker: { alpha: original } }, null, 2)}\n`
-    });
-    let tempPath: string | undefined;
-    const fs: FuseFileSystem = {
-      ...base,
-      async create(parent, name, options) {
-  tempPath = path.join(path.dirname(templatesPath), new TextDecoder().decode(name));
-  return base.create!(parent, name, options);
- },
- async write(ino, fh, offset, bytes, options) {
-  await base.write!(ino, fh, offset, bytes.subarray(0, 1), options);
-  throw new Error("templates disk full");
- }
-    };
-    const registry = createTemplateRegistry("/home/tester", fs);
-
-    await expect(registry.put("docker", createTemplate("bravo"))).rejects.toThrow(
-      "templates disk full"
-    );
-    await expect(
-      createTemplateRegistry("/home/tester", base).get("docker", "alpha")
-    ).resolves.toEqual(original);
-    expect(tempPath).toBeDefined();
-    await expect(readText(base, tempPath ?? "")).rejects.toMatchObject({
-      code: "ENOENT"
-    });
-  });
-
-  it("does not treat inherited lstat error codes as missing template state paths", async () => {
-    const templatesPath = path.join("/home/tester", ".poe-code", "state", "templates.json");
-    const base = await createMemFs();
-    await mkdirFusePath(base, path.dirname(templatesPath), { recursive: true });
-    const fs: FuseFileSystem = {
-      ...base,
-      async lookup(parent, name, options) {
-        if (new TextDecoder().decode(name) === path.basename(templatesPath)) {
-          throw new Error("template state lstat denied");
-        }
-
-        return base.lookup(parent, name, options);
-      }
-    };
-
-    await withObjectPrototypeProperties({ code: "ENOENT" }, async () => {
-      await expect(createTemplateRegistry("/home/tester", fs).list()).rejects.toThrow(
-        "template state lstat denied"
-      );
-    });
-  });
-
-  it("removes partial template temp files after inherited existing-path errors", async () => {
-    const templatesPath = path.join("/home/tester", ".poe-code", "state", "templates.json");
-    const base = await createMemFs();
-    let tempPath: string | undefined;
-    const fs: FuseFileSystem = {
-      ...base,
-      async create(parent, name, options) {
-  tempPath = path.join(path.dirname(templatesPath), new TextDecoder().decode(name));
-  return base.create!(parent, name, options);
- },
- async write(ino, fh, offset, bytes, options) {
-  await base.write!(ino, fh, offset, bytes.subarray(0, 1), options);
-  throw new Error("template temp exists");
- }
-    };
-
-    await withObjectPrototypeProperties({ code: "EEXIST" }, async () => {
-      await expect(
-        createTemplateRegistry("/home/tester", fs).put("docker", createTemplate("bravo"))
-      ).rejects.toThrow("template temp exists");
-    });
-
-    expect(tempPath).toBeDefined();
-    await expect(readText(base, tempPath ?? "")).rejects.toMatchObject({
-      code: "ENOENT"
-    });
-  });
-
-  it("ignores persisted templates stored under a mismatched hash key", async () => {
-    const templatesPath = path.join("/home/tester", ".poe-code", "state", "templates.json");
-    const fs = await createMemFs({
-      [templatesPath]: `${JSON.stringify(
-        {
-          docker: {
-            alpha: createTemplate("bravo")
-          },
-        },
-        null,
-        2
-      )}\n`
-    });
-    const registry = createTemplateRegistry("/home/tester", fs);
-
-    await expect(registry.get("docker", "alpha")).resolves.toBeNull();
-    await expect(registry.list("docker")).resolves.toEqual([]);
-  });
-
-  it("stores template hashes that match object prototype property names", async () => {
-    const fs = await createMemFs();
-    const registry = createTemplateRegistry("/home/tester", fs);
-    const proto = createTemplate("__proto__");
-
-    await expect(registry.get("docker", "toString")).resolves.toBeNull();
-    await registry.put("docker", proto);
-
-    await expect(registry.get("docker", "__proto__")).resolves.toEqual(proto);
-    await expect(registry.list("docker")).resolves.toEqual([proto]);
-  });
-
-  it("rejects reads and writes through a symlinked template state file", async () => {
-    const templatesPath = path.join("/home/tester", ".poe-code", "state", "templates.json");
-    const outsidePath = "/outside/templates.json";
-    const fs = await createMemFs({
-        [outsidePath]: `${JSON.stringify({ docker: {} }, null, 2)}\n`
-      });
-    await mkdirFusePath(fs, path.dirname(templatesPath), { recursive: true });
-    await symlinkFusePath(fs, outsidePath, templatesPath);
-
-    const registry = createTemplateRegistry("/home/tester", fs);
-
-    await expect(registry.list("docker")).rejects.toThrow(
-      "Refusing template state access through symbolic link"
-    );
-    await expect(registry.put("docker", createTemplate("alpha"))).rejects.toThrow(
-      "Refusing template state access through symbolic link"
-    );
-  });
-
-  it("rejects reads and writes through a symlinked runtime state directory", async () => {
-    const stateDir = path.join("/home/tester", ".poe-code", "state");
-    const outsideDir = "/outside/state";
-    const outsidePath = path.join(outsideDir, "templates.json");
-    const fs = await createMemFs({
-      [outsidePath]: `${JSON.stringify({ docker: {} }, null, 2)}\n`
-    });
-    await mkdirFusePath(fs, path.dirname(stateDir), { recursive: true });
-    await symlinkFusePath(fs, outsideDir, stateDir);
-    const registry = createTemplateRegistry("/home/tester", fs);
-
-    await expect(registry.list("docker")).rejects.toThrow(
-      "Refusing template state access through symbolic link"
-    );
-    await expect(registry.put("docker", createTemplate("alpha"))).rejects.toThrow(
-      "Refusing template state access through symbolic link"
-    );
-    await expect(readText(fs, outsidePath)).resolves.toContain('"docker"');
-  });
-
-  it("does not follow a preexisting legacy template temp path symlink", async () => {
-    await withLegacyTempName(async () => {
-      const templatesPath = path.join("/home/tester", ".poe-code", "state", "templates.json");
-      const outsidePath = "/outside/templates-tmp.json";
-      const legacyTempPath = `${templatesPath}.${process.pid}.1234.i.tmp`;
-      const fs = await createMemFs({ [outsidePath]: "outside-state\n" });
-      await mkdirFusePath(fs, path.dirname(templatesPath), { recursive: true });
-      await symlinkFusePath(fs, outsidePath, legacyTempPath);
-
-      const registry = createTemplateRegistry("/home/tester", fs);
-      const template = createTemplate("alpha");
-
-      await registry.put("docker", template);
-
-      await expect(readText(fs, outsidePath)).resolves.toBe("outside-state\n");
-      const stateStat = await statFusePath(fs, templatesPath, { followFinal: false });
-      expect(stateStat?.type === "symlink").toBe(false);
-      await expect(registry.get("docker", "alpha")).resolves.toEqual(template);
-    });
-  });
-
-  it("does not remove a colliding template temp symlink it did not create", async () => {
-    const templatesPath = path.join("/home/tester", ".poe-code", "state", "templates.json");
-    const outsidePath = "/outside/templates-tmp.json";
-    const original = createTemplate("alpha");
-    const base = await createMemFs({
-        [templatesPath]: `${JSON.stringify({ docker: { alpha: original } }, null, 2)}\n`,
-        [outsidePath]: "outside-state\n"
-      });
-
-    let tempPath: string | undefined;
-    const fs: FuseFileSystem = {
-      ...base,
-      async create(parent, name, options) {
-  tempPath = path.join(path.dirname(templatesPath), new TextDecoder().decode(name));
-  const entry = await base.symlink!(parent, name, new TextEncoder().encode(outsidePath));
-  await base.forget(entry.ino, 1);
-  return base.create!(parent, name, options);
- }
-    };
-    const registry = createTemplateRegistry("/home/tester", fs);
-
-    await expect(registry.put("docker", createTemplate("bravo"))).rejects.toMatchObject({
-      code: "EEXIST"
-    });
-
-    expect(tempPath).toBeDefined();
-    await expect(readText(fs, outsidePath)).resolves.toBe("outside-state\n");
-    const tempStat = await statFusePath(fs, tempPath as string, { followFinal: false });
-    expect(tempStat?.type === "symlink").toBe(true);
-    await expect(
-      createTemplateRegistry("/home/tester", base).get("docker", "alpha")
-    ).resolves.toEqual(original);
-  });
-});
-
 describe("JobRegistry", () => {
   it("persists runtime reattach context with a job", async () => {
     const fs = await createMemFs();
@@ -337,12 +66,12 @@ describe("JobRegistry", () => {
 
     await registry.put(
       createJob("job-1", {
-        reattach_context: { engine: "docker", context: "colima-profile" }
+        reattach_context: { backend: "test", context: "remote-linux-profile" }
       })
     );
 
     await expect(registry.get("job-1")).resolves.toMatchObject({
-      reattach_context: { engine: "docker", context: "colima-profile" }
+      reattach_context: { backend: "test", context: "remote-linux-profile" }
     });
   });
 
@@ -498,7 +227,7 @@ describe("JobRegistry", () => {
     const runningNode = createJob("running-node", {
       status: "running",
       tool: "node",
-      env_kind: "docker",
+      env_kind: "host",
       env_id: "env-special"
     });
 
@@ -510,7 +239,7 @@ describe("JobRegistry", () => {
     await expect(registry.list({ status: "running", tool: "node" })).resolves.toEqual([
       runningNode
     ]);
-    await expect(registry.list({ env_kind: "docker", env_id: "env-special" })).resolves.toEqual([
+    await expect(registry.list({ env_kind: "host", env_id: "env-special" })).resolves.toEqual([
       runningNode
     ]);
   });
@@ -703,4 +432,13 @@ describe("JobRegistry", () => {
 
     await expect(registry.get("job-1")).resolves.toEqual(job);
   });
+});
+
+
+it("loads the job registry for the home directory", async () => {
+  const fs = await createMemFs();
+  const state = createStateManager("/home/tester", fs);
+  await state.jobs.put(createJob("job-1"));
+  await expect(state.jobs.get("job-1")).resolves.toMatchObject({id:"job-1"});
+  expect(state).not.toHaveProperty("templates");
 });

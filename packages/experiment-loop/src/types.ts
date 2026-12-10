@@ -26,10 +26,8 @@ export interface AgentRunInput {
   prompt: string;
   cwd: string;
   model?: string;
-  runtime?: "host" | "docker";
-  runtimeImage?: string;
+  runtime?: "host";
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: "both" | "upload" | "none";
   signal?: AbortSignal;
   logDir?: string;
@@ -60,10 +58,8 @@ export interface ExperimentRunOptions {
   agent?: string | string[];
   /** Other selected workflow documents and journals excluded from experiment commits and resets. */
   additionalManagedPaths?: readonly string[];
-  runtime?: "host" | "docker";
-  runtimeImage?: string;
+  runtime?: "host";
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: "both" | "upload" | "none";
   maxExperiments?: number;
   fs?: FuseFileSystem;

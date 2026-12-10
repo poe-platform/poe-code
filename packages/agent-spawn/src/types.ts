@@ -146,14 +146,10 @@ export interface SpawnOptions {
   logFileName?: string;
   /** Per-invocation runtime/runner config overrides. */
   runtime?: RuntimeOverrideOptions["runtime"];
-  /** Docker image override for docker runtime. */
-  runtimeImage?: string;
-  /** Directory used to load runtime config/templates when different from cwd. */
+  /** Directory used to load runtime config when different from cwd. */
   runtimeConfigCwd?: string;
   /** Run through a detached runtime job when the backend supports it. */
   detach?: boolean;
-  /** Mount the local poe-code checkout into the runtime for development. */
-  mountPoeCode?: boolean;
   /** Override runner workspace sync behavior. */
   runnerSync?: RuntimeOverrideOptions["runnerSync"];
 }

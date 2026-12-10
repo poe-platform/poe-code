@@ -44,9 +44,7 @@ export function spawnAcp(input) {
   }
   if (
     options.runtime !== undefined ||
-    options.runtimeImage !== undefined ||
     options.detach !== undefined ||
-    options.mountPoeCode !== undefined ||
     options.runnerSync !== undefined
   ) {
     throw new Error("spawnAcp does not support runtime overrides; use spawnStreaming instead.");
@@ -357,9 +355,7 @@ function normalizeSpawnAcpOptions(options) {
     "hooks",
     "resumeThreadId",
     "runtime",
-    "runtimeImage",
     "detach",
-    "mountPoeCode",
     "runnerSync",
     "signal",
     "otelSink",

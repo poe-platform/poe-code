@@ -9,7 +9,7 @@
     "sha256": "6d51fe79b502a1e277bea275a574ae2db5b1b9d7daef703a8fa3635ae02a8bb0"
   },
   "oracle": {
-    "dockerContext": "colima",
+    "dockerContext": "[redacted-runtime]",
     "container": "ssconvert-statistics-qa",
     "image": "sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a",
     "binary": "/out/ssconvert-statistics-oracle/prefix/bin/ssconvert",

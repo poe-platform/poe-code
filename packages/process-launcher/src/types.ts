@@ -1,5 +1,5 @@
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import type { DockerRunnerOptions, Runner } from "@poe-code/process-runner";
+import type { Runner } from "@poe-code/process-runner";
 export type ReadyCheck = {
     kind: "log-pattern";
     pattern: string;
@@ -22,14 +22,13 @@ export interface ProcessSpec {
     maxBackoffMs?: number;
     readyCheck?: ReadyCheck;
     logRetainCount?: number;
-    docker?: DockerRunnerOptions;
 }
 export type ProcessStatus = "running" | "stopped" | "crashed" | "restarting";
 export interface ProcessState {
     id: string;
     pid: number | null;
     status: ProcessStatus;
-    runtime: "host" | "docker";
+    runtime: "host";
     restartCount: number;
     lastExitCode: number | null;
     lastStartedAt: string | null;

@@ -1,20 +1,12 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, writeFuseFile, removeFusePath } from "@poe-code/safe-fs/runtime-core";
-import path from "node:path";
-import { describe, expect, it, afterAll } from "vitest";
+
+import { describe, expect, it } from "vitest";
 import { deepMergeDocuments } from "./merge.js";
 import {
   parseRunner,
   parseRuntime,
-  resolveRuntime as resolveRuntimeWithFs,
   runtimeConfigScope
 } from "./runtime.js";
 import { resolveScope } from "./resolve.js";
-
-const memory = createMemoryFuseFileSystem();
-afterAll(() => memory.destroy());
-const resolveRuntime = (options: Parameters<typeof resolveRuntimeWithFs>[0]) =>
-  resolveRuntimeWithFs({ ...options, fs: memory });
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,
@@ -47,15 +39,13 @@ describe("runtime config", () => {
   it("defaults to the host runtime", () => {
     expect(parseRuntime(undefined)).toEqual({
       type: "host",
-      build_args: {},
-      mounts: []
     });
   });
 
   it("rejects invalid runtime values", () => {
     expect(() => parseRuntime(null)).toThrow("runtime: expected an object.");
     expect(() => parseRuntime("docker")).toThrow("runtime: expected an object.");
-    expect(() => parseRuntime({ type: "container" })).toThrow('type: expected "host" or "docker".');
+    expect(() => parseRuntime({ type: "container" })).toThrow('runtime.type: expected "host".');
   });
 
   it("defaults runner scope values when runtime scope is absent", () => {
@@ -68,13 +58,6 @@ describe("runtime config", () => {
         exclude: [".git", "node_modules", "dist", ".turbo", ".next", ".poe-code/state.json"]
       }
     });
-  });
-
-  it("does not expose mutable runtime backend defaults", () => {
-    expect(() => {
-      (runtimeConfigScope.schema.type as { default: string }).default = "docker";
-    }).toThrow();
-    expect(resolveScope(runtimeConfigScope.schema, undefined, {}).type).toBe("host");
   });
 
   it("returns independent nested runner defaults", () => {
@@ -213,288 +196,10 @@ describe("runtime config", () => {
     );
   });
 
-  it("parses docker runtime fields", () => {
-    expect(
-      parseRuntime({
-        type: "docker",
-        image: "node:22",
-        build_args: { NODE_VERSION: "22" },
-        mounts: [{ source: ".", target: "/workspace", readonly: true }],
-        link: "https://example.test/dockerfile",
-        engine: "podman",
-        network: "host",
-        extra_args: ["--gpus", "all"]
-      })
-    ).toEqual({
-      type: "docker",
-      image: "node:22",
-      build_args: { NODE_VERSION: "22" },
-      mounts: [{ source: ".", target: "/workspace", readonly: true }],
-      link: "https://example.test/dockerfile",
-      engine: "podman",
-      network: "host",
-      extra_args: ["--gpus", "all"]
-    });
-  });
-
   it("ignores inherited runtime fields", async () => {
-    await withObjectPrototypeProperties(
-      {
-        type: "docker",
-        image: "polluted:latest",
-        build_args: { POLLUTED: "1" },
-        mounts: [{ source: ".", target: "/workspace" }],
-        link: "https://polluted.example/runtime",
-        dockerfile: "../Dockerfile",
-        build_context: "..",
-        engine: "podman",
-        network: "host",
-        extra_args: ["--polluted"]
-      },
-      () => {
-        expect(parseRuntime({})).toEqual({
-          type: "host",
-          build_args: {},
-          mounts: []
-        });
-
-        expect(parseRuntime({ type: "docker" })).toEqual({
-          type: "docker",
-          build_args: {},
-          mounts: []
-        });
-      }
-    );
-  });
-
-  it("rejects empty docker mount sources", () => {
-    expect(() =>
-      parseRuntime({ type: "docker", mounts: [{ source: "", target: "/workspace" }] })
-    ).toThrow("mounts[0].source: expected a non-empty string.");
-  });
-
-  it("rejects invalid docker mount targets", () => {
-    for (const target of ["", "   ", "relative/path", "/workspace "]) {
-      expect(() => parseRuntime({ type: "docker", mounts: [{ source: ".", target }] })).toThrow(
-        "mounts[0].target: expected a non-empty absolute sandbox path."
-      );
-    }
-  });
-
-  it("ignores inherited mount fields", async () => {
-    await withObjectPrototypeProperties(
-      {
-        source: ".",
-        target: "/workspace",
-        readonly: true
-      },
-      () => {
-        expect(() => parseRuntime({ type: "docker", mounts: [{}] })).toThrow(
-          "mounts[0].source: expected a string."
-        );
-      }
-    );
-  });
-
-  it("preserves __proto__ build argument keys", () => {
-    const runtime = parseRuntime(
-      JSON.parse('{"type":"docker","build_args":{"__proto__":"value"}}')
-    );
-
-    expect(Object.hasOwn(runtime.build_args, "__proto__")).toBe(true);
-    expect(runtime.build_args.__proto__).toBe("value");
-  });
-
-  it("rejects invalid build argument names", () => {
-    for (const key of ["", " BAD", "BAD ARG", "BAD=VALUE", "BAD\nVALUE"]) {
-      expect(() => parseRuntime({ type: "docker", build_args: { [key]: "value" } })).toThrow(
-        `build_args.${key}: expected an environment-style argument name.`
-      );
-    }
-  });
-
-  it("rejects whitespace-only prebuilt runtime identifiers", () => {
-    expect(() => parseRuntime({ type: "docker", image: "   " })).toThrow(
-      "image: expected a non-empty string."
-    );
-  });
-
-  it("resolves dockerfile and build context defaults when a docker runtime builds from a Dockerfile", async () => {
-    await withTempProject(async ({ cwd }) => {
-      const dockerfilePath = path.join(cwd, ".poe-code", "Dockerfile");
-      await mkdirFusePath(memory, path.dirname(dockerfilePath), { recursive: true });
-      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
-
-      expect(
-        await resolveRuntime({ cwd, config: { runtime: parseRuntime({ type: "docker" }) } })
-      ).toEqual({
-        runtime: {
-          type: "docker",
-          build_args: {},
-          mounts: []
-        },
-        runner: "docker",
-        dockerfilePath,
-        buildContext: cwd
-      });
-    });
-  });
-
-  it("ignores inherited prebuilt runtime artifact fields while resolving", async () => {
-    await withTempProject(async ({ cwd }) => {
-      const dockerfilePath = path.join(cwd, ".poe-code", "Dockerfile");
-      await mkdirFusePath(memory, path.dirname(dockerfilePath), { recursive: true });
-      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
-
-      await withObjectPrototypeProperties(
-        {
-          image: "polluted:latest",
-          template_id: "tmpl_polluted"
-        },
-        async () => {
-          expect(
-            await resolveRuntime({ cwd, config: { runtime: parseRuntime({ type: "docker" }) } })
-          ).toEqual({
-            runtime: {
-              type: "docker",
-              build_args: {},
-              mounts: []
-            },
-            runner: "docker",
-            dockerfilePath,
-            buildContext: cwd
-          });
-        }
-      );
-    });
-  });
-
-  it("resolves custom dockerfile and build context paths inside the runtime cwd", async () => {
-    await withTempProject(async ({ cwd }) => {
-      const dockerfilePath = path.join(cwd, "containers", "Dockerfile");
-      await mkdirFusePath(memory, path.dirname(dockerfilePath), { recursive: true });
-      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
-
-      expect(
-        await resolveRuntime({
-          cwd,
-          config: {
-            runtime: parseRuntime({
-              type: "docker",
-              dockerfile: "containers/Dockerfile",
-              build_context: "containers"
-            })
-          }
-        })
-      ).toMatchObject({
-        runner: "docker",
-        dockerfilePath,
-        buildContext: path.join(cwd, "containers")
-      });
-    });
-  });
-
-  it("rejects docker build paths that escape the runtime cwd", async () => {
-    await withTempProject(async ({ root, cwd }) => {
-      const dockerfilePath = path.join(cwd, "Dockerfile");
-      const outsideDockerfilePath = path.join(root, "outside", "Dockerfile");
-      await mkdirFusePath(memory, path.dirname(outsideDockerfilePath), { recursive: true });
-      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
-      await writeFuseFile(
-        memory,
-        outsideDockerfilePath,
-        new TextEncoder().encode("FROM scratch\n")
-      );
-
-      await expect(
-        resolveRuntime({
-          cwd,
-          config: {
-            runtime: parseRuntime({
-              type: "docker",
-              dockerfile: "Dockerfile",
-              build_context: ".."
-            })
-          }
-        })
-      ).rejects.toThrow(`runtime.build_context must remain inside runtime cwd ${cwd}.`);
-
-      await expect(
-        resolveRuntime({
-          cwd,
-          config: {
-            runtime: parseRuntime({
-              type: "docker",
-              dockerfile: outsideDockerfilePath,
-              build_context: "."
-            })
-          }
-        })
-      ).rejects.toThrow(`runtime.dockerfile must remain inside runtime cwd ${cwd}.`);
-    });
-  });
-
-  it("reports missing build contexts with a config-specific error", async () => {
-    await withTempProject(async ({ cwd }) => {
-      const dockerfilePath = path.join(cwd, "Dockerfile");
-      const buildContext = path.join(cwd, "missing-context");
-      await writeFuseFile(memory, dockerfilePath, new TextEncoder().encode("FROM scratch\n"));
-
-      await expect(
-        resolveRuntime({
-          cwd,
-          config: {
-            runtime: parseRuntime({
-              type: "docker",
-              dockerfile: "Dockerfile",
-              build_context: "missing-context"
-            })
-          }
-        })
-      ).rejects.toThrow(`runtime.build_context does not exist: ${buildContext}.`);
-    });
-  });
-
-  it("uses a prebuilt docker artifact without requiring a Dockerfile", async () => {
-    expect(
-      await resolveRuntime({
-        cwd: "/repo",
-        config: { runtime: parseRuntime({ type: "docker", image: "node:22" }) }
-      })
-    ).toMatchObject({
-      runner: "docker",
-      dockerfilePath: null,
-      buildContext: null
-    });
-  });
-
-  it("hard-errors when docker has neither a prebuilt artifact nor Dockerfile", async () => {
-    await withTempProject(async ({ cwd }) => {
-      await expect(
-        resolveRuntime({ cwd, config: { runtime: parseRuntime({ type: "docker" }) } })
-      ).rejects.toThrow(
-        `Docker runtime requires image or a Dockerfile at ${path.join(cwd, ".poe-code", "Dockerfile")}.`
-      );
-    });
-  });
-
-  it("exposes a runtime scope with direct runtime fields", () => {
-    expect(
-      parseRuntime(
-        resolveScope(
-          runtimeConfigScope.schema,
-          {
-            type: "docker",
-            image: "node:22"
-          },
-          {}
-        )
-      )
-    ).toEqual({
-      type: "docker",
-      image: "node:22",
-      build_args: {},
-      mounts: []
+    await withObjectPrototypeProperties({ type: "docker" }, () => {
+      expect(parseRuntime({})).toEqual({ type: "host" });
+      expect(() => parseRuntime({ type: "docker" })).toThrow('runtime.type: expected "host".');
     });
   });
 
@@ -503,10 +208,7 @@ describe("runtime config", () => {
       deepMergeDocuments(
         {
           runtime: {
-            type: "docker",
-            build_args: { NODE_VERSION: "22" },
-            mounts: [{ source: "~/.ssh", target: "/root/.ssh", readonly: true }],
-            engine: "docker",
+            type: "host",
             runner: {
               workspace: {
                 exclude: ["global-cache"]
@@ -516,9 +218,6 @@ describe("runtime config", () => {
         },
         {
           runtime: {
-            build_args: { PACKAGE_MANAGER: "npm" },
-            mounts: [{ source: ".", target: "/workspace" }],
-            network: "host",
             runner: {
               workspace: {
                 exclude: ["project-cache"]
@@ -529,11 +228,7 @@ describe("runtime config", () => {
       )
     ).toEqual({
       runtime: {
-        type: "docker",
-        build_args: { NODE_VERSION: "22", PACKAGE_MANAGER: "npm" },
-        mounts: [{ source: ".", target: "/workspace" }],
-        engine: "docker",
-        network: "host",
+        type: "host",
         runner: {
           workspace: {
             exclude: ["project-cache"]
@@ -548,7 +243,6 @@ describe("runtime config", () => {
       deepMergeDocuments(
         {
           runtime: {
-            mounts: [{ source: "~/.cache", target: "/cache" }],
             runner: {
               workspace: {
                 exclude: ["global-cache"]
@@ -566,7 +260,6 @@ describe("runtime config", () => {
       )
     ).toEqual({
       runtime: {
-        mounts: [{ source: "~/.cache", target: "/cache" }],
         runner: {
           detach: true,
           workspace: {
@@ -581,7 +274,6 @@ describe("runtime config", () => {
         { runtime: { runner: { detach: false } } },
         {
           runtime: {
-            mounts: [{ source: ".", target: "/workspace" }],
             runner: {
               workspace: {
                 exclude: ["project-cache"]
@@ -592,7 +284,6 @@ describe("runtime config", () => {
       )
     ).toEqual({
       runtime: {
-        mounts: [{ source: ".", target: "/workspace" }],
         runner: {
           detach: false,
           workspace: {
@@ -603,17 +294,3 @@ describe("runtime config", () => {
     });
   });
 });
-
-async function withTempProject(
-  fn: (project: { root: string; cwd: string }) => Promise<void>
-): Promise<void> {
-  const root = `/projects/${crypto.randomUUID()}`;
-  const cwd = path.join(root, "project");
-  await mkdirFusePath(memory, cwd, { recursive: true });
-
-  try {
-    await fn({ root, cwd });
-  } finally {
-    await removeFusePath(memory, root, { recursive: true, force: true });
-  }
-}

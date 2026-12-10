@@ -1,5 +1,4 @@
 import path from "node:path";
-import { spawnSync } from "node:child_process";
 import { parseLocator } from "@poe-code/workspace-resolver";
 import {
   followManagedLogs,
@@ -14,7 +13,7 @@ import {
   type ManagedProcessRecord,
   type ProcessSpec
 } from "@poe-code/process-launcher";
-import { createHostRunner, detectEngine, type Engine } from "@poe-code/process-runner";
+import { createHostRunner } from "@poe-code/process-runner";
 import { hasOwnErrorCode } from "../utils/error-codes.js";
 import { getCurrentExecutionContext } from "../utils/execution-context.js";
 
@@ -97,9 +96,6 @@ export async function stopLaunch(options: StopLaunchOptions): Promise<ManagedPro
     force: options.force,
     id: options.id,
     signalProcess: sendSignalToManagedProcess,
-    stopRuntimeArtifacts: async ({ record, force }) => {
-      await stopDockerArtifacts(record, force);
-    }
   });
 }
 
@@ -126,9 +122,6 @@ export async function restartLaunch(options: RestartLaunchOptions): Promise<Mana
       });
       return handle.pid;
     },
-    stopRuntimeArtifacts: async ({ record, force }) => {
-      await stopDockerArtifacts(record, force);
-    }
   });
 }
 
@@ -163,9 +156,6 @@ export async function removeLaunch(options: RemoveLaunchOptions): Promise<void> 
   await removeManagedProcess({
     baseDir: resolveLaunchBaseDir(resolveHomeDir(options.homeDir)),
     id: options.id,
-    removeRuntimeArtifacts: async ({ record }) => {
-      await removeDockerArtifacts(record);
-    }
   });
 }
 
@@ -236,30 +226,4 @@ function objectToEnv(
     }
   }
   return env;
-}
-
-async function stopDockerArtifacts(record: ManagedProcessRecord, force: boolean): Promise<void> {
-  if (!record.spec?.docker?.containerName) {
-    return;
-  }
-
-  const engine = resolveEngine(record.spec.docker.engine);
-  const command = force ? "kill" : "stop";
-  spawnSync(engine, [command, record.spec.docker.containerName], { stdio: "ignore" });
-}
-
-async function removeDockerArtifacts(record: ManagedProcessRecord): Promise<void> {
-  if (!record.spec?.docker?.containerName) {
-    return;
-  }
-
-  const engine = resolveEngine(record.spec.docker.engine);
-  spawnSync(engine, ["rm", "-f", record.spec.docker.containerName], { stdio: "ignore" });
-}
-
-function resolveEngine(engine: Engine | undefined): Engine {
-  if (engine) {
-    return engine;
-  }
-  return detectEngine();
 }

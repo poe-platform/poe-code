@@ -167,7 +167,7 @@ function isProcessState(value: unknown, id: string): value is ProcessState {
             state.status === "stopped" ||
             state.status === "crashed" ||
             state.status === "restarting") &&
-        (state.runtime === "host" || state.runtime === "docker") &&
+        state.runtime === "host" &&
         isPositiveSafeIntegerOrNull(state.pid) &&
         isNonNegativeSafeInteger(state.restartCount) &&
         (state.lastExitCode === null || isNonNegativeSafeInteger(state.lastExitCode)) &&

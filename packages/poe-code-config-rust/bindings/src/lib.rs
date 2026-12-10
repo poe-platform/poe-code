@@ -278,13 +278,6 @@ pub fn config_state_policy(operation: String, value: u32, hook: Hook) -> Result<
     let mut host = Host { hook };
     Ok(NativeJson(match operation.as_str() {
         "job" => Value::Bool(state::valid_job(&mut host, value)?),
-        "template" => Value::Bool(state::valid_template(&mut host, value)?),
-        "templates" => Value::Array(
-            state::templates(&mut host, value)?
-                .into_iter()
-                .map(|(key, value)| Value::Array(vec![Value::String(key), number(value)]))
-                .collect(),
-        ),
         _ => return Err(Error::from_reason("Invalid state policy")),
     }))
 }

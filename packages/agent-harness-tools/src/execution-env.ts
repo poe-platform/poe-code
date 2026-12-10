@@ -5,7 +5,7 @@ import type { StateManager } from "@poe-code/poe-code-config/core";
 export type { RuntimeConfig } from "@poe-code/poe-code-config/core";
 export type { RunHandle, RunSpec } from "@poe-code/process-runner";
 
-export type ExecutionEnvType = "host" | "docker";
+export type ExecutionEnvType = "host";
 export type JobStatus = "running" | "exited" | "killed" | "lost";
 
 export interface ExecutionEnvFactory {

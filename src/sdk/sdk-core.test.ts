@@ -821,8 +821,7 @@ describe("SDK experiment", () => {
       docPath: "docs/loop.md",
       agent: "codex",
       model: "gpt-5.2",
-      runtime: "docker",
-      mountPoeCode: true,
+      runtime: "host",
       maxExperiments: 3,
       onExperimentStart,
       onExperimentComplete
@@ -854,8 +853,7 @@ describe("SDK experiment", () => {
       prompt: "Improve the metric",
       cwd: "/repo",
       model: "gpt-5.2",
-      runtime: "docker",
-      mountPoeCode: true,
+      runtime: "host",
       worktree: false
     });
     expect(spawnAutonomousMock.mock.calls[0]?.[1]).not.toHaveProperty("mode");

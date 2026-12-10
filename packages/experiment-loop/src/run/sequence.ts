@@ -63,8 +63,8 @@ export async function runExperimentSequence(options: ExperimentSequenceOptions):
               lastInput = {
                 agent: summary.agent, model: summary.model, logDir: summary.logDir,
                 cwd: runOptions.cwd, signal: runOptions.signal,
-                runtime: runOptions.runtime, runtimeImage: runOptions.runtimeImage,
-                detach: runOptions.detach, mountPoeCode: runOptions.mountPoeCode, runnerSync: runOptions.runnerSync
+                runtime: runOptions.runtime,
+                detach: runOptions.detach, runnerSync: runOptions.runnerSync
               };
               await options.onPlanResolved?.(summary);
             },

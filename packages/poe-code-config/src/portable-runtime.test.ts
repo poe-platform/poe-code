@@ -1,11 +1,9 @@
-import { mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-code/safe-fs/core";
 import { build } from "esbuild";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
-it("resolves Docker paths with an injected filesystem and rejects symlink escapes without Node", async () => {
+it("resolves host configuration without Node or filesystem access", async () => {
   const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
   const bundle = await build({
     entryPoints: [source("./runtime.ts")],
@@ -26,29 +24,9 @@ it("resolves Docker paths with an injected filesystem and rejects symlink escape
     AbortController,
     AbortSignal
   });
-  const fs = createMemoryFuseFileSystem();
-  onTestFinished(() => fs.destroy());
-  await mkdirFusePath(fs, "/repo/.poe-code", { recursive: true });
-  await writeFuseFile(fs, "/repo/.poe-code/Dockerfile", new TextEncoder().encode("FROM scratch"));
-  const result = await runtime.resolveRuntime({
+  expect(await runtime.resolveRuntime({
     cwd: "/repo",
-    config: { runtime: runtime.parseRuntime({ type: "docker" }) },
-    fs
-  });
-  expect(result).toMatchObject({
-    dockerfilePath: "/repo/.poe-code/Dockerfile",
-    buildContext: "/repo"
-  });
-  await mkdirFusePath(fs, "/outside");
-  await writeFuseFile(fs, "/outside/Dockerfile", new TextEncoder().encode("FROM scratch"));
-  await symlinkFusePath!(fs, "/outside", "/repo/escape");
-  await expect(
-    runtime.resolveRuntime({
-      cwd: "/repo",
-      config: {
-        runtime: runtime.parseRuntime({ type: "docker", dockerfile: "escape/Dockerfile" })
-      },
-      fs
-    })
-  ).rejects.toThrow("must remain inside runtime cwd");
+    config: { runtime: runtime.parseRuntime(undefined) }
+  })).toMatchObject({ runner: "host", runtime: { type: "host" } });
+  expect(() => runtime.parseRuntime({ type: "docker" })).toThrow('runtime.type: expected "host".');
 });

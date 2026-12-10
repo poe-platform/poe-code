@@ -44,10 +44,8 @@ function normalize(input) {
     "logDir",
     "logFileName",
     "runtime",
-    "runtimeImage",
     "runtimeConfigCwd",
     "detach",
-    "mountPoeCode",
     "runnerSync"
   ]) {
     const value = own(input, key);
@@ -250,9 +248,7 @@ export function spawnStreaming(input) {
               tool: agentId,
               runtime: {
                 runtime: options.runtime,
-                runtimeImage: options.runtimeImage,
                 detach: options.detach,
-                mountPoeCode: options.mountPoeCode,
                 runnerSync: options.runnerSync
               },
               openSpec: {

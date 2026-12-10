@@ -1,5 +1,5 @@
 export type SpawnMode = "yolo" | "auto" | "edit" | "read";
-export type Runtime = "host" | "docker";
+export type Runtime = "host";
 export type RunnerSync = "both" | "upload" | "none";
 
 export interface McpSpawnServer {
@@ -132,16 +132,12 @@ export interface SpawnOptions {
    * Disabled when undefined.
    */
   activityTimeoutMs?: number;
-  /** Runtime backend override: host or docker */
+  /** Runtime backend override: host */
   runtime?: Runtime;
-  /** Docker image override for docker runtime */
-  runtimeImage?: string;
-  /** Directory used to load runtime config/templates when different from cwd */
+  /** Directory used to load runtime config when different from cwd */
   runtimeConfigCwd?: string;
   /** Run as a detached runtime job when supported */
   detach?: boolean;
-  /** Mount the local poe-code checkout into the runtime for development */
-  mountPoeCode?: boolean;
   /** Runner workspace sync override: both, upload, or none */
   runnerSync?: RunnerSync;
   /** Run the provider in a managed git worktree and reconcile successful output afterward */

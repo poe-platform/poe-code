@@ -15,7 +15,6 @@ import {
   stopLaunch
 } from "../../sdk/launch.js";
 import type { ManagedProcessRecord, ProcessSpec } from "../../sdk/launch.js";
-import type { DockerMount, DockerPortMapping, Engine } from "@poe-code/process-runner";
 import { isValidManagedProcessId } from "@poe-code/process-launcher";
 
 interface StartCommandOptions {
@@ -25,11 +24,6 @@ interface StartCommandOptions {
   readyPort?: string;
   cwd?: string;
   env?: string[];
-  image?: string;
-  mount?: string[];
-  port?: string[];
-  network?: string;
-  engine?: Engine;
 }
 
 interface LogsCommandOptions {
@@ -41,7 +35,7 @@ interface LogsCommandOptions {
 export function registerLaunchCommand(program: Command, container: CliContainer): Command {
   const launch = program
     .command("launch")
-    .description("Manage long-running host and Docker processes.")
+    .description("Manage long-running host processes.")
     .addHelpCommand(false)
     .action(async () => {
       await executeLaunchStatus(program, container);
@@ -59,11 +53,6 @@ export function registerLaunchCommand(program: Command, container: CliContainer)
     .option("--ready-port <port>", "TCP port to probe for readiness")
     .option("--cwd <dir>", "Working directory for the managed process")
     .option("--env <entry>", "Environment variable (KEY=VALUE)", collectValues, [])
-    .option("--image <image>", "Docker image")
-    .option("--mount <src:target[:ro]>", "Docker bind mount", collectValues, [])
-    .option("--port <host:container>", "Docker port mapping", collectValues, [])
-    .option("--network <name>", "Docker network")
-    .addOption(createChoiceOption("--engine <engine>", "Container engine", ["docker", "podman"]))
     .action(async function (this: Command, id: string | undefined, commandArgs: string[]) {
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, "launch:start");
@@ -97,7 +86,7 @@ export function registerLaunchCommand(program: Command, container: CliContainer)
     .command("stop")
     .description("Stop a managed process.")
     .argument("<id>", "Managed process identifier")
-    .option("--force", "Stop immediately with SIGKILL / docker kill")
+    .option("--force", "Stop immediately with SIGKILL")
     .action(async function (this: Command, id: string) {
       const flags = resolveCommandFlags(program);
       const resources = createExecutionResources(container, flags, `launch:stop:${id}`);
@@ -260,15 +249,6 @@ async function resolveStartSpec(options: {
     throw new ValidationError("Command to run is required.");
   }
 
-  const runtime = await resolveRuntime({
-    assumeYes: flags.assumeYes,
-    hasCommand: commandParts.length > 0,
-    image: options.options.image
-  });
-  if (runtime === null) {
-    return null;
-  }
-
   const restart = await resolveRestart(options.options.restart, flags.assumeYes);
   if (restart === null) {
     return null;
@@ -298,21 +278,6 @@ async function resolveStartSpec(options: {
   const readyCheck = resolveReadyCheck(options.options);
   if (readyCheck) {
     spec.readyCheck = readyCheck;
-  }
-
-  if (runtime === "docker") {
-    const image = await resolveDockerImage(options.options.image);
-    if (image === null) {
-      return null;
-    }
-
-    spec.docker = {
-      image,
-      ...(options.options.engine ? { engine: options.options.engine } : {}),
-      ...(options.options.mount?.length ? { mounts: options.options.mount.map(parseMount) } : {}),
-      ...(options.options.port?.length ? { ports: options.options.port.map(parsePort) } : {}),
-      ...(options.options.network ? { network: options.options.network } : {})
-    };
   }
 
   return spec;
@@ -390,62 +355,6 @@ async function resolveCommandParts(
   }
 
   return splitCommandLine(value);
-}
-
-async function resolveRuntime(options: {
-  image: string | undefined;
-  assumeYes: boolean;
-  hasCommand: boolean;
-}): Promise<"host" | "docker" | null> {
-  if (options.image) {
-    return "docker";
-  }
-
-  if (options.hasCommand || options.assumeYes) {
-    return "host";
-  }
-
-  assertInteractivePromptAvailable(
-    "Runtime selection requires a command, --image, or --yes when running without an interactive TTY."
-  );
-
-  const selected = await select({
-    message: "Runtime",
-    options: [
-      { label: "host", value: "host" },
-      { label: "docker", value: "docker" }
-    ]
-  });
-  if (isCancel(selected)) {
-    cancel("Launch start cancelled.");
-    return null;
-  }
-  return selected as "host" | "docker";
-}
-
-async function resolveDockerImage(value: string | undefined): Promise<string | null> {
-  if (value && value.trim().length > 0) {
-    return value.trim();
-  }
-
-  assertInteractivePromptAvailable(
-    "Docker image is required when running without an interactive TTY."
-  );
-
-  const entered = await promptText({
-    message: "Docker image"
-  });
-  if (isCancel(entered)) {
-    cancel("Launch start cancelled.");
-    return null;
-  }
-
-  const image = typeof entered === "string" ? entered.trim() : "";
-  if (image.length === 0) {
-    throw new ValidationError("Docker image is required when runtime is docker.");
-  }
-
-  return image;
 }
 
 async function resolveRestart(
@@ -556,36 +465,6 @@ function parseEnvEntries(entries: string[]): Record<string, string> {
   return env;
 }
 
-function parseMount(value: string): DockerMount {
-  const parts = value.split(":");
-  if (parts.length < 2 || parts.length > 3) {
-    throw new ValidationError(`Invalid --mount value "${value}". Expected src:target[:ro].`);
-  }
-
-  const mount: DockerMount = {
-    source: parts[0]!,
-    target: parts[1]!
-  };
-  if (parts[2] === "ro") {
-    mount.readonly = true;
-  } else if (parts[2] !== undefined) {
-    throw new ValidationError(`Invalid --mount value "${value}". Only :ro is supported.`);
-  }
-  return mount;
-}
-
-function parsePort(value: string): DockerPortMapping {
-  const parts = value.split(":");
-  if (parts.length !== 2) {
-    throw new ValidationError(`Invalid --port value "${value}". Expected host:container.`);
-  }
-
-  return {
-    container: parseRequiredPositiveInt(parts[1]!, "port"),
-    host: parseRequiredPositiveInt(parts[0]!, "port")
-  };
-}
-
 
 function splitCommandLine(value: string): string[] {
   const parts: string[] = [];
@@ -639,7 +518,7 @@ function formatStatusRow(record: ManagedProcessRecord): Record<string, string> {
     "LAST EXIT": state?.lastExitCode == null ? "-" : String(state.lastExitCode),
     PID: state?.pid == null ? "-" : String(state.pid),
     RESTARTS: state ? String(state.restartCount) : "0",
-    RUNTIME: state?.runtime ?? (record.spec?.docker ? "docker" : "host"),
+    RUNTIME: state?.runtime ?? "host",
     STATUS: state?.status ?? "stopped",
     UPTIME: formatUptime(state)
   };
@@ -690,14 +569,6 @@ function parsePositiveInt(value: string | undefined, fieldName: string): number 
   const normalized = value.trim();
   const parsed = Number.parseInt(normalized, 10);
   if (!isDecimalIntegerLiteral(normalized) || !Number.isInteger(parsed) || parsed < 1) {
-    throw new ValidationError(`Invalid ${fieldName} "${value}". Expected a positive integer.`);
-  }
-  return parsed;
-}
-
-function parseRequiredPositiveInt(value: string, fieldName: string): number {
-  const parsed = parsePositiveInt(value, fieldName);
-  if (parsed === undefined) {
     throw new ValidationError(`Invalid ${fieldName} "${value}". Expected a positive integer.`);
   }
   return parsed;

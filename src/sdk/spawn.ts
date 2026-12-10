@@ -497,13 +497,11 @@ function isWorktreeEnabled(worktree: SpawnOptions["worktree"]): boolean {
 }
 
 function pickRuntimeOverrides(
-  options: Pick<SpawnOptions, "runtime" | "runtimeImage" | "detach" | "mountPoeCode" | "runnerSync">
-): Pick<SpawnOptions, "runtime" | "runtimeImage" | "detach" | "mountPoeCode" | "runnerSync"> {
+  options: Pick<SpawnOptions, "runtime" | "detach" | "runnerSync">
+): Pick<SpawnOptions, "runtime" | "detach" | "runnerSync"> {
   return {
     ...(options.runtime ? { runtime: options.runtime } : {}),
-    ...(options.runtimeImage ? { runtimeImage: options.runtimeImage } : {}),
     ...(options.detach ? { detach: options.detach } : {}),
-    ...(options.mountPoeCode ? { mountPoeCode: options.mountPoeCode } : {}),
     ...(options.runnerSync ? { runnerSync: options.runnerSync } : {})
   };
 }

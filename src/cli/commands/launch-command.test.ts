@@ -111,37 +111,7 @@ describe("launch command", () => {
     const program = createBaseProgram();
     registerLaunchCommand(program, await createContainer());
 
-    await program.parseAsync([
-      "node",
-      "cli",
-      "launch",
-      "start",
-      "api",
-      "--restart",
-      "always",
-      "--max-restarts",
-      "7",
-      "--ready-pattern",
-      "ready",
-      "--cwd",
-      "/repo/apps/api",
-      "--env",
-      "NODE_ENV=development",
-      "--image",
-      "node:20",
-      "--mount",
-      "/repo:/workspace:ro",
-      "--port",
-      "3000:3000",
-      "--network",
-      "devnet",
-      "--engine",
-      "docker",
-      "--",
-      "npm",
-      "run",
-      "dev"
-    ]);
+    await program.parseAsync(["node", "cli", "launch", "start", "api", "--restart", "always", "--max-restarts", "7", "--ready-pattern", "ready", "--cwd", "/repo/apps/api", "--env", "NODE_ENV=development", "--", "npm", "run", "dev"]);
 
     expect(startLaunchMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -156,24 +126,6 @@ describe("launch command", () => {
           restart: "always",
           maxRestarts: 7,
           readyCheck: { kind: "log-pattern", pattern: "ready" },
-          docker: {
-            image: "node:20",
-            engine: "docker",
-            mounts: [
-              {
-                source: "/repo",
-                target: "/workspace",
-                readonly: true
-              }
-            ],
-            network: "devnet",
-            ports: [
-              {
-                host: 3000,
-                container: 3000
-              }
-            ]
-          }
         }
       })
     );
@@ -393,7 +345,7 @@ describe("launch command", () => {
     expect(startLaunchMock).not.toHaveBeenCalled();
   });
 
-  it("infers the host runtime when a command is provided without a docker image", async () => {
+  it("infers the host runtime when a command is provided without runtime selection", async () => {
     const program = createBaseProgram();
     registerLaunchCommand(program, await createContainer());
 
@@ -773,7 +725,9 @@ describe("launch command", () => {
     expect(helpOutput).toContain("--max-restarts <n>");
     expect(helpOutput).toContain("--ready-pattern <string>");
     expect(helpOutput).toContain("--ready-port <port>");
-    expect(helpOutput).toContain("--image <image>");
+    expect(helpOutput).not.toContain("--image");
+    expect(helpOutput).not.toContain("--engine");
+    expect(helpOutput).not.toContain("--mount");
   });
 
   it("shows argument descriptions for launch subcommands with process ids", async () => {

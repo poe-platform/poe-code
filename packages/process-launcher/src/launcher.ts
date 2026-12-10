@@ -39,10 +39,6 @@ export interface StopManagedProcessOptions {
     stopTimeoutMs?: number;
     isPidRunning?: (pid: number) => boolean;
     signalProcess?: (pid: number, signal: NodeJS.Signals) => void;
-    stopRuntimeArtifacts?: (input: {
-        record: ManagedProcessRecord;
-        force: boolean;
-    }) => Promise<void>;
 }
 export interface RestartManagedProcessOptions extends Omit<StopManagedProcessOptions, "force"> {
     startupTimeoutMs?: number;
@@ -69,9 +65,6 @@ export interface RemoveManagedProcessOptions {
     id: string;
     fs?: FuseFileSystem;
     isPidRunning?: (pid: number) => boolean;
-    removeRuntimeArtifacts?: (input: {
-        record: ManagedProcessRecord;
-    }) => Promise<void>;
 }
 export interface RunManagedProcessOptions {
     baseDir: string;
@@ -175,9 +168,6 @@ async function stopReservedProcess(options: StopManagedProcessOptions & {
         if (isProcessRunning(record.state.pid, options.isPidRunning)) {
             signalProcessIfPresent(record.state.pid, signal, signalProcess);
         }
-    }
-    if (record.spec?.docker && options.stopRuntimeArtifacts) {
-        await options.stopRuntimeArtifacts({ record, force: Boolean(options.force) });
     }
     const stopped = await waitForStop({
         baseDir: options.baseDir,
@@ -485,9 +475,6 @@ export async function removeManagedProcess(options: RemoveManagedProcessOptions)
         }
         const stateStore = createStateStore(options.baseDir, fs);
         await stateStore.remove(options.id);
-        if (record.spec !== null && options.removeRuntimeArtifacts) {
-            await options.removeRuntimeArtifacts({ record });
-        }
     });
 }
 export async function runManagedProcess(options: RunManagedProcessOptions): Promise<void> { return withLauncherFileSystem(options.fs, async fs => {
@@ -635,7 +622,7 @@ function createStoppedState(record: ManagedProcessRecord): ProcessState {
         lastStoppedAt: new Date().toISOString(),
         pid: null,
         restartCount: 0,
-        runtime: spec.docker ? "docker" : "host",
+        runtime: "host",
         status: "stopped"
     };
 }
@@ -649,42 +636,13 @@ function createBootstrapState(spec: ProcessSpec): ProcessState {
         lastStoppedAt: null,
         pid: null,
         restartCount: 0,
-        runtime: spec.docker ? "docker" : "host",
+        runtime: "host",
         status: "restarting"
     };
 }
 function normalizeSpec(spec: ProcessSpec): ProcessSpec {
-    if (!spec.docker) {
-        return {
-            ...spec,
-            args: [...(spec.args ?? [])],
-            env: spec.env ? { ...spec.env } : undefined
-        };
-    }
-    return {
-        ...spec,
-        args: [...(spec.args ?? [])],
-        docker: {
-            ...spec.docker,
-            containerName: spec.docker.containerName ?? buildContainerName(spec.id),
-            mounts: spec.docker.mounts ? [...spec.docker.mounts] : undefined,
-            ports: spec.docker.ports ? [...spec.docker.ports] : undefined
-        },
-        env: spec.env ? { ...spec.env } : undefined
-    };
-}
-function buildContainerName(id: string): string {
-    let output = "poe-launch-";
-    for (const char of id) {
-        const code = char.charCodeAt(0);
-        const isAlphaNumeric = (code >= 48 && code <= 57) ||
-            (code >= 65 && code <= 90) ||
-            (code >= 97 && code <= 122);
-        output += isAlphaNumeric || char === "." || char === "_" || char === "-"
-            ? char
-            : "-";
-    }
-    return output;
+    if ("docker" in spec) throw new Error("Container execution is no longer supported.");
+    return {...spec, args: [...(spec.args ?? [])], env: spec.env ? {...spec.env} : undefined};
 }
 function isActiveRecord(record: ManagedProcessRecord): boolean {
     return record.state !== null && isActiveStatus(record.state.status);
@@ -758,7 +716,7 @@ function assertValidProcessSpec(value: Record<string, unknown>, id: string): Pro
         !isOptionalFiniteDurationValue(value.maxBackoffMs) ||
         !isOptionalPositiveSafeInteger(value.logRetainCount) ||
         !isOptionalReadyCheck(value.readyCheck) ||
-        !isOptionalRecord(value.docker)) {
+        "docker" in value) {
         throw new Error(`Invalid managed process specification for "${id}".`);
     }
     return value as unknown as ProcessSpec;
@@ -819,9 +777,6 @@ function isOptionalReadyCheck(value: unknown): value is ProcessSpec["readyCheck"
             isOptionalFiniteDurationValue(value.timeoutMs));
     }
     return false;
-}
-function isOptionalRecord(value: unknown): value is Record<string, unknown> | undefined {
-    return value === undefined || isPlainRecord(value);
 }
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === "object" && value !== null && !Array.isArray(value);

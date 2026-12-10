@@ -6,7 +6,7 @@ import type { StateManager } from "./config/core.js";
 export type { RuntimeConfig } from "./config/core.js";
 export type { RunHandle, RunSpec } from "./runner-types.js";
 
-export type ExecutionEnvType = "host" | "docker";
+export type ExecutionEnvType = "host";
 export type JobStatus = "running" | "exited" | "killed" | "lost";
 
 export interface ExecutionEnvFactory {

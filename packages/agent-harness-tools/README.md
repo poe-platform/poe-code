@@ -23,7 +23,7 @@ execution.
 
 `ExecutionEnvFactory` is the runtime backend boundary used by Poe Code command runners.
 
-- `type`: runtime backend id, currently `host` or `docker`.
+- `type`: runtime backend id, currently `host`.
 - `supportsDetach`: true when the backend can leave an addressable environment running.
 - `supportsWorkspaceTransfer`: true when `uploadWorkspace`/`downloadWorkspace` move real files, i.e. when
   `runner.sync` has any effect.
@@ -39,7 +39,7 @@ requested but `supportsDetach` is not true, and when `runnerSync` is overridden 
 
 `OpenedEnv` owns one command environment lifecycle:
 
-- `id`: backend environment id, such as a Docker container id.
+- `id`: backend environment id, such as `host`.
 - `job`: attached job handle when reconnecting to an existing job, otherwise `null`.
 - `uploadWorkspace()`: transfers the caller workspace into the environment.
 - `downloadWorkspace({ conflictPolicy })`: syncs the environment workspace back to the caller.

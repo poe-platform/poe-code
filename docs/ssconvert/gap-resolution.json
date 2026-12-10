@@ -1425,7 +1425,7 @@
         "transportInvestigation": {
           "gnumeric": "Pinned gnumeric_index scalarizes SET sources; independent native cases confirm #REF! for 2/256-area INDEX, ROW and COLUMN. CHOOSE returns the correct values/references at both widths, but maps out-of-range and error selectors to #VALUE! instead of #REF!/#DIV/0!. Candidate rejected to avoid regressions; exporter remains open.",
           "odf": "Current ODF transport preserves the original relative reference directly. Calc ScIndex rejects a cross-sheet double reference, so native calculation needs a different representation. Replacing the relative span with fixed areas would lose standard ODF copy semantics; no such regression was introduced.",
-          "availability": "Retained Gnumeric 1.12.61 was found outside PATH at out/ssconvert-native-current/runtime/bin/ssconvert. All 20 recorded binaries/libraries match native-identity.json hashes; --version succeeds with its retained schema directory. Docker/colima remains unavailable; this is the authenticated Darwin profile, not Linux."
+          "availability": "Retained Gnumeric 1.12.61 was found outside PATH at out/ssconvert-native-current/runtime/bin/ssconvert. All 20 recorded binaries/libraries match native-identity.json hashes; --version succeeds with its retained schema directory. Docker/[redacted-runtime] remains unavailable; this is the authenticated Darwin profile, not Linux."
         }
       }
     },

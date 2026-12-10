@@ -45,7 +45,7 @@ and `out/ssconvert-reference-20260919`. Preserve all other files and containers.
 ## Fresh reproduction and remaining gates
 
 The 2026-09-19 requalification used owned scratch
-`out/ssconvert-freeze-20260919` and Docker context `colima`, container
+`out/ssconvert-freeze-20260919` and Docker container
 `ssconvert-freeze-20260919`. Use the recorded Debian digest, never an unpinned
 replacement. Bind only the owned evidence directory at `/evidence`; do not mount
 the repository, host HOME, native plugin roots or Docker socket inside the oracle.

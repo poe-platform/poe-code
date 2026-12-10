@@ -82,9 +82,7 @@ export async function spawn(agentId, options, context) {
           tool: resolvedId,
           runtime: {
             runtime: options.runtime,
-            runtimeImage: options.runtimeImage,
             detach: options.detach,
-            mountPoeCode: options.mountPoeCode,
             runnerSync: options.runnerSync
           },
           context,

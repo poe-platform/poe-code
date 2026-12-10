@@ -15,9 +15,7 @@ export type AutonomousInput = {
   logPath?: string;
   signal?: AbortSignal;
   runtime?: RuntimeOverrideOptions["runtime"];
-  runtimeImage?: string;
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: RuntimeOverrideOptions["runnerSync"];
 };
 

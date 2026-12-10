@@ -15,10 +15,6 @@
     "./testing": {
       "types": "./dist/mock-runner.d.ts",
       "import": "./dist/mock-runner.js"
-    },
-    "./docker/build-context": {
-      "types": "./dist/docker-build-context.d.ts",
-      "import": "./dist/docker-build-context.js"
     }
   },
   "scripts": {

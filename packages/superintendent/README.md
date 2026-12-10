@@ -49,7 +49,7 @@ poe-code superintendent inspector run <doc> [name]
 
 Behavior notes:
 
-- `run` starts the full loop and uses the live dashboard in terminal output. It also accepts shared runtime flags: `--runtime host|docker`, `--runtime-image`, `--detach`, `--runner-sync`, `--tui`, and `--worktree`. Builder agent resolution is `--agent <id>` first, then an explicit `builder.agent` in the plan frontmatter, then configured default agent. If none is set, `--yes` accepts the `claude-code` fallback; otherwise the CLI prompts.
+- `run` starts the full loop and uses the live dashboard in terminal output. It also accepts `--tui` and `--worktree`. Builder agent resolution is `--agent <id>` first, then an explicit `builder.agent` in the plan frontmatter, then configured default agent. If none is set, `--yes` accepts the `claude-code` fallback; otherwise the CLI prompts.
 - Queue follow-ups in the dashboard with Enter; Ctrl+P switches to adding a plan, and Alt+Up/Down chooses the message's target plan. Messages run through that plan's builder after completion and before the next plan. `--after-plan "Review the API" --after-plan "Verify the tests"` applies both messages to every initial or subsequently added plan.
 - Esc opens browsing controls: `v` shows the task and plan list, Space pauses or resumes the loop, `e` opens the current plan, `l` opens the latest log, and `q` requests a graceful stop. Ctrl+C cancels immediately. Failed, stopped, or limited plans retain later queued work.
 - `validate` checks frontmatter, supported prompt variables, and the Task Board shape.

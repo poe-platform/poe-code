@@ -105,10 +105,8 @@ export type RunCommandOptions = {
   signal?: AbortSignal;
   sourceCwd?: string;
   builderAgent?: string;
-  runtime?: "host" | "docker";
-  runtimeImage?: string;
+  runtime?: "host";
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: RuntimeOverrideOptions["runnerSync"];
   configuredDefaultAgent?: string | null;
   planDirectory?: string;
@@ -181,18 +179,6 @@ const runParams = S.Object({
         "Override the builder agent for this run. Precedence: --agent > plan frontmatter builder.agent."
     })
   ),
-  runtime: S.Optional(
-    S.Enum(["host", "docker"] as const, {
-      description: "Override runtime backend: host or docker"
-    })
-  ),
-  runtimeImage: S.Optional(S.String({ description: "Override Docker runtime image" })),
-  detach: S.Optional(S.Boolean({ description: "Run as a detached runtime job" })),
-  runnerSync: S.Optional(
-    S.Enum(["both", "upload", "none"] as const, {
-      description: "Override runner workspace sync: both, upload, or none"
-    })
-  ),
   tui: S.Optional(
     S.Boolean({ description: "Show a live dashboard while Superintendent is running" })
   ),
@@ -237,10 +223,6 @@ export function createRunCommand(runtime?: SuperintendentCommandRuntime) {
           docs,
           afterEachPlan: params.afterPlan,
           ...(params.agent ? { builderAgent: params.agent } : {}),
-          ...(params.runtime ? { runtime: params.runtime } : {}),
-          ...(params.runtimeImage ? { runtimeImage: params.runtimeImage } : {}),
-          ...(params.detach ? { detach: params.detach } : {}),
-          ...(params.runnerSync ? { runnerSync: params.runnerSync } : {}),
           configuredDefaultAgent: commandConfig.configuredDefaultAgent,
           assumeYes: host.argv.includes("--yes"),
           interactive: Boolean(host.stdin.isTTY),
@@ -357,10 +339,6 @@ export function createRunMcpCommand(
           docs: params.docs,
           afterEachPlan: params.afterPlan,
           ...(params.agent ? { builderAgent: params.agent } : {}),
-          ...(params.runtime ? { runtime: params.runtime } : {}),
-          ...(params.runtimeImage ? { runtimeImage: params.runtimeImage } : {}),
-          ...(params.detach ? { detach: params.detach } : {}),
-          ...(params.runnerSync ? { runnerSync: params.runnerSync } : {}),
           configuredDefaultAgent: commandConfig.configuredDefaultAgent,
           assumeYes: true,
           interactive: false,
@@ -675,9 +653,7 @@ export async function runSuperintendentCommand(
             selectedBuilderAgent: () => selectedBuilderAgent,
             runtime: {
               runtime: options.runtime,
-              runtimeImage: options.runtimeImage,
               detach: options.detach,
-              mountPoeCode: options.mountPoeCode,
               runnerSync: options.runnerSync
             },
             activeStage: () => activeStage,
@@ -1045,9 +1021,7 @@ export async function runSuperintendentCommand(
           selectedBuilderAgent: () => selectedBuilderAgent,
           runtime: {
             runtime: options.runtime,
-            runtimeImage: options.runtimeImage,
             detach: options.detach,
-            mountPoeCode: options.mountPoeCode,
             runnerSync: options.runnerSync
           },
           activeStage: () => session.activeStage,
@@ -1402,7 +1376,7 @@ function createAgentRunner(options: {
   selectedBuilderAgent: () => string;
   runtime: Pick<
     RunCommandOptions,
-    "runtime" | "runtimeImage" | "detach" | "mountPoeCode" | "runnerSync"
+    "runtime" | "detach" | "runnerSync"
   >;
   activeStage: () => RunSession["activeStage"];
   now: () => number;
@@ -1536,9 +1510,7 @@ async function executeSpawnAgent(
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.logPath ? { logPath: input.logPath } : {}),
     ...(input.runtime ? { runtime: input.runtime } : {}),
-    ...(input.runtimeImage ? { runtimeImage: input.runtimeImage } : {}),
     ...(input.detach ? { detach: input.detach } : {}),
-    ...(input.mountPoeCode ? { mountPoeCode: input.mountPoeCode } : {}),
     ...(input.runnerSync ? { runnerSync: input.runnerSync } : {}),
     ...(tee ? { tee } : {})
   });
@@ -1579,9 +1551,7 @@ async function executeSpawnAgentStreaming(
     ...(input.mcpServers ? { mcpServers: input.mcpServers } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.runtime ? { runtime: input.runtime } : {}),
-    ...(input.runtimeImage ? { runtimeImage: input.runtimeImage } : {}),
     ...(input.detach ? { detach: input.detach } : {}),
-    ...(input.mountPoeCode ? { mountPoeCode: input.mountPoeCode } : {}),
     ...(input.runnerSync ? { runnerSync: input.runnerSync } : {}),
     ...(input.onStderr ? { tee: { stderr: { write: input.onStderr } } } : {})
   });

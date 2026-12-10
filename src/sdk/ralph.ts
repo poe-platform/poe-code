@@ -92,7 +92,7 @@ async function runRalphDirect(options: RalphRunOptions): Promise<RalphRunResult>
 }
 
 function createDefaultRalphRunAgent(
-  options: Pick<RalphRunOptions, "runtime" | "runtimeImage" | "runtimeConfigCwd" | "detach" | "mountPoeCode" | "runnerSync">
+  options: Pick<RalphRunOptions, "runtime" | "runtimeConfigCwd" | "detach" | "runnerSync">
 ): NonNullable<WorkspaceRalphRunOptions["runAgent"]> {
   return async (input) =>
     await sdkSpawn.autonomous(input.agent, {
@@ -104,10 +104,8 @@ function createDefaultRalphRunAgent(
       ...(input.logDir !== undefined ? { logDir: input.logDir } : {}),
       ...(input.logFileName !== undefined ? { logFileName: input.logFileName } : {}),
       ...(options.runtime ? { runtime: options.runtime } : {}),
-      ...(options.runtimeImage ? { runtimeImage: options.runtimeImage } : {}),
       ...(options.runtimeConfigCwd ? { runtimeConfigCwd: options.runtimeConfigCwd } : {}),
       ...(options.detach ? { detach: options.detach } : {}),
-      ...(options.mountPoeCode ? { mountPoeCode: options.mountPoeCode } : {}),
       ...(options.runnerSync ? { runnerSync: options.runnerSync } : {}),
       ...(input.signal ? { signal: input.signal } : {})
     });

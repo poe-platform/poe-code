@@ -64,7 +64,6 @@ Compiler document options:
 
 Runtime state is global to the local machine and lives under `~/.poe-code/state`.
 
-- Template cache: `~/.poe-code/state/templates.json`
 - Runtime jobs: `~/.poe-code/state/jobs/<job_id>.json`
 
 Use `loadStateManager(homeDir)` for host state or `createStateManager(homeDir, fs)`
@@ -74,23 +73,9 @@ owned by the caller.
 
 ## Runtime Scope
 
-`resolveRuntime` is asynchronous. Use `await resolveRuntime({ cwd, config, fs })` with an injected `@poe-code/safe-fs` filesystem in Workers; Node supplies its host filesystem by default. The `@poe-code/poe-code-config/runtime`, `/merge`, and `/resolve` subpaths expose configuration logic without loading CLI or schema-compilation dependencies.
+`resolveRuntime` is asynchronous and resolves host execution without accessing storage. `parseRuntime(...)` accepts `type: "host"`, which is also the default. Other runtime types are rejected.
 
-The `runtime` scope describes where commands execute. `parseRuntime(...)` accepts:
-
-- `type`: `host` or `docker`. Defaults to `host`.
-- `build_args`: build argument object used by image/template builds. Defaults to `{}`.
-- `mounts`: additional runtime mounts. Defaults to `[]`.
-- `link`: optional informational URL or label for the runtime definition.
-
-Docker-specific options:
-
-- `image`: prebuilt Docker image. When present, no Dockerfile build is required.
-- `dockerfile`: Dockerfile path. Defaults to `.poe-code/Dockerfile` when a build is needed.
-- `build_context`: Docker build context. Defaults to the current project directory.
-- `engine`: `docker` or `podman`.
-- `network`: Docker network.
-- `extra_args`: additional container runtime arguments.
+The `@poe-code/poe-code-config/runtime`, `/merge`, and `/resolve` subpaths expose configuration logic without loading CLI or schema-compilation dependencies.
 
 ## Runner Scope
 

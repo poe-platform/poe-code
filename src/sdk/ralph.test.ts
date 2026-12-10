@@ -164,8 +164,7 @@ describe("SDK ralph", () => {
       cwd: "/repo",
       homeDir: "/home/test",
       docPath: "docs/loop.md",
-      runtime: "docker",
-      runtimeImage: "poe-code:test",
+      runtime: "host",
       detach: true
     });
 
@@ -198,8 +197,7 @@ describe("SDK ralph", () => {
       skills: ["foo", "claude/bar"],
       logDir: "/home/test/.poe-code/logs/ralph/loop",
       logFileName: "run-codex.jsonl",
-      runtime: "docker",
-      runtimeImage: "poe-code:test",
+      runtime: "host",
       detach: true
     });
     expect(agentResult).toEqual({
@@ -219,8 +217,7 @@ describe("SDK ralph", () => {
       prompt: "Improve without hooks",
       cwd: "/repo",
       model: "gpt-5.2",
-      runtime: "docker",
-      runtimeImage: "poe-code:test",
+      runtime: "host",
       detach: true
     });
   });

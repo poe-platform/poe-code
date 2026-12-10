@@ -57,7 +57,7 @@
     "referenceDocument": "docs/ssconvert/chart-rendering-verification.json",
     "referenceDocumentSha256": "538f3cb9562e9c47b874bdcbaf30507fb318561021631a524da1098c41df9b05",
     "container": "ssconvert-statistics-qa",
-    "dockerContext": "colima",
+    "dockerContext": "[redacted-runtime]",
     "binary": "/out/ssconvert-statistics-oracle/prefix/bin/ssconvert",
     "binarySha256": "104f1e5500432c95ac3d46a679d476d05d2bf84e7483e991d212703cb0ed131c",
     "gofficeLibrarySha256": "0625c2d6a8431f0065870aafcba752b01836e2c29293d6a2912b9f80215fab42",
@@ -6182,7 +6182,7 @@
           "command": [
             "docker",
             "--context",
-            "colima",
+            "[redacted-runtime]",
             "exec",
             "-e",
             "LC_ALL=C",
@@ -6243,7 +6243,7 @@
           "command": [
             "docker",
             "--context",
-            "colima",
+            "[redacted-runtime]",
             "exec",
             "-e",
             "LC_ALL=C",
@@ -6314,7 +6314,7 @@
           "command": [
             "docker",
             "--context",
-            "colima",
+            "[redacted-runtime]",
             "exec",
             "-e",
             "LC_ALL=C",
@@ -6385,7 +6385,7 @@
           "command": [
             "docker",
             "--context",
-            "colima",
+            "[redacted-runtime]",
             "exec",
             "-e",
             "LC_ALL=C",
@@ -6446,7 +6446,7 @@
           "command": [
             "docker",
             "--context",
-            "colima",
+            "[redacted-runtime]",
             "exec",
             "-e",
             "LC_ALL=C",
@@ -6507,7 +6507,7 @@
           "command": [
             "docker",
             "--context",
-            "colima",
+            "[redacted-runtime]",
             "exec",
             "-e",
             "LC_ALL=C",
@@ -6568,7 +6568,7 @@
           "command": [
             "docker",
             "--context",
-            "colima",
+            "[redacted-runtime]",
             "exec",
             "-e",
             "LC_ALL=C",
@@ -6639,7 +6639,7 @@
           "command": [
             "docker",
             "--context",
-            "colima",
+            "[redacted-runtime]",
             "exec",
             "-e",
             "LC_ALL=C",
@@ -6710,7 +6710,7 @@
           "command": [
             "docker",
             "--context",
-            "colima",
+            "[redacted-runtime]",
             "exec",
             "-e",
             "LC_ALL=C",

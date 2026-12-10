@@ -214,7 +214,7 @@
   },
   "oracle": {
     "role": "separate QA oracle; never product dependency or fallback",
-    "dockerContext": "colima",
+    "dockerContext": "[redacted-runtime]",
     "image": "sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a",
     "binaryAndSourceIdentities": [
       "104f1e5500432c95ac3d46a679d476d05d2bf84e7483e991d212703cb0ed131c  /out/ssconvert-statistics-oracle/prefix/bin/ssconvert",

@@ -70,11 +70,6 @@ import {
   shouldUseInteractiveDashboard
 } from "./dashboard-loop-shared.js";
 import {
-  addRuntimeOptions,
-  pickRuntimeOptions,
-  type RuntimeCliOptions
-} from "./runtime-options.js";
-import {
   addWorktreeOptions,
   pickWorktreeOptions,
   type WorktreeCliOptions
@@ -95,7 +90,6 @@ type ExperimentDashboardRunOptions = {
   agent: string | string[];
   container: CliContainer;
   runOptions: ExperimentSequenceOptions;
-  runtimeOptions: RuntimeCliOptions;
 };
 
 function resolveExperimentPaths(
@@ -264,7 +258,7 @@ async function runExperimentWithDashboard(options: ExperimentDashboardRunOptions
       runAgent: (input) => {
         activeCwd = input.cwd;
         view.updateRun({ cwd: activeCwd, agent: input.agent, model: input.model });
-        return runAgent({ ...input, ...options.runtimeOptions });
+        return runAgent({ ...input, });
       }
     });
   } finally {
@@ -553,7 +547,7 @@ export function registerExperimentCommand(program: Command, container: CliContai
     .option("--tui", dashboardTuiDescription("the experiment"))
     .option("--no-tui", "Disable the live dashboard for this experiment run");
 
-  addRuntimeOptions(addWorktreeOptions(run)).action(async function (
+  addWorktreeOptions(run).action(async function (
     this: Command,
     docArgs: string[]
   ) {
@@ -565,10 +559,9 @@ export function registerExperimentCommand(program: Command, container: CliContai
         maxExperiments?: string;
         afterPlan?: string[];
         tui?: boolean;
-      } & RuntimeCliOptions &
+      } &
         WorktreeCliOptions
     >();
-    const runtimeOptions = pickRuntimeOptions(options);
     const worktreeOptions = pickWorktreeOptions(options);
 
     resources.logger.intro("experiment run");
@@ -616,7 +609,6 @@ export function registerExperimentCommand(program: Command, container: CliContai
           homeDir: container.env.homeDir,
           docPath,
           worktree: worktreeOptions,
-          ...runtimeOptions,
           ...(maxExperiments !== undefined ? { maxExperiments } : {}),
           onExperimentStart(index, currentAgent) {
             resources.logger.info(`Experiment ${index} (${currentAgent})`);
@@ -668,7 +660,7 @@ export function registerExperimentCommand(program: Command, container: CliContai
         },
       };
       const result = shouldUseInteractiveDashboard(options.tui ?? commandConfig.tui)
-        ? await runExperimentWithDashboard({ agent: first.agent!, container, runOptions: sequenceOptions, runtimeOptions })
+        ? await runExperimentWithDashboard({ agent: first.agent!, container, runOptions: sequenceOptions, })
         : await sdkRunExperimentSequence(sequenceOptions);
       for (const plan of result.plans) {
         resources.logger.info(`${plan.docPath} · ${plan.experimentsCompleted} experiment${plan.experimentsCompleted === 1 ? "" : "s"} · ${plan.experimentsKept} kept · ${formatDashboardDuration(plan.totalDurationMs)}`);

@@ -17,9 +17,7 @@ it("Native process-runner subpath exposes the reference namespace and own identi
   ]);
   assert.deepEqual(Object.keys(native).sort(), Object.keys(reference).sort());
   for (const name of Object.keys(reference)) assert.equal(native[name], own[name], name);
-  for (const engine of ["docker", "podman"] as const) for (const context of [null, "", "colima-test"]) {
-    assert.deepEqual(native.buildContextArgs(engine, context), reference.buildContextArgs(engine, context));
-  }
+
 });
 
 it("Native process-runner subpath preserves mock streams, results and command lookup", async () => {

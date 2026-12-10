@@ -58,11 +58,6 @@ import { OperationCancelledError, ValidationError } from "../errors.js";
 import { requireNonEmpty } from "../options.js";
 import { resolveSpawnWorkspace } from "../../workspace/resolve-spawn-workspace.js";
 import {
-  addRuntimeOptions,
-  pickRuntimeOptions,
-  type RuntimeCliOptions
-} from "./runtime-options.js";
-import {
   addActivityTimeoutOption,
   pickActivityTimeoutOptions,
   type ActivityTimeoutCliOptions
@@ -151,7 +146,7 @@ export function registerSpawnCommand(
     .option("--capture-otel", "Capture native OpenTelemetry emitted by the spawned agent")
     .option("--capture-otel-content", "Include prompt and tool content in native OpenTelemetry");
 
-  addRuntimeOptions(addWorktreeOptions(addActivityTimeoutOption(spawnCommand)))
+  addWorktreeOptions(addActivityTimeoutOption(spawnCommand))
     .argument("<agent>", serviceDescription)
     .argument(
       "[prompt]",
@@ -186,12 +181,11 @@ export function registerSpawnCommand(
           captureSession?: boolean;
           captureOtel?: boolean;
           captureOtelContent?: boolean;
-        } & RuntimeCliOptions &
+        } &
           ActivityTimeoutCliOptions &
           SkillCliOptions &
           WorktreeCliOptions
       >();
-      const runtimeOptions = pickRuntimeOptions(commandOptions);
       const model =
         commandOptions.model === undefined
           ? undefined
@@ -299,7 +293,6 @@ export function registerSpawnCommand(
             ...(hooks ? { hooks } : {}),
             ...(resumeThreadId !== undefined ? { resumeThreadId } : {}),
             runtimeConfigCwd: container.env.cwd,
-            ...runtimeOptions,
             ...(mcpServers ? { mcpServers } : {}),
             cwd: cwdOverride
           };
@@ -347,7 +340,6 @@ export function registerSpawnCommand(
             ? { worktree: pickWorktreeOptions(commandOptions) }
             : {}),
           runtimeConfigCwd: container.env.cwd,
-          ...runtimeOptions,
           useStdin: shouldReadFromStdin
         };
 
@@ -456,7 +448,6 @@ export function registerSpawnCommand(
             ...(spawnOptions.worktree ? { worktree: spawnOptions.worktree } : {}),
             ...(spawnOptions.useStdin ? { useStdin: spawnOptions.useStdin } : {}),
             runtimeConfigCwd: container.env.cwd,
-            ...runtimeOptions
           });
           process.exitCode = final.exitCode;
 
@@ -545,10 +536,6 @@ export function registerSpawnCommand(
       "--log-content",
       "--capture-otel",
       "--capture-otel-content",
-      "--runtime",
-      "--runtime-image",
-      "--detach",
-      "--runner-sync"
     ]
   });
 

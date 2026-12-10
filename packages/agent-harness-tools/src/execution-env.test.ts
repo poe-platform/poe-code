@@ -19,7 +19,7 @@ describe("execution env registry", () => {
     return import("./execution-env.js");
   }
 
-  it.each(["host", "docker"] as const)(
+  it.each(["host"] as const)(
     "selects a registered %s factory by runtime type",
     async (type) => {
       const { registerExecutionEnvFactory, selectExecutionEnv } = await freshRegistry();
@@ -36,16 +36,16 @@ describe("execution env registry", () => {
   it("uses the latest registered factory for a runtime type", async () => {
     const { registerExecutionEnvFactory, selectExecutionEnv } = await freshRegistry();
     const first = {
-      type: "docker"
+      type: "host"
     } as ExecutionEnvFactory;
     const second = {
-      type: "docker"
+      type: "host"
     } as ExecutionEnvFactory;
 
     registerExecutionEnvFactory(first);
     registerExecutionEnvFactory(second);
 
-    expect(selectExecutionEnv(runtime("docker"))).toBe(second);
+    expect(selectExecutionEnv(runtime("host"))).toBe(second);
   });
 
   it("keeps runtime.type branching inside selectExecutionEnv", async () => {

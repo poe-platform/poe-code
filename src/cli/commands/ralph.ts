@@ -54,11 +54,6 @@ import {
   registerDashboardQuitCommands,
   shouldUseInteractiveDashboard
 } from "./dashboard-loop-shared.js";
-import {
-  addRuntimeOptions,
-  pickRuntimeOptions,
-  type RuntimeCliOptions
-} from "./runtime-options.js";
 import { BytePath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { addWorktreeOptions, pickWorktreeOptions } from "./worktree-options.js";
 
@@ -70,7 +65,6 @@ type RalphDashboardRunOptions = {
   cwd: string;
   container: CliContainer;
   runOptions: RalphSequenceOptions;
-  runtimeOptions: RuntimeCliOptions;
 };
 
 function formatRalphAgentSummary(agent: string | string[]): string {
@@ -128,7 +122,7 @@ async function runRalphWithDashboard(options: RalphDashboardRunOptions): Promise
       runAgent: (input) => {
         activeCwd = input.cwd;
         view.updateRun({ cwd: activeCwd, agent: input.agent, model: input.model });
-        return runAgent({ ...input, ...options.runtimeOptions });
+        return runAgent({ ...input, });
       }
     });
   } finally {
@@ -745,7 +739,7 @@ export function registerRalphCommand(program: Command, container: CliContainer):
     .option("--tui", dashboardTuiDescription("Ralph"))
     .option("--no-tui", "Disable the live dashboard for this Ralph run");
 
-  addRuntimeOptions(addWorktreeOptions(run)).action(async function (
+  addWorktreeOptions(run).action(async function (
     this: Command,
     docArgs: string[]
   ) {
@@ -760,9 +754,8 @@ export function registerRalphCommand(program: Command, container: CliContainer):
         archive?: boolean;
         tui?: boolean;
         worktree?: boolean;
-      } & RuntimeCliOptions
+      }
     >();
-    const runtimeOptions = pickRuntimeOptions(options);
 
     resources.logger.intro("ralph run");
 
@@ -814,7 +807,6 @@ export function registerRalphCommand(program: Command, container: CliContainer):
           archive: options.archive ?? commandConfig.archive,
           runtimeConfigCwd: container.env.cwd,
           worktree: pickWorktreeOptions(options as Record<string, unknown>),
-          ...runtimeOptions
         };
         if (flags.dryRun) {
           resources.logger.dryRun(
@@ -851,7 +843,7 @@ export function registerRalphCommand(program: Command, container: CliContainer):
       const result = shouldUseInteractiveDashboard(options.tui ?? commandConfig.tui)
         ? await runRalphWithDashboard({
             agent: first.agent!, cwd: first.cwd, container,
-            runOptions: sequenceOptions, runtimeOptions
+            runOptions: sequenceOptions,
           })
         : await sdkRunRalphSequence(sequenceOptions);
       for (const plan of result.plans) {

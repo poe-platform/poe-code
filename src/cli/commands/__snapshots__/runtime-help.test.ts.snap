@@ -20,12 +20,6 @@ Options:
   --no-tui                Disable the live dashboard for this experiment run
   --worktree              Run in a managed git worktree and reconcile successful
                           output
-  --runtime <runtime>     Override runtime backend: host | docker (choices:
-                          "host", "docker")
-  --runtime-image <ref>   Override Docker runtime image
-  --detach                Run as a detached runtime job
-  --runner-sync <mode>    Override runner workspace sync: both | upload | none
-                          (choices: "both", "upload", "none")
   -h, --help              Display help for command
 
 Global Options:
@@ -59,12 +53,6 @@ Options:
   --no-tui                Disable the live dashboard for this Ralph run
   --worktree              Run in a managed git worktree and reconcile successful
                           output
-  --runtime <runtime>     Override runtime backend: host | docker (choices:
-                          "host", "docker")
-  --runtime-image <ref>   Override Docker runtime image
-  --detach                Run as a detached runtime job
-  --runner-sync <mode>    Override runner workspace sync: both | upload | none
-                          (choices: "both", "upload", "none")
   -h, --help              Display help for command
 
 Global Options:
@@ -131,12 +119,6 @@ Infrastructure:
                                spawned agent
   --capture-otel-content       Include prompt and tool content in native
                                OpenTelemetry
-  --runtime <runtime>          Override runtime backend: host | docker (choices:
-                               "host", "docker")
-  --runtime-image <ref>        Override Docker runtime image
-  --detach                     Run as a detached runtime job
-  --runner-sync <mode>         Override runner workspace sync: both | upload |
-                               none (choices: "both", "upload", "none")
 
 Global Options:
   -y, --yes                    Accept defaults without prompting.
@@ -172,11 +154,6 @@ Options:
   --doc <value>             Path to the superintendent markdown document
   --agent <value>           Override the builder agent for this run. Precedence: --agent > plan
                             frontmatter builder.agent.
-  --runtime <value>         Override runtime backend: host or docker (values: host, docker)
-  --runtime-image <value>   Override Docker runtime image
-  --detach                  Run as a detached runtime job
-  --runner-sync <value>     Override runner workspace sync: both, upload, or none (values: both,
-                            upload, none)
   --tui                     Show a live dashboard while Superintendent is running
   --after-plan <value...>   Queue a message after every completed plan (repeatable)
   --worktree                Run in a managed git worktree and reconcile successful output

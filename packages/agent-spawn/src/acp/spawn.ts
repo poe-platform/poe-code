@@ -482,9 +482,7 @@ export function spawnStreaming(input: SpawnStreamingOptions): SpawnStreamingResu
               tool: agentId,
               runtime: {
                 runtime: options.runtime,
-                runtimeImage: options.runtimeImage,
                 detach: options.detach,
-                mountPoeCode: options.mountPoeCode,
                 runnerSync: options.runnerSync
               },
               openSpec: {
@@ -646,7 +644,7 @@ function normalizeSpawnStreamingOptions(options: SpawnStreamingOptions): SpawnSt
     "cwd", "model", "args", "mcpServers", "skills", "hooks", "resumeThreadId",
     "useStdin", "interactive", "signal", "otelSink", "captureOtel", "captureOtelContent", "env",
     "middlewares", "tee", "activityTimeoutMs", "logPath", "logDir", "logFileName", "runtime",
-    "runtimeImage", "runtimeConfigCwd", "detach", "mountPoeCode", "runnerSync"
+    "runtimeConfigCwd", "detach", "runnerSync"
   ];
   for (const name of optionalNames) {
     const value = getOwnProperty(options, name);

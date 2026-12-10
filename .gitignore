@@ -51,7 +51,6 @@ openspec
 !.claude/
 .claude/settings.local.json
 
-.colima-logs/
 .playwright-cli/
 output/playwright/
 .turbo

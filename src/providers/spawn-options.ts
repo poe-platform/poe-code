@@ -25,10 +25,8 @@ export interface SpawnCommandOptions {
   interactive?: boolean;
   signal?: AbortSignal;
   runtime?: RuntimeOverrideOptions["runtime"];
-  runtimeImage?: string;
   runtimeConfigCwd?: string;
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: RuntimeOverrideOptions["runnerSync"];
   worktree?: WorktreeExecutionOptions;
 }

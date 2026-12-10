@@ -2,10 +2,9 @@ import { spawn as spawnChildProcess } from "node:child_process";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import { registerExecutionEnvFactory } from "@poe-code/agent-harness-tools";
 import type { ExecutionEnvFactory, OpenedEnv, RunSpec } from "@poe-code/agent-harness-tools";
-import { dockerExecutionEnvFactory, hostExecutionEnvFactory } from "@poe-code/process-runner";
+import { hostExecutionEnvFactory } from "@poe-code/process-runner";
 
 registerExecutionEnvFactory(hostExecutionEnvFactory);
-registerExecutionEnvFactory(dockerExecutionEnvFactory);
 
 if (isVitest()) {
   registerExecutionEnvFactory(createTestHostExecutionEnvFactory());

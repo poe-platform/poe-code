@@ -1,5 +1,5 @@
 import {native} from "./native.js";
-export function statePolicy(operation:"job"|"template"|"templates",input:unknown):boolean|[string,unknown][] {
+export function statePolicy(operation:"job",input:unknown):boolean|[string,unknown][] {
  const values:unknown[]=[];
  function intern(value:unknown):number{const id=values.length;values.push(value);return id;}
  function hook(operation:string,args:unknown[]):string{

@@ -11,7 +11,7 @@
    import/export support before implementing handlers in declarative providers.
    Use the actual engine, engine-owned workbooks, injected byte I/O and signals;
    no native spawning, LLM calls or host-file creation in unit tests.
-3. Native QA is separate: use the existing `colima` container
+3. Native QA is separate: use the retained Docker container
    `ssconvert-statistics-qa`, binary
    `/out/ssconvert-statistics-oracle/prefix/bin/ssconvert`, with source/dependency
    identity from [the retained profile](../ssconvert/html-reference-profile.json).

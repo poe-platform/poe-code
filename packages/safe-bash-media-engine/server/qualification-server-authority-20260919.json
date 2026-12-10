@@ -87,7 +87,7 @@
     "mediaServerSourceSha256": "b9d18d945f6e895800483e93fefbf9ce1f532060da7d528a341b09705489a1cc"
   },
   "isolation": {
-    "runtimeContext": "colima-poe-runtime-mediation",
+    "runtimeContext": "[redacted-runtime]-poe-runtime-mediation",
     "platform": "linux/amd64",
     "readOnly": true,
     "network": "none",

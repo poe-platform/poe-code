@@ -489,9 +489,8 @@ describe("superintendent run command", () => {
       fs,
       runLoop: runLoopMock,
       executeAgent,
-      runtime: "docker",
+      runtime: "host",
       detach: true,
-      mountPoeCode: true,
       runnerSync: "none",
       env: {}
     });
@@ -499,9 +498,8 @@ describe("superintendent run command", () => {
     expect(executeAgent).toHaveBeenCalledWith(
       "claude-code",
       expect.objectContaining({
-        runtime: "docker",
+        runtime: "host",
         detach: true,
-        mountPoeCode: true,
         runnerSync: "none"
       })
     );
@@ -899,72 +897,6 @@ describe("superintendent run command", () => {
       } else {
         process.env.HOME = originalHome;
       }
-    }
-  });
-
-  it("threads runnerSync through createRunMcpCommand", async () => {
-    const rawFs = await createFs({ "/repo/docs/plans/plan.md": createDoc("codex") });
-    const cwdSpy = vi.spyOn(process, "cwd").mockReturnValue("/repo");
-    const originalHome = process.env.HOME;
-    const spawnMock = vi.fn(async () => ({
-      stdout: "",
-      stderr: "",
-      exitCode: 0
-    }));
-
-    process.env.HOME = "/home/test";
-    vi.resetModules();
-    vi.doMock("#superintendent-filesystem", () => ({
-      openDefaultFileSystem: async () => rawFs,
-      defaultCwd: () => "/repo",
-      defaultHome: () => "/home/test"
-    }));
-    vi.doMock("@poe-code/agent-spawn", async () => {
-      const actual =
-        await vi.importActual<typeof import("@poe-code/agent-spawn")>("@poe-code/agent-spawn");
-      return { ...actual, getSpawnConfig: () => undefined, spawn: spawnMock };
-    });
-
-    try {
-      const { createRunMcpCommand } = await import("./run.js");
-      const runLoopMock = vi.fn(async (options: RunLoopOptions) => {
-        await options.runAgent?.({
-          agent: "codex",
-          prompt: "Build",
-          cwd: "/repo"
-        });
-        return {
-          state: "completed" as const,
-          round: 0,
-          reviewTurn: 0,
-          maxRounds: 100,
-          maxReviewTurns: 5,
-          stopReason: "completed" as const
-        };
-      });
-      const command = createRunMcpCommand({ runLoop: runLoopMock });
-      await command.handler({
-        params: { doc: "/repo/docs/plans/plan.md", runnerSync: "none" },
-        secrets: {},
-        fetch: globalThis.fetch,
-        fs: rawFs as never,
-        env: { get: vi.fn(() => undefined) },
-        progress: vi.fn()
-      });
-
-      expect(spawnMock).toHaveBeenCalledWith(
-        "codex",
-        expect.objectContaining({
-          runnerSync: "none"
-        })
-      );
-    } finally {
-      vi.doUnmock("#superintendent-filesystem");
-      vi.doUnmock("@poe-code/agent-spawn");
-      vi.resetModules();
-      cwdSpy.mockRestore();
-      if (originalHome === undefined) delete process.env.HOME;
-      else process.env.HOME = originalHome;
     }
   });
 

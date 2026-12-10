@@ -106,7 +106,7 @@ describe("experiment live sequence", () => {
     const result = await runExperimentSequence({
       ...(await fixture()),
       queue,
-      runtime: "docker",
+      runtime: "host",
       runAgent: async (input) => {
         calls.push(input);
         if (calls.length === 1) {
@@ -122,7 +122,7 @@ describe("experiment live sequence", () => {
     expect(calls[1]).toMatchObject({
       agent: "codex",
       model: "test-model",
-      runtime: "docker",
+      runtime: "host",
       cwd: "/repo"
     });
     expect(calls[1]?.prompt).toContain("Review the winning changes");

@@ -39,10 +39,8 @@ export interface AgentRunInput {
   cwd: string;
   mode?: string;
   mcpServers?: McpSpawnConfig;
-  runtime?: "host" | "docker";
-  runtimeImage?: string;
+  runtime?: "host";
   detach?: boolean;
-  mountPoeCode?: boolean;
   runnerSync?: "both" | "upload" | "none";
   signal?: AbortSignal;
   logPath?: string;

@@ -39,12 +39,6 @@ describe("@poe-code/process-launcher public exports", () => {
         const restart: RestartPolicy = "always";
         const readyCheck: ReadyCheck = { kind: "tcp", port: 3000, host: "127.0.0.1", timeoutMs: 500 };
         const status: ProcessStatus = "stopped";
-        const hostSpec: ProcessSpec = {
-            id: "host-service",
-            command: "npm",
-            args: ["run", "dev"],
-            restart: "never"
-        };
         const spec: ProcessSpec = {
             id: "service",
             command: "npm",
@@ -55,10 +49,6 @@ describe("@poe-code/process-launcher public exports", () => {
             backoffMs: 250,
             maxBackoffMs: 1000,
             logRetainCount: 5,
-            docker: {
-                image: "node:22",
-                containerName: "service-test"
-            }
         };
         const state: ProcessState = {
             id: spec.id,
@@ -92,8 +82,6 @@ describe("@poe-code/process-launcher public exports", () => {
         expect(typeof waitForReady).toBe("function");
         expect(options.spec.readyCheck).toEqual(readyCheck);
         expect(options.runner).toBe(runner);
-        expect(hostSpec.docker).toBeUndefined();
-        expect(spec.docker?.containerName).toBe("service-test");
         void fs;
         void supervisor;
         void stateStore;
@@ -648,21 +636,14 @@ describe("process launcher manager", () => {
         await mkdirFusePath(fs, path.join(baseDir, "api", "logs"), { recursive: true });
         await writeFuseFile(fs, path.join(baseDir, "api", "logs", "stdout.log"), new TextEncoder().encode(["one", "two", "three", "four"].join("\n") + "\n"));
         await expect(readManagedLogs({ baseDir, fs, id: "api", lines: 2, stream: "stdout" })).resolves.toEqual(["three", "four"]);
-        const removeRuntimeArtifacts = vi.fn(async () => { });
         await removeManagedProcess({
             baseDir,
             fs,
             id: "api",
-            removeRuntimeArtifacts
         });
-        expect(removeRuntimeArtifacts).toHaveBeenCalledWith(expect.objectContaining({
-            record: expect.objectContaining({
-                spec: expect.objectContaining({ id: "api" })
-            })
-        }));
         await expect(readFuseDirectory(fs, baseDir).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual([]);
     });
-    it("does not remove runtime artifacts before staging managed state removal succeeds", async () => {
+    it("preserves the state removal failure", async () => {
         const rawFs = createMemFs();
         const baseFs = rawFs;
         const fs = {
@@ -676,11 +657,9 @@ describe("process launcher manager", () => {
             }
         } as FuseFileSystem;
         const baseDir = "/state/launch";
-        const spec: ProcessSpec = { id: "api", command: "npm", restart: "never", docker: { image: "node:22" } };
-        await writeRecord(fs, baseDir, spec, createState(spec, { pid: null, runtime: "docker", status: "stopped" }), null);
-        const removeRuntimeArtifacts = vi.fn(async () => { });
-        await expect(removeManagedProcess({ baseDir, fs, id: "api", removeRuntimeArtifacts })).rejects.toThrow("state removal failed");
-        expect(removeRuntimeArtifacts).not.toHaveBeenCalled();
+        const spec: ProcessSpec = { id: "api", command: "npm", restart: "never", };
+        await writeRecord(fs, baseDir, spec, createState(spec, { pid: null, runtime: "host", status: "stopped" }), null);
+        await expect(removeManagedProcess({ baseDir, fs, id: "api", })).rejects.toThrow("state removal failed");
     });
     it("rejects malformed persisted specification ids when listing", async () => {
         const fs = createMemFs();
@@ -1010,7 +989,7 @@ function createState(spec: ProcessSpec, overrides: Partial<ProcessState>): Proce
         id: spec.id,
         pid: null,
         status: "stopped",
-        runtime: spec.docker ? "docker" : "host",
+        runtime: "host",
         restartCount: 0,
         lastExitCode: null,
         lastStartedAt: null,

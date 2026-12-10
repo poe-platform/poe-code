@@ -932,7 +932,7 @@
     }
   },
   "isolation": {
-    "dockerContext": "colima",
+    "dockerContext": "[redacted-runtime]",
     "platform": "linux/amd64",
     "readOnly": true,
     "network": "none",

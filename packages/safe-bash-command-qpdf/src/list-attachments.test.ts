@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -22,16 +23,16 @@ for (const verbose of [false, true]) for (const mode of ["attached", "verbose-at
   const expected = mode === "verbose-attachments" ? detailed : mode === "attached" ? "notes -> 7,0\n" + (verbose ? "  preferred name: display.txt\n  all names:\n    /F -> display.txt\n    /UF -> display.txt\n  all data streams:\n" + ["F", "UF"].map(key => `    /${key} -> 7,0\n      creation date: D:20261104233935-06'00'\n      modification date: D:20261104233935-06'00'\n      mime type: \n      checksum: 2da1c66454cfb7f7d387cd28fbdfd061\n`).join("") : "") : `${mode === "empty" ? "" : "/in.pdf"} has no embedded files\n`;
   assert.deepEqual(runQpdfCliSync(args, new Map([["/in.pdf", bytes]])), { exitCode: 0, stdout: expected, stderr: "" });
   assert.deepEqual(await runQpdfCli(args, new Map([["/in.pdf", bytes]])), { exitCode: 0, stdout: expected, stderr: "" });
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/scratch");
-  await fs.writeFile("/in.pdf", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/in.pdf", bytes);
   const stdout: Uint8Array[] = [], carrier = createCommandArguments(args);
-  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
     stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
     stderr: { async write() { assert.fail("Unexpected diagnostic"); } },
   });
   assert.equal(result.exitCode, 0);
   assert.equal(Buffer.concat(stdout).toString(), expected);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

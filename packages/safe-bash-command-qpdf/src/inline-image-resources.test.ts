@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, cosDict, cosStream, cosName, cosNumber, dictGet, dictSet, dictDelete } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -34,20 +35,20 @@ for (const layout of ["shared", "shared-xobjects", "inherited"]) {
       const args = ["in.pdf", "--externalize-inline-images", "--ii-min-bytes=2", "out.pdf"];
       let bytes: Uint8Array;
       if (route === "command") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch");
-        await fs.writeFile("/in.pdf", input);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/in.pdf", input);
         const carrier = createCommandArguments(args);
         const errors: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
           command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/",
-          env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+          env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(chunk); } },
         });
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
-        assert.deepEqual(await fs.readFile("/in.pdf"), input);
-        bytes = await fs.readFile("/out.pdf");
+        assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+        bytes = await readFuseFile(fs, "/out.pdf");
       } else {
         const files = new Map([["in.pdf", input]]);
         const result = await (route === "async" ? runQpdfCli : runQpdfCliSync)(args, files);

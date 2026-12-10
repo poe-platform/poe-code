@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -16,11 +17,11 @@ for (const route of ["async", "sync", "command"]) {
       const args = [...flags, "in.pdf"];
       let output: string;
       if (route === "command") {
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/in.pdf", bytes);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.pdf", bytes);
         const carrier = createCommandArguments(args), stdout: Uint8Array[] = [];
         const result = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
           signal: new AbortController().signal,
           stdin: (async function* () { yield assert.fail("unexpected stdin read"); })(),
           stdout: { async write(chunk: Uint8Array) { stdout.push(chunk.slice()); } },

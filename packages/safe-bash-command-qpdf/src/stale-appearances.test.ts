@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosBool, cosDict, cosName, cosNumber, cosStream, cosString, decodePdfString, dictDelete, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -13,14 +14,14 @@ for (const backend of ["sync", "async", "retained"]) {
       const result = await (backend === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
       return { ...result, output: files.get("out.pdf")! };
     }
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch");
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/in.pdf", input);
     const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
     const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier,
-      cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes); } } });
-    return { ...result, stderr: Buffer.concat(errors).toString(), output: await fs.readFile("/out.pdf") };
+    return { ...result, stderr: Buffer.concat(errors).toString(), output: await readFuseFile(fs, "/out.pdf") };
   }
   for (const mode of ["all", "print", "screen"]) {
     for (const scenario of ["stale", "generate", "two-step", "current", "warning-exit-0", "no-warn"]) {

@@ -1,7 +1,8 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 function outlineFixture(mode = "direct") {
@@ -41,9 +42,9 @@ for (const mode of ["direct", "name", "name-tree"]) for (const version of [1, 2]
     const result = await run(args, new Map([["in.pdf", bytes]]));
     assert.equal(result.exitCode, 0); assert.deepEqual(JSON.parse(result.stdout).outlines, expected);
   }
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", bytes);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", bytes);
   const stdout: Uint8Array[] = [];
-  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0); assert.deepEqual(JSON.parse(Buffer.concat(stdout).toString()).outlines, expected);
 });

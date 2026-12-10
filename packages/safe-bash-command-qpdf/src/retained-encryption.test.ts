@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosStream } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -16,22 +17,22 @@ for (const mode of ["ordinary", "objects", "linearize", "permissions", "empty", 
   Object.defineProperty(crypto, "getRandomValues", { configurable: true, value: <T extends ArrayBufferView | null>(value: T): T => { if (!value) throw new Error("Missing random target"); const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength); for (let i = 0; i < bytes.length; i++) bytes[i] = counter++ % 251; return value; } });
   try {
     const files = new Map([["in.pdf", input]]), expected = await runQpdfCli(args, files);
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
     let outstanding = 0, peak = 0, opened = 0, closed = 0;
-    const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+    const guarded = new Proxy(fs, { get(owner, key) {
       if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
             const size = nativeArgs[3].byteLength; outstanding += size; peak = Math.max(peak, outstanding);
-            try { if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 1)); return await fs.fuse!.write!(...nativeArgs); }
+            try { if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 1)); return await fs.write!(...nativeArgs); }
             finally { outstanding -= size; }
           };
-    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.fuse!.open(...args); opened++; return handle; };
-    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.fuse!.createAnonymous!(...args); opened++; return entry; };
-    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed++; await fs.fuse!.release(...args); }; if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file encryption I/O"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.open(...args); opened++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.createAnonymous!(...args); opened++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed++; await fs.release(...args); }; if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file encryption I/O"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
     const carrier = createCommandArguments(args), errors: Uint8Array[] = []; counter = 0;
     const actual = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } } });
     assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(errors).toString(), expected.stderr);
-    for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await fs.readFile(`/${name}`), bytes);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await readFuseFile(fs, `/${name}`), bytes);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     assert.equal(opened, closed); assert.equal(outstanding, 0); assert.ok(peak <= 65536);
   } finally { Object.defineProperty(crypto, "getRandomValues", { configurable: true, value: original }); }
 });

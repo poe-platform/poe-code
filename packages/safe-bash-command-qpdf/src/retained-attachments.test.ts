@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -33,11 +34,11 @@ for (const mode of ["list", "key", "filename", "missing", "encrypted", "stdin", 
   const args = [...(mode === "encrypted" ? ["--password=reader"] : []), ...(mode === "empty" ? ["--empty"] : [name]),
     mode === "key" || mode === "late-error" ? "--show-attachment=one" : mode === "filename" ? "--show-attachment=same.bin" : mode === "missing" ? "--show-attachment=absent" : "--list-attachments"];
   const expected = await runQpdfCli(args, new Map([[name, input]])).then(result => ({ result }), error => ({ error: error as Error }));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
 
-  const guarded = new Proxy(fs.fuse!, { get(target, key) {
+  const guarded = new Proxy(fs, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file attachment I/O forbidden"); };
-    if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { assert.ok(args[3] <= 65536); return fs.fuse!.read(...args); };
+    if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { assert.ok(args[3] <= 65536); return fs.read(...args); };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
@@ -47,7 +48,7 @@ for (const mode of ["list", "key", "filename", "missing", "encrypted", "stdin", 
   if ("error" in expected) { await assert.rejects(run, error => error instanceof Error && error.message === expected.error.message); assert.equal(stdout.length, 0); }
   else { const result = await run(); assert.equal(result.exitCode, expected.result.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.result.stderr);
     assert.deepEqual(Buffer.concat(stdout), Buffer.from(expected.result.stdoutBytes ?? new TextEncoder().encode(expected.result.stdout))); }
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
 for (const mode of ["read", "cancel", "output-limit", "sink"]) it(`cleans up attachment storage after ${mode} failure`, async () => {
@@ -55,15 +56,15 @@ for (const mode of ["read", "cancel", "output-limit", "sink"]) it(`cleans up att
   const payload = doc.cos.allocateObject(cosStream(new Uint8Array(262145).fill(211), { compress: false }));
   const spec = cosDict({ F: cosString("data.bin"), EF: cosDict({ F: payload }) });
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AF", cosArray([spec]));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", doc.save());
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save());
   const controller = new AbortController(), reason = new Error("injected attachment failure"); let reads = 0, opens = 0, closes = 0, writes = 0;
   const paths = new Map<unknown,string>(), observed = new Set<unknown>();
-  const guarded = new Proxy(fs.fuse!, { get(target, key) {
+  const guarded = new Proxy(fs, { get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file attachment I/O forbidden"); };
-    if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry=await fs.fuse!.lookup(...args); paths.set(entry.ino,"/"+new TextDecoder().decode(args[1])); return entry; };
-if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle=await fs.fuse!.open(...args); const path=paths.get(args[0]); if (path === "/in.pdf") { observed.add(handle); opens++; } return handle; };
-if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { if(observed.has(args[1])) { const path=paths.get(args[0]); void path; reads++; if(reads===2 && mode === "read") throw reason; if(reads===2 && mode === "cancel") controller.abort(reason); } return fs.fuse!.read(...args); };
-if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { if(observed.delete(args[1])) { closes++; } await fs.fuse!.release(...args); };
+    if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry=await fs.lookup(...args); paths.set(entry.ino,"/"+new TextDecoder().decode(args[1])); return entry; };
+if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle=await fs.open(...args); const path=paths.get(args[0]); if (path === "/in.pdf") { observed.add(handle); opens++; } return handle; };
+if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { if(observed.has(args[1])) { const path=paths.get(args[0]); void path; reads++; if(reads===2 && mode === "read") throw reason; if(reads===2 && mode === "cancel") controller.abort(reason); } return fs.read(...args); };
+if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { if(observed.delete(args[1])) { closes++; } await fs.release(...args); };
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   const args = ["in.pdf", "--show-attachment=data.bin"], carrier = createCommandArguments(args);
@@ -72,5 +73,5 @@ if (key === "release") return async (...args: Parameters<FuseFileSystem["release
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() { writes++; if (mode === "sink") throw reason; } },
     stderr: { async write() { assert.fail("Unexpected diagnostic"); } },
   }), error => mode === "output-limit" ? error instanceof Error && error.message.includes("limit") : error === reason);
-  assert.equal(opens, 1); assert.equal(closes, 1); assert.equal(writes, mode === "sink" ? 1 : 0); assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.equal(opens, 1); assert.equal(closes, 1); assert.equal(writes, mode === "sink" ? 1 : 0); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, dictGet } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -29,18 +30,18 @@ for (const route of ["async", "sync", "command"] as const) {
       let output: Uint8Array | undefined;
       let stdout: string;
       if (route === "command") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch");
-        await fs.writeFile("/in.pdf", input);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/in.pdf", input);
         const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
-        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { chunks.push(bytes.slice()); } },
           stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } } });
         assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
         stdout = Buffer.concat(chunks).toString();
-        if (operation === "rewrite") output = await fs.readFile("/out.pdf");
-        assert.deepEqual(await fs.readdir("/scratch"), []);
+        if (operation === "rewrite") output = await readFuseFile(fs, "/out.pdf");
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       } else {
         const files = new Map([["in.pdf", input]]);
         const result = await (route === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);

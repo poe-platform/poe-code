@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, type QpdfCliResult } from "./index.js";
 
@@ -18,12 +19,12 @@ for (const retained of [false, true]) for (const removeAll of [false, true]) {
       Names: cosArray([cosString("data.bin"), specs[1]!, cosString("hello.txt"), specs[0]!])
     })) }));
     dictSet(root, "AF", cosArray(specs));
-    const input = doc.save(), files = new Map([["/in.pdf", input]]), fs = createMemoryFileSystem();
-    await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+    const input = doc.save(), files = new Map([["/in.pdf", input]]), fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
     async function run(args: string[]): Promise<QpdfCliResult> {
       if (!retained) return runQpdfCli(args, files);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
         signal: new AbortController().signal, stdin: (async function* () {})(),
         stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       return { exitCode: result.exitCode, stdout: Buffer.concat(stdout).toString(), stdoutBytes: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
@@ -46,7 +47,7 @@ for (const retained of [false, true]) for (const removeAll of [false, true]) {
       assert.equal(removed.stdout, "");
       assert.equal(removed.stderr, `qpdf: attachment ${key} not found\n`);
     }
-    assert.deepEqual(retained ? await fs.readFile("/in.pdf") : files.get("/in.pdf"), input);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(retained ? await readFuseFile(fs, "/in.pdf") : files.get("/in.pdf"), input);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

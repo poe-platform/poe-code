@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, cosArray, cosString, serializeCosDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -30,13 +31,13 @@ for (const [name, bytes, ids] of [
         assert.equal(trailer["/Size"], input.cos.maxObjectNumber + 1);
       }
     }
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.pdf", bytes);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pdf", bytes);
     const args = ["--json=2", "--json-key=qpdf", "--json-object=trailer", "in.pdf"];
     const carrier = createCommandArguments(args);
     const stdout: Uint8Array[] = [];
     const result = await createQpdfCommand().execute({
-      command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
       signal: new AbortController().signal,
       stdin: (async function* () { yield assert.fail("unexpected stdin read"); })(),
       stdout: { async write(chunk: Uint8Array) { stdout.push(chunk.slice()); } },

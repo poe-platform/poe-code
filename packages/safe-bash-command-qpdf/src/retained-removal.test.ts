@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosBool, cosDict, cosName, cosNumber, cosStream, cosString, dictSet, serializeCosDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -31,15 +32,15 @@ for (const mode of ["plain", "encrypted", "encrypted-decrypt", "compressed", "mo
       return value;
     });
     const args = [...flags, ...(mode === "encrypted-decrypt" ? ["--decrypt"] : []), ...(mode.startsWith("encrypted") ? ["--password=reader"] : []), "in.pdf", "out.pdf"], files = new Map([["in.pdf", input]]), expected = await runQpdfCli(args, files);
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
     const guarded = new Proxy(Object.create(fs) as typeof fs, { get(_target, key) {
       if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
       const value = Reflect.get(fs, key); return typeof value === "function" ? value.bind(fs) : value;
     } });
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], carrier = createCommandArguments(args);
-    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes: Uint8Array) { stdout.push(bytes); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes); } } });
     assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stdout).toString(), expected.stdout); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
-    assert.deepEqual(await fs.readFile("/out.pdf"), files.get("out.pdf")); assert.deepEqual(await fs.readFile("/in.pdf"), input); assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseFile(fs, "/out.pdf"), files.get("out.pdf")); assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

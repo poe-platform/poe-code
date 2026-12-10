@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -23,14 +24,14 @@ for (const name of ["nul-original", "xref-nul", "canonical", "nul-valid"]) {
       for (const route of ["async", "sync", "command"]) {
         let result: { exitCode: number; stderr: string }, output: Uint8Array;
         if (route === "command") {
-          const fs = createMemoryFileSystem();
-          await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/out.pdf", seed);
+          const fs = createMemoryFuseFileSystem();
+          await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/out.pdf", seed);
           const stderr: Uint8Array[] = [];
-          const response = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+          const response = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
             stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
           result = { exitCode: response.exitCode, stderr: Buffer.concat(stderr).toString() };
-          output = await fs.readFile("/out.pdf");
-          assert.deepEqual(await fs.readdir("/scratch"), []);
+          output = await readFuseFile(fs, "/out.pdf");
+          assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
         } else {
           const files = new Map<string, Uint8Array>([["in.pdf", input], ["out.pdf", seed]]);
           result = await (route === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);

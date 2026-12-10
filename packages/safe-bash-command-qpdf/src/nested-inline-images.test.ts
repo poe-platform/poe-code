@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, dictGet, dictSet, cosStream, parseContentStream, type PdfContentNode } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -48,18 +49,18 @@ for (const layout of ["nested", "direct", "shared", "cycle", "collision", "uncom
       for (const route of ["async", "sync", "command"]) {
         let bytes: Uint8Array;
         if (route === "command") {
-          const fs = createMemoryFileSystem();
-          await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+          const fs = createMemoryFuseFileSystem();
+          await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
           const guarded = new Proxy(fs, { get(owner, key) {
             if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file Form image I/O"); };
             const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
           } });
           const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
-          const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!,
+          const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
             signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(chunk) { errors.push(chunk); } } });
           assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
-          bytes = await fs.readFile("/out.pdf");
-          assert.deepEqual(await fs.readdir("/scratch"), []);
+          bytes = await readFuseFile(fs, "/out.pdf");
+          assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
         } else {
           const files = new Map<string, Uint8Array>([["in.pdf", input]]);
           const result = await (route === "async" ? runQpdfCli : runQpdfCliSync)(args, files);

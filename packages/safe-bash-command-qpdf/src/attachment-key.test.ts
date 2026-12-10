@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -23,12 +24,12 @@ for (const route of ["sync", "async", "command"]) for (const encrypted of [false
       const original = input.slice(), previous = Uint8Array.from([9, 8, 7]);
       const args = ["/in.pdf", "/out.pdf", ...(encrypted ? ["--password=reader"] : []), `--show-attachment=${key}`];
       const files = new Map([["/in.pdf", input], ["/out.pdf", previous]]);
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/out.pdf", previous);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/out.pdf", previous);
       let result;
       if (route === "command") {
         const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-        const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+        const execution = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
         result = { exitCode: execution.exitCode, stdout: "", stdoutBytes: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString() };
@@ -40,9 +41,9 @@ for (const route of ["sync", "async", "command"]) for (const encrypted of [false
       assert.deepEqual(input, original);
       assert.deepEqual(files.get("/in.pdf"), original);
       assert.deepEqual(files.get("/out.pdf"), previous);
-      assert.deepEqual(await fs.readFile("/in.pdf"), original);
-      assert.deepEqual(await fs.readFile("/out.pdf"), previous);
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      assert.deepEqual(await readFuseFile(fs, "/in.pdf"), original);
+      assert.deepEqual(await readFuseFile(fs, "/out.pdf"), previous);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     });
   }
 }

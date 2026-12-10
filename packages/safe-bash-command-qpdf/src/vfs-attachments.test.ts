@@ -1,12 +1,13 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { deflateSync } from "node:zlib";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosDict, cosName, cosStream } from "@poe-code/pdf-ast";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { createQpdfCommand } from "./index.js";
 
-function runner(fs: ReturnType<typeof createMemoryFileSystem>, maxOutputBytes?: number) {
+function runner(fs: ReturnType<typeof createMemoryFuseFileSystem>, maxOutputBytes?: number) {
   return async (args: string[]) => {
     const carrier = createCommandArguments(args);
     const errors: Uint8Array[] = [], output: Uint8Array[] = [];
@@ -14,7 +15,7 @@ function runner(fs: ReturnType<typeof createMemoryFileSystem>, maxOutputBytes?: 
       signal: new AbortController().signal, registerCleanup() {},
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
       stderr: { async write(bytes: Uint8Array) { errors.push(bytes); } },
-      fs:fs.fuse!
+      fs:fs
     } as unknown as CommandContext;
     const result = await createQpdfCommand(maxOutputBytes === undefined ? {} : { limits: { maxOutputBytes } }).execute(context);
     assert.equal(result.exitCode, 0, new TextDecoder().decode(Buffer.concat(errors)));
@@ -24,11 +25,11 @@ function runner(fs: ReturnType<typeof createMemoryFileSystem>, maxOutputBytes?: 
 
 for (const equals of [true, false]) {
   it(`loads and copies binary VFS attachments (${equals ? "equals" : "separate"} operands)`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const doc = PdfDocument.create(); doc.addPage();
-    await fs.writeFile("/in.pdf", doc.save());
+    await writeFuseFile(fs, "/in.pdf", doc.save());
     const payload = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
-    await fs.writeFile("/payload.bin", payload);
+    await writeFuseFile(fs, "/payload.bin", payload);
     const execute = runner(fs);
     const operand = (flag: string, path: string) => equals ? [`${flag}=${path}`] : [flag, path];
     await execute([...operand("--add-attachment", "/payload.bin"), "--key=mykey", "--", "/in.pdf", "/attached.pdf"]);
@@ -40,12 +41,12 @@ for (const equals of [true, false]) {
 
 for (const filtered of [false, true]) {
   it(`preserves binary ${filtered ? "filtered" : "raw"} stream stdout`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const doc = PdfDocument.create(); doc.addPage();
     const payload = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
     const compressed = deflateSync(payload);
     const ref = doc.cos.allocateObject(cosStream(cosDict({ Filter: cosName("FlateDecode") }), compressed));
-    await fs.writeFile("/in.pdf", doc.save());
+    await writeFuseFile(fs, "/in.pdf", doc.save());
     const expected = filtered ? payload : compressed;
     const args = ["/in.pdf", `--show-object=${ref.objectNumber}`, filtered ? "--filtered-stream-data" : "--raw-stream-data"];
     assert.deepEqual(await runner(fs, expected.length)(args), expected);

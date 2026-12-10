@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosBool, cosDict, cosName, cosNumber, cosString, dictSet, dictDelete } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -32,13 +33,13 @@ for (const mode of ["text", "multiline", "unicode", "password", "comb", "choice"
     ...(mode === "labels" ? ["--set-page-labels=1:D"] : []), ...(mode === "overlay" ? ["--overlay", "in.pdf", "--"] : []), ...(mode === "uncompress" ? ["--stream-data=uncompress"] : []), ...(mode === "encrypted" ? ["--password=secret", "--decrypt"] : [])];
   const files = new Map([["in.pdf", input]]);
   const expected = await runQpdfCli(args, files);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   let pending = 0, peak = 0;
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+  const guarded = new Proxy(fs, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file appearance I/O forbidden"); };
     if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
         pending += bytes.length; peak = Math.max(peak, pending); assert.ok(bytes.buffer.byteLength <= 65536);
-        try { await Promise.resolve(); return await fs.fuse!.write!(...nativeArgs); } finally { pending -= bytes.length; }
+        try { await Promise.resolve(); return await fs.write!(...nativeArgs); } finally { pending -= bytes.length; }
       };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
@@ -51,37 +52,37 @@ for (const mode of ["text", "multiline", "unicode", "password", "comb", "choice"
     assert.equal((await execution).exitCode, expected.exitCode);
     assert.equal(Buffer.concat(errors).toString(), expected.stderr);
     assert.equal(files.has("out.pdf"), false);
-    await assert.rejects(fs.stat("/out.pdf"), { code: "ENOENT" });
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    await assert.rejects(statFusePath(fs, "/out.pdf"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     return;
   }
   const actual = await execution;
   assert.ok(expected);
   assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(errors).toString(), expected.stderr); assert.equal(Buffer.concat(output).toString(), expected.stdout);
-  for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await fs.readFile(`/${name}`), bytes);
-  assert.equal(pending, 0); assert.ok(peak <= 65536); assert.deepEqual(await fs.readdir("/scratch"), []);
+  for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await readFuseFile(fs, `/${name}`), bytes);
+  assert.equal(pending, 0); assert.ok(peak <= 65536); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
 for (const mode of ["write", "cancel", "output-limit"]) it(`preserves outputs and cleans appearance storage after ${mode}`, async () => {
   const doc = PdfDocument.create(); doc.addPage();
   const field = doc.cos.allocateObject(cosDict({ T: cosString("field"), FT: cosName("Tx"), V: cosString("A".repeat(70000)) }));
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([field]) }));
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", doc.save());
-  const original = Uint8Array.of(1, 2, 3); await fs.writeFile("/out.pdf", original);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save());
+  const original = Uint8Array.of(1, 2, 3); await writeFuseFile(fs, "/out.pdf", original);
   const controller = new AbortController(), reason = new Error("appearance staging failed"); let injected = false, opens = 0, closes = 0;
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+  const guarded = new Proxy(fs, { get(owner, key) {
     if(key === "write")return async(...nativeArgs:Parameters<NonNullable<FuseFileSystem["write"]>>)=>{const bytes=nativeArgs[3];
         if (mode !== "output-limit" && !injected && new TextDecoder().decode(bytes).includes("/Tx BMC q BT")) { injected = true; if (mode === "cancel") controller.abort(reason); else throw reason; }
-        return fs.fuse!.write!(...nativeArgs);
+        return fs.write!(...nativeArgs);
       };
-    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.fuse!.open(...args); opens++; return handle; };
-    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.fuse!.createAnonymous!(...args); opens++; return entry; };
-    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closes++; await fs.fuse!.release(...args); };
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.open(...args); opens++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.createAnonymous!(...args); opens++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closes++; await fs.release(...args); };
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file appearance I/O forbidden"); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const carrier = createCommandArguments(["in.pdf", "out.pdf", "--generate-appearances"]);
   await assert.rejects(async () => createQpdfCommand(mode === "output-limit" ? { limits: { maxOutputBytes: 10 } } : {}).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
     signal: controller.signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } }), error => mode === "output-limit" ? error instanceof Error && error.message.includes("limit") : error === reason);
-  assert.equal(injected, mode !== "output-limit"); assert.equal(opens, closes); assert.deepEqual(await fs.readFile("/out.pdf"), original); assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.equal(injected, mode !== "output-limit"); assert.equal(opens, closes); assert.deepEqual(await readFuseFile(fs, "/out.pdf"), original); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

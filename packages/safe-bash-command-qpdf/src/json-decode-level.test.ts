@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { readFile } from "node:fs/promises";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 const input = await readFile(new URL("./fixtures/compressed-pages.pdf", import.meta.url));
@@ -20,14 +21,14 @@ for (const level of [undefined, "none", "generalized", "specialized", "all"]) fo
       streams.set(stream.datafile, Buffer.from(stream.data!, "base64")); delete stream.data;
     }
     if (path === "retained") {
-      const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+      const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
       const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!, signal: new AbortController().signal,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
         stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
       assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
       assert.deepEqual(JSON.parse(Buffer.concat(stdout).toString()), expected);
-      for (const [name, bytes] of streams) assert.deepEqual(Buffer.from(await fs.readFile(`/${name}`)), Buffer.from(bytes));
-      assert.deepEqual(await fs.readdir("/scratch"), []);
+      for (const [name, bytes] of streams) assert.deepEqual(Buffer.from(await readFuseFile(fs, `/${name}`)), Buffer.from(bytes));
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
     } else {
       const files = new Map<string, Uint8Array>([["in.pdf", input]]);
       const result = path === "sync" ? runQpdfCliSync(args, files) : await runQpdfCli(args, files);

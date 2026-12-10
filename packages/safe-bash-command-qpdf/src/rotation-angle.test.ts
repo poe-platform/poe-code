@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
@@ -17,21 +18,21 @@ for (const path of ["buffered", "sync", "retained"]) {
       let output: Uint8Array | undefined;
       let result: { exitCode: number; stdout: string; stderr: string };
       if (path === "retained") {
-        const fs = createMemoryFileSystem();
-        await fs.mkdir("/scratch");
-        await fs.writeFile("/in.pdf", input);
-        if (existing) await fs.writeFile("/out.pdf", original);
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/in.pdf", input);
+        if (existing) await writeFuseFile(fs, "/out.pdf", original);
         const carrier = createCommandArguments(args), errors: Uint8Array[] = [], stdout: Uint8Array[] = [];
         const execution = await createQpdfCommand().execute({
-          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+          command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
           signal: new AbortController().signal, stdin: (async function* () {})(),
           stdout: { async write(bytes: Uint8Array) { stdout.push(bytes.slice()); } },
           stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } }
         });
         result = { exitCode: execution.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(errors).toString() };
-        if ((await fs.readdir("/")).some(entry => entry.name === "out.pdf")) output = await fs.readFile("/out.pdf");
-        assert.deepEqual(await fs.readFile("/in.pdf"), input);
-        assert.deepEqual(await fs.readdir("/scratch"), []);
+        if ((await readFuseDirectory(fs, "/")).some(entry => new TextDecoder().decode(entry.name) === "out.pdf")) output = await readFuseFile(fs, "/out.pdf");
+        assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
       } else {
         const files = new Map([["in.pdf", input]]);
         if (existing) files.set("out.pdf", original);

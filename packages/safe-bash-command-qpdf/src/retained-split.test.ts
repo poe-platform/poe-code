@@ -1,8 +1,9 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, serializeCosDocument, cosStream, cosString, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -21,9 +22,9 @@ for (const mode of ["single", "group", "padded", "escaped", "stdin", "encrypted"
   const args = [...(mode === "encrypted" ? ["--password=reader"] : []), ...(mode === "empty" ? ["--empty"] : [name]),
     `--split-pages=${mode === "group" || mode.startsWith("fixture") ? 2 : mode === "large-group" ? 100000000 : 1}`, ...((mode === "rotate" || mode === "fixture-rotate" || mode === "page-info-rotate" || mode === "selection-rotate") ? ["--rotate=+90:1-z"] : []), ...((mode === "root-info" || mode === "page-info-rotate") ? ["--remove-info"] : []), ...(mode.includes("remove-") ? [`--${mode.replace("fixture-", "").replace("selection-", "")}`] : []), ...(mode === "collate-split" ? ["--collate", "--pages", ".", "1-z", ".", "z-1", "--"] : selected ? ["--pages", ".", "z-1", "--"] : []), target];
   const files = new Map([[name, input]]), expected = await runQpdfCli(args, files);
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); if (name !== "-") await fs.writeFile(`/${name}`, input);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); if (name !== "-") await writeFuseFile(fs, `/${name}`, input);
 
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+  const guarded = new Proxy(fs, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file split I/O forbidden"); };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
@@ -32,31 +33,31 @@ for (const mode of ["single", "group", "padded", "escaped", "stdin", "encrypted"
     stdin: (async function* () { for (let offset = 0; offset < input.length; offset += 4096) yield input.subarray(offset, offset + 4096); })(), stdout: { async write() { assert.fail("Unexpected stdout"); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
   assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
   for (const [file, bytes] of files) if (bytes !== input) {
-    const actualBytes = await fs.readFile(`/${file}`);
+    const actualBytes = await readFuseFile(fs, `/${file}`);
     if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(bytes, { password: "reader" }).save());
     else assert.deepEqual(actualBytes, bytes);
   }
   const expectedNames = [...files.keys()].filter(file => file !== "-");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), [...expectedNames, "scratch"].sort());
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [...expectedNames, "scratch"].sort());
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
 for (const mode of ["read", "cancel", "budget", "publish"]) for (const editing of [false, true]) it(`preserves split publication and cleanup during ${mode} failure (editing=${editing})`, async () => {
   const doc = PdfDocument.create(); doc.addPage([100, 200]); doc.addPage([300, 400]); doc.cos.allocateObject(cosStream(new Uint8Array(131073).fill(65), { compress: false })); const input = doc.save();
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-  const old = new Uint8Array([9]); await fs.writeFile("/out-1.pdf", old); await fs.writeFile("/out-2.pdf", old);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+  const old = new Uint8Array([9]); await writeFuseFile(fs, "/out-1.pdf", old); await writeFuseFile(fs, "/out-2.pdf", old);
   const args = ["in.pdf", "--split-pages", ...(editing ? ["--remove-info"] : []), "out.pdf"], files = new Map([["in.pdf", input]]); await runQpdfCli(args, files);
   const controller = new AbortController(), reason = new Error("injected split failure"); let reads = 0, closes = 0, published = 0;
   const paths = new Map<unknown,string>(), observed = new Set<unknown>();
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+  const guarded = new Proxy(fs, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file split I/O forbidden"); };
-    if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry=await fs.fuse!.lookup(...args); paths.set(entry.ino,"/"+new TextDecoder().decode(args[1])); return entry; };
-if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle=await fs.fuse!.open(...args); const path=paths.get(args[0]); if (path === "/in.pdf") { observed.add(handle);  } return handle; };
-if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { if(observed.has(args[1])) { const path=paths.get(args[0]); void path; reads++; if(reads===2 && mode === "read") throw reason; if(reads===2 && mode === "cancel") controller.abort(reason); } return fs.fuse!.read(...args); };
-if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { if(observed.delete(args[1])) { closes++; } await fs.fuse!.release(...args); };
+    if (key === "lookup") return async (...args: Parameters<FuseFileSystem["lookup"]>) => { const entry=await fs.lookup(...args); paths.set(entry.ino,"/"+new TextDecoder().decode(args[1])); return entry; };
+if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle=await fs.open(...args); const path=paths.get(args[0]); if (path === "/in.pdf") { observed.add(handle);  } return handle; };
+if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { if(observed.has(args[1])) { const path=paths.get(args[0]); void path; reads++; if(reads===2 && mode === "read") throw reason; if(reads===2 && mode === "cancel") controller.abort(reason); } return fs.read(...args); };
+if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { if(observed.delete(args[1])) { closes++; } await fs.release(...args); };
     if (key === "publish") return async (...params: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
       published++; if (mode === "publish" && published === 2) throw Object.assign(new Error("missing destination"), { code: "ENOENT" });
-      return fs.fuse!.publish!(...params);
+      return fs.publish!(...params);
     };
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
@@ -67,7 +68,7 @@ if (key === "release") return async (...args: Parameters<FuseFileSystem["release
   });
   if (mode === "publish") { assert.equal((await run()).exitCode, 2); assert.equal(Buffer.concat(stderr).toString(), "qpdf: open out-2.pdf: No such file or directory\n"); }
   else await assert.rejects(run, error => mode === "budget" ? error instanceof Error && error.message === "Output byte limit exceeded" : error === reason);
-  assert.deepEqual(await fs.readFile("/out-1.pdf"), mode === "publish" ? files.get("out-1.pdf") : old);
-  assert.deepEqual(await fs.readFile("/out-2.pdf"), old); assert.equal(closes, 1); assert.equal(published, mode === "publish" ? 2 : 0);
-  assert.deepEqual(await fs.readdir("/scratch"), []); assert.equal((await fs.readdir("/")).some(entry => entry.name.startsWith(".pdf-")), false);
+  assert.deepEqual(await readFuseFile(fs, "/out-1.pdf"), mode === "publish" ? files.get("out-1.pdf") : old);
+  assert.deepEqual(await readFuseFile(fs, "/out-2.pdf"), old); assert.equal(closes, 1); assert.equal(published, mode === "publish" ? 2 : 0);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []); assert.equal((await readFuseDirectory(fs, "/")).some(entry => new TextDecoder().decode(entry.name).startsWith(".pdf-")), false);
 });

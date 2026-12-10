@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosArray, cosDict, cosNumber, PdfDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 import { displayNodeParts } from "./display.js";
@@ -15,15 +16,15 @@ for (const [object, expected] of [
   it(`matches native qpdf --show-object=${object} through public command paths`, async () => {
     const input = readFileSync(new URL("./fixtures/compressed-pages.pdf", import.meta.url));
     const args = [`--show-object=${object}`, "/in.pdf"];
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.pdf", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.pdf", input);
     const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
     assert.equal(result.exitCode, 0);
     assert.equal(Buffer.concat(stdout).toString(), expected);
     assert.equal(Buffer.concat(stderr).toString(), "");
-    assert.deepEqual(await fs.readFile("/in.pdf"), new Uint8Array(input));
+    assert.deepEqual(await readFuseFile(fs, "/in.pdf"), new Uint8Array(input));
     for (const run of [runQpdfCli, runQpdfCliSync]) {
       const buffered = await run(args, new Map([["/in.pdf", input]]));
       assert.equal(buffered.exitCode, 0);
@@ -44,10 +45,10 @@ it("sorts nested dictionary keys without changing stored entries", () => {
 it("preserves UTF-16 string bytes when inspecting the compressed fixture", async () => {
   const input = readFileSync(new URL("./fixtures/compressed-pages.pdf", import.meta.url));
   const args = ["--show-object=3", "/in.pdf"];
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.pdf", input);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+  const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
   assert.equal(result.exitCode, 0);
   assert.equal(Buffer.concat(stderr).toString(), "");
@@ -64,7 +65,7 @@ it("preserves UTF-16 string bytes when inspecting the compressed fixture", async
     for (const key of ["Creator", "Producer"]) assert.ok(output.includes(`/${key} <${hex}>`), output);
     assert.ok(output.includes("/CreationDate (D:20261105002909Z)"));
   }
-  assert.deepEqual(await fs.readFile("/in.pdf"), new Uint8Array(input));
+  assert.deepEqual(await readFuseFile(fs, "/in.pdf"), new Uint8Array(input));
 });
 
 for (const format of ["literal", "hex"] as const) {

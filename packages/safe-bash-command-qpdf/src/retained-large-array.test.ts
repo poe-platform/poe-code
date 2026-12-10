@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosNumber, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand } from "./index.js";
@@ -14,11 +15,11 @@ for (const args of [["--check", "in.pdf"], ["in.pdf", "out.pdf"]]) {
     const tree = doc.cos.allocateObject(cosDict({ Nums: cosArray(Array.from({ length: 65538 }, (_, index) => cosNumber(index))) }));
     dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "ParentTree", tree);
     const input = doc.save();
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
-    await fs.writeFile("/out.pdf", new TextEncoder().encode("original"));
-    const guarded = new Proxy(fs.fuse!, { get(target, key) {
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+    await writeFuseFile(fs, "/out.pdf", new TextEncoder().encode("original"));
+    const guarded = new Proxy(fs, { get(target, key) {
       if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file I/O forbidden"); };
-      if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { assert.ok(args[3] <= 65536); return fs.fuse!.read(...args); };
+      if (key === "read") return async (...args: Parameters<FuseFileSystem["read"]>) => { assert.ok(args[3] <= 65536); return fs.read(...args); };
       const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
     } });
     const carrier = createCommandArguments(args);
@@ -28,8 +29,8 @@ for (const args of [["--check", "in.pdf"], ["in.pdf", "out.pdf"]]) {
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
     assert.equal(result.exitCode, 0);
-    assert.deepEqual(await fs.readFile("/in.pdf"), input);
-    if (args[1] === "out.pdf") assert.equal(PdfDocument.load(await fs.readFile("/out.pdf")).getPageCount(), 1);
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+    if (args[1] === "out.pdf") assert.equal(PdfDocument.load(await readFuseFile(fs, "/out.pdf")).getPageCount(), 1);
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   });
 }

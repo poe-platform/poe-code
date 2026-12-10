@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictDelete, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -33,12 +34,12 @@ for (const mode of ["90", "180", "270", "shared", "array", "annotations", "split
   const input = document.save(mode === "encrypted" ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : {}), args = ["in.pdf", "out.pdf", "--flatten-rotation", ...(mode === "normalize" ? ["--stream-data=uncompress"] : []), ...(mode === "encrypted" ? ["--password=reader"] : []), ...((mode === "linearize" || mode === "shared-linearize") ? ["--linearize"] : []), ...(mode === "objects" ? ["--object-streams=generate"] : []), ...(mode === "split" ? ["--split-pages"] : []), ...(mode === "selection" ? ["--pages", ".", "2,1,1", "--"] : []), ...(mode === "rotate" ? ["--rotate=+90:1"] : [])];
   let expectedError: Error | undefined, actualError: Error | undefined;
   const files = new Map([["in.pdf", input]]), expected = await runQpdfCli(args, files).catch((error: Error) => { expectedError = error; return { exitCode: 2, stdout: "", stderr: "" }; });
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   let outstanding = 0, peak = 0;
-  const guarded = new Proxy(fs.fuse!, { get(owner, key) {
+  const guarded = new Proxy(fs, { get(owner, key) {
     if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
           const size = nativeArgs[3].byteLength; outstanding += size; peak = Math.max(peak, outstanding);
-          try { if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 1)); return await fs.fuse!.write!(...nativeArgs); }
+          try { if (mode === "slow") await new Promise(resolve => setTimeout(resolve, 1)); return await fs.write!(...nativeArgs); }
           finally { outstanding -= size; }
         }; if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file flattening I/O"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args), errors: Uint8Array[] = [];
@@ -46,10 +47,10 @@ for (const mode of ["90", "180", "270", "shared", "array", "annotations", "split
   assert.equal(actualError?.message, expectedError?.message);
   assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(errors).toString(), expected.stderr);
   for (const [name, bytes] of files) if (name !== "in.pdf") {
-    const actualBytes = await fs.readFile(`/${name}`);
+    const actualBytes = await readFuseFile(fs, `/${name}`);
     if (mode === "encrypted") assert.deepEqual(PdfDocument.load(actualBytes, { password: "reader" }).save(), PdfDocument.load(bytes, { password: "reader" }).save());
     else assert.deepEqual(actualBytes, bytes);
   }
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   assert.equal(outstanding, 0); assert.ok(peak <= 65536);
 });

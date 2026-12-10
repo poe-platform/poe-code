@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosStream, cosArray, cosDict, cosName, cosNumber, cosString, decodePdfString, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -63,11 +64,11 @@ for (const mode of ["new", "existing", "nested", "indirect-array", "duplicate", 
   }
   const controller = new AbortController(), failure = new Error("Attachment copy staging failed");
   if (mode.startsWith("failure-")) { expectedError = failure; expected = { ...expected, exitCode: 2 }; }
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch"); await fs.writeFile("/in.pdf", input); await fs.writeFile("/payload.bin", payload); await fs.writeFile("/source.pdf", copied);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/payload.bin", payload); await writeFuseFile(fs, "/source.pdf", copied);
   const previousOutput = new TextEncoder().encode("Existing output must survive a failed copy");
-  if (expected.exitCode !== 0) await fs.writeFile("/out.pdf", previousOutput);
+  if (expected.exitCode !== 0) await writeFuseFile(fs, "/out.pdf", previousOutput);
   let outstanding = 0, peak = 0, largestWrite = 0, opened = 0, closed = 0, injected = false;
-  const guarded = new Proxy(fs.fuse!, { get(target, key) {
+  const guarded = new Proxy(fs, { get(target, key) {
     if (key === "write") return async (...nativeArgs: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
           const size = nativeArgs[3].byteLength; outstanding += size; peak = Math.max(peak, outstanding); largestWrite = Math.max(largestWrite, size);
           try {
@@ -76,22 +77,22 @@ for (const mode of ["new", "existing", "nested", "indirect-array", "duplicate", 
               if (mode === "failure-cancel") controller.abort(failure);
               throw failure;
             }
-            await Promise.resolve(); return await fs.fuse!.write!(...nativeArgs);
+            await Promise.resolve(); return await fs.write!(...nativeArgs);
           }
           finally { outstanding -= size; }
         };
-    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.fuse!.open(...args); opened++; return handle; };
-    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.fuse!.createAnonymous!(...args); opened++; return entry; };
-    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed++; await fs.fuse!.release(...args); };
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.open(...args); opened++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.createAnonymous!(...args); opened++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closed++; await fs.release(...args); };
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole attachment-edit I/O"); }; const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
   const carrier = createCommandArguments(args), stderr: Uint8Array[] = [];
   const actual = await Promise.resolve(createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
     stdin: (async function* () { const bytes = mode === "stdin" ? copied : input; for (let at = 0; at < bytes.length; at += 4096) yield bytes.subarray(at, at + 4096); })(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } })).catch((error: Error) => { actualError = error; return { exitCode: 2 }; });
   assert.equal(actualError?.message, expectedError?.message);
   assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
-  if (expected.exitCode === 0) for (const [name, bytes] of files) if (bytes !== input && bytes !== payload && bytes !== copied) assert.deepEqual(await fs.readFile(`/${name}`), bytes);
-  if (expected.exitCode !== 0) assert.deepEqual(await fs.readFile("/out.pdf"), previousOutput);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  if (expected.exitCode === 0) for (const [name, bytes] of files) if (bytes !== input && bytes !== payload && bytes !== copied) assert.deepEqual(await readFuseFile(fs, `/${name}`), bytes);
+  if (expected.exitCode !== 0) assert.deepEqual(await readFuseFile(fs, "/out.pdf"), previousOutput);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   assert.equal(opened, closed); if (mode.startsWith("failure-")) assert.ok(injected);
   assert.equal(outstanding, 0); assert.ok(largestWrite <= 65536); assert.ok(peak <= 131072);
 });

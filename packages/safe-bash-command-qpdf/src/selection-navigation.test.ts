@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 function fixture(prefix: string, encrypted = false) {
@@ -54,16 +55,16 @@ for (const mode of ["sync", "buffered", "retained"]) for (const scenario of case
   const args = [...("removeMetadata" in scenario ? ["--remove-metadata"] : []), empty ? "--empty" : "main.pdf", ...("encrypted" in scenario ? ["--password=reader", "--decrypt"] : []), ...("collate" in scenario ? ["--collate"] : []), "--pages", ...scenario.specs, "--", "out.pdf"];
   let output: Uint8Array;
   if (mode === "retained") {
-    const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-    for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+    for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
     const guarded = new Proxy(fs, { get(owner, key) {
       if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file navigation I/O forbidden"); };
       const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
     } });
-    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded.fuse!, signal: new AbortController().signal,
+    const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
       stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() { assert.fail("Unexpected output"); } }, stderr: { async write(bytes) { assert.fail(Buffer.from(bytes).toString()); } } });
-    assert.equal(result.exitCode, 0); output = await fs.readFile("/out.pdf");
-    assert.deepEqual(await fs.readdir("/scratch"), []);
+    assert.equal(result.exitCode, 0); output = await readFuseFile(fs, "/out.pdf");
+    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   } else {
     const result = await (mode === "sync" ? runQpdfCliSync : runQpdfCli)(args, files);
     assert.equal(result.exitCode, 0, result.stderr); output = files.get("out.pdf")!;
@@ -92,14 +93,14 @@ for (const mode of ["sync", "buffered", "retained"]) for (const scenario of case
 });
 
 it("keeps existing output and releases navigation storage when the output budget is exceeded", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/scratch");
-  await fs.writeFile("/main.pdf", fixture("main"));
-  const previous = new TextEncoder().encode("existing output"); await fs.writeFile("/out.pdf", previous);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/main.pdf", fixture("main"));
+  const previous = new TextEncoder().encode("existing output"); await writeFuseFile(fs, "/out.pdf", previous);
   await assert.rejects(async () => createQpdfCommand({ limits: { maxOutputBytes: 32 } }).execute({
-    command: "qpdf", args: ["main.pdf", "--pages", ".", "4,1", "--", "out.pdf"], cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs.fuse!,
+    command: "qpdf", args: ["main.pdf", "--pages", ".", "4,1", "--", "out.pdf"], cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs,
     signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
     stdout: { async write() { assert.fail("Unexpected output"); } }, stderr: { async write() { assert.fail("Unexpected diagnostic"); } }
   }), /limit/i);
-  assert.deepEqual(await fs.readFile("/out.pdf"), previous);
-  assert.deepEqual(await fs.readdir("/scratch"), []);
+  assert.deepEqual(await readFuseFile(fs, "/out.pdf"), previous);
+  assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

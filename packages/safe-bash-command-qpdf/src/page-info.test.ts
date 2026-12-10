@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosString, dictSet, decodePdfString } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
@@ -24,13 +25,13 @@ for (const retained of [false, true]) for (const mode of ["select", "other", "co
       ...(mode === "other" || mode === "empty" || mode === "collate" ? ["other.pdf", "1"] : []), "--", "out.pdf"];
     let output: Uint8Array;
     if (retained) {
-      const fs = createMemoryFileSystem();
-      for (const [name, bytes] of files) await fs.writeFile(`/${name}`, bytes);
+      const fs = createMemoryFuseFileSystem();
+      for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
       const carrier = createCommandArguments(args);
-      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs.fuse!,
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: {}, fs: fs,
         signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
         stdout: { async write() { assert.fail("Unexpected stdout"); } }, stderr: { async write(bytes: Uint8Array) { assert.fail(Buffer.from(bytes).toString()); } } });
-      assert.equal(result.exitCode, 0); output = await fs.readFile("/out.pdf");
+      assert.equal(result.exitCode, 0); output = await readFuseFile(fs, "/out.pdf");
     } else {
       const result = await runQpdfCli(args, files); assert.equal(result.exitCode, 0, result.stderr); output = files.get("out.pdf")!;
     }

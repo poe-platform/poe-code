@@ -1,4 +1,4 @@
-import { ExprMatchError, breSearchSymbolWidth, type BreSearchDescriptor, type BreSearchResult, type ExprMatchDescriptor, type ExprMatchLimits, type ExprMatchResult } from "safe-bash-regex-engine/execution/protocol";
+import { ExprMatchError, breSearchSymbolWidth, type BreSearchDescriptor, type BreSearchResult, type ExprMatchDescriptor, type ExprMatchLimits, type ExprMatchResult } from "./execution/protocol.js";
 
 type CharacterSet = { negate: boolean; ranges: [number, number][]; classes: string[] };
 type Atom = { kind: "literal"; value: number } | { kind: "dot" } | { kind: "set"; set: CharacterSet }

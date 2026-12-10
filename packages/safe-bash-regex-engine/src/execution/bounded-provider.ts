@@ -1,14 +1,14 @@
 import { PublicDiagnostic } from "safe-bash-contracts/public-diagnostic";
-import { foldAscii, isAsciiWord } from "safe-bash-regex-engine/ascii";
+import { foldAscii, isAsciiWord } from "../ascii.js";
 import { hasYieldCheckpoint, runYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { matchExprSteps, searchBreSteps } from "../bre-engine.js";
-import { EreSyntaxError, EreUnsupportedError, EreProfileLimitError, EreUsageUnknownError } from "safe-bash-regex-engine/ere/errors";
-import { EreLedger } from "safe-bash-regex-engine/ere/limits";
-import { compileEre } from "safe-bash-regex-engine/ere/syntax";
-import { canFastSyncEreProgram, prepareUtf8EreSubject, tryMatchEreAsciiRangeSync, warmEreProgram } from "safe-bash-regex-engine/ere/matcher";
-import { validateUtf8 } from "safe-bash-regex-engine/utf8";
+import { EreSyntaxError, EreUnsupportedError, EreProfileLimitError, EreUsageUnknownError } from "../ere/errors.js";
+import { EreLedger } from "../ere/limits.js";
+import { compileEre } from "../ere/syntax.js";
+import { canFastSyncEreProgram, prepareUtf8EreSubject, tryMatchEreAsciiRangeSync, warmEreProgram } from "../ere/matcher.js";
+import { validateUtf8 } from "../utf8.js";
 import { executeBoundedGlobs } from "./bounded-glob.js";
-import type { EreFragment, EreProgram } from "safe-bash-regex-engine/ere/types";
+import type { EreFragment, EreProgram } from "../ere/types.js";
 import type { BoundedRegexProvider, RegexWorker, RegexWorkerRequest } from "./provider.js";
 import { ExprMatchError, exprMatchCeilings, inProcessRegexProviders,
   inProcessRegexWorkers, trustedInputRows, trustedWorkerReplies, trustedWorkerRequests, type BreSearchDescriptor, type BreSearchReply, type ExprMatchDescriptor, type ExprMatchLimits, type ExprMatchReply, type GlobDescriptor, type GrepDescriptor, type Match, type Reply, type Row, type SearchDescriptor } from "./protocol.js";

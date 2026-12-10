@@ -1,11 +1,11 @@
 import { PublicDiagnostic } from "safe-bash-contracts/public-diagnostic";
 import type { BoundedRegexProviderOptions } from "./bounded-provider.js";
 import type { GlobDescriptor, Reply, Row } from "./protocol.js";
-import { EreLedger } from "safe-bash-regex-engine/ere/limits";
-import { compileEre } from "safe-bash-regex-engine/ere/syntax";
-import { prepareUtf8EreSubject } from "safe-bash-regex-engine/ere/matcher";
+import { EreLedger } from "../ere/limits.js";
+import { compileEre } from "../ere/syntax.js";
+import { prepareUtf8EreSubject } from "../ere/matcher.js";
 
-import { globFragments } from "safe-bash-regex-engine/glob";
+import { globFragments } from "../glob.js";
 
 function invalid(message: string): never { throw new PublicDiagnostic(`invalid glob: ${message}`); }
 

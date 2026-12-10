@@ -286,9 +286,15 @@ fn move_across_devices(
             }
             let group = match found {
                 Some(id) => {
-                    if groups[id].1.revision != node.source.stat.revision {
-                        return Err("EAGAIN: move hardlink changed during planning".into());
-                    }
+                    budget.tick_fs_op()?;
+                    fs.getattr(
+                        node.source.ino,
+                        None,
+                        &crate::vfs::fuse::FuseGetattrOptions {
+                            operation: controls.clone(),
+                            expected: groups[id].1.revision.clone(),
+                        },
+                    )?;
                     groups[id].0 += 1;
                     id
                 }
@@ -503,16 +509,25 @@ fn move_across_devices(
             if removal.return_receipt {
                 let receipt = receipt
                     .ok_or("EIO: move source removal did not return the requested receipt")?;
-                if another_link
-                    && (receipt.entry.revision.is_none()
-                        || receipt.entry.revision == expected.revision
+                if another_link {
+                    if receipt.entry.revision.is_none()
                         || receipt.entry.metadata.nlink
                             != expected.metadata.nlink.and_then(|n| n.checked_sub(1))
                         || receipt.entry.metadata.size != expected.metadata.size
                         || receipt.entry.mtime_ns != expected.mtime_ns
-                        || receipt.entry.metadata.mode != expected.metadata.mode)
-                {
-                    return Err("EIO: invalid hardlink removal receipt".into());
+                        || receipt.entry.metadata.mode != expected.metadata.mode
+                    {
+                        return Err("EIO: invalid hardlink removal receipt".into());
+                    }
+                    budget.tick_fs_op()?;
+                    fs.getattr(
+                        node.source.ino,
+                        None,
+                        &crate::vfs::fuse::FuseGetattrOptions {
+                            operation: controls.clone(),
+                            expected: receipt.entry.revision.clone(),
+                        },
+                    )?;
                 }
                 if let Some(id) = node.group {
                     groups[id].0 -= 1;

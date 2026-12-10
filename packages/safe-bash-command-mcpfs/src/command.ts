@@ -59,11 +59,11 @@ export function createMcpfsCommand(options: McpfsCommandsOptions = {}): CommandD
         const control = (operation: string, value: unknown) => fs.ioctl!(opened.ino, opened.fh, operation, encoder.encode(JSON.stringify(value)), { signal: context.signal });
         const info = JSON.parse(decoder.decode(await control("mcpfs/inspect", {}))) as { tool?: Tool; search?: boolean };
         if (info.search) {
-          if (args.includes("--help")) { await output(encoder.encode(help)); return { exitCode: 0 }; }
           const kinds = new Set<string>(), queries: string[] = [];
           let literal = false;
           for (const arg of args) {
             if (!literal && arg === "--") literal = true;
+            else if (!literal && arg === "--help") { await output(encoder.encode(help)); return { exitCode: 0 }; }
             else if (!literal && ["--tools", "--resources", "--skills"].includes(arg)) kinds.add(arg.slice(2));
             else if (!literal && arg.startsWith("--")) throw new Error(`Unknown search option: ${arg}`);
             else queries.push(arg);

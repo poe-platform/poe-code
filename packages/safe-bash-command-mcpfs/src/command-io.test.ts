@@ -64,3 +64,12 @@ it("inspects metadata without reading contents or invoking tools", async () => {
   expect(result.exitCode).toBe(0); expect(result.stdout).toContain("memo://one");
   expect(result.calls.some(call => ["resources/read", "tools/call"].includes(call.method))).toBe(false);
 });
+
+it("treats search help after the option terminator as a literal query", async () => {
+  const result = await invoke(["/a/search", "--", "--help"]);
+  expect(result).toMatchObject({ stdout: "", stderr: "", exitCode: 0 });
+  expect(result.calls.some(call => call.method === "tools/list")).toBe(true);
+  const help = await invoke(["/a/search", "--help"]);
+  expect(help.stdout).toContain("Usage: mcpfs");
+  expect(help.calls).toEqual([]);
+});

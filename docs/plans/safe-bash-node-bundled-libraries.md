@@ -997,3 +997,21 @@ support from import-only smoke tests or substitute APIs.
   React list items. A 50-slide deck and 1,000-file ZIP hit the default operation
   ceiling; both pass with raised budgets. These checks verify structure/content,
   not visual layout or deployed-worker CPU quotas. No npm release is claimed.
+
+- Buffer allocator constructors are verified on remote main as 4e89a7e2ce.
+  The 50-slide PPTX and 1,000-file ZIP also pass with 10,000 operations,
+  a 15-second deadline and the default 64 MiB guest heap (about 1.3s / 7.3s locally).
+- Actual UUID 8.3.2 generation reproduced missing crypto.randomFillSync. Added
+  bounded in-place filling for ArrayBuffers and views, preserving native offset/
+  size element units, fractional coercion, argument error codes and zero fills.
+  Tests cover byte/float/BigInt views, subviews, untouched surrounding bytes,
+  70,000-byte requests and uncircumventable invocation budgets.
+- Prepared Nano ID 3.3.18 secure pools, custom alphabets, maximum-size IDs and
+  ordinary CJS/ESM imports pass, without Math.random fallback. UUID 8.3.2 and
+  Nano ID 6.0.2 exploratory probes also pass. No libraries added to the baseline.
+- Verification passes 323 units, 79 integrations, 18 public boundary cases,
+  scoped lint/typecheck and maintained workspace build. Actual workerd passes
+  secure Nano ID/UUID plus all prior document/compiler/serialization probes:
+  25,297,937 JS bytes, 7,500,741 compressed bytes, five WASM modules.
+  Main CI runs are being superseded by concurrent pushes. Standalone PR 365
+  remains open/mergeable with green checks; no npm publication is claimed.

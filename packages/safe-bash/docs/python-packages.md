@@ -63,6 +63,12 @@ The worker still needs the wheel or installed library files for Python imports.
 A compatible wheel alone does not establish that a library's native
 loading, FFI or filesystem operations work on every executor.
 
+Node hosts can also run `createPythonJspiExecutor` in a worker thread. Node
+24.14.0 with `--experimental-wasm-jspi` has been checked with bundled document
+libraries and ordinary `asyncio.run`, `gather` and `sleep`. Supply the same runtime
+binding hooks; the synchronous `createNodePythonWorker` executor does not gain
+this behavior from the flag alone.
+
 For a worker with a bundled interpreter, import `pythonExecutorCommands` from
 `/commands/python/executor` to omit the default command runtime and its document
 engines. Its options are the same explicit executor options shown above.

@@ -424,16 +424,21 @@ for (const refusal of ["synthetic ancestry", "read-only", "replaced ancestor", "
     if (refusal !== "synthetic ancestry") await mkdirFusePath(root, "/private/tmp", {recursive:true});
     const mounted = createMountFuseFileSystem([{path:"/", core:root, readOnly:false}, {path:"/private/tmp/project", core:refusal === "read-only" ? createReadOnlyFuseFileSystem(backing) : backing, readOnly:false}]);
     const controller = new AbortController();
-    let staged = false;
+    let staged = false, acquired = false;
     const fs = new Proxy(mounted, {get(target, property) {
-      if (property === "publish") return async (...args) => {
+      if (property === "publish") return async (parent, name, source, options) => {
         staged = true;
         if (refusal === "replaced ancestor") {
           await renameFusePath(root, "/private", "/held");
           await mkdirFusePath(root, "/private/tmp", {recursive:true});
         }
         if (refusal === "cancellation") controller.abort(new Error("cancel edit"));
-        return target.publish(...args);
+        return target.publish(parent, name, {
+          [Symbol.asyncIterator]() {
+            acquired = true;
+            return source[Symbol.asyncIterator]();
+          },
+        }, options);
       };
       const member = Reflect.get(target, property, target);
       return typeof member === "function" ? member.bind(target) : member;
@@ -443,7 +448,8 @@ for (const refusal of ["synthetic ancestry", "read-only", "replaced ancestor", "
       const invocation = bash.exec(`sed -i${suffix} s/old/new/ file`, {fs, signal:controller.signal});
       if (refusal === "cancellation") await assert.rejects(invocation, error => error === controller.signal.reason);
       else assert.notEqual((await invocation).exitCode, 0);
-      assert.equal(staged, refusal === "replaced ancestor" || refusal === "cancellation");
+      if (refusal === "replaced ancestor" || refusal === "cancellation") assert.equal(staged, true);
+      assert.equal(acquired, false);
       assert.equal(Buffer.from(await readFuseFile(backing, "/file")).toString(), "old\n");
       assert.equal(Buffer.from(await readFuseFile(backing, "/file.bak")).toString(), "previous\n");
       assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => Buffer.from(entry.name).toString()).sort(), ["file", "file.bak"]);

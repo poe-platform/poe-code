@@ -16,6 +16,9 @@ def _rebase_runtime_loader(loader):
  return loader
 for _attribute in ('prefix', 'exec_prefix', 'base_prefix', 'base_exec_prefix'):
  setattr(sys, _attribute, _safe_runtime_mount + getattr(sys, _attribute).rstrip('/'))
+if 'sysconfig' in sys.modules:
+ sys.modules['sysconfig']._BASE_PREFIX = sys.base_prefix
+ sys.modules['sysconfig']._BASE_EXEC_PREFIX = sys.base_exec_prefix
 site.PREFIXES = [sys.prefix, sys.exec_prefix]
 sys.path[:] = [_rebase_runtime_path(value) for value in sys.path]
 for _module in list(sys.modules.values()):

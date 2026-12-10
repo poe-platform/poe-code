@@ -853,3 +853,23 @@ support from import-only smoke tests or substitute APIs.
   guest ExcelJS, alongside previous library cases (18,901,758 JS bytes, 5,984,566
   compressed, five WASM modules). No runtime code changed in this checkpoint.
   Package CI remains pending. No npm publication or deployed-worker acceptance.
+
+- Editable PowerPoint chart verification is on remote main as 86813a97d0. Babel
+  standalone 8.1.6 successfully compiles JavaScript within default limits, but its
+  JSX output exposed missing react/jsx-runtime in the selected React package.
+- Both prototype and standalone bundle builders now include React's jsx-runtime
+  and jsx-dev-runtime subpaths with their shared React selection. Externalizing
+  the React package root also excluded its subpaths, causing self-importing empty
+  bundles; exact bare-react resolution fixes this. Build tests reject self-imports
+  and verify that ReactDOM/icon selections share all dependency loader identities.
+- Production JSX creates keyed elements/fragments and renders hook-using components
+  with the same React state through CJS and ESM. jsxDEV stays undefined, matching
+  the selected production React builds. No Babel dependency is added to the
+  baseline: it remains an independently prepared optional consumer library.
+- Four prototype bundle tests, five standalone package tests, all 64 runtime
+  integrations, package lint and Node lint/typecheck pass. A real packed standalone
+  artifact runs in workerd with all prior probes plus Babel TSX compilation,
+  virtual compiled-module loading, ReactDOM rendering, source maps and recovery
+  after syntax errors. Combined optional payload: 21,158,502 JS bytes, 6,548,462
+  compressed bytes, five WASM modules. Standalone branch was rebased on latest main.
+  No npm publication or deployed-worker acceptance is claimed.

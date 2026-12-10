@@ -13,7 +13,8 @@ const require = createRequire(import.meta.url);
 const icons = JSON.parse(await readFile(resolve(require.resolve('react-icons'), '..', 'package.json'), 'utf8'));
 const pdfWorker = 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 const entries = { 'react-dom/server': 'react-dom/server.edge', 'pdfjs-dist': 'pdfjs-dist/legacy/build/pdf.mjs' };
-const libraries = ['pdf-lib', 'jszip', 'docx', 'pptxgenjs', 'react', 'react-dom/server', 'pdfjs-dist', pdfWorker,
+const jsx = ['react/jsx-runtime', 'react/jsx-dev-runtime'];
+const libraries = ['pdf-lib', 'jszip', 'docx', 'pptxgenjs', 'react', ...jsx, 'react-dom/server', 'pdfjs-dist', pdfWorker,
   ...Object.keys(icons.exports).filter(name => name !== './package.json').map(name => name === '.' ? 'react-icons' : `react-icons/${name.slice(2)}`)];
 const type = 'Readonly<Record<string, () => Promise<{ source: string; names: readonly string[] }>>>';
 for (const name of libraries) {
@@ -25,11 +26,12 @@ for (const name of libraries) {
     bundle: true, write: false, format: 'cjs', platform: 'browser',
     target: 'es2022', minify: true, legalComments: 'external', metafile: true,
     conditions: ['edge-light'], define: { 'process.env.NODE_ENV': '"production"', 'import.meta.url': JSON.stringify('file:///virtual/node_modules/' + entry) },
-    external: ['node:*', ...(name === 'react' ? [] : ['react']), ...(name === pdfWorker ? [] : [pdfWorker])],
+    external: ['node:*', ...(name === pdfWorker ? [] : [pdfWorker])],
     supported: { 'dynamic-import': false },
     plugins: [{
       name: 'portable-library-links',
       setup(build) {
+        if (name !== 'react') build.onResolve({ filter: /^react$/ }, () => ({ path: 'react', external: true }));
         if (name.startsWith('react-icons')) build.onResolve({ filter: /lib/ }, args => {
           if (args.path === '../lib' || args.path === './lib/index.js') return { path: 'react-icons/lib', external: true };
         });
@@ -49,7 +51,7 @@ for (const name of libraries) {
     ? Object.values((await build({ entryPoints: [require.resolve(entry)], bundle: false, write: false, format: 'esm', metafile: true, outfile: 'module.js' })).metafile.outputs)[0].exports
     : Object.keys(require(entry));
   await writeFile(new URL(`sources/${filename}.js`, directory), `export const names = ${JSON.stringify(names)};\nexport const source = ${JSON.stringify(source.text)};\n`);
-  const dependencies = name.startsWith('react-icons') ? ['react', ...(name === 'react-icons/lib' ? [] : ['react-icons/lib'])]
+  const dependencies = name === 'react' ? jsx : name.startsWith('react-icons') ? ['react', ...(name === 'react-icons/lib' ? [] : ['react-icons/lib'])]
     : name === 'react-dom/server' ? ['react'] : name === 'pdfjs-dist' ? [pdfWorker] : [];
   const imports = dependencies.map((dependency, index) => `import dependency${index} from './${dependency.split('/').join('-')}.js';`).join('\n');
   await writeFile(new URL(filename + '.js', directory), `${imports}\nexport default {${dependencies.map((_, index) => `...dependency${index},`).join('')} ${JSON.stringify(name)}: () => import('./sources/${filename}.js')};\n`);

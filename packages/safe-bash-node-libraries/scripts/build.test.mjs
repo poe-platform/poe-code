@@ -34,3 +34,15 @@ test('one icon catalog excludes other catalogs and PDF payloads', async () => {
   assert.ok(included.some(name => name.endsWith('/sources/react.js')));
   assert.ok(!included.some(name => name.includes('/sources/react-icons-gi.') || name.includes('/sources/pdf-lib.')));
 });
+
+test('React selections include shared standard JSX runtime loaders', async () => {
+  for (const name of ['react/jsx-runtime', 'react/jsx-dev-runtime']) {
+    assert.equal(typeof react[name], 'function', name);
+    for (const selection of [reactDom, reactIcons, fa]) assert.equal(selection[name], react[name]);
+    const payload = await react[name]();
+    const bundled = await build({ stdin: { contents: payload.source }, bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', metafile: true });
+    for (const output of Object.values(bundled.metafile.outputs)) for (const dependency of output.imports) assert.notEqual(dependency.path, name, 'A package must not import its own loader');
+    assert.ok(payload.names.includes('Fragment'));
+    assert.ok(payload.names.includes(name.endsWith('jsx-dev-runtime') ? 'jsxDEV' : 'jsx'));
+  }
+});

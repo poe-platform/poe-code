@@ -64,3 +64,8 @@ cancellation and asynchronous Suspense content. PptxGenJS supports editable char
 with embedded XLSX data. Its Node SVG embedding uses a placeholder PNG preview;
 convert icons with the shell's `rsvg-convert` command when a real PNG is needed. All libraries remain subject to the Node
 command's configured memory, source, file, output, operation and time limits.
+
+React selections also include `react/jsx-runtime` and `react/jsx-dev-runtime`,
+so compiled JSX can use ordinary imports and share the same React instance.
+These are production React builds; `jsxDEV` is undefined, matching React's
+production package. Use production JSX compilation.

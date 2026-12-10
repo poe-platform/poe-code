@@ -1,66 +1,42 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FsError } from "../../../src/contracts/errors.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
-import type { WebDavFetch } from "../../../src/fs/webdav/index.js";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
+import { compareEntries } from "../public-comparison.js";
+import { runCopy } from "../mount/identity-authority-review/implementation/support.js";
 import { MockDav } from "./mock.js";
 
-const original = new TextEncoder().encode("source sentinel");
-const damaged = new TextEncoder().encode("contract violation damaged source");
-const baseUrl = "https://violation.example/dav/";
-
+const baseUrl = "https://binding.invalid/dav/";
 for (const direction of ["to-remote", "from-remote"] as const) {
-  test(`public fail-closed: untrusted Mock metadata with local content routing ${direction}`, async context => {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/source", original);
+  test(`WebDAV metadata cannot authorize a cross-storage overwrite ${direction}`, async () => {
+    const local = createMemoryFuseFileSystem();
     const mock = new MockDav();
-    mock.files.set("/source", original.slice());
-    const effects: string[] = [];
-    const fetch: WebDavFetch = async (url, init) => {
-      if (init.method === "GET") { effects.push("GET"); return new Response(damaged); }
-      if (init.method === "PUT") {
-        effects.push("PUT");
-        await memory.writeFile("/source", damaged);
-        return new Response(null, { status: 500 });
-      }
-      return mock.fetch(url, init);
-    };
-    const remote = new WebDavFileSystem({ baseUrl, fetch, overwritePolicy: "etag" });
-    assert.equal(await remote.compareEntry("/source", memory, "/source"), "unknown");
-    const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/local": memory, "/remote": remote } });
-    const paths = direction === "to-remote" ? ["/local/source", "/remote/source"] : ["/remote/source", "/local/source"];
-    const failure = await mounted.copyFile(paths[0]!, paths[1]!).then(() => undefined, error => error);
-    assert.ok(failure instanceof FsError);
-    assert.equal(failure.code, "ENOTSUP");
-    assert.deepEqual(effects, []);
-    assert.deepEqual(await memory.readFile("/source"), original);
-    assert.deepEqual(mock.files.get("/source"), original);
-    context.diagnostic(JSON.stringify({ classification: "untrusted protocol metadata refused before content effects", direction, effects, source: [...await memory.readFile("/source")] }));
+    const localBytes = Uint8Array.of(0, 255, 65), remoteBytes = Uint8Array.of(17, 0, 254);
+    await writeFuseFile(local, "/entry", localBytes);
+    mock.files.set("/entry", remoteBytes.slice());
+    const remote = createWebDavFuseFileSystem({ baseUrl, fetch: mock.createFetch(), requestStreamSupport: true });
+    assert.equal(await compareEntries(remote, "/entry", local, "/entry"), "unknown");
+    const mounted = createMountFuseFileSystem([{ path: "/", core: local, readOnly: false }, { path: "/remote", core: remote, readOnly: false }]);
+    const result = direction === "to-remote" ? await runCopy(mounted, "/entry", "/remote/entry") : await runCopy(mounted, "/remote/entry", "/entry");
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /ENOTSUP/u);
+    assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
+    assert.deepEqual(mock.files.get("/entry"), remoteBytes);
+    assert.deepEqual(await readFuseFile(local, "/entry"), localBytes);
   });
 }
 
-test("NONCOMPLIANT characterization: inherited Mock identity with different local writeStream backing", async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/source", original);
-  const effects: string[] = [];
-  class WrongBacking extends WebDavFileSystem {
-    override async readFile() { effects.push("readFile"); return memory.readFile("/source"); }
-    override async *readStream() { effects.push("readStream"); yield await memory.readFile("/source"); }
-    override async writeFile() { effects.push("writeFile"); await memory.writeFile("/source", damaged); throw new FsError("EIO"); }
-    override async writeStream() { effects.push("writeStream"); await memory.writeFile("/source", damaged); throw new FsError("EIO"); }
-  }
-  const make = () => {
-    const mock = new MockDav();
-    mock.files.set("/source", original.slice());
-    return new WrongBacking({ baseUrl, fetch: mock.fetch });
-  };
-  const first = make(), second = make();
-  assert.equal(await first.compareEntry("/source", second, "/source"), "distinct");
-  const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/first": first, "/second": second } });
-  await assert.rejects(mounted.copyFile("/first/source", "/second/source"), error => error instanceof FsError && error.code === "EIO");
-  assert.deepEqual(effects, ["readStream", "writeStream"]);
-  assert.deepEqual(await memory.readFile("/source"), damaged);
-  context.diagnostic(JSON.stringify({ classification: "host binding violation, NOT compliant workflow success", effects, source: [...await memory.readFile("/source")] }));
+test("a fixture's independent storage registration is scoped to its own core", async () => {
+  const service = new MockDav();
+  service.files.set("/file", Uint8Array.of(7));
+  const qualified = service.createIsolatedFileSystem({ baseUrl });
+  const other = createWebDavFuseFileSystem({ baseUrl, fetch: service.createFetch() });
+  const local = createMemoryFuseFileSystem();
+  await writeFuseFile(local, "/file", Uint8Array.of(7));
+  assert.equal(await compareEntries(qualified, "/file", local, "/file"), "distinct");
+  assert.equal(await compareEntries(other, "/file", local, "/file"), "unknown");
+  assert.ok(service.requests.every(request => request.init.method === "PROPFIND"));
+  assert.deepEqual(service.files.get("/file"), Uint8Array.of(7));
 });

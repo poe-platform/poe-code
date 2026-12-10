@@ -1,5 +1,3 @@
-use crate::commands::{collect_operand, write_operand};
-use crate::vfs::fuse::FuseCreateFlag;
 use crate::ExecutionBudget;
 use super::{PandocBlock, XmlElement, XmlNode, parse_pandoc_html, serialize_xml_pretty, xml};
 use crate::{commands::codecs::zip_directory, vfs::fuse::FuseFileSystem};
@@ -335,6 +333,8 @@ pub(super) fn read(data: &[u8], limit: usize) -> Result<Vec<PandocBlock>, Error>
 
 #[cfg(test)]
 mod tests {
+    use crate::commands::{collect_operand, write_operand};
+    use crate::vfs::fuse::FuseCreateFlag;
     use super::super::{cmd_pandoc, write_zip_stored};
     use crate::vfs::MemoryVfs;
 

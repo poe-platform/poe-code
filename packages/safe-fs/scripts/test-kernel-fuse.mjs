@@ -52,6 +52,7 @@ const listeners = signals.map(signal => [signal, () => interrupted(signal)]);
 for (const [signal, listener] of listeners) process.on(signal, listener);
 try {
   child = spawn(process.execPath, ["--expose-gc", "--import", "tsx", "--test",
+    resolve(root, "packages/safe-fs/tests/integration/kernel-fuse-library.test.mjs"),
     resolve(root, "packages/safe-fs/tests/integration/kernel-fuse.test.ts")], {
     cwd: root, env: { ...process.env, SAFE_FS_KERNEL_TEST_ROOT: directory },
     detached: true, stdio: "inherit",

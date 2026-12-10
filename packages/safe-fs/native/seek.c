@@ -1275,14 +1275,24 @@ __asm__(".symver pthread_join,pthread_join@" SAFE_FUSE_GLIBC_ABI);
 #endif
 
 #define SYMBOLS(X) \
+ X(fuse_version) \
  X(fuse_session_mount) X(fuse_session_fd) X(fuse_session_exited) \
  X(fuse_session_receive_buf) X(fuse_session_process_buf) X(fuse_opt_free_args) \
  X(fuse_session_exit) X(fuse_session_unmount) X(fuse_session_destroy) \
  X(fuse_req_userdata) X(fuse_req_interrupt_func) X(fuse_req_interrupted) \
  X(fuse_reply_err) X(fuse_reply_none) X(fuse_reply_entry) X(fuse_reply_attr) \
  X(fuse_reply_open) X(fuse_reply_buf) X(fuse_reply_readlink) X(fuse_add_direntry)
-/* Newer headers wrap fuse_session_new in a macro. Load its stable four-argument ABI. */
-static struct fuse_session *(*p_fuse_session_new)(struct fuse_args *, const struct fuse_lowlevel_ops *, size_t, void *);
+/* 3.17 restored struct layouts and changed the SONAME. Do not mix header ABIs
+ * or resolve the old compatibility constructor through an unversioned alias. */
+#if FUSE_MAJOR_VERSION != 3
+#error Kernel FUSE requires libfuse 3 headers
+#elif FUSE_MINOR_VERSION >= 17
+#define SAFE_FUSE_SONAME "libfuse3.so.4"
+static __typeof__(&fuse_session_new_versioned) p_fuse_session_new_versioned;
+#else
+#define SAFE_FUSE_SONAME "libfuse3.so.3"
+static __typeof__(&fuse_session_new) p_fuse_session_new;
+#endif
 #define DECLARE(name) static __typeof__(&name) p_##name;
 SYMBOLS(DECLARE)
 static pthread_mutex_t library_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1323,23 +1333,39 @@ struct Mount {
   int wake[2];
 };
 
-static bool load_library(void) {
+static const char *load_library(void) {
+  const char *error = NULL;
   pthread_mutex_lock(&library_lock);
   if (!library) {
-    library = dlopen("libfuse3.so.3", RTLD_NOW | RTLD_LOCAL);
+    library = dlopen(SAFE_FUSE_SONAME, RTLD_NOW | RTLD_LOCAL);
     if (library) {
-#define LOAD(name) do { p_##name = (__typeof__(p_##name))dlsym(library, #name); if (!p_##name) goto bad; } while (0);
-      LOAD(fuse_session_new)
+#define LOAD(name) do { \
+  p_##name = (__typeof__(p_##name))dlsym(library, #name); \
+  if (!p_##name) { error = "Unsupported " SAFE_FUSE_SONAME ": missing " #name; goto bad; } \
+} while (0);
       SYMBOLS(LOAD)
+      /* Even SONAME 3 had incompatible layouts between minor releases. */
+      if (p_fuse_version() != FUSE_VERSION) {
+        error = "libfuse3 runtime/header version mismatch; rebuild safe-fs with the installed libfuse3 development headers";
+        goto bad;
+      }
+#if FUSE_MINOR_VERSION >= 17
+      LOAD(fuse_session_new_versioned)
+#else
+      LOAD(fuse_session_new)
+#endif
+#undef LOAD
+    } else {
+      error = "Kernel FUSE requires " SAFE_FUSE_SONAME " matching its build headers; install that runtime or rebuild safe-fs with the installed libfuse3 development headers";
     }
   }
   pthread_mutex_unlock(&library_lock);
-  return library != NULL;
+  return error;
 bad:
   dlclose(library);
   library = NULL;
   pthread_mutex_unlock(&library_lock);
-  return false;
+  return error;
 }
 static void release_mount(Mount *m) {
   if (atomic_fetch_sub(&m->owners, 1) == 1) {
@@ -1693,7 +1719,8 @@ static napi_value mount_fs(napi_env env, napi_callback_info info) {
       napi_typeof(env, args[1], &type) != napi_ok || type != napi_function) {
     napi_throw_type_error(env, NULL, "Expected owned mount descriptor and callback"); return NULL;
   }
-  if (!load_library()) { close(descriptor); napi_throw_error(env, "ENOTSUP", "Mounting requires the libfuse3 runtime"); return NULL; }
+  const char *library_error = load_library();
+  if (library_error) { close(descriptor); napi_throw_error(env, "ENOTSUP", library_error); return NULL; }
   Mount *m = calloc(1, sizeof(*m));
   if (!m) { close(descriptor); napi_throw_error(env, "ENOMEM", "FUSE mount allocation failed"); return NULL; }
   m->wake[0] = -1; m->wake[1] = -1;
@@ -1704,7 +1731,14 @@ static napi_value mount_fs(napi_env env, napi_callback_info info) {
     .readlink = on_readlink, .opendir = on_opendir, .readdir = on_readdir, .releasedir = on_releasedir };
   char *argv[] = { "safe-fs", "-o", "ro,nosuid,nodev" };
   struct fuse_args fuse_args = FUSE_ARGS_INIT(3, argv);
+#if FUSE_MINOR_VERSION >= 17
+  struct libfuse_version version = {
+    .major = FUSE_MAJOR_VERSION, .minor = FUSE_MINOR_VERSION, .hotfix = FUSE_HOTFIX_VERSION
+  };
+  m->session = p_fuse_session_new_versioned(&fuse_args, &ops, sizeof(ops), &version, m);
+#else
   m->session = p_fuse_session_new(&fuse_args, &ops, sizeof(ops), m);
+#endif
   p_fuse_opt_free_args(&fuse_args);
   // The documented /dev/fd/N route owns the descriptor without retaining a
   // namespace pathname. Only the external owner unmounts its checked path.

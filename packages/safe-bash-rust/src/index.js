@@ -136,6 +136,7 @@ function streamHost(x) {
       }
     }, (id,p,n) => {
       const job = jobs.get(id);
+      fuseDriver(job.shell).context.enter(undefined);
       new Uint8Array(x.memory.buffer, job.sp, job.stack.length).set(job.stack);
       x.__stack_pointer.value = job.sp;
       job.stack = undefined;
@@ -453,6 +454,7 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
         return job.next.promise;
       }, (ptr, _len, reply) => {
         const job = jobs.get(ptr);
+        fuseDriver(shell).context.enter(undefined);
         new Uint8Array(x.memory.buffer,job.sp,job.stack.length).set(job.stack);
         x.__stack_pointer.value = job.sp;
         job.stack = undefined;
@@ -521,6 +523,7 @@ async function execAsyncStdin(shell, script, source, signal) {
   const code = shell._allocBytes(encoder.encode(script));
   host.jobs.set(id,job);
   try {
+    fuseDriver(shell).context.enter(undefined);
     await host.exec(id,code.ptr,code.len,host.slot);
     signal?.throwIfAborted();
     return shell._execResult();
@@ -730,6 +733,7 @@ class WasmShell {
     let i;
     try {
       i = this._allocBytes(stdin === undefined || typeof stdin === "string" ? encoder.encode(stdin) : stdin);
+      fuseDriver(this).context.enter(undefined);
       this.exports.safe_bash_exec(this.sessionId, s.ptr, s.len, i.ptr || (stdin === undefined ? 0 : s.ptr), i.len);
       return this._execResult();
     } catch (err) {
@@ -758,7 +762,9 @@ class WasmShell {
       const id = this.sessionId;
       this.sessionId = 0;
       const destroy = this.exports.safe_bash_destroy_session;
-      return fuseDriver(this).hasJspi ? WebAssembly.promising(destroy)(id) : destroy(id);
+      const driver = fuseDriver(this);
+      driver.context.enter(undefined);
+      return driver.hasJspi ? WebAssembly.promising(destroy)(id) : destroy(id);
     }
   }
 }
@@ -1046,6 +1052,7 @@ export class RustWasmBash extends WasmShell {
           input = shell._allocBytes(typeof stdinData === "string" ? encoder.encode(stdinData) : stdinData);
           // A null pointer means omitted stdin; an explicit empty slice can borrow the script address.
           const ptr = input.ptr || (options.stdin === undefined ? 0 : scriptBytes.ptr);
+          fuseDriver(shell).context.enter(undefined);
           await WebAssembly.promising(shell.exports.safe_bash_exec)(shell.sessionId,scriptBytes.ptr,scriptBytes.len,ptr,input.len);
           options.signal?.throwIfAborted();
           res = shell._execResult();

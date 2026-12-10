@@ -1,3 +1,4 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -13,11 +14,11 @@ test("Wasm graphics-state soft masks match independent renderer pixels", async (
   const bash = new RustWasmBash();
   try {
     for (const name of new Set(cases.map(row => row[0]))) {
-      await bash.fs.writeFile("/input.pdf", readFileSync(new URL(`${name}.pdf`, fixtures)));
+      await writeFuseFile(bash.fs, "/input.pdf", readFileSync(new URL(`${name}.pdf`, fixtures)));
       for (const command of ["pdftoppm", "pdftocairo"]) {
         const result = await bash.exec(`${command} -png -r 72 -singlefile /input.pdf /page`);
         assert.equal(result.exitCode, 0, result.stderr);
-        const bytes = await bash.fs.readFile("/page.png");
+        const bytes = await readFuseFile(bash.fs, "/page.png");
         const digest = createHash("sha256").update(bytes).digest("hex");
         assert.ok(hashes.has(`${name} ${command} ${digest}`), `native/Wasm PNG parity: ${name} ${command}`);
         const png = decodePng(bytes);
@@ -43,12 +44,12 @@ test("Wasm rejects malformed, cyclic and unsupported masks without replacing out
   const bash = new RustWasmBash();
   try {
     for (const [pdf, scale] of failures) {
-      await bash.fs.writeFile("/input.pdf", pdf);
+      await writeFuseFile(bash.fs, "/input.pdf", pdf);
       for (const command of ["pdftoppm", "pdftocairo"]) {
-        await bash.fs.writeFile("/page.png", Buffer.from("existing"));
+        await writeFuseFile(bash.fs, "/page.png", Buffer.from("existing"));
         const result = await bash.exec(`${command} -png -scale-to ${scale} -singlefile /input.pdf /page`);
         assert.notEqual(result.exitCode, 0, `${command} scale ${scale}`);
-        assert.equal(Buffer.from(await bash.fs.readFile("/page.png")).toString(), "existing");
+        assert.equal(Buffer.from(await readFuseFile(bash.fs, "/page.png")).toString(), "existing");
       }
     }
   } finally { await bash.dispose(); }

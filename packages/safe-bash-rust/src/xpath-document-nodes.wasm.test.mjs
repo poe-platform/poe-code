@@ -1,7 +1,9 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { RustWasmBash } from "./index.js";
-import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
 for (const runtime of ["TypeScript", "Rust"]) for (const input of ["stdin", "file"]) {
   for (const [xml, query, expected] of [
@@ -21,15 +23,15 @@ for (const runtime of ["TypeScript", "Rust"]) for (const input of ["stdin", "fil
     ["<!--a--><?b c?><r/><!--d--><?e f?>", "/r/preceding-sibling::node()[1]", "<?b c?>\n"],
     ["<!--a--><?b c?><r/><!--d--><?e f?>", "/r/following-sibling::node()[1]", "<!--d-->\n"],
   ]) test(`${runtime} ${input} document nodes: ${xml} ${query}`, { skip: runtime === "Rust" && !WebAssembly.Suspending }, async () => {
-    const fs = createMemoryFileSystem();
-    const shell = runtime === "Rust" ? new RustWasmBash({ fs, forceNative: true }) : new Shell({ fs: fs.fuse }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = runtime === "Rust" ? new RustWasmBash({ fs, forceNative: true }) : new Shell({ fs: fs }).use(agentCommands());
     try {
-      await fs.writeFile("/document.xml", new TextEncoder().encode(xml));
+      await writeFuseFile(fs, "/document.xml", new TextEncoder().encode(xml));
       const result = await shell.exec(`xmllint --xpath '${query}' ${input === "stdin" ? "-" : "/document.xml"}`, { stdin: xml });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, expected);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/document.xml")), xml);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/document.xml")), xml);
       if (runtime === "Rust") assert.equal(shell._companion, null);
     } finally { await shell.dispose(); }
   });

@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -30,6 +31,6 @@ for (const [name, {pdf}] of Object.entries(cases)) test(`qpdf stream recovery pr
       [0, "", Buffer.from(rewritten.stream, "base64")]);
     assert.equal((await bash.exec(`qpdf out.pdf --show-object=${stream}`)).stdout, rewritten.dictionary);
     assert.equal(written.exitCode, reports["--stream-data=uncompress out.pdf"].status);
-    assert.deepEqual(await bash.fs.readFile("/in.pdf"), new Uint8Array(bytes));
+    assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await bash.dispose();}
 });

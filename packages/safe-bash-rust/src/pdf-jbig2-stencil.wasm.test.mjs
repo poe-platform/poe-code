@@ -1,9 +1,11 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 import {PdfDocument, decodePng, cosArray, cosDict, cosName, cosNumber, cosStream} from "@poe-code/pdf-ast";
 import {Jbig2Image} from "../../pdf-ast/src/vendor/pdfjs-image-decoders.mjs";
-import {Shell, agentCommands, createMemoryFileSystem} from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import {RustWasmBash} from "./index.js";
 
 const fixture = name => new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
@@ -34,32 +36,32 @@ function document(data, globals, raw, inverted, chained, width = 64, height = 32
 
 for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
   test(`${runtime} JBIG2 raster and decoded extraction: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
-    const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory.fuse}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
+    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
-      await fs.mkdir("/scratch", {recursive: true});
+      await mkdirFusePath(fs, "/scratch", {recursive: true});
       const chunks = [entry.globals, entry.data].filter(Boolean).map(data => ({data, start: 0, end: data.length}));
       const black = new Jbig2Image().parseChunks(chunks);
       assert.ok(black.some(value => value !== 0), "fixture contains ink");
       const raw = Uint8Array.from(black, value => value ^ 255);
       for (const inverted of [false, true]) for (const chained of [false, true]) {
-        await fs.writeFile("/in.pdf", document(entry.data, entry.globals, false, inverted, chained, entry.width, entry.height, entry.stencil));
-        await fs.writeFile("/raw.pdf", document(raw, undefined, true, inverted, false, entry.width, entry.height, entry.stencil));
+        await writeFuseFile(fs, "/in.pdf", document(entry.data, entry.globals, false, inverted, chained, entry.width, entry.height, entry.stencil));
+        await writeFuseFile(fs, "/raw.pdf", document(raw, undefined, true, inverted, false, entry.width, entry.height, entry.stencil));
         for (const command of ["pdftoppm -png -singlefile -r 72", "pdftocairo -png -singlefile -r 72", "pdfimages -png", "pdfimages"]) {
           for (const input of ["in", "raw"]) {
             const result = await shell.exec(`TMPDIR=/scratch ${command} /${input}.pdf /${input}`);
             assert.equal(result.exitCode, 0, result.stderr);
           }
           const suffix = command === "pdfimages" ? "-000.pbm" : command.startsWith("pdfimages") ? "-000.png" : ".png";
-          const actual = await fs.readFile(`/in${suffix}`), expected = await fs.readFile(`/raw${suffix}`);
+          const actual = await readFuseFile(fs, `/in${suffix}`), expected = await readFuseFile(fs, `/raw${suffix}`);
           assert.deepEqual(suffix.endsWith("png") ? decodePng(actual) : actual, suffix.endsWith("png") ? decodePng(expected) : expected, `${command}, inverted=${inverted}, chained=${chained}`);
         }
       }
       const native = await shell.exec("TMPDIR=/scratch pdfimages -jbig2 /in.pdf /native");
       assert.equal(native.exitCode, 0, native.stderr);
-      assert.deepEqual(await fs.readFile("/native-000.jb2e"), entry.data);
-      if (entry.globals) assert.deepEqual(await fs.readFile("/native-000.jb2g"), entry.globals);
+      assert.deepEqual(await readFuseFile(fs, "/native-000.jb2e"), entry.data);
+      if (entry.globals) assert.deepEqual(await readFuseFile(fs, "/native-000.jb2g"), entry.globals);
       if (runtime === "Rust") {assert.equal(shell.forceNative, true); assert.equal(shell._companion, null);}
     } finally {await shell.dispose();}
   });

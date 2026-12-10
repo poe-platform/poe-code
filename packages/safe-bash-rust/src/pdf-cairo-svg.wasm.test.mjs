@@ -1,6 +1,8 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import {
   PdfDocument,
   cosArray,
@@ -46,21 +48,21 @@ function document(rotation = 0, cropped = false) {
   return doc.save();
 }
 async function output(runtime, input, flags = "") {
-  const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
+  const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
   const shell = memory
-    ? new Shell({ fs: memory.fuse }).use(agentCommands())
+    ? new Shell({ fs: memory }).use(agentCommands())
     : new RustWasmBash({ cwd: "/", forceNative: true });
   const fs = memory ?? shell.fs;
   try {
-    await fs.mkdir("/scratch", { recursive: true });
-    await fs.writeFile("/in.pdf", input);
+    await mkdirFusePath(fs, "/scratch", { recursive: true });
+    await writeFuseFile(fs, "/in.pdf", input);
     const result = await shell.exec(
       `TMPDIR=/scratch pdftocairo -svg -f 2 -l 2 ${flags} /in.pdf /out.svg`
     );
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     if (runtime === "Rust") assert.equal(shell._companion, null);
-    return await fs.readFile("/out.svg");
+    return await readFuseFile(fs, "/out.svg");
   } finally {
     await shell.dispose();
   }
@@ -106,27 +108,27 @@ for (const runtime of ["TypeScript", "Rust"]) {
     `${runtime} Cairo SVG reports write failures and preserves existing output on resource limits`,
     { skip: !WebAssembly.Suspending },
     async () => {
-      const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
+      const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
       const shell = memory
-        ? new Shell({ fs: memory.fuse }).use(agentCommands())
+        ? new Shell({ fs: memory }).use(agentCommands())
         : new RustWasmBash({ cwd: "/", forceNative: true });
       const fs = memory ?? shell.fs;
       try {
-        await fs.mkdir("/scratch", { recursive: true });
-        await fs.writeFile("/in.pdf", document());
+        await mkdirFusePath(fs, "/scratch", { recursive: true });
+        await writeFuseFile(fs, "/in.pdf", document());
         const missing = await shell.exec(
           "TMPDIR=/scratch pdftocairo -svg -f 2 /in.pdf /missing/out.svg"
         );
         assert.notEqual(missing.exitCode, 0);
         assert.notEqual(missing.stderr, "");
-        await fs.writeFile("/out.svg", new TextEncoder().encode("keep"));
+        await writeFuseFile(fs, "/out.svg", new TextEncoder().encode("keep"));
         await assert.rejects(
           shell.exec("TMPDIR=/scratch pdftocairo -svg -f 2 /in.pdf /out.svg", {
             limits: { maxOutputBytes: 1 }
           }),
           { name: "ShellLimitError" }
         );
-        assert.equal(new TextDecoder().decode(await fs.readFile("/out.svg")), "keep");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.svg")), "keep");
         if (runtime === "Rust") assert.equal(shell._companion, null);
       } finally {
         await shell.dispose();
@@ -311,14 +313,14 @@ for (const runtime of ["TypeScript", "Rust"]) {
     `${runtime} Cairo SVG obeys file names, page filters and streams`,
     { skip: !WebAssembly.Suspending },
     async () => {
-      const memory = runtime === "TypeScript" ? createMemoryFileSystem() : undefined;
+      const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
       const shell = memory
-        ? new Shell({ fs: memory.fuse }).use(agentCommands())
+        ? new Shell({ fs: memory }).use(agentCommands())
         : new RustWasmBash({ cwd: "/", forceNative: true });
       const fs = memory ?? shell.fs;
       try {
-        await fs.mkdir("/scratch", { recursive: true });
-        await fs.writeFile("/in.pdf", document());
+        await mkdirFusePath(fs, "/scratch", { recursive: true });
+        await writeFuseFile(fs, "/in.pdf", document());
         for (const [command, path, width] of [
           ["pdftocairo -svg /in.pdf", "/in.svg", 80],
           ["pdftocairo -svg -f 2 /in.pdf /custom", "/custom.svg", 200],
@@ -329,20 +331,20 @@ for (const runtime of ["TypeScript", "Rust"]) {
         ]) {
           const result = await shell.exec(`export TMPDIR=/scratch; ${command}`);
           assert.equal(result.exitCode, 0, result.stderr);
-          const text = path ? new TextDecoder().decode(await fs.readFile(path)) : result.stdout;
+          const text = path ? new TextDecoder().decode(await readFuseFile(fs, path)) : result.stdout;
           assert.match(text, new RegExp(`width="${width}pt"`));
           const parser = new SaxesParser();
           parser.write(text).close();
           if (path) assert.equal(result.stdout, "");
         }
-        await fs.writeFile("/out.svg", new TextEncoder().encode("keep"));
+        await writeFuseFile(fs, "/out.svg", new TextEncoder().encode("keep"));
         const empty = await shell.exec("TMPDIR=/scratch pdftocairo -svg -f 2 -o /in.pdf /out");
         assert.equal(empty.exitCode, 0);
         assert.equal(empty.stdout, "");
-        assert.equal(new TextDecoder().decode(await fs.readFile("/out.svg")), "keep");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.svg")), "keep");
         const invalid = await shell.exec("TMPDIR=/scratch pdftocairo -svg -f 3 /in.pdf /out");
         assert.equal(invalid.exitCode, 99);
-        assert.equal(new TextDecoder().decode(await fs.readFile("/out.svg")), "keep");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.svg")), "keep");
         if (runtime === "Rust") assert.equal(shell._companion, null);
       } finally {
         await shell.dispose();

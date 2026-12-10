@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -76,8 +77,8 @@ const cases = [
 ];
 for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
   test(`${runtime} nested arithmetic: ${entry.source}`, {skip: !WebAssembly.Suspending}, async () => {
-    const {Shell, createMemoryFileSystem, agentCommands} = await import("@poe-platform/safe-bash");
-    const shell = runtime === "TypeScript" ? new Shell({fs:createMemoryFileSystem().fuse}).use(agentCommands()) : new RustWasmBash({cwd:"/",forceNative:true});
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    const shell = runtime === "TypeScript" ? new Shell({fs:createMemoryFuseFileSystem()}).use(agentCommands()) : new RustWasmBash({cwd:"/",forceNative:true});
     try {
       const r = await shell.exec(entry.source);
       assert.deepEqual({stdout:r.stdout,stderr:r.stderr,exitCode:r.exitCode},{stdout:entry.stdout,stderr:entry.stderr,exitCode:entry.exitCode});

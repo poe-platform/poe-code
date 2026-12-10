@@ -1,10 +1,11 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
-import {Shell, agentCommands, createMemoryFileSystem} from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
 test("public yq shorthand Unicode diagnostics match Rust", async () => {
-  const ts = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+  const ts = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   const rust = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const mode of ["", "eval", "eval-all"]) {

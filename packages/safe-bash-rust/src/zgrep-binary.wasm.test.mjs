@@ -1,11 +1,12 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {gzipSync} from "node:zlib";
 import {RustWasmBash} from "./index.js";
-import {Shell, agentCommands, createMemoryFileSystem} from "@poe-platform/safe-bash";
+import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
 test("native zgrep binary filtering matches TypeScript batches", async () => {
-  const ts = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+  const ts = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   const rust = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     const inputs = [
@@ -47,8 +48,8 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} zgrep binary batc
   let shell;
   if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
   else {
-    const {Shell, agentCommands, createMemoryFileSystem} = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFileSystem().fuse}).use(agentCommands());
+    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
+    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
   }
   async function check(args, input, code, stdout = "", error = "", stdoutBytes) {
     const result = await shell.exec(`zgrep ${args}`, {stdin: input});

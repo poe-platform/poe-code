@@ -1,7 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import test from "node:test";
-import {Shell, agentCommands, createMemoryFileSystem} from "../../safe-bash/dist/index.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import {Shell, agentCommands} from "../../safe-bash/dist/index.js";
 import {createRustWasmBash} from "./index.js";
 
 const paragraphs = Array.from({length: 40}, (_, index) =>
@@ -31,8 +33,8 @@ function geometry(bytes) {
 for (const [from, source] of Object.entries(sources)) {
   test(`native and JavaScript Pandoc PDF defaults and metadata match for ${from}`, async () => {
     const native = await createRustWasmBash({forceNative: true, cwd: "/"});
-    const fs = createMemoryFileSystem();
-    const javascript = new Shell({fs: fs.fuse, cwd: "/"}).use(agentCommands()).createSession();
+    const fs = createMemoryFuseFileSystem();
+    const javascript = new Shell({fs, cwd: "/"}).use(agentCommands()).createSession();
     try {
       assert.equal(Boolean(native._companion), false);
       const original = [];
@@ -43,10 +45,10 @@ for (const [from, source] of Object.entries(sources)) {
       ]) {
         const outputs = [];
         for (const route of [{fs: native.fs, exec: command => native.exec(command)}, {fs, exec: command => javascript.exec(command)}]) {
-          await route.fs.writeFile("/input", new TextEncoder().encode(input));
+          await writeFuseFile(route.fs, "/input", new TextEncoder().encode(input));
           const result = await route.exec(`pandoc -f ${from} -t pdf ${flags} /input -o /output.pdf`);
           assert.equal(result.exitCode, 0, result.stderr);
-          outputs.push(await route.fs.readFile("/output.pdf"));
+          outputs.push(await readFuseFile(route.fs, "/output.pdf"));
         }
         const expected = geometry(outputs[1]);
         assert(expected.pages > 1, "fixture must exercise pagination");
@@ -63,6 +65,7 @@ for (const [from, source] of Object.entries(sources)) {
     } finally {
       await native.dispose();
       await javascript.dispose?.();
+      await fs.destroy();
     }
   });
 }

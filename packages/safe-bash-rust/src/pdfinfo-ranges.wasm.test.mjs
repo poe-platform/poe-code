@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
@@ -11,6 +12,6 @@ for (const fixture of fixtures) test(`pdfinfo page range handling matches JavaSc
     const result = await shell.exec("pdfinfo " + fixture.args.map(arg => "'" + arg.replaceAll("'", "'\"'\"'") + "'").join(" "));
     assert.deepEqual([result.exitCode, result.stderr, Buffer.from(result.stdoutBytes)],
       [fixture.status, fixture.stderr, Buffer.from(fixture.stdout, "base64")]);
-    assert.deepEqual(await shell.fs.readFile("/in.pdf"), new Uint8Array(bytes));
+    assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
   } finally {await shell.dispose();}
 });

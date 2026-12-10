@@ -5396,7 +5396,7 @@ fn cmd_tar(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             } else if let Some(target) = hard_target {
                 let mut ancestors = stamp.ancestors.clone();
                 ancestors.extend_from_slice(&target.ancestors);
-                let entry = run_fuse_future(fs.link(target.entry.ino, stamp.parent, &stamp.name, &FuseLinkOptions {
+                let entry = run_fuse_future(fs.link(target.entry.ino, stamp.parent, &stamp.name, &FuseLinkOptions { backup: None,
                     mutation: FuseMutationOptions { operation: FuseOptions { cancel: Some(&budget.cancel_token), ..Default::default() }, ancestors: &ancestors, ..Default::default() },
                     expected: FuseExpected::Absent,
                 }))?;
@@ -13175,7 +13175,7 @@ fn cmd_ssh_keygen(
             let published = run_fuse_future(fs.publish(publication.parent, &publication.name, Box::new(super::FuseBytesSource::new(&kept)), &FusePublicationOptions {
                 mutation: FuseMutationOptions { operation: operation.clone(), ancestors: &publication.ancestors, ..Default::default() },
                 expected: Some(expected), mode: Some(original.stat.metadata.mode & 0o777), max_bytes: Some(kept.len() as u64),
-                backup: Some(FusePublicationBackup {
+                backup: Some(FusePublicationBackup { rename: false,
                     mutation: FuseMutationOptions { operation, ancestors: &backup.ancestors, ..Default::default() },
                     parent: backup.parent, name: backup.name.clone(), expected: backup_expected,
                 }), ..Default::default()

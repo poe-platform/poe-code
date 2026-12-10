@@ -1435,6 +1435,9 @@ impl FuseFileSystem for MountFuse {
         options: &'a FusePublicationOptions<'a>,
     ) -> FuseFuture<'a, FuseEntry> {
         Box::pin(async move {
+            if options.preserve_identity && options.backup.as_ref().is_some_and(|b| b.rename) {
+                return Err("EINVAL: backup cannot preserve target identity".into());
+            }
             let (node, entries, ancestors, remove, backup, operation) = {
                 let mut state = self.live()?;
                 options.mutation.operation.check()?;
@@ -1472,7 +1475,7 @@ impl FuseFileSystem for MountFuse {
                 (node, entries, ancestors, remove, backup, operation)
             };
             let combined = crate::CancellationToken::linked(
-                [Some(&self.abort), options.mutation.operation.cancel]
+                [Some(&self.abort), options.mutation.operation.cancel, options.backup.as_ref().and_then(|b| b.mutation.operation.cancel)]
                     .into_iter()
                     .flatten(),
             );
@@ -1496,6 +1499,7 @@ impl FuseFileSystem for MountFuse {
                 remove: &remove,
                 backup: options.backup.as_ref().zip(backup.as_ref()).map(
                     |(original, (parent, entries, ancestors))| FusePublicationBackup {
+                    rename: original.rename,
                         mutation: FuseMutationOptions {
                             operation: original.mutation.operation.clone(),
                             entries,
@@ -2014,7 +2018,7 @@ impl FuseFileSystem for MountFuse {
         options: &'a FuseLinkOptions<'a>,
     ) -> FuseFuture<'a, FuseEntry> {
         Box::pin(async move {
-            let (node, source, entries, ancestors, operation) = {
+            let (node, source, entries, ancestors, backup, operation) = {
                 let mut state = self.live()?;
                 options.mutation.operation.check()?;
                 let node = self.mutation_parent(&state, parent, name)?;
@@ -2023,13 +2027,23 @@ impl FuseFileSystem for MountFuse {
                     return Err(error("EXDEV", "link spans mounts"));
                 }
                 let (entries, ancestors) = self.guards(&state, node.mount, &options.mutation)?;
+                let backup = if let Some(backup) = &options.backup {
+                    let destination = self.mutation_parent(&state, backup.parent, &backup.name)?;
+                    if node.mount != destination.mount { return Err(error("EXDEV", "link backup spans mounts")); }
+                    let (entries, ancestors) = self.guards(&state, node.mount, &backup.mutation)?;
+                    Some((destination.backing.unwrap(), entries, ancestors))
+                } else { None };
                 let mut pins = vec![parent, ino];
+                if let Some(backup) = &options.backup {
+                    pins.push(backup.parent);
+                    Self::mutation_pins(&mut pins, &backup.mutation);
+                }
                 Self::mutation_pins(&mut pins, &options.mutation);
                 let operation = self.operation(&mut state, pins, None)?;
-                (node, source, entries, ancestors, operation)
+                (node, source, entries, ancestors, backup, operation)
             };
             let combined = crate::CancellationToken::linked(
-                [Some(&self.abort), options.mutation.operation.cancel]
+                [Some(&self.abort), options.mutation.operation.cancel, options.backup.as_ref().and_then(|b| b.mutation.operation.cancel)]
                     .into_iter()
                     .flatten(),
             );
@@ -2054,6 +2068,10 @@ impl FuseFileSystem for MountFuse {
                                 observations: options.mutation.observations,
                             },
                             expected: options.expected.clone(),
+                            backup: options.backup.as_ref().zip(backup.as_ref()).map(|(original, (parent, entries, ancestors))| FusePublicationBackup {
+                                rename: original.rename, parent: *parent, name: original.name.clone(), expected: original.expected.clone(),
+                                mutation: FuseMutationOptions { operation: original.mutation.operation.clone(), entries, ancestors, observations: original.mutation.observations },
+                            }),
                         },
                     ),
                 )

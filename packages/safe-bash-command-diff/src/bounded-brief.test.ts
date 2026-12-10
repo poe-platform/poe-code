@@ -1,21 +1,22 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseInode } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { type FuseFileSystem, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { Budget } from "safe-bash-diff-engine/shared";
 import { compareBrief } from "./brief.js";
 import { createDiffCommand } from "./index.js";
 
 for (const different of [false, true]) test(`brief comparison streams generated operands, different=${different}`, async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new Uint8Array());
-  await fs.writeFile("/right", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new Uint8Array());
+  await writeFuseFile(fs, "/right", new Uint8Array());
   const size = 8 * 1024 * 1024 + 3;
   let closed = 0, reads = 0, total = 0;
   // Reused producer storage: no payload-sized fixture or RAM spool.
   const slab = new Uint8Array(65536);
-  const core = fs.fuse!;
+  const core = fs;
   const names = new Map<FuseInode, string>();
   const view: FuseFileSystem = {
     ...core,
@@ -59,11 +60,11 @@ for (const [left, right] of [
   [[255, 0, 10], [255, 0, 10]], [[255, 0, 10], [254, 0, 10]],
   [[65, 66, 67, 68, 10], [65, 66, 67, 68, 10]],
 ] as const) test(`brief comparison handles independently short reads: ${left} / ${right}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new Uint8Array(left));
-  await fs.writeFile("/right", new Uint8Array(right));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new Uint8Array(left));
+  await writeFuseFile(fs, "/right", new Uint8Array(right));
   let closed = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const names = new Map<FuseInode, string>();
   const view: FuseFileSystem = {
     ...core,
@@ -96,12 +97,12 @@ for (const [name, args, left, right, limits, status] of [
   ["equal unforced skips line quota", [], "a\nb", "a\nb", { maxLines: 1 }, 0],
   ["equal forced skips line quota", ["-a"], "a\nb", "a\nb", { maxLines: 1 }, 0],
 ] as const) test(`brief preserves ${name}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new TextEncoder().encode(left));
-  await fs.writeFile("/right", new TextEncoder().encode(right));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new TextEncoder().encode(left));
+  await writeFuseFile(fs, "/right", new TextEncoder().encode(right));
   let output = "", error = "";
   const result = await createDiffCommand(limits).execute({
-    command: "diff", args: ["-q", ...args, "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "diff", args: ["-q", ...args, "/left", "/right"], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
@@ -126,7 +127,7 @@ for (const fail of [false, true]) test(`comparison bounds outstanding blocks and
     } finally { closed++; }
   });
   const budget = new Budget({
-    command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
   }, {});

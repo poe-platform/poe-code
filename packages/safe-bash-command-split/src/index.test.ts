@@ -1,6 +1,7 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSplitCommand } from "./index.js";
 import { parseArguments, settings } from "./options.js";
@@ -11,7 +12,7 @@ test("split preserves large input chunks by default and honors explicit chunk li
  for (const maximum of [undefined, Infinity, 1024]) {
   const signal = new AbortController().signal;
   const context = {
-   command: "split", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+   command: "split", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
    stdin: toByteSource(bytes), stdout: { async write() {} }, stderr: { async write() {} }, signal,
   };
   const limits = settings(maximum === undefined ? {} : { limits: { maxChunkBytes: maximum } });
@@ -29,7 +30,7 @@ test("split help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createSplitCommand().execute({
   command: "split", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -39,24 +40,24 @@ test("split help works through the standalone portable factory", async () => {
 });
 
 test("split uses finite filesystem reads with unlimited default chunks", async t => {
- const fs = createMemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  const bytes = new Uint8Array(65_537).fill(97);
- await fs.writeFile("/input", bytes);
- const read = fs.fuse!.read;
+ await writeFuseFile(fs, "/input", bytes);
+ const read = fs.read;
  const sizes: number[] = [];
- t.mock.method(fs.fuse!, "read", (...args: Parameters<typeof read>) => {
+ t.mock.method(fs, "read", (...args: Parameters<typeof read>) => {
   sizes.push(args[3]);
   return read(...args);
  });
  const values = createCommandArguments(["-b", String(bytes.length), "/input", "/part"]);
  const result = await createSplitCommand().execute({
-  command: "split", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+  command: "split", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
   stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
   signal: new AbortController().signal,
  });
  assert.equal(result.exitCode, 0);
  assert.deepEqual(sizes, [64 * 1024, 64 * 1024, 64 * 1024]);
- assert.deepEqual(await fs.readFile("/partaa"), bytes);
+ assert.deepEqual(await readFuseFile(fs, "/partaa"), bytes);
 });
 
 for (const [option, start] of [["numeric", "99"], ["hex", "ff"]]) {
@@ -77,17 +78,17 @@ for (const [option, start] of [["numeric", "99"], ["hex", "ff"]]) {
 
 test("split matches GNU 9.12 exhaustion at the numeric suffix boundary", async () => {
  const values = createCommandArguments(["-n", "2", "--numeric-suffixes=99", "-", "/out_"]);
- const fs = createMemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  let stderr = "";
  const result = await createSplitCommand().execute({
   command: "split", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: fs.fuse!, stdin: toByteSource("abcd"),
+  fs: fs, stdin: toByteSource("abcd"),
   stdout: { async write() {} },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
  });
  assert.equal(result.exitCode, 1);
  assert.ok(stderr.includes("output file suffixes exhausted"));
- assert.equal(new TextDecoder().decode(await fs.readFile("/out_99")), "ab");
- await assert.rejects(fs.readFile("/out_100"));
+ assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out_99")), "ab");
+ await assert.rejects(readFuseFile(fs, "/out_100"));
 });

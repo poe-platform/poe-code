@@ -1,15 +1,16 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { TextStore } from "./stored-text.js";
 
-async function fixture(run: (text: TextStore, fs: MemoryFileSystem) => Promise<void>) {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal }, 2);
+async function fixture(run: (text: TextStore, fs: FuseFileSystem) => Promise<void>) {
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal: new AbortController().signal }, 2);
   try { await run(new TextStore(storage), fs); }
   finally { await storage.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 }
 async function collect(text: TextStore, root: number): Promise<string> {
   let output = "";
@@ -46,7 +47,7 @@ test("repeated concatenation stays balanced and shares large operands", () => fi
 
 test("spilled output uses bounded retained I/O and awaits its sink", () => fixture(async (text, fs) => {
   let opened = 0, maximumRead = 0, maximumWrite = 0, closed = 0;
-  const core = fs.fuse!, create = core.createAnonymous!.bind(core), read = core.read.bind(core), write = core.write!.bind(core), releaseHandle = core.release.bind(core);
+  const core = fs, create = core.createAnonymous!.bind(core), read = core.read.bind(core), write = core.write!.bind(core), releaseHandle = core.release.bind(core);
   core.createAnonymous = async (...args) => { opened++; return create(...args); };
   core.read = async (...args) => { maximumRead = Math.max(maximumRead, args[3]); return read(...args); };
   core.write = async (...args) => { maximumWrite = Math.max(maximumWrite, args[3].length); return write(...args); };
@@ -105,8 +106,8 @@ test("stored scalar offsets distinguish UTF-16 width across rope leaves", () => 
 }));
 
 test("incremental text construction writes linear rope metadata", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal }, 2);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal: new AbortController().signal }, 2);
   let records = 0;
   const text = new TextStore({
     read: storage.read.bind(storage),
@@ -140,8 +141,8 @@ test("builder snapshots stay immutable across mixed rope and Unicode appends", (
 }));
 
 test("repeated short text reuses backed records without repeated metadata I/O", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal }, 2);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal: new AbortController().signal }, 2);
   let reads = 0, appends = 0, checkpoints = 0;
   const text = new TextStore({
     async append(bytes) { appends++; return storage.append(bytes); },
@@ -169,8 +170,8 @@ test("short-text cache evicts old entries and never interns large payloads", () 
 }));
 
 test("metadata eviction reloads immutable records and cached text preserves cancellation", async () => {
-  const fs = new MemoryFileSystem();
-  const storage = new PagedStorage({ fs: fs.fuse!, cwd: "/", env: {}, signal: new AbortController().signal }, 2);
+  const fs = createMemoryFuseFileSystem();
+  const storage = new PagedStorage({ fs: fs, cwd: "/", env: {}, signal: new AbortController().signal }, 2);
   let reads = 0;
   const controller = new AbortController();
   const text = new TextStore({

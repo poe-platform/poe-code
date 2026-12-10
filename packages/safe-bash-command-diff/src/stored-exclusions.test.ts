@@ -1,3 +1,4 @@
+import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,7 +10,7 @@ import { filesystem, run } from "./helpers.test-support.js";
 
 test("diff stages exclusion files without whole-file reads or a compiled-pattern list", async t => {
   const fs = await filesystem({ "left/skip-one": "old\n", "right/skip-one": "new\n", "left/keep": "old\n", "right/keep": "new\n" });
-  await fs.writeStream("/work/patterns", { async *[Symbol.asyncIterator]() {
+  await writeFuseFile(fs, "/work/patterns", { async *[Symbol.asyncIterator]() {
     const encoder = new TextEncoder(), block = new Uint8Array(16384).fill(122);
     for (let index = 0; index < 128; index++) yield encoder.encode(`unused-${index}\n`);
     yield block; yield encoder.encode("\nskip*\n"); block.fill(0);
@@ -19,7 +20,7 @@ test("diff stages exclusion files without whole-file reads or a compiled-pattern
     assert.notEqual(args[0], "/work/patterns", "read an entire exclusion file");
     return read.apply(this, args);
   });
-  const result = await run("diff", ["-rq", "-X", "patterns", "left", "right"], { fs: fs.fuse! });
+  const result = await run("diff", ["-rq", "-X", "patterns", "left", "right"], { fs: fs });
   assert.equal(result.exitCode, 1, result.stderr);
   assert.equal(result.stdout, "Files left/keep and right/keep differ\n");
 });
@@ -27,11 +28,11 @@ test("diff stages exclusion files without whole-file reads or a compiled-pattern
 for (const failure of ["none", "write", "cancel"]) test(`stored exclusions spill and clean up: ${failure}`, async t => {
   const fs = await filesystem({ patterns: `${"z".repeat(8192)}\n[[:upper:]]*\n` });
   const controller = new AbortController(), reason = new Error("exclusion storage stopped");
-  const context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "diff", args: [], signal: controller.signal,
+  const context: CommandContext = { fs: fs, cwd: "/work", env: {}, command: "diff", args: [], signal: controller.signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const exclusions = new StoredExclusions(new Budget(context, {}));
   let opened = 0, closed = 0, writes = 0;
-  const core = fs.fuse!, anonymous = new Set<FuseFileHandle>();
+  const core = fs, anonymous = new Set<FuseFileHandle>();
   const create = core.createAnonymous!, write = core.write!, release = core.release;
   core.createAnonymous = async (...args: Parameters<typeof create>) => {
     const entry = await create(...args); opened++; anonymous.add(entry.fh); return entry;
@@ -57,7 +58,7 @@ for (const failure of ["none", "write", "cancel"]) test(`stored exclusions spill
     }
   } finally { await exclusions.close(); }
   assert.ok(writes > 0); assert.equal(opened, closed);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["patterns"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["patterns"]);
 });
 
 for (const [pattern, name, matches] of [
@@ -65,7 +66,7 @@ for (const [pattern, name, matches] of [
   ["\\y*", "word", true], ["\\<a\\>", "a", true], ["foo\\", "foo$tail", true],
   ["[!a-c]x", "dx", true], ["[!a-c]x", "ax", false],
 ] as const) test(`stored exclusion preserves byte escape semantics: ${pattern}`, async () => {
-  const fs = await filesystem(), context: CommandContext = { fs: fs.fuse!, cwd: "/work", env: {}, command: "diff", args: [], signal: new AbortController().signal,
+  const fs = await filesystem(), context: CommandContext = { fs: fs, cwd: "/work", env: {}, command: "diff", args: [], signal: new AbortController().signal,
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const exclusions = new StoredExclusions(new Budget(context, {}));
   try {

@@ -1,7 +1,8 @@
+import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { type FuseFileSystem, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { Budget } from "safe-bash-diff-engine/shared";
 import { createDiffCommand } from "./index.js";
@@ -19,14 +20,14 @@ for (const [flags, left, right] of [
   [["-i"], "A", "a\n"],
   [["-i", "-E", "-b"], "É\tA   B\nOLD\n", "É       a b\nnew\n"],
 ] as const) test(`indexed normalization preserves bytes: ${flags} ${JSON.stringify(left)}`, async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new TextEncoder().encode(left));
-  await fs.writeFile("/right", new TextEncoder().encode(right));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new TextEncoder().encode(left));
+  await writeFuseFile(fs, "/right", new TextEncoder().encode(right));
   const run = async (reference: boolean, format: string[]) => {
     let stdout = "", stderr = "";
     const result = await (reference ? createBufferedDiffCommand : createDiffCommand)().execute({
       command: "diff", args: [...flags, ...format, ...(reference ? ["-I", "^NEVER$"] : []), "/left", "/right"],
-      cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
@@ -44,12 +45,12 @@ for (const [flags, left, right] of [
   [["-i"], "A\nB\n", "a\nb\n"],
   [["-D", "FLAG"], "same\n", "same\n"],
 ] as const) test(`indexed comparison preserves line quotas for equivalent inputs: ${flags}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new TextEncoder().encode(left));
-  await fs.writeFile("/right", new TextEncoder().encode(right));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new TextEncoder().encode(left));
+  await writeFuseFile(fs, "/right", new TextEncoder().encode(right));
   let stdout = "", stderr = "";
   const result = await createDiffCommand({ maxLines: 1 }).execute({
-    command: "diff", args: [...flags, "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "diff", args: [...flags, "/left", "/right"], cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -60,14 +61,14 @@ for (const [flags, left, right] of [
 });
 
 for (const flags of [["-aq"], ["-q", "-D", "FLAG"], ["-qy"]]) test(`brief line quotas match the buffered path: ${flags}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new TextEncoder().encode("same\n"));
-  await fs.writeFile("/right", new TextEncoder().encode("same\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new TextEncoder().encode("same\n"));
+  await writeFuseFile(fs, "/right", new TextEncoder().encode("same\n"));
   const run = async (reference: boolean) => {
     let stdout = "", stderr = "";
     const result = await (reference ? createBufferedDiffCommand : createDiffCommand)({ maxLines: 1 }).execute({
       command: "diff", args: [...flags, ...(reference ? ["-I", "^NEVER$"] : []), "/left", "/right"],
-      cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     });
@@ -77,11 +78,11 @@ for (const flags of [["-aq"], ["-q", "-D", "FLAG"], ["-qy"]]) test(`brief line q
 });
 
 for (const failure of ["none", "write", "cancel"] as const) test(`long trailing whitespace uses caller-backed normalization: ${failure}`, async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/right", new TextEncoder().encode("A\nnew\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/right", new TextEncoder().encode("A\nnew\n"));
   const controller = new AbortController(), reason = new Error("normalization storage failed");
   let opened = 0, closed = 0, writes = 0, peak = 0, outstanding = 0, inputBytes = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const anonymous = new Map<FuseFileHandle, number>();
   const view: FuseFileSystem = {
     ...core,
@@ -124,7 +125,7 @@ for (const failure of ["none", "write", "cancel"] as const) test(`long trailing 
   else assert.equal((await execute()).exitCode, failure === "none" ? 1 : 2, stderr);
   assert.ok(opened >= 2, "both the original and normalized line must spill through caller storage");
   assert.equal(closed, opened); assert.equal(outstanding, 0); assert.equal(peak, 16384);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["right"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["right"]);
   if (failure !== "none") assert.equal(stdout, "");
   else {
     assert.equal(stdout, "2c2\n< old\n---\n> new\n");
@@ -134,15 +135,15 @@ for (const failure of ["none", "write", "cancel"] as const) test(`long trailing 
 });
 
 for (const invalid of [false, true]) test(`normalization respects split UTF-8 and paired byte fallback: invalid=${invalid}`, async t => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const left = new Uint8Array([0xc3, 0xa9, 9, 65, 13, 10]);
   const right = invalid ? new Uint8Array([0xff, 9, 97, 10]) : new Uint8Array([0xc3, 0xa9, 32, 97, 10]);
-  await fs.writeFile("/left", left); await fs.writeFile("/right", right);
+  await writeFuseFile(fs, "/left", left); await writeFuseFile(fs, "/right", right);
   const run = async (reference: boolean) => {
     const output: Uint8Array[] = [];
     const result = await (reference ? createBufferedDiffCommand : createDiffCommand)().execute({
       command: "diff", args: ["-i", "-b", "-E", "--strip-trailing-cr", "-u", "-t", ...(reference ? ["-I", "^NEVER$"] : []), "-", "/right"],
-      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () { for (const byte of left) yield new Uint8Array([byte]); })(),
       stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
     });
@@ -155,16 +156,16 @@ for (const invalid of [false, true]) test(`normalization respects split UTF-8 an
 });
 
 for (const invalid of [false, true]) test(`normalization and display cross a UTF-8 page boundary: invalid=${invalid}`, async t => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const prefix = "a".repeat(16383) + "😀";
-  await fs.writeFile("/left", new TextEncoder().encode(prefix + "\tA\nold\n"));
+  await writeFuseFile(fs, "/left", new TextEncoder().encode(prefix + "\tA\nold\n"));
   const body = new TextEncoder().encode(prefix + "        a\nnew\n");
-  await fs.writeFile("/right", invalid ? new Uint8Array([...body, 255]) : body);
+  await writeFuseFile(fs, "/right", invalid ? new Uint8Array([...body, 255]) : body);
   const run = async (reference: boolean) => {
     const chunks: Uint8Array[] = [];
     const result = await (reference ? createBufferedDiffCommand : createDiffCommand)().execute({
       command: "diff", args: ["-i", "-E", "-u", "-t", ...(reference ? ["-I", "^NEVER$"] : []), "/left", "/right"],
-      cwd: "/", env: {}, fs: fs.fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs, stdin: toByteSource(""), signal: new AbortController().signal,
       stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
     });

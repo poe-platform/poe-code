@@ -1,15 +1,16 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { Budget } from "safe-bash-query-engine/limits";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createJqCommand } from "./index.js";
 
-async function run(command: CommandDefinition, fs: ReturnType<typeof createMemoryFileSystem>, args: string[], env: Record<string, string> = {}, input = "") {
+async function run(command: CommandDefinition, fs: ReturnType<typeof createMemoryFuseFileSystem>, args: string[], env: Record<string, string> = {}, input = "") {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "", charges = 0;
   const result = await command.execute({
-    command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs: { ...fs.fuse!, async read(...args) { charges++; return fs.fuse!.read(...args); } },
+    command: command.name, args: values.args, argumentValues: values, cwd: "/", env, fs: { ...fs, async read(...args) { charges++; return fs.read(...args); } },
     stdin: toByteSource(input), signal: new AbortController().signal,
     stdout: {
       _scratch4k: new Uint8Array(4096),
@@ -24,10 +25,10 @@ async function run(command: CommandDefinition, fs: ReturnType<typeof createMemor
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 for (const nested of [false, true]) for (const condition of [".active == true", ".active"]) test(`select preserves ${condition} semantics across repeated file and stdin runs (nested=${nested})`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const active = nested ? [true, [], {}, false, null, undefined] : [true, 1, 0, "true", "", "false", false, null];
   const input = active.map((value, id) => JSON.stringify({ id, active: value, padding: "x".repeat(80) })).join("\n") + "\n";
-  await fs.writeFile("/items", bytes(input));
+  await writeFuseFile(fs, "/items", bytes(input));
   const expected = (condition.includes("==") ? [0] : nested ? [0, 1, 2] : [0, 1, 2, 3, 4, 5]).map(id => JSON.stringify({ id }) + "\n").join("");
   const command = createJqCommand();
   for (let i = 0; i < 3; i++) {
@@ -43,8 +44,8 @@ for (const nested of [false, true]) for (const condition of [".active == true", 
 });
 
 for (const decline of [false, true]) test(`fast execution releases its budget and signal, decline=${decline}`, { skip: !globalThis.gc }, async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/items", bytes('{"id":1,"active":true,"padding":"' + "x".repeat(80) + '"}\n'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/items", bytes('{"id":1,"active":true,"padding":"' + "x".repeat(80) + '"}\n'));
   const command = createJqCommand();
   const captured: WeakRef<object>[] = [];
   const original = Budget.prototype.needsYield;
@@ -68,11 +69,11 @@ for (const decline of [false, true]) test(`fast execution releases its budget an
 });
 
 for (const asyncOptions of [false, true]) test(`unary filters (async options=${asyncOptions})`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/argument", bytes("value"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/argument", bytes("value"));
   const command = createJqCommand();
   const prefix = asyncOptions ? ["--rawfile", "unused", "/argument"] : [];
-  await fs.writeFile("/input", bytes('{"a":3}\n'));
+  await writeFuseFile(fs, "/input", bytes('{"a":3}\n'));
   const field = await run(command, fs, [...prefix, "-c", "-.a", "/input"]);
   assert.equal(field.exitCode, 0, field.stderr);
   assert.equal(field.stdout, "-3\n");
@@ -85,8 +86,8 @@ for (const asyncOptions of [false, true]) test(`unary filters (async options=${a
   }
 });
 for (const asyncOptions of [false, true]) test(`environment access (async options=${asyncOptions})`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/argument", bytes("value"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/argument", bytes("value"));
   const command = createJqCommand();
   const prefix = asyncOptions ? ["--rawfile", "unused", "/argument"] : [];
   for (const value of ["first", "second"]) {
@@ -103,7 +104,7 @@ for (const asyncOptions of [false, true]) test(`environment access (async option
 });
 
 for (const filter of ["env", "$ENV"]) test(`${filter} enforces environment resource limits`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const env = {FOO: "x".repeat(100)};
   const result = await run(createJqCommand({limits: {maxValueBytes: 20}}), fs, ["-cn", filter], env);
   assert.notEqual(result.exitCode, 0);
@@ -114,13 +115,13 @@ for (const filter of ["env", "$ENV"]) test(`${filter} enforces environment resou
 });
 
 for (const separateCommand of [false, true]) test(`select/project output survives intervening compact queries (separate command=${separateCommand})`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = '{"id":1,"active":true,"name":"alice"}\n'.repeat(20);
   const expected = '{"id":1,"name":"alice"}\n'.repeat(20);
   const other = '{"msg":"CORRUPTED_BY_OTHER_JQ_COMMAND"}\n';
   assert.ok(bytes(input).byteLength >= 512);
-  await fs.writeFile("/big.ndjson", bytes(input));
-  await fs.writeFile("/other.ndjson", bytes(other));
+  await writeFuseFile(fs, "/big.ndjson", bytes(input));
+  await writeFuseFile(fs, "/other.ndjson", bytes(other));
   const command = createJqCommand();
   const projection = ["-c", "select(.active) | {id: .id, name: .name}", "/big.ndjson"];
   for (let i = 0; i < 3; i++) {

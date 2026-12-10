@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { getoptCommands } from "./index.js";
 
 test("alternative long options agree in direct and captured execution", async () => {
   const shellSource = "../../safe-bash/src/core.js";
   const { Shell, standardCommands } = await import(shellSource);
-  const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/" }).use(standardCommands()).use(getoptCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/" }).use(standardCommands()).use(getoptCommands());
   try {
     for (const [parameters, expected] of [
       ["-file name", " --file 'name' --"],

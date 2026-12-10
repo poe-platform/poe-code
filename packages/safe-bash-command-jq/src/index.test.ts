@@ -1,13 +1,14 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { Interpreter } from "safe-bash-query-engine/interpreter";
 import { Budget } from "safe-bash-query-engine/limits";
 import { createJqCommand } from "./index.js";
 
 for (const decline of [false, true]) test(`jq owns output and opens each input once (decline=${decline})`, async () => {
- const fs = createMemoryFileSystem();
+ const fs = createMemoryFuseFileSystem();
  const retained: Uint8Array[] = [];
  let charges = 0, attempts = 0;
  const stdout = {
@@ -16,10 +17,10 @@ for (const decline of [false, true]) test(`jq owns output and opens each input o
  };
  const command = createJqCommand();
  for (const x of [1, 8]) {
-  await fs.writeFile("/in", new TextEncoder().encode(`{"x":${x}}\n`));
+  await writeFuseFile(fs, "/in", new TextEncoder().encode(`{"x":${x}}\n`));
   const values = createCommandArguments(["-c", "{a: (.x + 1)}", "/in"]);
   const context = {
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs.fuse!, async open(...args: Parameters<NonNullable<typeof fs.fuse>["open"]>) { charges++; return fs.fuse!.open(...args); } },
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs, async open(...args: Parameters<typeof fs.open>) { charges++; return fs.open(...args); } },
    stdin: toByteSource(""), stdout, stderr: { async write() {} }, signal: new AbortController().signal,
   };
   assert.equal((await command.execute(context)).exitCode, 0);
@@ -34,7 +35,7 @@ for (const outputLimit of [{ maxOutputBytes: 5 }, { maxResults: 1 }]) {
   let stderr = "";
   const values = createCommandArguments(["-rn", `${"maxResults" in outputLimit ? '"",' : ""}${JSON.stringify(value)}`]);
   const result = await createJqCommand({ limits: { maxValueBytes: 7, ...outputLimit } }).execute({
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
    stdin: toByteSource(""), stdout: { async write() {} },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }, signal: new AbortController().signal,
   });
@@ -48,7 +49,7 @@ test("jq behavior works through the standalone portable factory", async () => {
  let output = "";
  const result = await createJqCommand().execute({
   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource("{}"),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource("{}"),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -80,7 +81,7 @@ for (const [filter, input, expected] of [
   let stderr = "";
   const result = await createJqCommand().execute({
    command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {},
-   fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
+   fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
    signal: new AbortController().signal,
@@ -92,8 +93,8 @@ for (const [filter, input, expected] of [
 }
 
 for (const scenario of ["slurp", "fallback", "async output"] as const) test(`jq ${scenario} preserves values and releases reusable state`, async t => {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/data.jsonl", new TextEncoder().encode('{"id":1}\n{"id":2}\n{"id":3}\n'));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/data.jsonl", new TextEncoder().encode('{"id":1}\n{"id":2}\n{"id":3}\n'));
  let yielded = false;
  const tick = Budget.prototype.tickSync;
  if (scenario === "slurp") t.mock.method(Budget.prototype, "tickSync", function (this: Budget, ...args: Parameters<Budget["tickSync"]>) {
@@ -110,7 +111,7 @@ for (const scenario of ["slurp", "fallback", "async output"] as const) test(`jq 
  const values = createCommandArguments(scenario === "slurp" ? ["-cs", ".", "/data.jsonl"] : scenario === "fallback" ? ["-c", "[.id]"] : ["-cS", "{id: .id}"]);
  let stdout = "", stderr = "";
  const result = await createJqCommand().execute({
-  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
   stdin: toByteSource('{"id":1}\n{"id":2}\n{"id":3}\n'),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -127,16 +128,16 @@ for (const scenario of ["slurp", "fallback", "async output"] as const) test(`jq 
 });
 
 for (const decline of [false, true]) test(`jq output owns bytes and opens each input once (decline=${decline})`, async () => {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/a", new TextEncoder().encode('{"x":1}\n'));
- await fs.writeFile("/b", new TextEncoder().encode('{"x":8}\n'));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/a", new TextEncoder().encode('{"x":1}\n'));
+ await writeFuseFile(fs, "/b", new TextEncoder().encode('{"x":8}\n'));
  const retained: Uint8Array[] = [];
  let charges = 0;
  const command = createJqCommand();
  for (const file of ["/a", "/b"]) {
   const values = createCommandArguments(["-c", "{a: (.x + 1)}", file]);
   const context = {
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs.fuse!, async open(...args: Parameters<NonNullable<typeof fs.fuse>["open"]>) { charges++; return fs.fuse!.open(...args); } },
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs, async open(...args: Parameters<typeof fs.open>) { charges++; return fs.open(...args); } },
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: { writeSync(bytes: Uint8Array) { if (decline) return false; retained.push(bytes); return true; },
     async write(bytes: Uint8Array) { retained.push(bytes); } },
@@ -152,7 +153,7 @@ for (const value of ["aaaaaaaa", "éééé"]) test(`jq value limit precedes outp
  const values = createCommandArguments(["-rn", JSON.stringify(value)]);
  let stderr = "";
  const result = await createJqCommand({ limits: { maxValueBytes: 7, maxOutputBytes: 5 } }).execute({
-  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
   stdin: toByteSource(""), signal: new AbortController().signal,
   stdout: { async write() { assert.fail("unexpected output"); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -168,8 +169,8 @@ for (const separateFileSystem of [false, true]) test(`jq select/project reads re
  const reused = encoder.encode(original);
  const probes = [0, reused.length >> 1, reused.length - 1];
  const before = probes.map(index => reused[index]);
- const firstFs = createMemoryFileSystem();
- const secondFs = separateFileSystem ? createMemoryFileSystem() : firstFs;
+ const firstFs = createMemoryFuseFileSystem();
+ const secondFs = separateFileSystem ? createMemoryFuseFileSystem() : firstFs;
  const retained: Uint8Array[] = [];
  let reads = 0;
  let writes = 0;
@@ -179,11 +180,11 @@ for (const separateFileSystem of [false, true]) test(`jq select/project reads re
    reused.set(encoder.encode("ZZZZ_9999999999"), original.indexOf("item_0000000000"));
    assert.deepEqual(probes.map(index => reused[index]), before);
   }
-  await fs.writeFile(file, reused);
-  assert.equal(decoder.decode(await fs.readFile(file)), decoder.decode(reused));
+  await writeFuseFile(fs, file, reused);
+  assert.equal(decoder.decode(await readFuseFile(fs, file)), decoder.decode(reused));
   const values = createCommandArguments(["-c", "select(.active) | {id, val}", file]);
   const context = {
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs.fuse!, async open(...args: Parameters<NonNullable<typeof fs.fuse>["open"]>) { reads++; return fs.fuse!.open(...args); } },
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: { ...fs, async open(...args: Parameters<typeof fs.open>) { reads++; return fs.open(...args); } },
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: {
     writeSync(bytes: Uint8Array) { writes++; retained.push(bytes); return true; },
@@ -199,11 +200,11 @@ for (const separateFileSystem of [false, true]) test(`jq select/project reads re
   '{"id":0,"val":"item_0000000000"}\n'.repeat(128),
   '{"id":0,"val":"ZZZZ_9999999999"}\n' + '{"id":0,"val":"item_0000000000"}\n'.repeat(127),
  ].join(""));
- assert.equal(decoder.decode(await firstFs.readFile("/first.jsonl")), original);
+ assert.equal(decoder.decode(await readFuseFile(firstFs, "/first.jsonl")), original);
 });
 
 test("jq supports --version, -V, --help, and -h", async () => {
- const fsMem = createMemoryFileSystem();
+ const fsMem = createMemoryFuseFileSystem();
  const command = createJqCommand();
  for (const [flag, expectedPrefix] of [
   ["--version", "jq-1.7.1\n"],
@@ -215,7 +216,7 @@ test("jq supports --version, -V, --help, and -h", async () => {
   let stdout = "";
   let stderr = "";
   const result = await command.execute({
-   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fsMem.fuse!,
+   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fsMem,
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
    stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
@@ -239,7 +240,7 @@ for (const [args, input, expected] of [
  let stdout = "", stderr = "";
  const result = await createJqCommand().execute({
   command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem().fuse!, stdin: toByteSource(input),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,
@@ -249,13 +250,13 @@ for (const [args, input, expected] of [
 });
 
 for (const limits of [{}, { maxInputBytes: 2 }, { maxCollectionSize: 1 }]) test(`jq inputs reads bounded virtual files: ${JSON.stringify(limits)}`, async () => {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/a", new TextEncoder().encode("1\n"));
- await fs.writeFile("/b", new TextEncoder().encode("2\n"));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/a", new TextEncoder().encode("1\n"));
+ await writeFuseFile(fs, "/b", new TextEncoder().encode("2\n"));
  const values = createCommandArguments(["-nc", "[inputs]", "/a", "/b"]);
  let stdout = "", stderr = "";
  const result = await createJqCommand({ limits }).execute({
-  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+  command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
   stdin: toByteSource(""),
   stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },

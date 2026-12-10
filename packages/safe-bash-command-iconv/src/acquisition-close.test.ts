@@ -1,15 +1,16 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext, FuseFileSystem, InvocationCleanup } from "safe-bash-contracts";
 import { createIconvCommand } from "./index.js";
 
 for (const origin of ["caller", "registered-close"] as const) for (const held of [false, true]) {
   test(`admitted native handle drains after ${origin}, held ${held}`, async () => {
-    const memory = new MemoryFileSystem(), caller = new AbortController();
-    await memory.writeFile("/input", Uint8Array.of(65, 13, 10));
-    const core = memory.fuse!;
+    const memory = createMemoryFuseFileSystem(), caller = new AbortController();
+    await writeFuseFile(memory, "/input", Uint8Array.of(65, 13, 10));
+    const core = memory;
     let release!: () => void;
     const draining = new Promise<void>(resolve => { release = resolve; });
     let close: InvocationCleanup | undefined, closure: Promise<void> | undefined;
@@ -40,7 +41,7 @@ for (const origin of ["caller", "registered-close"] as const) for (const held of
       assert.equal(reads, 0);
       release();
       await assert.rejects(execution, error => origin === "caller" ? Object.is(error, false) : error instanceof Error);
-      assert.deepEqual(await memory.readFile("/input"), Uint8Array.of(65, 13, 10));
+      assert.deepEqual(await readFuseFile(memory, "/input"), Uint8Array.of(65, 13, 10));
     } finally { release(); await execution.catch(() => {}); await closure; await core.destroy(); }
   });
 }

@@ -1,11 +1,12 @@
+import { readFuseFile, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createApplyPatchCommand } from "./index.js";
 import { Work } from "./shared.js";
 
 for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload lines in caller storage: ${JSON.stringify(ending)}`, async t => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
   const block = new Uint8Array(16384).fill(120);
   t.mock.method(Work.prototype, "text", async function(bytes: Uint8Array) {
@@ -13,7 +14,7 @@ for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload line
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   });
   let opens = 0;
-  const core = fs.fuse!, open = core.createAnonymous!.bind(core);
+  const core = fs, open = core.createAnonymous!.bind(core);
   t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => { opens++; return open(...args); });
   const decode = TextDecoder.prototype.decode;
   t.mock.method(TextDecoder.prototype, "decode", function(this: TextDecoder, ...args: Parameters<typeof decode>) {
@@ -22,7 +23,7 @@ for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload line
   });
   let error = "";
   const run = async (update: boolean) => createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       yield encoder.encode(`*** Begin Patch${ending}*** ${update ? "Update" : "Add"} File: /file${ending}${update ? `@@${ending}-` : "+"}`);
       for (let index = 0; index < 32; index++) { block.fill(120); yield block; }
@@ -34,21 +35,21 @@ for (const ending of ["\n", "\r\n"]) test(`patch input retains long payload line
     stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
   });
   assert.equal((await run(false)).exitCode, 0, error);
-  const bytes = await fs.readFile("/file");
+  const bytes = await readFuseFile(fs, "/file");
   assert.equal(bytes.length, 32 * 16384 + 1);
   assert.ok(bytes.subarray(0, -1).every(byte => byte === 120));
   assert.equal((await run(true)).exitCode, 0, error);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "done\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["file"]);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "done\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
 });
 
 for (const failure of ["source", "cancel"] as const) test(`patch staging cleans up before mutation on ${failure}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
-  await fs.writeFile("/file", new TextEncoder().encode("unchanged\n"));
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("unchanged\n"));
   const block = new Uint8Array(16384).fill(120);
   const result = Promise.resolve(createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {
       yield new TextEncoder().encode("*** Begin Patch\n*** Update File: /file\n@@\n+");
       for (let index = 0; index < 32; index++) yield block;
@@ -59,35 +60,35 @@ for (const failure of ["source", "cancel"] as const) test(`patch staging cleans 
     stdout: { async write() { assert.fail("must not publish success"); } }, stderr: { async write() {} },
   }));
   await assert.rejects(result, /patch source failed/u);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "unchanged\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["file"]);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "unchanged\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
 });
 
 test("literal patch arguments preserve surrogate pairs at encoding boundaries", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const prefix = "*** Begin Patch\n*** Add File: /file\n+";
   const value = "x".repeat(4095 - prefix.length) + "😀";
   let error = "";
   const result = await createApplyPatchCommand().execute({
-    command: "apply_patch", args: [prefix + value + "\n*** End Patch"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "apply_patch", args: [prefix + value + "\n*** End Patch"], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: { [Symbol.asyncIterator]() { assert.fail("literal input must not read stdin"); } },
     stdout: { async write() {} }, stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, error);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/file")), value + "\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), value + "\n");
 });
 
 for (const [bytes, message] of [[new Uint8Array([255]), "invalid UTF-8"], [new Uint8Array([255, 0]), "NUL bytes are unsupported"]] as const) {
   test(`staged input validates bytes before parsing: ${message}`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let error = "";
     const result = await createApplyPatchCommand().execute({
-      command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() { yield bytes; } }, stdout: { async write() { assert.fail("invalid patch cannot publish"); } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
     });
     assert.equal(result.exitCode, 2);
     assert.equal(error, `apply_patch: ${message}\n`);
-    assert.deepEqual(await fs.readdir("/"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
   });
 }

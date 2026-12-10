@@ -6,12 +6,12 @@ Filter CSV rows in a virtual filesystem or pipeline without installing a native 
 
 ```ts
 import { Shell } from '@poe-platform/safe-bash';
-import { MemoryFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile } from '@poe-platform/safe-fs/core';
 import { csvgrepCommands, csvgrep } from '@poe-platform/safe-bash/commands/csvgrep';
 
-const fs = new MemoryFileSystem();
-await fs.writeFile('/input.csv', new TextEncoder().encode('name,city\nAlice,York\n'));
-const shell = new Shell({ fs: fs.fuse! }).use(csvgrepCommands());
+const fs = createMemoryFuseFileSystem();
+await writeFuseFile(fs, '/input.csv', new TextEncoder().encode('name,city\nAlice,York\n'));
+const shell = new Shell({ fs: fs }).use(csvgrepCommands());
 try {
   console.log(await shell.exec('csvgrep -c city -m York /input.csv'));
 } finally {

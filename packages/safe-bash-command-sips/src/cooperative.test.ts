@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createSipsCommand } from "./index.js";
 
@@ -14,7 +14,7 @@ test("sips yields and cancels under a frozen workerd clock", async () => {
     let chunks = 0;
     await expect(createSipsCommand().execute({
       command: "sips", args: createCommandArguments(["in", "out"]).args, cwd: "/", env: {},
-      fs:createMemoryFileSystem().fuse!, signal: controller.signal,
+      fs:createMemoryFuseFileSystem(), signal: controller.signal,
       stdin: (async function* () { for (let i = 0; i < 10000; i++) { chunks++; yield new Uint8Array(); } })(),
       stdout: { write: async () => {} }, stderr: { write: async () => {} },
     })).rejects.toThrow("timer cancellation");

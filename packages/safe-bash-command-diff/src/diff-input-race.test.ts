@@ -1,3 +1,4 @@
+import { mkdirFusePath, symlinkFusePath, renameFusePath } from "@poe-code/safe-fs/runtime-core";
 import type { FuseInode } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -6,7 +7,7 @@ import { filesystem, run } from "./helpers.test-support.js";
 
 for (const type of ["character", "fifo"] as const) test(`diff reads a top-level ${type} input without relying on stat size`, async () => {
   const fs = await filesystem({ stream: "a\nb\n", file: "a\nb\n" });
-  const core = fs.fuse!;
+  const core = fs;
   const streams = new Set<FuseInode>();
   const view: FuseFileSystem = {
     ...core,
@@ -36,7 +37,7 @@ for (const type of ["character", "fifo"] as const) test(`diff reads a top-level 
 
 test("recursive diff reports character special files without reading them", async () => {
   const fs = await filesystem({ "left/file": "", "right/file": "content\n" });
-  const core = fs.fuse!;
+  const core = fs;
   const left = await core.lookup(core.root, new TextEncoder().encode("work"));
   const directory = await core.lookup(left.ino, new TextEncoder().encode("left"));
   const view: FuseFileSystem = {
@@ -55,10 +56,10 @@ test("recursive diff reports character special files without reading them", asyn
 
 test("diff no-dereference preserves symbolic-link comparison for stdin aliases", async () => {
   const fs = await filesystem({ file: "same\n" });
-  await fs.mkdir("/dev/fd", { recursive: true });
+  await mkdirFusePath(fs, "/dev/fd", { recursive: true });
   for (const path of ["/dev/stdin", "/dev/fd/0"]) {
-    await fs.symlink("/work/file", path);
-    const result = await run("diff", ["--no-dereference", path, "file"], { fs: fs.fuse!, input: "same\n" });
+    await symlinkFusePath(fs, "/work/file", path);
+    const result = await run("diff", ["--no-dereference", path, "file"], { fs: fs, input: "same\n" });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, `File ${path} is a symbolic link while file file is a regular file\n`);
     assert.equal(result.stderr, "");
@@ -67,13 +68,13 @@ test("diff no-dereference preserves symbolic-link comparison for stdin aliases",
 
 for (const acquisition of [false, true]) test(`diff pins input across ancestor swap during ${acquisition ? "acquisition" : "handle read"}`, async () => {
   const fs = await filesystem({ "left/sub/a": "same\n", "right/sub/a": "same\n", "private/a": "SECRET_ORIGIN_KEY\n" });
-  const core = fs.fuse!;
+  const core = fs;
   let swapped = false;
   const swap = async () => {
     if (swapped) return;
     swapped = true;
-    await fs.rename("/work/left/sub", "/work/left/retired");
-    await fs.symlink("/work/private", "/work/left/sub");
+    await renameFusePath(fs, "/work/left/sub", "/work/left/retired");
+    await symlinkFusePath(fs, "/work/private", "/work/left/sub");
   };
   const view: FuseFileSystem = {
     ...core,
@@ -88,7 +89,7 @@ for (const acquisition of [false, true]) test(`diff pins input across ancestor s
 
 test("diff fails closed when the core refuses retained file opens", async () => {
   const fs = await filesystem({ left: "same\n", right: "same\n" });
-  const view: FuseFileSystem = { ...fs.fuse!, async open() { throw new FsError("ENOTSUP"); } };
+  const view: FuseFileSystem = { ...fs, async open() { throw new FsError("ENOTSUP"); } };
   const result = await run("diff", ["left", "right"], { fs: view });
   assert.equal(result.exitCode, 2);
   assert.equal(result.stdout, "");
@@ -97,11 +98,11 @@ test("diff fails closed when the core refuses retained file opens", async () => 
 
 test("directory loop detection follows retained canonical paths", async () => {
   const fs = await filesystem();
-  await fs.mkdir("/work/left");
-  await fs.mkdir("/work/right");
-  await fs.symlink(".", "/work/left/loop");
-  await fs.symlink(".", "/work/right/loop");
-  const result = await run("diff", ["-r", "left", "right"], { fs: fs.fuse!, options: { maxFiles: 8 } });
+  await mkdirFusePath(fs, "/work/left");
+  await mkdirFusePath(fs, "/work/right");
+  await symlinkFusePath(fs, ".", "/work/left/loop");
+  await symlinkFusePath(fs, ".", "/work/right/loop");
+  const result = await run("diff", ["-r", "left", "right"], { fs: fs, options: { maxFiles: 8 } });
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /left\/loop: recursive directory loop/u);
 });

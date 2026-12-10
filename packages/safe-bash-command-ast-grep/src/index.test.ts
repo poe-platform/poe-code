@@ -1,12 +1,13 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { it, expect } from "vitest";
 import { createAstGrepCommands } from "./index.js";
 import { run } from "./test-support.js";
-import {MemoryFileSystem, FsError} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem, FsError} from "@poe-code/safe-fs/core";
 
 it("uses native filesystem authority for reads and rewrites", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile('/a.ts', new TextEncoder().encode('console.log(value);'));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, '/a.ts', new TextEncoder().encode('console.log(value);'));
+  const core = memory;
   let opened = 0, released = 0;
   const fs = {...core,
     async open(...args: Parameters<typeof core.open>) { opened++; return core.open(...args); },
@@ -50,11 +51,11 @@ it("run rewrites only with update-all and preserves untouched trivia", async () 
   ];
   const files = { "/a.ts": "  console.log(a, /*keep*/ b); // hi\n" };
   const preview = await run(args, files);
-  expect(new TextDecoder().decode(await preview.fs.readFile("/a.ts"))).toBe(files["/a.ts"]);
+  expect(new TextDecoder().decode(await readFuseFile(preview.fs, "/a.ts"))).toBe(files["/a.ts"]);
   expect(preview.stdout).toContain("logger.info(a, /*keep*/ b)");
   const updated = await run([...args, "-U"], files);
   expect(updated.exitCode).toBe(0);
-  expect(new TextDecoder().decode(await updated.fs.readFile("/a.ts"))).toBe(
+  expect(new TextDecoder().decode(await readFuseFile(updated.fs, "/a.ts"))).toBe(
     "  logger.info(a, /*keep*/ b); // hi\n"
   );
 });
@@ -76,7 +77,7 @@ it("scans YAML rules from VFS and inline multi-documents", async () => {
       severity: "warning",
       replacement: "logger.info(a)"
     });
-    expect(new TextDecoder().decode(await result.fs.readFile("/a.ts"))).toBe("logger.info(a);");
+    expect(new TextDecoder().decode(await readFuseFile(result.fs, "/a.ts"))).toBe("logger.info(a);");
   }
 });
 it("filters globs and renders headings and context", async () => {
@@ -142,7 +143,7 @@ it("rewrites relational rule captures without reparsing away ancestors", async (
     "/a.ts": "function x() { f(a); } f(b);"
   });
   expect(result.exitCode).toBe(0);
-  expect(new TextDecoder().decode(await result.fs.readFile("/a.ts"))).toBe(
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/a.ts"))).toBe(
     "function x() { g(a); } f(b);"
   );
 });
@@ -169,12 +170,12 @@ it("preserves UTF-8 when rewriting nested matches and rejects conflicting scan e
   const result = await run(["-p", "f($X)", "-r", "g($X)", "-U", "a.ts"], {
     "/a.ts": "// é\nf(f(a));"
   });
-  expect(new TextDecoder().decode(await result.fs.readFile("/a.ts"))).toBe("// é\ng(f(a));");
+  expect(new TextDecoder().decode(await readFuseFile(result.fs, "/a.ts"))).toBe("// é\ng(f(a));");
   const rules =
     'id: one\nlanguage: TS\nrule: {pattern: "f($X)"}\nfix: g($X)\n---\nid: two\nlanguage: TS\nrule: {pattern: "f($X)"}\nfix: h($X)';
   const conflict = await run(["scan", "--inline-rules", rules, "--json", "-U", "a.ts"], {
     "/a.ts": "f(a);"
   });
   expect(conflict.exitCode).toBe(2);
-  expect(new TextDecoder().decode(await conflict.fs.readFile("/a.ts"))).toBe("f(a);");
+  expect(new TextDecoder().decode(await readFuseFile(conflict.fs, "/a.ts"))).toBe("f(a);");
 });

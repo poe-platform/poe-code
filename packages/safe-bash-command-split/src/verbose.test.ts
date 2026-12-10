@@ -1,6 +1,7 @@
+import { writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { run } from "./test-helpers.js";
 import { evalSyncSplit } from "./split.js";
 
@@ -21,14 +22,14 @@ for (const { suffix, quoted } of cases) {
   const expected = `creating file ${quoted}\ncreating file ${quoted.replace("xaa", "xab")}\n`;
 
   test(`split verbose quotes suffix ${JSON.stringify(suffix)} asynchronously`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in", new TextEncoder().encode("a\nb\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in", new TextEncoder().encode("a\nb\n"));
     const { exitCode, stdout, stderr } = await run(args, "", {}, { fs });
     assert.equal(exitCode, 0, stderr);
     assert.equal(stderr, "");
     assert.equal(stdout, expected);
-    assert.equal(new TextDecoder().decode(await fs.readFile(`/xaa${suffix}`)), "a\n");
-    assert.equal(new TextDecoder().decode(await fs.readFile(`/xab${suffix}`)), "b\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/xaa${suffix}`)), "a\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/xab${suffix}`)), "b\n");
   });
 
   test(`split verbose quotes suffix ${JSON.stringify(suffix)} synchronously`, () => {

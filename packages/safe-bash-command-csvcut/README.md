@@ -14,10 +14,10 @@ conditions and browser bundles pass isolated graph/VM checks; execution in actua
 browser/workerd engines and checkpoint/replay execution remain unqualified.
 
 ```ts
-import { Shell, agentCommands, createMemoryFileSystem } from "@poe-platform/safe-bash";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
 import { csvcutCommands } from "@poe-platform/safe-bash/commands/csvcut";
 
-const shell = new Shell({ fs: createMemoryFileSystem().fuse! })
+const shell = new Shell({ fs: createMemoryFuseFileSystem() })
   .use(agentCommands()).use(csvcutCommands());
 try {
   const result = await shell.exec("printf 'a,b\\nx,y\\n' | csvcut -c2,1,2");

@@ -1,17 +1,18 @@
+import { mkdirFusePath, linkFusePath } from "@poe-code/safe-fs/runtime-core";
 import { statFusePath, readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { CommandRegistry, commandRuntimeIdentity, createCommandArguments, getCommandArguments, toByteSource, type CommandContext } from "safe-bash-contracts";
 import { creationUmask } from "safe-bash-contracts/runtime-control";
 import { createCpCommand, createCpCommands, cpCommands } from "./index.js";
 
 async function context(args: string[]): Promise<CommandContext> {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/source/nested", { recursive: true });
-  await fs.writeFile("/source/nested/file", new Uint8Array([255, 0, 254]));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/source/nested", { recursive: true });
+  await writeFuseFile(fs, "/source/nested/file", new Uint8Array([255, 0, 254]));
   const carrier = createCommandArguments(args);
-  return { command: "cp", args: carrier.args, argumentValues: carrier, fs: fs.fuse!, cwd: "/", env: {},
+  return { command: "cp", args: carrier.args, argumentValues: carrier, fs: fs, cwd: "/", env: {},
     stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     signal: new AbortController().signal };
 }
@@ -95,15 +96,15 @@ for (const files of [12, 180]) test(`cp releases recursive lookup references whi
 });
 
 test("cp keeps the retained hard-link identity through preflight and publication", async () => {
-  const owner = createMemoryFileSystem();
-  await owner.mkdir("/source");
-  await owner.writeFile("/source/first", Uint8Array.of(7));
-  await owner.link("/source/first", "/source/second");
+  const owner = createMemoryFuseFileSystem();
+  await mkdirFusePath(owner, "/source");
+  await writeFuseFile(owner, "/source/first", Uint8Array.of(7));
+  await linkFusePath(owner, "/source/first", "/source/second");
   const values = createCommandArguments(["-R", "--preserve=links", "/source", "/copy"]);
-  const result = await createCpCommand().execute({ command: "cp", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: owner.fuse!,
+  const result = await createCpCommand().execute({ command: "cp", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: owner,
     stdin: toByteSource(""), signal: new AbortController().signal, stdout: { async write() {} }, stderr: { async write() {} } });
   assert.equal(result.exitCode, 0);
-  assert.equal((await owner.stat("/copy/first")).ino, (await owner.stat("/copy/second")).ino);
-  assert.notEqual((await owner.stat("/copy/first")).ino, (await owner.stat("/source/first")).ino);
-  assert.deepEqual(await owner.readFile("/copy/second"), Uint8Array.of(7));
+  assert.equal((await statFusePath(owner, "/copy/first")).ino, (await statFusePath(owner, "/copy/second")).ino);
+  assert.notEqual((await statFusePath(owner, "/copy/first")).ino, (await statFusePath(owner, "/source/first")).ino);
+  assert.deepEqual(await readFuseFile(owner, "/copy/second"), Uint8Array.of(7));
 });

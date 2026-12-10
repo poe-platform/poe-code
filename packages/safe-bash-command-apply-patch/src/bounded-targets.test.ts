@@ -1,16 +1,17 @@
+import { writeFuseFile, readFuseFile, readFuseDirectory, linkFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { createApplyPatchCommand } from "./index.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 
 test("many live targets share a fixed aggregate document cache", async t => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const block = new Uint8Array(32768).fill(120);
   let patch = "*** Begin Patch\n";
   for (let index = 0; index < 40; index++) {
-    await fs.writeStream(`/file${index}`, { async *[Symbol.asyncIterator]() {
+    await writeFuseFile(fs, `/file${index}`, { async *[Symbol.asyncIterator]() {
       yield block; yield new TextEncoder().encode("\nold\n");
     } });
     patch += `*** Update File: /file${index}\n@@\n-old\n+new\n`;
@@ -30,7 +31,7 @@ test("many live targets share a fixed aggregate document cache", async t => {
   }
   let diagnostic = "", summary = "";
   const result = await createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs,
     stdin: toByteSource(patch), signal: new AbortController().signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); summary += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
@@ -41,21 +42,21 @@ test("many live targets share a fixed aggregate document cache", async t => {
   assert.equal(resident(), 0);
   assert.equal(summary, "Success. Updated the following files:\n" + Array.from({ length: 40 }, (_, index) => `M /file${index}\n`).join(""));
   for (let index = 0; index < 40; index++) {
-    assert.equal(new TextDecoder().decode((await fs.readFile(`/file${index}`)).subarray(-5)), "\nnew\n");
+    assert.equal(new TextDecoder().decode((await readFuseFile(fs, `/file${index}`)).subarray(-5)), "\nnew\n");
   }
-  assert.equal((await fs.readdir("/")).length, 40);
+  assert.equal((await readFuseDirectory(fs, "/")).length, 40);
 });
 
 for (const failure of ["none", "write", "cancel"] as const) test(`target processing uses bounded reads and conditional streamed output: failure=${failure}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const block = new Uint8Array(16384).fill(120);
-  await fs.writeStream("/file", { async *[Symbol.asyncIterator]() {
+  await writeFuseFile(fs, "/file", { async *[Symbol.asyncIterator]() {
     for (let index = 0; index < 32; index++) yield block;
     yield new TextEncoder().encode("\nold\n");
   } });
   let opens = 0, closes = 0, publications = 0, supplied = 0, storage = 0;
-  const backing = fs.fuse!;
+  const backing = fs;
   const target = await backing.lookup(backing.root, new TextEncoder().encode("file"));
   const view: FuseFileSystem = {
     ...backing,
@@ -88,42 +89,42 @@ for (const failure of ["none", "write", "cancel"] as const) test(`target process
   assert.equal(publications, failure !== "none" ? 0 : 1);
   assert.ok(storage >= 2, "input and replacement must spill through the injected backend");
   assert.ok(opens >= 2); assert.equal(closes, opens);
-  const result = await fs.readFile("/file");
+  const result = await readFuseFile(fs, "/file");
   assert.equal(result.length, 32 * 16384 + 5);
   assert.equal(new TextDecoder().decode(result.subarray(-5)), failure !== "none" ? "\nold\n" : "\nnew\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["file"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
   await backing.forget(target.ino, 1);
 });
 
 test("staged updates preserve hardlink identity and mode", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode("old\n"), { mode: 0o640 });
-  await fs.link("/file", "/alias");
-  const before = await fs.stat("/file");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("old\n"), { mode: 0o640 });
+  await linkFusePath(fs, "/file", "/alias");
+  const before = await statFusePath(fs, "/file");
   let diagnostic = "";
   const result = await createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs,
     stdin: toByteSource("*** Begin Patch\n*** Update File: /file\n@@\n-old\n+new\n*** End Patch\n"),
     signal: new AbortController().signal, stdout: { async write() {} },
     stderr: { async write(bytes) { diagnostic += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, diagnostic);
-  const after = await fs.stat("/file");
+  const after = await statFusePath(fs, "/file");
   assert.equal(after.ino, before.ino); assert.equal(after.mode, before.mode);
-  assert.equal(after.nlink, 2);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/alias")), "new\n");
+  assert.equal(after.nlink, 2n);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/alias")), "new\n");
 });
 
 test("retained target version changes reject before staging publication", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new TextEncoder().encode("old\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new TextEncoder().encode("old\n"));
   let closed = 0, publications = 0;
-  const backing = fs.fuse!;
+  const backing = fs;
   const target = await backing.lookup(backing.root, new TextEncoder().encode("file"));
   const view: FuseFileSystem = { ...backing,
     async read(...args) {
       const bytes = await backing.read(...args);
-      if (args[0] === target.ino) await fs.writeFile("/file", new TextEncoder().encode("external\n"));
+      if (args[0] === target.ino) await writeFuseFile(fs, "/file", new TextEncoder().encode("external\n"));
       return bytes;
     },
     async release(...args) { if (args[0] === target.ino) closed++; return backing.release(...args); },
@@ -139,6 +140,6 @@ test("retained target version changes reject before staging publication", async 
   });
   assert.equal(result.exitCode, 1); assert.match(diagnostic, /target changed while reading/u);
   assert.equal(closed, 1); assert.equal(publications, 0);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "external\n");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "external\n");
   await backing.forget(target.ino, 1);
 });

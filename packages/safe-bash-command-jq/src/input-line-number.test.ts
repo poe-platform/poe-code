@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { run } from "./test-helpers.js";
 
 for (const [input, output] of [
@@ -23,10 +24,10 @@ test("input_line_number is zero before input is read", async () => {
 });
 
 test("input_line_number tracks multiline virtual files and resets between files", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/one.json", new TextEncoder().encode("[\n1\n]\n2\n"));
-  await fs.writeFile("/two.json", new TextEncoder().encode("3\n"));
-  const result = await run(["-c", "input_line_number", "/one.json", "/two.json"], "", {}, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/one.json", new TextEncoder().encode("[\n1\n]\n2\n"));
+  await writeFuseFile(fs, "/two.json", new TextEncoder().encode("3\n"));
+  const result = await run(["-c", "input_line_number", "/one.json", "/two.json"], "", {}, { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "3\n4\n1\n");
 });

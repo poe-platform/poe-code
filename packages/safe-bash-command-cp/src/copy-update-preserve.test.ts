@@ -1,21 +1,22 @@
+import { mkdirFusePath, writeFuseFile, setattrFusePath, readFuseFile, statFusePath, symlinkFusePath, readlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { createCpCommand } from "./index.js";
 
 async function fixture() {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/source", new TextEncoder().encode("x\n"));
-  await fs.utimes("/work/source", 2000, 2000);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/source", new TextEncoder().encode("x\n"));
+  await setattrFusePath(fs, "/work/source", { atimeNs: BigInt(2000) * 1000000n, mtimeNs: BigInt(2000) * 1000000n });
   return fs;
 }
 
 async function run(fs: Awaited<ReturnType<typeof fixture>>, args: string[]) {
   let stdout = "", stderr = "";
   const result = await createCpCommand().execute({
-    command: "cp", args, fs: fs.fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
+    command: "cp", args, fs: fs, cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: toByteSource(""),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
@@ -28,15 +29,15 @@ for (const mode of ["none", "older", "all"]) {
     test(`cp --update=${mode} with destination time ${time}`, async () => {
       const fs = await fixture();
       if (time !== undefined) {
-        await fs.writeFile("/work/target", new TextEncoder().encode("y\n"));
-        await fs.utimes("/work/target", time, time);
+        await writeFuseFile(fs, "/work/target", new TextEncoder().encode("y\n"));
+        await setattrFusePath(fs, "/work/target", { atimeNs: BigInt(time) * 1000000n, mtimeNs: BigInt(time) * 1000000n });
       }
       const copied = time === undefined || mode === "all" || mode === "older" && time < 2000;
       assert.deepEqual(await run(fs, [`--update=${mode}`, "-v", "source", "target"]), {
         exitCode: 0, stderr: "", stdout: copied ? "'source' -> 'target'\n" : "",
       });
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/target")), copied ? "x\n" : "y\n");
-      if (!copied) assert.equal((await fs.stat("/work/target")).mtimeMs, time);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target")), copied ? "x\n" : "y\n");
+      if (!copied) assert.equal((await statFusePath(fs, "/work/target")).mtimeNs, BigInt(time) * 1000000n);
     });
   }
 }
@@ -44,48 +45,48 @@ for (const mode of ["none", "older", "all"]) {
 for (const args of [["--update=none", "--update=all"], ["--update=none", "-u"], ["--update=none", "--update"]]) {
   test(`cp applies update options in order: ${args.join(" ")}`, async () => {
     const fs = await fixture();
-    await fs.writeFile("/work/target", new TextEncoder().encode("y\n"));
-    await fs.utimes("/work/target", 1000, 1000);
+    await writeFuseFile(fs, "/work/target", new TextEncoder().encode("y\n"));
+    await setattrFusePath(fs, "/work/target", { atimeNs: BigInt(1000) * 1000000n, mtimeNs: BigInt(1000) * 1000000n });
     assert.deepEqual(await run(fs, [...args, "source", "target"]), { exitCode: 0, stdout: "", stderr: "" });
-    assert.deepEqual(await fs.readFile("/work/target"), await fs.readFile("/work/source"));
+    assert.deepEqual(await readFuseFile(fs, "/work/target"), await readFuseFile(fs, "/work/source"));
   });
 }
 
 test("cp --update=none traverses existing directories without overwriting their files", async () => {
   const fs = await fixture();
-  await fs.mkdir("/work/from");
-  await fs.mkdir("/work/to");
-  await fs.writeFile("/work/from/existing", new TextEncoder().encode("x"));
-  await fs.writeFile("/work/from/missing", new TextEncoder().encode("new"));
-  await fs.writeFile("/work/to/existing", new TextEncoder().encode("keep"));
+  await mkdirFusePath(fs, "/work/from");
+  await mkdirFusePath(fs, "/work/to");
+  await writeFuseFile(fs, "/work/from/existing", new TextEncoder().encode("x"));
+  await writeFuseFile(fs, "/work/from/missing", new TextEncoder().encode("new"));
+  await writeFuseFile(fs, "/work/to/existing", new TextEncoder().encode("keep"));
   assert.deepEqual(await run(fs, ["-RT", "--update=none", "from", "to"]), { exitCode: 0, stdout: "", stderr: "" });
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/to/existing")), "keep");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/to/missing")), "new");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/to/existing")), "keep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/to/missing")), "new");
 });
 
 test("cp --update=none skips the same file and dangling destination links", async () => {
   const fs = await fixture();
-  await fs.symlink("missing", "/work/link");
+  await symlinkFusePath(fs, "missing", "/work/link");
   for (const target of ["source", "link"]) {
     assert.deepEqual(await run(fs, ["--update=none", "source", target]), { exitCode: 0, stdout: "", stderr: "" });
   }
-  assert.equal(await fs.readlink("/work/link"), "missing");
+  assert.equal(await readlinkFusePath(fs, "/work/link"), "missing");
 });
 
 for (const option of ["--u", "--upd", "--pr"]) {
   test(`cp retains the optional argument for ${option}`, async () => {
     const fs = await fixture();
     assert.deepEqual(await run(fs, [option, "source", "target"]), { exitCode: 0, stdout: "", stderr: "" });
-    assert.deepEqual(await fs.readFile("/work/target"), await fs.readFile("/work/source"));
+    assert.deepEqual(await readFuseFile(fs, "/work/target"), await readFuseFile(fs, "/work/source"));
   });
 }
 
 test("cp -p --no-preserve=mode copies the reported mode-600 source successfully", async () => {
   const fs = await fixture();
-  await fs.chmod("/work/source", 0o600);
+  await setattrFusePath(fs, "/work/source", { mode: 0o600 });
   assert.deepEqual(await run(fs, ["-p", "--no-preserve=mode", "source", "target"]), { exitCode: 0, stdout: "", stderr: "" });
-  assert.deepEqual(await fs.readFile("/work/target"), await fs.readFile("/work/source"));
-  assert.equal((await fs.stat("/work/target")).mtimeMs, 2000);
+  assert.deepEqual(await readFuseFile(fs, "/work/target"), await readFuseFile(fs, "/work/source"));
+  assert.equal((await statFusePath(fs, "/work/target")).mtimeNs, 2000000000n);
 });
 
 for (const [args, mode, timestamps] of [
@@ -98,23 +99,23 @@ for (const [args, mode, timestamps] of [
 ] as const) {
   test(`cp applies preservation options in order: ${args.join(" ")}`, async () => {
     const fs = await fixture();
-    await fs.chmod("/work/source", 0o600);
-    await fs.writeFile("/work/target", new TextEncoder().encode("y\n"));
-    await fs.chmod("/work/target", 0o644);
+    await setattrFusePath(fs, "/work/source", { mode: 0o600 });
+    await writeFuseFile(fs, "/work/target", new TextEncoder().encode("y\n"));
+    await setattrFusePath(fs, "/work/target", { mode: 0o644 });
     assert.deepEqual(await run(fs, [...args, "source", "target"]), { exitCode: 0, stdout: "", stderr: "" });
-    const stat = await fs.stat("/work/target");
-    assert.equal(stat.mode & 0o777, mode);
-    assert.equal(stat.mtimeMs === 2000, timestamps);
+    const stat = await statFusePath(fs, "/work/target");
+    assert.equal(stat.mode! & 0o777, mode);
+    assert.equal(stat.mtimeNs === 2000000000n, timestamps);
   });
 }
 
 for (const option of ["--update=invalid", "--update=", "--no-preserve=invalid", "--no-preserve="]) {
   test(`cp rejects ${option} before modifying its destination`, async () => {
     const fs = await fixture();
-    await fs.writeFile("/work/target", new TextEncoder().encode("keep"));
+    await writeFuseFile(fs, "/work/target", new TextEncoder().encode("keep"));
     const result = await run(fs, [option, "source", "target"]);
     assert.equal(result.exitCode, 2);
     assert.ok(result.stderr.includes("invalid argument"), result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/target")), "keep");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target")), "keep");
   });
 }

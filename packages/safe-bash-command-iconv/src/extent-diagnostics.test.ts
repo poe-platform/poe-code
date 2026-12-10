@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
-import { MemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { FsError, type CommandContext, type InvocationCleanup } from 'safe-bash-contracts';
 import { createIconvCommand } from './index.js';
 import { run } from './helpers.js';
@@ -16,7 +17,7 @@ function fixture() {
   const caller = new AbortController();
   const context: { -readonly [Key in keyof CommandContext]: CommandContext[Key] } = {
     command: 'iconv', args: ['-f', 'unsupported'], cwd: '/', env: { LC_ALL: 'C' },
-    fs: new MemoryFileSystem().fuse!, signal: caller.signal,
+    fs: createMemoryFuseFileSystem(), signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write() {} }, stderr: { async write() {} },
   };
@@ -33,12 +34,12 @@ for (const route of ['stdin', 'file'] as const) {
       if (shape === 'throw-length') Object.defineProperty(value, 'length', { get() { hooks++; throw new Error('untrusted length'); } });
       if (shape === 'view-getters') for (const key of ['buffer', 'byteOffset', 'byteLength']) Object.defineProperty(value, key, { get() { hooks++; throw new Error(key); } });
       if (shape === 'iterator') Object.defineProperty(value, Symbol.iterator, { get() { hooks++; throw new Error('iterator'); } });
-      const fs = new MemoryFileSystem();
-      await fs.writeFile('/input', Uint8Array.of(1));
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, '/input', Uint8Array.of(1));
       let supplied = false;
-      fs.fuse!.read = async () => supplied ? new Uint8Array() : (supplied = true, value);
+      fs.read = async () => supplied ? new Uint8Array() : (supplied = true, value);
       const result = await run(['-f', 'latin1', '-t', 'latin1', ...(route === 'file' ? ['/input'] : [])], new Uint8Array(), {}, {
-        fs: fs.fuse!, stdin: { async *[Symbol.asyncIterator]() { yield value; } },
+        fs: fs, stdin: { async *[Symbol.asyncIterator]() { yield value; } },
       });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdoutHex, '0041ff');
@@ -51,12 +52,12 @@ for (const route of ['stdin', 'file'] as const) {
     const value = new Input(8).fill(65);
     let hooks = 0, returned = 0;
     Object.defineProperty(value, 'length', { get() { hooks++; return 0; } });
-    const fs = new MemoryFileSystem();
-    await fs.writeFile('/input', Uint8Array.of(1));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/input', Uint8Array.of(1));
     let supplied = false;
-    fs.fuse!.read = async () => supplied ? new Uint8Array() : (supplied = true, value);
+    fs.read = async () => supplied ? new Uint8Array() : (supplied = true, value);
     const result = await run(['-f', 'latin1', '-t', 'latin1', ...(route === 'file' ? ['/input'] : [])], new Uint8Array(), { limits: { maxInputBytes: 4 } }, {
-      fs: fs.fuse!, stdin: { async *[Symbol.asyncIterator]() { try { yield value; } finally { returned++; } } },
+      fs: fs, stdin: { async *[Symbol.asyncIterator]() { try { yield value; } finally { returned++; } } },
     });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdoutHex, '');

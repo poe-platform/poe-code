@@ -1,6 +1,6 @@
 import { createHtmlToMarkdownCommand, type HtmlToMarkdownCommandsOptions } from "./index.js";
 import { toByteSource, type ByteSource, type CommandContext, type InvocationCleanup } from "safe-bash-contracts";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 
 export async function convert(input: string | Uint8Array | ByteSource, options: HtmlToMarkdownCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [], cleanup: InvocationCleanup[] = [];
@@ -8,7 +8,7 @@ export async function convert(input: string | Uint8Array | ByteSource, options: 
     command: "html-to-markdown", args: [], stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdout: { write: async bytes => { stdout.push(new Uint8Array(bytes)); } },
     stderr: { write: async bytes => { stderr.push(new Uint8Array(bytes)); } },
-    cwd: "/", env: Object.create(null) as Record<string, string>, fs: new MemoryFileSystem().fuse!,
+    cwd: "/", env: Object.create(null) as Record<string, string>, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, registerCleanup: callback => { cleanup.push(callback); }, ...overrides,
   };
   try {

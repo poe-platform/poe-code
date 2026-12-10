@@ -1,3 +1,4 @@
+import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -25,15 +26,15 @@ for (const failure of ["none", "cancel", "storage"] as const) test(`blank filter
   const controller = new AbortController(), reason = new Error("blank scan stopped");
   const block = new Uint8Array(16384).fill(32);
   const common = Array.from({ length: 8 }, (_, index) => `same${index}\n`).join("");
-  await fs.writeStream("/work/left", { async *[Symbol.asyncIterator]() {
+  await writeFuseFile(fs, "/work/left", { async *[Symbol.asyncIterator]() {
     for (let index = 0; index < 40; index++) yield block;
     yield new TextEncoder().encode(`\n${common}old\n`);
   } });
-  await fs.writeFile("/work/right", new TextEncoder().encode(`${common}new\n`));
+  await writeFuseFile(fs, "/work/right", new TextEncoder().encode(`${common}new\n`));
   t.mock.method(Budget.prototype, "read", async () => assert.fail("whole-file collector"));
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole-file collector"));
   let opened = 0, closed = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const anonymous = new Set<FuseFileHandle>();
   const create = core.createAnonymous!, write = core.write!, release = core.release;
   core.createAnonymous = async (...args: Parameters<typeof create>) => {
@@ -50,7 +51,7 @@ for (const failure of ["none", "cancel", "storage"] as const) test(`blank filter
     return release(...args);
   });
   let stdout = "";
-  const result = run("diff", ["-B", "-b", "-u", "left", "right"], { fs: fs.fuse!, signal: controller.signal,
+  const result = run("diff", ["-B", "-b", "-u", "left", "right"], { fs: fs, signal: controller.signal,
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); stdout += new TextDecoder().decode(bytes); } },
   });
   if (failure === "cancel") { await assert.rejects(result, error => error === reason); assert.equal(stdout, ""); }
@@ -62,5 +63,5 @@ for (const failure of ["none", "cancel", "storage"] as const) test(`blank filter
   }
   else { assert.equal((await result).exitCode, 1); assert.equal(stdout, "--- left\n+++ right\n@@ -7,4 +6,4 @@\n same5\n same6\n same7\n-old\n+new\n"); }
   assert.ok(opened > 0); assert.equal(closed, opened);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["left", "right"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["left", "right"]);
 });

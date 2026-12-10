@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createBytePipe, createCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts";
 import { createWhoamiCommand } from "./index.js";
 
 function context(args: string[] = []): CommandContext {
   return { command: "whoami", args: createCommandArguments(args).args, cwd: "/", env: { UID: "1000" },
-    fs: createMemoryFileSystem().fuse!, stdin: createBytePipe().readable,
+    fs: createMemoryFuseFileSystem(), stdin: createBytePipe().readable,
     stdout: createBytePipe().writable, stderr: createBytePipe().writable, signal: new AbortController().signal };
 }
 async function run(command: CommandDefinition, ctx: CommandContext) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { getoptCommands } from "./index.js";
 
 // Runtime source loading keeps the Shell outside this package's typecheck.
@@ -22,7 +22,7 @@ const cases = [
 for (const mode of ["csh", "tcsh", "bash", "sh"]) {
   test(`getopt ${mode} direct and captured output match util-linux quoting`, async () => {
     const { Shell, standardCommands } = await import(safeBashSource);
-    const shell = new Shell({ fs: createMemoryFileSystem() })
+    const shell = new Shell({ fs: createMemoryFuseFileSystem() })
       .use(standardCommands()).use(getoptCommands());
     try {
       for (const [value, cshQuoted] of cases) {

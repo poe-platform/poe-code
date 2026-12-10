@@ -1,6 +1,7 @@
+import { writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, shellValueFromBytes, toByteSource } from "safe-bash-contracts";
 import { createSplitCommand } from "./index.js";
 import { parseArguments, settings } from "./options.js";
@@ -16,12 +17,12 @@ for (const prefix of ["-t", "-et", "--separator", "--separator="]) {
      ? [shellValueFromBytes(Uint8Array.from([...new TextEncoder().encode(prefix), ...bytes]))]
      : [prefix, shellValueFromBytes(bytes)];
     const values = createCommandArguments(["-l1", ...option, "/in"]);
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = Uint8Array.of(97, 254, 98, 10, 99, 10, 100, 44, 101, 0, 102);
-    await fs.writeFile("/in", input);
+    await writeFuseFile(fs, "/in", input);
     let stderr = "";
     const result = await createSplitCommand().execute({
-     command: "split", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
+     command: "split", args: values.args, argumentValues: values, cwd: "/", env: { LC_ALL: "C" }, fs: fs,
      stdin: toByteSource(""), stdout: { async write() {} },
      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
      signal: new AbortController().signal,
@@ -30,7 +31,7 @@ for (const prefix of ["-t", "-et", "--separator", "--separator="]) {
     assert.equal(result.exitCode, valid ? 0 : 1, stderr);
     if (!valid) {
      assert.ok(stderr.includes("separator must be exactly one byte"));
-     assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["in"]);
+     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["in"]);
      return;
     }
     assert.equal(stderr, "");
@@ -38,10 +39,10 @@ for (const prefix of ["-t", "-et", "--separator", "--separator="]) {
     const ends = separator === "," ? [8, 11] : separator === "\\0" ? [10, 11] : [4, 6, 11];
     let start = 0;
     for (const [index, end] of ends.entries()) {
-     assert.deepEqual(await fs.readFile(`/xa${String.fromCharCode(97 + index)}`), input.slice(start, end));
+     assert.deepEqual(await readFuseFile(fs, `/xa${String.fromCharCode(97 + index)}`), input.slice(start, end));
      start = end;
     }
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["in", ...ends.map((_, index) => `xa${String.fromCharCode(97 + index)}`)]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["in", ...ends.map((_, index) => `xa${String.fromCharCode(97 + index)}`)]);
    });
   }
  }

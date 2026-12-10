@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { evalSyncSplit } from "./split.js";
 
 for (const [script, expected] of [
@@ -15,17 +16,17 @@ for (const [script, expected] of [
   test(`split filter: ${script}`, async () => {
     const core = "../../safe-bash/src/core.js";
     const { Shell, agentCommands } = await import(core);
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");
       assert.equal(result.exitCode, 0);
       assert.equal(result.stdout, expected);
       if (script.includes("$FILE.txt")) {
-        assert.equal(new TextDecoder().decode(await fs.readFile("/work/part_aa.txt")), "1\n2\n");
-        assert.equal(new TextDecoder().decode(await fs.readFile("/work/part_ab.txt")), "3\n4\n");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/part_aa.txt")), "1\n2\n");
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/part_ab.txt")), "3\n4\n");
       }
     } finally {
       await shell.dispose();
@@ -42,7 +43,7 @@ test("sync split defers filters without writing files", () => {
 test("split stops after a failed filter and preserves the parent FILE", async () => {
   const core = "../../safe-bash/src/core.js";
   const { Shell, agentCommands } = await import(core);
-  const shell = new Shell({ fs: createMemoryFileSystem().fuse!, cwd: "/" }).use(agentCommands());
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/" }).use(agentCommands());
   try {
     const result = await shell.exec("FILE=parent; seq 4 | split -l 2 --filter='echo $FILE; exit 7'; status=$?; echo $FILE; exit $status");
     assert.equal(result.exitCode, 1);

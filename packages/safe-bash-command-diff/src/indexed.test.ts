@@ -1,9 +1,10 @@
+import { writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import type { FuseInode } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { type FuseFileSystem, createMemoryFileSystem } from "@poe-code/safe-fs";
+import { type FuseFileSystem, createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource } from "safe-bash-contracts";
 import { Budget } from "safe-bash-diff-engine/shared";
 import { createDiffCommand } from "./index.js";
@@ -16,13 +17,13 @@ for (const [args, expected] of [
   [["-u"], "--- /left\n+++ /right\n@@ -1,3 +1,3 @@\n first\n-old\n+new\n last\n"],
   [["-c"], "*** /left\n--- /right\n***************\n*** 1,3 ****\n  first\n! old\n  last\n--- 1,3 ----\n  first\n! new\n  last\n"],
 ] as const) test(`indexed document output: ${args}`, async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new TextEncoder().encode("first\nold\nlast\n"));
-  await fs.writeFile("/right", new TextEncoder().encode("first\nnew\nlast\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new TextEncoder().encode("first\nold\nlast\n"));
+  await writeFuseFile(fs, "/right", new TextEncoder().encode("first\nnew\nlast\n"));
   t.mock.method(Budget.prototype, "readDiff", async () => assert.fail("whole document loader"));
   let output = "", error = "";
   const result = await createDiffCommand().execute({
-    command: "diff", args: [...args, "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "diff", args: [...args, "/left", "/right"], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { assert.ok(bytes.length <= 16384); await Promise.resolve(); output += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
@@ -32,12 +33,12 @@ for (const [args, expected] of [
 });
 
 test("indexed hunks preserve buffered output across deterministic edit patterns", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const execute = async (args: string[], buffered = false) => {
     const chunks: Uint8Array[] = [];
     let error = "";
     const result = await (buffered ? createBufferedDiffCommand : createDiffCommand)().execute({
-      command: "diff", args: [...args, "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
+      command: "diff", args: [...args, "/left", "/right"], cwd: "/", env: {}, fs: fs,
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
@@ -52,8 +53,8 @@ test("indexed hunks preserve buffered output across deterministic edit patterns"
       for (let line = 0, count = random() % 12; line < count; line++) text += ["a\n", "b\n", "c\r\n", "é\n", "\n"][random() % 5];
       return random() % 2 ? text.slice(0, -1) : text;
     };
-    await fs.writeFile("/left", new TextEncoder().encode(make()));
-    await fs.writeFile("/right", new TextEncoder().encode(make()));
+    await writeFuseFile(fs, "/left", new TextEncoder().encode(make()));
+    await writeFuseFile(fs, "/right", new TextEncoder().encode(make()));
     for (const options of [[], ["-U0"], ["-U1"], ["-u"], ["-C0"], ["-C1"], ["-c"], ["-n"], ["-D", "FLAG"]]) {
       const expected = await execute([...options, "-I", "^NEVER$"], true);
       assert.deepEqual(await execute(options), expected, `example ${example}: ${options}`);
@@ -62,14 +63,14 @@ test("indexed hunks preserve buffered output across deterministic edit patterns"
 });
 
 for (const count of [4094, 4095, 4096]) test(`indexed matrix preserves alignment across row windows: ${count}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new TextEncoder().encode("old-start\nanchor\nold-end\n"));
-  await fs.writeFile("/right", new TextEncoder().encode("new-start\n" + "added\n".repeat(count - 3) + "anchor\nnew-end\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new TextEncoder().encode("old-start\nanchor\nold-end\n"));
+  await writeFuseFile(fs, "/right", new TextEncoder().encode("new-start\n" + "added\n".repeat(count - 3) + "anchor\nnew-end\n"));
   const execute = async (buffered: boolean) => {
     const chunks: Uint8Array[] = [];
     let error = "";
     const result = await (buffered ? createBufferedDiffCommand : createDiffCommand)().execute({
-      command: "diff", args: [...(buffered ? ["-I", "^NEVER$"] : []), "-U1", "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
+      command: "diff", args: [...(buffered ? ["-I", "^NEVER$"] : []), "-U1", "/left", "/right"], cwd: "/", env: {}, fs: fs,
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
@@ -81,16 +82,16 @@ for (const count of [4094, 4095, 4096]) test(`indexed matrix preserves alignment
 });
 
 for (const failure of ["none", "write", "cancel"] as const) test(`generated long-line diff uses bounded caller IO and cleanup: ${failure}`, async t => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new Uint8Array());
-  await fs.writeFile("/right", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new Uint8Array());
+  await writeFuseFile(fs, "/right", new Uint8Array());
   const size = 512 * 1024 + 7;
   const slab = new Uint8Array(65536);
   const controller = new AbortController(), reason = new Error("injected storage failure");
   let opened = 0, closed = 0, writes = 0, reads = 0, inputClosed = 0, outputBytes = 0;
   let outstanding = 0, peak = 0, error = "";
   const hash = createHash("sha256");
-  const core = fs.fuse!;
+  const core = fs;
   const names = new Map<FuseInode, string>(), anonymous = new Set<FuseFileHandle>();
   const view: FuseFileSystem = {
     ...core,
@@ -145,7 +146,7 @@ for (const failure of ["none", "write", "cancel"] as const) test(`generated long
   assert.equal(closed, opened);
   assert.ok(inputClosed >= 1);
   assert.equal(outstanding, 0); assert.equal(peak, 16384);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["left", "right"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["left", "right"]);
   if (failure !== "none") assert.equal(outputBytes, 0);
   else {
     assert.equal(reads, 2 * Math.ceil(size / slab.length));
@@ -163,12 +164,12 @@ for (const failure of ["none", "write", "cancel"] as const) test(`generated long
 
 for (const args of [["-u", "-", "/right"], ["-u", "/dev/stdin", "/right"], ["-Nu", "/missing", "/right"], ["--from-file=-", "/right", "/right"], ["-s", "-", "-"]]) {
   test(`indexed diff stages stdin once and supports empty operands: ${args}`, async t => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/right", new TextEncoder().encode("new\n"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/right", new TextEncoder().encode("new\n"));
     const run = async (forceBuffer: boolean) => {
       let stdout = "", stderr = "", pulls = 0;
       const result = await (forceBuffer ? createBufferedDiffCommand : createDiffCommand)().execute({
-        command: "diff", args: [...(forceBuffer ? ["-I", "^NEVER$"] : []), ...args], cwd: "/", env: {}, fs: fs.fuse!,
+        command: "diff", args: [...(forceBuffer ? ["-I", "^NEVER$"] : []), ...args], cwd: "/", env: {}, fs: fs,
         signal: new AbortController().signal,
         stdin: (async function* () { pulls++; yield new TextEncoder().encode("old\n"); })(),
         stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
@@ -184,11 +185,11 @@ for (const args of [["-u", "-", "/right"], ["-u", "/dev/stdin", "/right"], ["-Nu
 }
 
 test("LCS cells spill to caller storage instead of allocating a full matrix", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", new TextEncoder().encode("a\n".repeat(200)));
-  await fs.writeFile("/right", new TextEncoder().encode("b\n".repeat(200)));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", new TextEncoder().encode("a\n".repeat(200)));
+  await writeFuseFile(fs, "/right", new TextEncoder().encode("b\n".repeat(200)));
   let opened = 0, closed = 0;
-  const core = fs.fuse!;
+  const core = fs;
   const anonymous = new Set<FuseFileHandle>();
   const view: FuseFileSystem = {
     ...core,

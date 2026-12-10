@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { evalSyncSplit, splitCommands } from "./index.js";
 
 for (const [mode, selected] of [["1/1", "ABC\nD"], ["l/1/2", "ABC\n"], ["r/1/2", "ABC\n"]]) {
@@ -28,11 +29,11 @@ test("shell capture preserves the BOM bytes in selected split chunks", async () 
   const commandsSource = "../../safe-bash/src/commands/index.js";
   const { Shell } = await import(shellSource);
   const { standardCommands } = await import(commandsSource);
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" }).use(standardCommands()).use(splitCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, cwd: "/" }).use(standardCommands()).use(splitCommands());
   try {
     for (const prefix of ["\uFEFF", ""]) {
-      await fs.writeFile("/input", new TextEncoder().encode(`${prefix}ABC\nD`));
+      await writeFuseFile(fs, "/input", new TextEncoder().encode(`${prefix}ABC\nD`));
       for (const [mode, selected] of [["1/1", "ABC\nD"], ["l/1/2", "ABC\n"], ["r/1/2", "ABC\n"]] as const) {
         const command = `split -n${mode} /input`;
         const direct = await shell.exec(command);

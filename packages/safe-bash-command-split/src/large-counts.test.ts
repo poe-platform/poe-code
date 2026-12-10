@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { evalSyncSplit } from "./index.js";
 import { parseArguments, settings } from "./options.js";
 import { chunks, files, run } from "./test-helpers.js";
@@ -16,8 +17,8 @@ for (const option of ["-b", "-l", "-C"]) {
       assert.equal(streamed.exitCode, 0, streamed.stderr);
       assert.deepEqual(await files(streamed.fs), expected);
 
-      const fs = createMemoryFileSystem();
-      await fs.writeFile("/in", input);
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/in", input);
       const file = await run([option, count, "in"], "", {}, { fs });
       assert.equal(file.exitCode, 0, file.stderr);
       assert.deepEqual(await files(fs), { in: input.toString("hex"), ...expected });
@@ -63,8 +64,8 @@ test("large line-byte counts preserve buffer admission before reading", async ()
 
 test("invalid large counts fail before overwriting an existing output", async () => {
   for (const args of [["-b", "1EX"], ["-l", "1E"], ["-b", "0E"], ["-l", "-9007199254740993"], ["-b", "9007199254740993.5"]]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/xaa", Buffer.from("keep"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/xaa", Buffer.from("keep"));
     const result = await run(args, "abc", {}, { fs });
     assert.equal(result.exitCode, 1);
     assert.deepEqual(await files(fs), { xaa: Buffer.from("keep").toString("hex") });

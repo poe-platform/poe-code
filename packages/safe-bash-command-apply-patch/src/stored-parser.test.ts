@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { IndexedDocument } from "safe-bash-diff-engine/document";
 import { parse } from "./parser.js";
@@ -11,7 +11,7 @@ import { Work } from "./shared.js";
 import { settings } from "./options.js";
 
 function context(): CommandContext {
-  return { command: "apply_patch", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  return { command: "apply_patch", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() {} }, stderr: { async write() {} } };
 }

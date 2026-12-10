@@ -1,6 +1,7 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { Interpreter } from "safe-bash-query-engine/interpreter";
 import { createJqCommand } from "./index.js";
@@ -13,8 +14,8 @@ for (const fast of [false, true]) for (const cancel of [false, true]) test(`jq r
     return original.apply(this, args);
   });
   await (async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in", new TextEncoder().encode('{"x":1}\n'));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in", new TextEncoder().encode('{"x":1}\n'));
     const values = createCommandArguments(["-c", '{a: (.x + 1), secret: "private"}', "/in"]);
     const controller = new AbortController();
     const stdout = {
@@ -30,7 +31,7 @@ for (const fast of [false, true]) for (const cancel of [false, true]) test(`jq r
       },
     };
     const execute = () => createJqCommand().execute({
-      command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs.fuse!,
+      command: "jq", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: fs,
       stdin: toByteSource(""), stdout,
       stderr: { async write() {} }, signal: controller.signal,
     });

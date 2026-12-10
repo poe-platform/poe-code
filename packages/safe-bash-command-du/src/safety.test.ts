@@ -1,17 +1,18 @@
+import { writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { getEventListeners } from "node:events";
 import { createDuCommand, type DuLimits } from "./index.js";
 import { FsError, type InvocationCleanup } from "safe-bash-contracts";
-import { createMemoryFileSystem, type FuseDirectoryEntry } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, type FuseDirectoryEntry } from "@poe-code/safe-fs";
 import { metadata, run, seed, trace, wrapped } from "./test-helpers.js";
 const turn = (): Promise<void> => new Promise(resolve => setImmediate(resolve));
 
 
 for (const [limit, value] of Object.entries({ maxArguments: 1, maxArgumentBytes: 2, maxEntries: 1, maxDirectoryEntries: 1, maxDepth: 1, maxPathBytes: 3, maxMetadataBytes: 5, maxOutputBytes: 2, maxSteps: 5 })) {
   test(`bounded ${limit} fails explicitly without printing a complete total`, async () => {
-    const fs = createMemoryFileSystem(); await seed(fs);
-    const result = await run(["-bac", "tree"], { limits: { [limit]: value } }, { fs: fs.fuse! });
+    const fs = createMemoryFuseFileSystem(); await seed(fs);
+    const result = await run(["-bac", "tree"], { limits: { [limit]: value } }, { fs: fs });
     assert.equal(result.exitCode, 1);
     assert.ok(!result.stdout.includes("\ttotal\n"));
     if (limit === "maxOutputBytes") assert.ok(Buffer.byteLength(result.stdout + result.stderr) <= value);
@@ -27,34 +28,34 @@ test("all limit settings require positive safe integers", () => {
 
 test("UTF-8 argument and output bytes, not character count, consume budgets", async () => {
   assert.equal((await run(["é"], { limits: { maxArgumentBytes: 1 } })).exitCode, 1);
-  const fs = createMemoryFileSystem(); await fs.writeFile("/é", new Uint8Array(1));
-  const result = await run(["-b", "é"], { limits: { maxOutputBytes: 4 } }, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/é", new Uint8Array(1));
+  const result = await run(["-b", "é"], { limits: { maxOutputBytes: 4 } }, { fs: fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
   assert.ok(Buffer.byteLength(result.stderr) <= 4);
 });
 
 test("stdout and stderr share one output budget", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
-  const result = await run(["-b", "tree/a", "missing"], { limits: { maxOutputBytes: 20 } }, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
+  const result = await run(["-b", "tree/a", "missing"], { limits: { maxOutputBytes: 20 } }, { fs: fs });
   assert.equal(result.stdout, "3\ttree/a\n"); assert.equal(result.exitCode, 1);
   assert.ok(Buffer.byteLength(result.stdout + result.stderr) <= 20);
 });
 
 test("malformed and oversized directory listings never escape the virtual tree", async () => {
-  const base = createMemoryFileSystem(); await seed(base);
+  const base = createMemoryFuseFileSystem(); await seed(base);
   for (const names of [[".."], ["."], [""], ["/outside"], ["a/b"], ["a\0b"], ["same", "same"]]) {
-    const checked = trace(wrapped(base.fuse!, { async readdir() { return { entries: names.map((name, index) => ({ name: new TextEncoder().encode(name), type: "file", nextOffset: BigInt(index + 1) })), eof: true }; } }));
+    const checked = trace(wrapped(base, { async readdir() { return { entries: names.map((name, index) => ({ name: new TextEncoder().encode(name), type: "file", nextOffset: BigInt(index + 1) })), eof: true }; } }));
     const result = await run(["-bc", "tree"], {}, { fs: checked.fs });
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
     assert.equal(checked.calls.filter(call => call.method === "opendir").length, 1);
     assert.match(result.stderr, /invalid or duplicate directory|input\/output error/u);
   }
-  const malformed = wrapped(base.fuse!, { async readdir() { return { entries: [null] as unknown as FuseDirectoryEntry[], eof: true }; } });
+  const malformed = wrapped(base, { async readdir() { return { entries: [null] as unknown as FuseDirectoryEntry[], eof: true }; } });
   assert.equal((await run(["-b", "tree"], {}, { fs: malformed })).exitCode, 1);
 });
 
 test("safe depth remains enforced with --max-depth=0 and unknown identity", async () => {
-  const base = createMemoryFileSystem(); await seed(base);
+  const base = createMemoryFuseFileSystem(); await seed(base);
   const fs = metadata(base, stat => { const { identityDomain: ignoredScope, dev: ignoredDev, ino: ignoredIno, ...rest } = stat; return rest; });
   const result = await run(["-bd0", "tree"], { limits: { maxDepth: 1 } }, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
@@ -62,8 +63,8 @@ test("safe depth remains enforced with --max-depth=0 and unknown identity", asyn
 });
 
 test("sort comparisons consume bounded work rather than unbounded provider-name processing", async () => {
-  const base = createMemoryFileSystem(); await base.mkdir("/dir");
-  const fs = wrapped(base.fuse!, { async readdir() {
+  const base = createMemoryFuseFileSystem(); await mkdirFusePath(base, "/dir");
+  const fs = wrapped(base, { async readdir() {
     return { entries: Array.from({ length: 100 }, (_unused, index) => ({ name: new TextEncoder().encode(`${"prefix".repeat(10)}${100 - index}`), type: "file" as const, nextOffset: BigInt(index + 1) })), eof: true };
   } });
   const result = await run(["-b", "dir"], { limits: { maxSteps: 10000 } }, { fs });
@@ -72,18 +73,18 @@ test("sort comparisons consume bounded work rather than unbounded provider-name 
 
 test("already aborted invocation preserves exact errno-shaped reason and performs no FS work", async () => {
   const controller = new AbortController(); const reason = new FsError("ENOENT"); controller.abort(reason);
-  const checked = trace(createMemoryFileSystem());
+  const checked = trace(createMemoryFuseFileSystem());
   await assert.rejects(run(["-b"], {}, { fs: checked.fs, signal: controller.signal }), error => error === reason);
   assert.equal(checked.calls.length, 0);
 });
 
 test("registerCleanup precedes retained lookup admission and cancellation settles ownership", async () => {
-  const base = createMemoryFileSystem(); await seed(base);
+  const base = createMemoryFuseFileSystem(); await seed(base);
   const controller = new AbortController(); const reason = new FsError("EACCES");
   let cleanup: InvocationCleanup | undefined;
   let entered!: () => void;
   const admitted = new Promise<void>(resolve => { entered = resolve; });
-  const fs = wrapped(base.fuse!, { async lookup(_parent, _name, options) {
+  const fs = wrapped(base, { async lookup(_parent, _name, options) {
     assert.ok(cleanup); entered();
     return new Promise((_resolve, reject) => options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason), { once: true }));
   } });
@@ -95,11 +96,11 @@ test("registerCleanup precedes retained lookup admission and cancellation settle
 });
 
 test("overlapping cleanup shares completion and drains its own blocked-output cancellation", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
   const controller = new AbortController();
   let cleanup: InvocationCleanup | undefined, entered!: () => void;
   const admitted = new Promise<void>(resolve => { entered = resolve; });
-  const task = run(["-b", "tree/a"], {}, { fs: fs.fuse!, signal: controller.signal, registerCleanup(callback) { cleanup = callback; }, stdout: { async write() { entered(); return new Promise(() => {}); } } });
+  const task = run(["-b", "tree/a"], {}, { fs: fs, signal: controller.signal, registerCleanup(callback) { cleanup = callback; }, stdout: { async write() { entered(); return new Promise(() => {}); } } });
   await admitted;
   const first = cleanup!(); const second = cleanup!(); assert.equal(first, second);
   await Promise.all([first, second]);
@@ -108,7 +109,7 @@ test("overlapping cleanup shares completion and drains its own blocked-output ca
 });
 
 test("awaited stdout backpressure prevents traversal from advancing", async () => {
-  const base = createMemoryFileSystem(); await seed(base); const checked = trace(base);
+  const base = createMemoryFuseFileSystem(); await seed(base); const checked = trace(base);
   let release!: () => void, entered!: () => void, writes = 0;
   const firstWrite = new Promise<void>(resolve => { entered = resolve; });
   const task = run(["-ba", "tree"], {}, { fs: checked.fs, stdout: { async write() {
@@ -121,20 +122,20 @@ test("awaited stdout backpressure prevents traversal from advancing", async () =
 });
 
 test("sink cancellation and repeated finally/registered cleanup release listeners", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
   const controller = new AbortController(); const reason = Symbol("cancel sink");
   let cleanup: InvocationCleanup | undefined, entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
-  const task = run(["-b", "tree/a"], {}, { fs: fs.fuse!, signal: controller.signal, registerCleanup(callback) { cleanup = callback; }, stdout: { async write() { entered(); return new Promise(() => {}); } } });
+  const task = run(["-b", "tree/a"], {}, { fs: fs, signal: controller.signal, registerCleanup(callback) { cleanup = callback; }, stdout: { async write() { entered(); return new Promise(() => {}); } } });
   await started; controller.abort(reason); await assert.rejects(task, error => error === reason);
   await cleanup!(); assert.equal(getEventListeners(controller.signal, "abort").length, 0);
 });
 
 test("sufficient traversal yields allow timer-driven cancellation", async () => {
-  const fs = createMemoryFileSystem();
-  for (let index = 0; index < 200; index++) await fs.writeFile(`/file-${index}`, new Uint8Array(1));
+  const fs = createMemoryFuseFileSystem();
+  for (let index = 0; index < 200; index++) await writeFuseFile(fs, `/file-${index}`, new Uint8Array(1));
   const controller = new AbortController(); const reason = new Error("timer abort");
   const timer = setImmediate(() => controller.abort(reason));
-  try { await assert.rejects(run(["-bs"], {}, { fs: fs.fuse!, signal: controller.signal }), error => error === reason); }
+  try { await assert.rejects(run(["-bs"], {}, { fs: fs, signal: controller.signal }), error => error === reason); }
   finally { clearImmediate(timer); }
 });

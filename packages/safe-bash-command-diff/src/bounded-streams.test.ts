@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import type { FuseInode } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ for (const failure of ["none", "read", "cancel"] as const) test(`special inputs 
   let opened = 0, closed = 0, retired = 0, supplied = 0;
   const chunk = new Uint8Array(16384).fill(120);
   t.mock.method(Budget.prototype, "read", async () => assert.fail("whole-input collector"));
-  const core = fs.fuse!;
+  const core = fs;
   const names = new Map<FuseInode, string>(), anonymous = new Set<FuseFileHandle>();
   const view: FuseFileSystem = {
     ...core,
@@ -62,12 +63,12 @@ for (const failure of ["none", "read", "cancel"] as const) test(`special inputs 
   assert.equal(opened, failure === "none" ? 2 : 1);
   assert.equal(closed, opened);
   assert.ok(supplied <= 64);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), ["left", "right"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["left", "right"]);
 });
 
 test("special input refusal propagates from the core without a path fallback", async () => {
   const fs = await filesystem({ left: "old\n", right: "new\n" });
-  const core = fs.fuse!;
+  const core = fs;
   const view: FuseFileSystem = {
     ...core,
     async lookup(...args) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { Budget } from "./budget.js";
 import { settings } from "./options.js";
@@ -11,7 +11,7 @@ import { StoredTree } from "./stored-tree.js";
 
 test("event trees retain hierarchy and relevant attributes in caller storage", async () => {
   const context = (await convert("")).context;
-  const storage = new PagedStorage({ ...context, fs: new MemoryFileSystem().fuse! }, 1);
+  const storage = new PagedStorage({ ...context, fs: createMemoryFuseFileSystem() }, 1);
   const text = new TextStore(storage), tree = new StoredTree(storage, text);
   try {
     const root = await tree.create("root");

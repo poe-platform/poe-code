@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createGetoptCommand, getoptCommands } from "./index.js";
 
@@ -13,7 +13,7 @@ for (const [options, expected] of [
   test(`getopt uses the first duplicate definition directly and in command substitution: ${options}`, async () => {
     const source: string = "../../safe-bash/src/index.js";
     const { Shell, standardCommands } = await import(source);
-    const shell = new Shell({ fs: createMemoryFileSystem(), cwd: "/" }).use(standardCommands()).use(getoptCommands());
+    const shell = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/" }).use(standardCommands()).use(getoptCommands());
     try {
       for (const [script, stdout] of [
         [`getopt ${options}`, expected + "\n"],
@@ -35,7 +35,7 @@ test("getopt help works through the standalone portable factory", async () => {
  let output = "";
  const result = await createGetoptCommand().execute({
   command: "getopt", args: values.args, argumentValues: values, cwd: "/", env: {},
-  fs: createMemoryFileSystem(), stdin: toByteSource(""),
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(""),
   stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   stderr: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
   signal: new AbortController().signal,

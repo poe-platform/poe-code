@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createTimeoutCommand } from "./index.js";
 
 test("kill-after host policy receives parent cancellation in invocation options", async () => {
@@ -11,7 +11,7 @@ test("kill-after host policy receives parent cancellation in invocation options"
   const context: CommandContext = {
     command: "timeout", args: ["-k0.03", "2", "child"],
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: sink, stderr: sink,
-    cwd: "/", env: {}, fs: createMemoryFileSystem(), signal: controller.signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: controller.signal,
   };
   let cancelled = false;
   const command = createTimeoutCommand({

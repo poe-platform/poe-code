@@ -1,6 +1,7 @@
+import { readFuseDirectory, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type CommandContext } from "safe-bash-contracts";
 import { IndexedDocument } from "safe-bash-diff-engine/document";
 import { PatchMetadata } from "./metadata.js";
@@ -10,11 +11,11 @@ import { Work } from "./shared.js";
 import { settings } from "./options.js";
 
 for (const kind of ["add", "update"] as const) test(`patch ${kind} descriptors spill instead of retaining line and hunk arrays`, async t => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let opens = 0;
-  const core = fs.fuse!, open = core.createAnonymous!.bind(core);
+  const core = fs, open = core.createAnonymous!.bind(core);
   t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => { opens++; return open(...args); });
-  const context: CommandContext = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!,
+  const context: CommandContext = { command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
   const work = new Work(context, settings({}));
   const document = new IndexedDocument(work);
@@ -45,15 +46,15 @@ for (const kind of ["add", "update"] as const) test(`patch ${kind} descriptors s
     }
     assert.equal(count, batches * 512);
   } finally { await metadata.close(); await document.close(); work.close(); }
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 for (const failure of ["write", "cancel"] as const) test(`metadata spill ${failure} retires storage without publishing targets`, async t => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
-  await fs.writeFile("/existing", new TextEncoder().encode("unchanged\n"));
+  await writeFuseFile(fs, "/existing", new TextEncoder().encode("unchanged\n"));
   let writes = 0, opens = 0, closes = 0;
-  const core = fs.fuse!, open = core.createAnonymous!.bind(core), release = core.release.bind(core);
+  const core = fs, open = core.createAnonymous!.bind(core), release = core.release.bind(core);
   t.mock.method(core as Required<typeof core>, "createAnonymous", async (...args: Parameters<NonNullable<typeof core.createAnonymous>>) => {
     opens++; return open(...args);
   });
@@ -66,7 +67,7 @@ for (const failure of ["write", "cancel"] as const) test(`metadata spill ${failu
   t.mock.method(core, "release", async (...args: Parameters<typeof core.release>) => { closes++; await release(...args); });
   const block = new TextEncoder().encode("+x\n".repeat(512));
   await assert.rejects(Promise.resolve(createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, signal: controller.signal,
     stdin: { async *[Symbol.asyncIterator]() {
       yield new TextEncoder().encode("*** Begin Patch\n*** Add File: /new\n");
       for (let index = 0; index < 12; index++) yield block;
@@ -75,22 +76,22 @@ for (const failure of ["write", "cancel"] as const) test(`metadata spill ${failu
     stdout: { async write() { assert.fail("failure must not publish success"); } }, stderr: { async write() {} },
   })), /metadata spill failed/u);
   assert.ok(writes > 0); assert.equal(opens, closes);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["existing"]);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/existing")), "unchanged\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["existing"]);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/existing")), "unchanged\n");
 });
 
 test("matching replays a spilled context pattern without collecting its lines", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const encoder = new TextEncoder();
   const old = encoder.encode("same\n".repeat(512));
-  await fs.writeStream("/file", { async *[Symbol.asyncIterator]() {
+  await writeFuseFile(fs, "/file", { async *[Symbol.asyncIterator]() {
     for (let index = 0; index < 8; index++) yield old;
     yield encoder.encode("old\n");
   } });
   const block = encoder.encode(" same\n".repeat(512));
   let error = "";
   const result = await createApplyPatchCommand().execute({
-    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "apply_patch", args: [], cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {
       yield encoder.encode("*** Begin Patch\n*** Update File: /file\n@@\n");
       for (let index = 0; index < 8; index++) yield block;
@@ -98,6 +99,6 @@ test("matching replays a spilled context pattern without collecting its lines", 
     } }, stdout: { async write() { await Promise.resolve(); } }, stderr: { async write(bytes) { error += new TextDecoder().decode(bytes); } },
   });
   assert.equal(result.exitCode, 0, error);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/file")), "same\n".repeat(4096) + "new\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["file"]);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/file")), "same\n".repeat(4096) + "new\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)), ["file"]);
 });

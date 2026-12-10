@@ -1,19 +1,20 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { createDiffCommand, createDiffCommands, diffCommands } from "./index.js";
 
 async function run(command: CommandDefinition, args: string[], input = "", files: Record<string, string> = { "/file": "old\n" }) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   for (const [path, contents] of Object.entries(files)) {
-    await fs.writeFile(path, new TextEncoder().encode(contents));
+    await writeFuseFile(fs, path, new TextEncoder().encode(contents));
   }
   const result = await command.execute({
     command: command.name, args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs: fs.fuse!, stdin: toByteSource(input),
+    fs: fs, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,
@@ -31,13 +32,13 @@ test("standalone diff works with only portable filesystem and command contracts"
 });
 
 test("forced text side-by-side preserves UTF-8 column boundaries", async () => {
- const fs = createMemoryFileSystem();
- await fs.writeFile("/left", new TextEncoder().encode("éééééééé\n"));
- await fs.writeFile("/right", new TextEncoder().encode("øøøøøøøø\n"));
+ const fs = createMemoryFuseFileSystem();
+ await writeFuseFile(fs, "/left", new TextEncoder().encode("éééééééé\n"));
+ await writeFuseFile(fs, "/right", new TextEncoder().encode("øøøøøøøø\n"));
  const render = async (text: boolean) => {
   const output: Uint8Array[] = [];
   const result = await createDiffCommand().execute({
-   command: "diff", args: [...(text ? ["-a"] : []), "-y", "-W", "15", "/left", "/right"], cwd: "/", env: {}, fs: fs.fuse!,
+   command: "diff", args: [...(text ? ["-a"] : []), "-y", "-W", "15", "/left", "/right"], cwd: "/", env: {}, fs: fs,
    stdin: toByteSource(""), signal: new AbortController().signal,
    stdout: { async write(bytes) { output.push(bytes.slice()); } }, stderr: { async write() {} },
   });
@@ -56,16 +57,16 @@ for (const [name, args, left, right] of [
     t.mock.method(performance, "now", () => 0);
     const controller = new AbortController();
     const reason = { cancellation: name };
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/left", new TextEncoder().encode(left));
-    await fs.writeFile("/right", new TextEncoder().encode(right));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/left", new TextEncoder().encode(left));
+    await writeFuseFile(fs, "/right", new TextEncoder().encode(right));
     const values = createCommandArguments([...args, "/left", "/right"]);
     let stdoutWrites = 0, stderrWrites = 0;
     const turn = setImmediate(() => controller.abort(reason));
     try {
       await assert.rejects(async () => createDiffCommand({ maxWork: 100_000_000 }).execute({
         command: "diff", args: values.args, argumentValues: values, cwd: "/", env: {},
-        fs: fs.fuse!, stdin: toByteSource(""), signal: controller.signal,
+        fs: fs, stdin: toByteSource(""), signal: controller.signal,
         stdout: { async write() { stdoutWrites++; } },
         stderr: { async write() { stderrWrites++; } },
       }), error => error === reason);

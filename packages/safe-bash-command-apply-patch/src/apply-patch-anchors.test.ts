@@ -1,3 +1,4 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createApplyPatchCommands } from "./index.js";
@@ -15,7 +16,7 @@ for (const [name, body, expected] of [
   const fs = await fixture({ "file.txt": "first\nsecond\nthird\n" });
   const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(), stdin: `*** Begin Patch\n*** Update File: file.txt\n${body}\n*** End Patch\n` });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(new TextDecoder().decode(await fs.readFile("/work/file.txt")), expected);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file.txt")), expected);
 });
 
 for (const bytes of [new Uint8Array(), new TextEncoder().encode("first\r\nsecond"), new Uint8Array([255, 0, 128])]) {
@@ -23,8 +24,8 @@ for (const bytes of [new Uint8Array(), new TextEncoder().encode("first\r\nsecond
     const fs = await fixture({ "old.txt": bytes });
     const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(), stdin: "*** Begin Patch\n*** Update File: old.txt\n*** Move to: nested/new.txt\n*** End Patch\n" });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(await fs.readFile("/work/nested/new.txt"), bytes);
-    await assert.rejects(fs.readFile("/work/old.txt"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(fs, "/work/nested/new.txt"), bytes);
+    await assert.rejects(readFuseFile(fs, "/work/old.txt"), { code: "ENOENT" });
   });
 }
 
@@ -33,6 +34,6 @@ for (const body of ["", "@@", "*** Move to: new.txt\n@@", "*** Move to: new.txt\
     const fs = await fixture({ "file.txt": "first\n" });
     const result = await run("apply_patch", [], { fs, commands: createApplyPatchCommands(), stdin: `*** Begin Patch\n*** Update File: file.txt\n${body ? body + "\n" : ""}*** End Patch\n` });
     assert.equal(result.exitCode, 2);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/work/file.txt")), "first\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/file.txt")), "first\n");
   });
 }

@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createNativeFs } from "./native-memory.mjs";
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import * as own from "../dist/session-log.js";
 import * as original from "../../poe-agent/dist/runtime/session/session-store.js";
 const entry = {
@@ -39,24 +41,29 @@ test("memory history clones deeply, preserves serialization hooks and releases d
 });
 test("JSONL write admission serializes effects, waits before replay and retains rejection causes", async () => {
   for (const implementation of [original, own]) {
-    let text = "",
-      release;
+    const backing = await createNativeFs();
+    let release, entered;
     const calls = [],
-      gate = new Promise((resolve) => {
-        release = resolve;
-      });
+      gate = new Promise(resolve => { release = resolve; }),
+      writing = new Promise(resolve => { entered = resolve; });
+    let writes = 0;
     const fs = {
-      async mkdir() {
+      ...backing,
+      async mkdir(...args) {
         calls.push("mkdir");
+        return backing.mkdir(...args);
       },
-      async appendFile(file, data) {
-        calls.push(data);
-        if (calls.length === 2) await gate;
-        text += data;
+      async append(...args) {
+        calls.push(new TextDecoder().decode(args[2]));
+        if (++writes === 1) {
+          entered();
+          await gate;
+        }
+        return backing.append(...args);
       },
-      async readFile() {
+      async read(...args) {
         calls.push("read");
-        return text;
+        return backing.read(...args);
       }
     };
     const store = await implementation.createJsonlSessionStore("t", "/x", { fs });
@@ -69,8 +76,7 @@ test("JSONL write admission serializes effects, waits before replay and retains 
       }),
       second = store.append({ ...entry, id: "v" });
     const listing = store.list();
-    await Promise.resolve();
-    await Promise.resolve();
+    await writing;
     assert.equal(hooks, 1);
     assert.equal(calls.length, 2);
     release();
@@ -81,12 +87,12 @@ test("JSONL write admission serializes effects, waits before replay and retains 
       let writes = 0;
       const bad = await implementation.createJsonlSessionStore("t", "/x", {
         fs: {
-          async mkdir() {},
-          async appendFile() {
+          ...backing,
+          async append() {
             writes++;
             throw reason;
           },
-          async readFile() {
+          async read() {
             throw Error("must not read");
           }
         }
@@ -102,22 +108,17 @@ test("JSONL write admission serializes effects, waits before replay and retains 
 test("JSONL replay preserves blank-line numbering and final-record validation", async () => {
   for (const implementation of [original, own]) {
     let text = `\ufeff  \n${JSON.stringify(entry)}\n  \n{bad\n`;
-    const store = await implementation.createJsonlSessionStore("t", "/x", {
-      fs: {
-        async mkdir() {},
-        async appendFile() {},
-        async readFile() {
-          return text;
-        }
-      }
-    });
+    const fs = await createNativeFs({ "/x/t.jsonl": text });
+    const store = await implementation.createJsonlSessionStore("t", "/x", { fs });
     await assert.rejects(
       store.list(),
       (error) => error.message === "Unable to parse poe-agent session entry at /x/t.jsonl:4."
     );
     text = `${JSON.stringify(entry)}\n{bad`;
+    await writeFuseFile(fs, "/x/t.jsonl", new TextEncoder().encode(text));
     assert.deepEqual(await store.list(), [entry]);
     text = `${JSON.stringify(entry)}\n{}`;
+    await writeFuseFile(fs, "/x/t.jsonl", new TextEncoder().encode(text));
     await assert.rejects(
       store.list(),
       (error) => error.message === "Invalid poe-agent session entry in /x/t.jsonl."
@@ -129,17 +130,11 @@ test("deep JSONL final records and memory snapshots retain their values", async 
   let extension = null;
   for (let level = 0; level < 140; level++) extension = [extension];
   let source = JSON.stringify({ ...entry, extension });
-  const store = await own.createJsonlSessionStore("t", "/x", {
-    fs: {
-      async mkdir() {},
-      async appendFile() {},
-      async readFile() {
-        return source;
-      }
-    }
-  });
+  const fs = await createNativeFs({ "/x/t.jsonl": source });
+  const store = await own.createJsonlSessionStore("t", "/x", { fs });
   assert.deepEqual(await store.list(), [{ ...entry, extension }]);
   source += "\n";
+  await writeFuseFile(fs, "/x/t.jsonl", new TextEncoder().encode(source));
   assert.deepEqual(await store.list(), [{ ...entry, extension }]);
   const memory = own.createMemorySessionStore("t");
   await memory.append({ ...entry, extension });
@@ -174,15 +169,8 @@ test("all entry kinds and malformed metadata replay agree with the original vali
     const errors = [],
       outputs = [];
     for (const implementation of [original, own]) {
-      const store = await implementation.createJsonlSessionStore("t", "/x", {
-        fs: {
-          async mkdir() {},
-          async appendFile() {},
-          async readFile() {
-            return JSON.stringify(value) + "\n";
-          }
-        }
-      });
+      const fs = await createNativeFs({ "/x/t.jsonl": JSON.stringify(value) + "\n" });
+      const store = await implementation.createJsonlSessionStore("t", "/x", { fs });
       try {
         outputs.push(await store.list());
         errors.push(undefined);

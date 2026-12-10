@@ -1,6 +1,6 @@
+import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
 import { abortable } from "./cancellation.js";
 import path from "node:path";
-import { createAgentRuntime } from "@poe-code/poe-agent";
 import { native } from "./native.js";
 import mcpPlugin from "./plugin-mcp.js";
 import { POLICY_MODE_SESSION_KEY } from "./plugin-policy.js";
@@ -124,142 +124,144 @@ class ImmutableAgentBuilder {
     };
   }
   async run(prompt, options = {}) {
-    const startedRun = await this.#startRun(prompt, options).catch((error) => {
-      throw toError(error);
-    });
-    const { events, runContext } = startedRun;
-    let completed;
-    let failed;
-    let usage;
-    let streamedOutput = "";
-    const streamedToolCalls = new Map();
-    const storageFs = options.logPath
-      ? createAgentRuntime(runContext.runtime, options.signal ?? new AbortController().signal)
-          .nodeFs
-      : runContext.runtime.nodeFs;
-    const transcript = options.logPath
-      ? createTranscriptWriter({
-          logPath: (runContext.runtime.customFs ? path.posix : path).resolve(
-            runContext.runtime.cwd,
-            options.logPath
-          ),
-          paths: runContext.runtime.customFs ? path.posix : path,
-          fs: {
-            mkdir: async (dir, opts) => {
-              await storageFs.mkdir(dir, opts);
-            },
-            appendFile: (file, text) => storageFs.appendFile(file, text, "utf8"),
-            lstat: (file) => storageFs.lstat(file)
-          }
-        })
-      : undefined;
-    try {
-      for await (const event of events) {
-        await transcript?.write(event);
-        if (event.type === "message.delta") {
-          options.onStdout?.(event.content);
-          streamedOutput += event.content;
-          continue;
+        const fs = this.#config.fs ?? await openRealFuseFileSystem("/");
+        let failedRun = false;
+        try {
+            const startedRun = await this.#startRun(prompt, options, fs).catch((error) => {
+                throw toError(error);
+            });
+            const { events, runContext } = startedRun;
+            let completed;
+            let failed;
+            let usage;
+            let streamedOutput = "";
+            const streamedToolCalls = new Map();
+            const transcript = options.logPath
+                ? createTranscriptWriter({
+                    logPath: (runContext.runtime.customFs ? path.posix : path).resolve(runContext.runtime.cwd, options.logPath),
+                    paths: runContext.runtime.customFs ? path.posix : path,
+                    fs: runContext.runtime.fs
+                })
+                : undefined;
+            try {
+                for await (const event of events) {
+                    await transcript?.write(event);
+                    if (event.type === "message.delta") {
+                        options.onStdout?.(event.content);
+                        streamedOutput += event.content;
+                        continue;
+                    }
+                    if (event.type === "usage") {
+                        usage = event.usage;
+                        continue;
+                    }
+                    if (event.type === "tool.intent") {
+                        streamedToolCalls.set(event.intentId, {
+                            intentId: event.intentId,
+                            tool: event.tool,
+                            args: event.args
+                        });
+                        continue;
+                    }
+                    if (event.type === "tool.result") {
+                        const toolCall = streamedToolCalls.get(event.intentId);
+                        if (toolCall) {
+                            toolCall.status = "success";
+                            toolCall.result = event.result;
+                            toolCall.error = undefined;
+                        }
+                        continue;
+                    }
+                    if (event.type === "tool.error") {
+                        const toolCall = streamedToolCalls.get(event.intentId);
+                        if (toolCall) {
+                            toolCall.status = "error";
+                            toolCall.error = event.error;
+                            toolCall.result = undefined;
+                        }
+                        continue;
+                    }
+                    if (event.type === "session.complete") {
+                        completed = event.result;
+                        continue;
+                    }
+                    if (event.type === "session.error") {
+                        failed = event.error;
+                    }
+                }
+            }
+            finally {
+                await transcript?.close();
+            }
+            const logFile = transcript?.filePath ?? completed?.logFile;
+            const resultUsage = usage ?? completed?.usage;
+            const resultMessages = completed?.messages ??
+                (runContext.messages.length === 1 && runContext.messages[0]?.role === "user"
+                    ? []
+                    : [...runContext.messages]);
+            const resultToolCalls = completed?.toolCalls ??
+                Array.from(streamedToolCalls.values()).map((toolCall) => {
+                    if (toolCall.status === "success") {
+                        return {
+                            intentId: toolCall.intentId,
+                            tool: toolCall.tool,
+                            args: toolCall.args,
+                            status: "success",
+                            result: toolCall.result
+                        };
+                    }
+                    return {
+                        intentId: toolCall.intentId,
+                        tool: toolCall.tool,
+                        args: toolCall.args,
+                        status: "error",
+                        error: toolCall.error ?? failed?.message ?? "Run ended before the tool completed."
+                    };
+                });
+            if (failed) {
+                const fallback = completed ?? {
+                    output: streamedOutput,
+                    stdout: streamedOutput,
+                    messages: resultMessages,
+                    toolCalls: resultToolCalls,
+                    exitCode: 1,
+                    stderr: failed.message
+                };
+                return {
+                    ...fallback,
+                    ...(resultUsage === undefined ? {} : { usage: resultUsage }),
+                    ...(logFile === undefined ? {} : { logFile }),
+                    stdout: fallback.stdout ?? fallback.output,
+                    exitCode: 1,
+                    stderr: failed.message
+                };
+            }
+            if (!completed) {
+                throw new Error("Run ended without a terminal event.");
+            }
+            return {
+                ...completed,
+                ...(resultUsage === undefined ? {} : { usage: resultUsage }),
+                ...(logFile === undefined ? {} : { logFile }),
+                stdout: completed.stdout ?? completed.output,
+                summary: completed.summary ?? completed.output,
+                exitCode: completed.exitCode ?? 0,
+                stderr: completed.stderr ?? ""
+            };
         }
-        if (event.type === "usage") {
-          usage = event.usage;
-          continue;
+        catch (error) {
+            failedRun = true;
+            throw error;
         }
-        if (event.type === "tool.intent") {
-          streamedToolCalls.set(event.intentId, {
-            intentId: event.intentId,
-            tool: event.tool,
-            args: event.args
-          });
-          continue;
+        finally {
+            if (!this.#config.fs) {
+                if (failedRun)
+                    await fs.destroy().catch(() => { });
+                else
+                    await fs.destroy();
+            }
         }
-        if (event.type === "tool.result") {
-          const toolCall = streamedToolCalls.get(event.intentId);
-          if (toolCall) {
-            toolCall.status = "success";
-            toolCall.result = event.result;
-            toolCall.error = undefined;
-          }
-          continue;
-        }
-        if (event.type === "tool.error") {
-          const toolCall = streamedToolCalls.get(event.intentId);
-          if (toolCall) {
-            toolCall.status = "error";
-            toolCall.error = event.error;
-            toolCall.result = undefined;
-          }
-          continue;
-        }
-        if (event.type === "session.complete") {
-          completed = event.result;
-          continue;
-        }
-        if (event.type === "session.error") {
-          failed = event.error;
-        }
-      }
-    } finally {
-      await transcript?.close();
     }
-    const logFile = transcript?.filePath ?? completed?.logFile;
-    const resultUsage = usage ?? completed?.usage;
-    const resultMessages =
-      completed?.messages ??
-      (runContext.messages.length === 1 && runContext.messages[0]?.role === "user"
-        ? []
-        : [...runContext.messages]);
-    const resultToolCalls =
-      completed?.toolCalls ??
-      Array.from(streamedToolCalls.values()).map((toolCall) => {
-        if (toolCall.status === "success") {
-          return {
-            intentId: toolCall.intentId,
-            tool: toolCall.tool,
-            args: toolCall.args,
-            status: "success",
-            result: toolCall.result
-          };
-        }
-        return {
-          intentId: toolCall.intentId,
-          tool: toolCall.tool,
-          args: toolCall.args,
-          status: "error",
-          error: toolCall.error ?? failed?.message ?? "Run ended before the tool completed."
-        };
-      });
-    if (failed) {
-      const fallback = completed ?? {
-        output: streamedOutput,
-        stdout: streamedOutput,
-        messages: resultMessages,
-        toolCalls: resultToolCalls,
-        exitCode: 1,
-        stderr: failed.message
-      };
-      return {
-        ...fallback,
-        ...(resultUsage === undefined ? {} : { usage: resultUsage }),
-        ...(logFile === undefined ? {} : { logFile }),
-        stdout: fallback.stdout ?? fallback.output,
-        exitCode: 1,
-        stderr: failed.message
-      };
-    }
-    if (!completed) {
-      throw new Error("Run ended without a terminal event.");
-    }
-    return {
-      ...completed,
-      ...(resultUsage === undefined ? {} : { usage: resultUsage }),
-      ...(logFile === undefined ? {} : { logFile }),
-      stdout: completed.stdout ?? completed.output,
-      summary: completed.summary ?? completed.output,
-      exitCode: completed.exitCode ?? 0,
-      stderr: completed.stderr ?? ""
-    };
-  }
   async *stream(prompt, options = {}) {
     try {
       const startedRun = await this.#startRun(prompt, options);
@@ -273,105 +275,100 @@ class ImmutableAgentBuilder {
       };
     }
   }
-  async #startRun(prompt, options) {
-    const normalizedPrompt = normalizePrompt(prompt);
-    const preparing = this.#prepareRun(options);
-    const prepared = await (options.signal ? abortable(preparing, options.signal) : preparing);
-    const host = new AgentHost({
-      runContext: prepared.runContext,
-      delegate: options.delegate,
-      model: prepared.model,
-      baseSystemPrompt: prepared.baseSystemPrompt,
-      maxIterations: prepared.maxIterations,
-      createSpawnSession: prepared.createSpawnSession
-    });
-    return {
-      ...prepared,
-      events: runAcpCore({
-        prompt: normalizedPrompt,
-        runContext: prepared.runContext,
-        host,
-        takeFollowUp: () => host.takeFollowUp(),
-        nextFollowUp: () => host.nextFollowUp(),
-        model: prepared.model,
-        baseSystemPrompt: prepared.baseSystemPrompt,
-        maxIterations: prepared.maxIterations,
-        onPromptSubmitted: options.onPromptSubmitted
-      })
-    };
-  }
-  async #prepareRun(options) {
-    assertPositiveIntegerOption(options.maxIterations, "maxIterations");
-    const activeSkills = resolveActiveSkills(options);
-    const runContext = createRunContext({
-      ...this.#config,
-      ...(activeSkills === undefined ? {} : { activeSkills }),
-      ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-      ...(options.fileAwareness === undefined ? {} : { fileAwareness: options.fileAwareness })
-    });
-    runContext.registerDisposeHook(
-      linkExternalAbortSignal(options.signal, runContext.abortController)
-    );
-    try {
-      assertNotAborted(runContext.abortController.signal);
-      const plugins = resolvePluginSetupOrder(toRuntimePlugins(this.#config));
-      await runPluginSetup(plugins, runContext);
-      assertNotAborted(runContext.abortController.signal);
-      const spawnMcpServers =
-        runContext.mcpServers.length === 0 ? undefined : toSpawnMcpServers(runContext.mcpServers);
-      injectResumeMessages(runContext.messages, options.resume?.messages);
-      const modelName = resolveModelName(this.#config.model, options.acpModel);
-      assertNotAborted(runContext.abortController.signal);
-      const baseSystemPrompt = options.baseSystemPrompt;
-      const model =
-        options.acpModel ??
-        (await (async () => {
-          const providers = collectProviders(plugins);
-          const provider = resolveProvider(providers, modelName);
-          const providerContext = {
-            runtime: runContext.runtime,
-            fetch: options.fetch ?? globalThis.fetch,
-            signal: runContext.abortController.signal,
-            logger: runContext.logger,
-            options: mergeRunProviderOptions(getResolvedProviderOptions(provider), options)
-          };
-          return provider.createModel(modelName, providerContext);
-        })());
-      assertNotAborted(runContext.abortController.signal);
-      return {
-        runContext,
-        baseSystemPrompt,
-        maxIterations: options.maxIterations ?? 100,
-        createSpawnSession:
-          options.createSpawnSession ??
-          (() => {
-            const mode = runContext.session.get(POLICY_MODE_SESSION_KEY);
-            return createInMemorySpawnSession({
-              model: modelName,
-              ...(runContext.runtime.customFs
-                ? { fs: runContext.runtime.fs, homeDir: runContext.runtime.homeDir }
-                : {}),
-              cwd: runContext.runtime.cwd,
-              ...(mode === undefined ? {} : { mode }),
-              ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
-              ...(options.env === undefined ? {} : { env: options.env }),
-              ...(spawnMcpServers === undefined ? {} : { mcpServers: spawnMcpServers })
-            });
-          }),
-        model
-      };
-    } catch (error) {
-      try {
-        await runContext.dispose();
-      } catch (disposeError) {
-        throw new AggregateError(
-          [error, disposeError],
-          "Run preparation failed and disposal failed."
-        );
-      }
-      throw error;
+  async #startRun(prompt, options, fs = this.#config.fs) {
+        const normalizedPrompt = normalizePrompt(prompt);
+        const preparing = this.#prepareRun(options, fs);
+        const prepared = await (options.signal ? abortable(preparing, options.signal) : preparing);
+        const host = new AgentHost({
+            runContext: prepared.runContext,
+            delegate: options.delegate,
+            model: prepared.model,
+            baseSystemPrompt: prepared.baseSystemPrompt,
+            maxIterations: prepared.maxIterations,
+            createSpawnSession: prepared.createSpawnSession
+        });
+        return {
+            ...prepared,
+            events: runAcpCore({
+                prompt: normalizedPrompt,
+                runContext: prepared.runContext,
+                host,
+                takeFollowUp: () => host.takeFollowUp(),
+                nextFollowUp: () => host.nextFollowUp(),
+                model: prepared.model,
+                baseSystemPrompt: prepared.baseSystemPrompt,
+                maxIterations: prepared.maxIterations,
+                onPromptSubmitted: options.onPromptSubmitted
+            })
+        };
     }
-  }
+  async #prepareRun(options, fs = this.#config.fs) {
+        assertPositiveIntegerOption(options.maxIterations, "maxIterations");
+        const activeSkills = resolveActiveSkills(options);
+        const runContext = await createRunContext({
+            ...this.#config,
+            fs,
+            ...(activeSkills === undefined ? {} : { activeSkills }),
+            ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+            ...(options.fileAwareness === undefined ? {} : { fileAwareness: options.fileAwareness })
+        });
+        runContext.registerDisposeHook(linkExternalAbortSignal(options.signal, runContext.abortController));
+        try {
+            assertNotAborted(runContext.abortController.signal);
+            const plugins = resolvePluginSetupOrder(toRuntimePlugins(this.#config));
+            await runPluginSetup(plugins, runContext);
+            assertNotAborted(runContext.abortController.signal);
+            const spawnMcpServers = runContext.mcpServers.length === 0 ? undefined : toSpawnMcpServers(runContext.mcpServers);
+            injectResumeMessages(runContext.messages, options.resume?.messages);
+            const modelName = resolveModelName(this.#config.model, options.acpModel);
+            assertNotAborted(runContext.abortController.signal);
+            const baseSystemPrompt = options.baseSystemPrompt;
+            const model = options.acpModel ??
+                (await (async () => {
+                    const providers = collectProviders(plugins);
+                    const provider = resolveProvider(providers, modelName);
+                    const providerContext = {
+                        runtime: runContext.runtime,
+                        fetch: options.fetch ?? globalThis.fetch,
+                        signal: runContext.abortController.signal,
+                        logger: runContext.logger,
+                        options: mergeRunProviderOptions(getResolvedProviderOptions(provider), options)
+                    };
+                    return provider.createModel(modelName, providerContext);
+                })());
+            assertNotAborted(runContext.abortController.signal);
+            return {
+                runContext,
+                baseSystemPrompt,
+                maxIterations: options.maxIterations ?? 100,
+                createSpawnSession: options.createSpawnSession ??
+                    (() => {
+                        const mode = runContext.session.get(POLICY_MODE_SESSION_KEY);
+                        return createInMemorySpawnSession({
+                            model: modelName,
+                            ...(runContext.runtime.customFs
+                                ? { fs: runContext.runtime.fs, homeDir: runContext.runtime.homeDir }
+                                : {}),
+                            cwd: runContext.runtime.cwd,
+                            ...(mode === undefined ? {} : { mode }),
+                            ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }),
+                            ...(options.env === undefined ? {} : { env: options.env }),
+                            ...(spawnMcpServers === undefined ? {} : { mcpServers: spawnMcpServers })
+                        });
+                    }),
+                model
+            };
+        }
+        catch (error) {
+            try {
+                await runContext.dispose();
+            }
+            catch (disposeError) {
+                throw new AggregateError([error, disposeError], "Run preparation failed and disposal failed.");
+            }
+            throw error;
+        }
+    }
 }
 function mergeRunProviderOptions(providerOptions, runOptions) {
   if (

@@ -9,7 +9,6 @@ export declare class PluginApiImpl implements PluginApi {
   readonly cwd: string;
   readonly homeDir: string;
   readonly signal: AbortSignal;
-  readonly nodeFs: AgentRuntime["nodeFs"];
   readonly customFs: boolean;
   addTool(tool: Tool): void;
   getTool(name: string): NormalizedTool | undefined;

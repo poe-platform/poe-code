@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as own from "../dist/run-context.js";
@@ -9,7 +10,7 @@ test("disposal keeps arbitrary failures, retries in reverse order and coalesces"
     const logs = [],
       trace = [],
       reason = Symbol("failure"),
-      ctx = api.createRunContext({
+      ctx = await api.createRunContext({ fs: createMemoryFuseFileSystem(),
         logger: {
           error(...args) {
             logs.push(args);
@@ -64,7 +65,7 @@ test("abort registrations and live children preserve host mutation", async () =>
           return {};
         }
       };
-    const ctx = api.createRunContext({ fileAwareness: tracker });
+    const ctx = await api.createRunContext({ fs: createMemoryFuseFileSystem(), fileAwareness: tracker });
     assert.equal(ctx.fileAwareness, tracker);
     ctx.abortController.signal.addEventListener("abort", () => {
       trace.push("abort");
@@ -97,7 +98,7 @@ test("logger failure preserves original hooks for retry", async () => {
     const trace = [],
       reason = Symbol("logger");
     let fail = true;
-    const ctx = api.createRunContext({
+    const ctx = await api.createRunContext({ fs: createMemoryFuseFileSystem(),
       logger: {
         error() {
           if (fail) throw reason;

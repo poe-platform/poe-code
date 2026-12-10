@@ -2,27 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as own from "../dist/index.js";
 import * as original from "../../poe-agent/dist/index.js";
-function memoryFs(seed = new Map()) {
-  return {
-    data: seed,
-    calls: [],
-    async mkdir(...args) {
-      this.calls.push(["mkdir", ...args]);
-    },
-    async writeFile(file, text, encoding) {
-      this.calls.push(["write", file, encoding]);
-      this.data.set(file, text);
-    },
-    async readFile(file) {
-      this.calls.push(["read", file]);
-      if (!this.data.has(file)) throw Object.assign(Error("missing"), { code: "ENOENT" });
-      return this.data.get(file);
-    }
-  };
-}
+import { createNativeFs } from "./native-memory.mjs";
 const session = {
   version: 1,
-  threadId: "t\ud800",
+  threadId: "t🌍",
   model: "m",
   cwd: "/x",
   createdAt: "a",
@@ -39,29 +22,39 @@ const session = {
 };
 test("session storage preserves extensions, hook effects and filesystem ordering", async () => {
   for (const implementation of [original, own]) {
-    const fs = memoryFs(),
+    const backing = await createNativeFs();
+    const calls = [];
+    const fs = {
+      ...backing,
+      async mkdir(...args) { calls.push("mkdir"); return backing.mkdir(...args); },
+      async write(...args) { calls.push("write"); return backing.write(...args); },
+      async read(...args) { calls.push("read"); return backing.read(...args); }
+    },
       store = implementation.createAgentSessionStore({ homeDir: "/home", fs });
     await store.save({ ...session, extension: JSON.parse('{"__proto__":{"safe":true}}') });
-    assert.equal(fs.calls[0][0], "mkdir");
-    assert.equal(fs.calls[1][0], "write");
+    assert.equal(calls[0], "mkdir");
+    assert.equal(calls.at(-1), "write");
+    assert.ok(calls.lastIndexOf("mkdir") < calls.indexOf("write"));
     const value = await store.load(session.threadId);
     assert.deepEqual(value.messages, session.messages);
     assert.equal(Object.hasOwn(value.extension, "__proto__"), true);
-    assert.equal(fs.calls[2][0], "read");
+    assert.equal(calls.at(-1), "read");
     const cyclic = { ...session };
     cyclic.self = cyclic;
+    const writes = calls.filter(kind => kind === "write").length;
     await assert.rejects(store.save(cyclic));
-    assert.equal(fs.calls.at(-1)[0], "mkdir");
+    assert.equal(calls.filter(kind => kind === "write").length, writes);
     for (const reason of [undefined, null, false, 0, "", 0n]) {
       const failing = implementation.createAgentSessionStore({
         homeDir: "/home",
         fs: {
-          async readFile() {
+          ...backing,
+          async read() {
             throw reason;
           }
         }
       });
-      await assert.rejects(failing.load("t"), (value) => Object.is(value, reason));
+      await assert.rejects(failing.load(session.threadId), (value) => Object.is(value, reason));
     }
   }
 });
@@ -69,7 +62,7 @@ test("malformed session diagnostics match the host JSON error contract", async (
   for (const source of ["not json", "{", "[1,]"]) {
     const errors = [];
     for (const implementation of [original, own]) {
-      const fs = memoryFs(new Map([["/home/.poe-code/sessions/t.json", source]]));
+      const fs = await createNativeFs({ "/home/.poe-code/sessions/t.json": source });
       try {
         await implementation.createAgentSessionStore({ homeDir: "/home", fs }).load("t");
       } catch (error) {
@@ -83,7 +76,7 @@ test("deep session values use native parsing without a host fallback", async () 
   let extension = null;
   for (let level = 0; level < 140; level++) extension = [extension];
   const source = JSON.stringify({ ...session, extension }),
-    fs = memoryFs(new Map([["/home/.poe-code/sessions/t.json", source]])),
+    fs = await createNativeFs({ "/home/.poe-code/sessions/t.json": source }),
     store = own.createAgentSessionStore({ homeDir: "/home", fs });
   const parse = JSON.parse;
   let attempts = 0;
@@ -96,5 +89,16 @@ test("deep session values use native parsing without a host fallback", async () 
     assert.equal(attempts, 0);
   } finally {
     JSON.parse = parse;
+  }
+});
+
+test("session paths reject unpaired surrogates before content writes", async () => {
+  for (const implementation of [original, own]) {
+    const backing = await createNativeFs();
+    let writes = 0;
+    const fs = { ...backing, async write(...args) { writes++; return backing.write(...args); } };
+    const store = implementation.createAgentSessionStore({ homeDir: "/home", fs });
+    await assert.rejects(store.save({ ...session, threadId: "t\ud800" }), { code: "EINVAL" });
+    assert.equal(writes, 0);
   }
 });

@@ -1,6 +1,6 @@
-import fsPromises from "node:fs/promises";
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 export declare function globFiles(options: {
   pattern: string;
   cwd: string;
-  fs?: Pick<typeof fsPromises, "stat" | "realpath" | "readdir">;
+  fs?: FuseFileSystem;
 }): Promise<string[]>;

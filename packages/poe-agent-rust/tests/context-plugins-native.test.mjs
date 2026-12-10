@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { Volume, createFsFromVolume } from "memfs";
+import { createNativeFs } from "./native-memory.mjs";
 import { createAgentRuntime } from "@poe-code/poe-agent";
 import ownCompaction from "../dist/plugin-compaction.js";
 import referenceCompaction from "../../poe-agent/dist/plugins/poe-agent-plugin-compaction.js";
@@ -104,20 +104,20 @@ test("recursive memory imports handle Unicode, CRLF, repeated branches and cache
   for (const fail of [false, true]) {
     const results = [];
     for (const create of [referenceMemory, ownMemory]) {
-      const volume = Volume.fromJSON(
+      const backing = await createNativeFs(
         {
           "/project/AGENTS.md": "Project\r\n\uFEFF@ ./guide.md\uFEFF\r\n@handle\r\n@ ./guide.md",
           "/project/guide.md": fail ? "@ ./AGENTS.md" : "Guide 🌍\ud800",
           "/home/.config/poe-code/AGENTS.md": "User memory"
-        },
-        "/"
+        }
       );
-      const fs = createFsFromVolume(volume).promises;
       let reads = 0;
-      const read = fs.readFile.bind(fs);
-      fs.readFile = (...args) => {
-        reads++;
-        return read(...args);
+      const fs = {
+        ...backing,
+        read(...args) {
+          reads++;
+          return backing.read(...args);
+        }
       };
       const plugin = create({ cwd: "/project", homeDir: "/home", fs }),
         runtime = createAgentRuntime({}, new AbortController().signal),
@@ -161,16 +161,12 @@ test("audit records preserve opaque fields and callback read order while tool ap
   for (const create of [referenceAudit, ownAudit]) {
     const reads = [],
       lines = [];
+    const backing = await createNativeFs();
     const fs = {
-      async lstat() {
-        return {
-          isSymbolicLink() {
-            return false;
-          }
-        };
-      },
-      async appendFile(path, line) {
-        lines.push(JSON.parse(line));
+      ...backing,
+      async append(ino, fh, bytes, options) {
+        lines.push(JSON.parse(new TextDecoder().decode(bytes)));
+        return backing.append(ino, fh, bytes, options);
       }
     };
     const plugin = create("/audit", fs),
@@ -205,7 +201,7 @@ test("audit records preserve opaque fields and callback read order while tool ap
     const cause = { failed: true },
       bad = create("/audit", {
         ...fs,
-        async appendFile() {
+        async append() {
           throw cause;
         }
       });

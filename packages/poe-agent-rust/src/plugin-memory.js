@@ -1,7 +1,6 @@
-import { getNodeFsBridgeProvider } from "@poe-code/safe-fs";
-import { resolvePluginFileSystem } from "@poe-code/poe-agent";
+import { readFuseFile, realpathFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { resolvePluginFileSystem, withPluginFileSystem } from "@poe-code/poe-agent";
 import { native } from "./native.js";
-import fsPromises from "node:fs/promises";
 import os from "node:os";
 import nativePath from "node:path";
 import { hasOwnErrorCode } from "./error-codes.js";
@@ -12,10 +11,10 @@ const memoryPlugin = (options = {}) => {
   const memories = new WeakMap();
   return {
     name: "poe-agent-plugin-memory",
-    setup(api) { resolvePluginFileSystem(api.runtime, options.fs, fsPromises); },
+    setup(api) { resolvePluginFileSystem(api.runtime, options.fs); },
     async prompt(ctx, runtime) {
-      const fs = resolvePluginFileSystem(runtime, options.fs, fsPromises);
-      const path = getNodeFsBridgeProvider(fs) ? nativePath.posix : nativePath;
+      return withPluginFileSystem(runtime, options.fs, async fs => {
+      const path = nativePath.posix;
       const cwd = path.resolve(runtime?.cwd ?? options.cwd ?? process.cwd(), options.cwd ?? ".");
       const homeDir = path.resolve(runtime?.homeDir ?? options.homeDir ?? os.homedir(), options.homeDir ?? ".");
       let pending = runtime ? memories.get(runtime) : undefined;
@@ -28,11 +27,12 @@ const memoryPlugin = (options = {}) => {
         ...ctx,
         system: [memory, ctx.system].filter(Boolean).join("\n\n")
       };
+      });
     }
   };
 };
 async function loadMemory(options) {
-  const path = getNodeFsBridgeProvider(options.fs) ? nativePath.posix : nativePath;
+  const path = nativePath.posix;
   const sections = [];
   const projectMemoryPath = await findNearestAgentsFile(options.cwd, options.fs);
   if (projectMemoryPath) {
@@ -59,7 +59,7 @@ async function loadMemory(options) {
   return sections.join("\n\n");
 }
 async function findNearestAgentsFile(cwd, fs) {
-  const path = getNodeFsBridgeProvider(fs) ? nativePath.posix : nativePath;
+  const path = nativePath.posix;
   let currentDirectory = cwd;
   while (true) {
     const filePath = path.join(currentDirectory, AGENTS_FILE);
@@ -87,7 +87,7 @@ async function loadOptionalMemoryFile(filePath, trustedDirectory, fs) {
   });
 }
 async function expandImports(options) {
-  const path = getNodeFsBridgeProvider(options.fs) ? nativePath.posix : nativePath;
+  const path = nativePath.posix;
   const normalizedPath = path.resolve(options.filePath);
   if (!options.loading.enter(normalizedPath)) {
     throw new Error(`Circular AGENTS.md import detected: ${normalizedPath}`);
@@ -132,16 +132,16 @@ async function readOptionalTrustedFile(filePath, trustedDirectory, fs) {
   if (!(await exists(filePath, fs))) {
     return undefined;
   }
-  const stat = await fs.lstat(filePath);
-  if (stat.isSymbolicLink()) {
+  const stat = await statFusePath(fs, filePath, { followFinal: false });
+  if (stat.type === "symlink") {
     throw new Error(`AGENTS.md file escapes its trusted directory: ${filePath}`);
   }
   const [canonicalPath, canonicalDirectory] = await Promise.all([
-    fs.realpath(filePath),
-    fs.realpath(trustedDirectory)
+    realpathFusePath(fs, filePath),
+    realpathFusePath(fs, trustedDirectory)
   ]);
-  assertPathContained(canonicalPath, canonicalDirectory, "AGENTS.md file", getNodeFsBridgeProvider(fs) ? nativePath.posix : nativePath);
-  return await fs.readFile(filePath, "utf8");
+  assertPathContained(canonicalPath, canonicalDirectory, "AGENTS.md file", nativePath.posix);
+  return new TextDecoder("utf-8", { ignoreBOM: true }).decode(await readFuseFile(fs, filePath, { noFollow: true }));
 }
 async function readRequiredTrustedFile(filePath, trustedDirectory, fs) {
   const content = await readOptionalTrustedFile(filePath, trustedDirectory, fs);
@@ -152,7 +152,7 @@ async function readRequiredTrustedFile(filePath, trustedDirectory, fs) {
 }
 async function exists(filePath, fs) {
   try {
-    await fs.lstat(filePath);
+    await statFusePath(fs, filePath, { followFinal: false });
     return true;
   } catch (error) {
     if (isMissingFileError(error)) {

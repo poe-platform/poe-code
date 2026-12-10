@@ -1,7 +1,7 @@
 import { native } from "./native.js";
 import { getOptionalNumber } from "./plugin-args.js";
 import { spawn } from "node:child_process";
-import * as fsPromises from "node:fs/promises";
+import { withPluginFileSystem } from "@poe-code/poe-agent";
 import path from "node:path";
 import {
   readOptionalString,
@@ -24,7 +24,6 @@ const shellPlugin = (options = {}) => {
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const allowedPaths = normalizeAllowedPaths(cwd, options.allowedPaths);
   const runCommand = options.runCommand ?? defaultRunCommand;
-  const fs = options.fs ?? fsPromises;
   const backgroundCommands = new Map();
   let nextHandle = 0;
   const runCommandTool = {
@@ -64,7 +63,7 @@ const shellPlugin = (options = {}) => {
       const command = getRequiredString(args, "command");
       const commandCwdArg = getOptionalString(args, "cwd");
       const commandCwd = commandCwdArg ? resolveAllowedPath(cwd, allowedPaths, commandCwdArg) : cwd;
-      await assertNoSymbolicLinkPath(fs, commandCwd);
+      await withPluginFileSystem(ctx.runtime, options.fs, fs => assertNoSymbolicLinkPath(fs, commandCwd));
       const timeoutMs = native.agentShellTimeout(getOptionalNumber(args, "timeout"));
       const runInBackground = getOptionalBoolean(args, "run_in_background") ?? false;
       if (runInBackground) {

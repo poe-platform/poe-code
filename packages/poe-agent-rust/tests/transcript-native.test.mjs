@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createNativeFs } from "./native-memory.mjs";
 import { createTranscriptWriter, mapAcpEventToSessionUpdates } from "../dist/index.js";
 process.env.TSX_DISABLE_CACHE = "1";
 const { tsImport } = await import("tsx/esm/api");
@@ -32,12 +33,18 @@ test("transcript updates preserve repeated getters, opaque values and arbitrary 
   }
 });
 test("transcript serialization occurs after path admission and retains retry/close behavior", async () => {
+  const backing = await createNativeFs();
   const calls = [], cause = {}, writer = createTranscriptWriter({ logPath: "/logs/run.jsonl", fs: {
-    async lstat(path) { calls.push(["stat", path]); const error = new Error(); error.code = "ENOENT"; throw error; },
-    async mkdir(path) { calls.push(["mkdir", path]); },
-    async appendFile(path, payload) { calls.push(["append", path, payload]); }
+    ...backing,
+    async lookup(...args) { calls.push(["lookup"]); return backing.lookup(...args); },
+    async mkdir(...args) { calls.push(["mkdir"]); return backing.mkdir(...args); },
+    async append(...args) { calls.push(["append"]); return backing.append(...args); }
   } });
-  await assert.rejects(writer.write({ type: "tool.result", intentId: "t", result: { toJSON() { throw cause; } } }), error => error === cause);
+  await assert.rejects(writer.write({ type: "tool.result", intentId: "t", result: { toJSON() {
+    assert.ok(calls.some(([kind]) => kind === "lookup"));
+    assert.equal(calls.filter(([kind]) => kind === "mkdir").length, 1);
+    throw cause;
+  } } }), error => error === cause);
   assert.equal(calls.filter(([kind]) => kind === "append").length, 0);
   await writer.close();
   await writer.write({ type: "message.delta", content: "after" });

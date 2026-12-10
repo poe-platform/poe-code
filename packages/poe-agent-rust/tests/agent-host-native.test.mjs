@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { AgentHost as own } from "../dist/agent-host.js";
@@ -19,7 +20,7 @@ test("tool classification reads type without an emitter but defers payload acces
     const results = [];
     for (const [Host, create] of implementations) {
       const reads = [],
-        context = create();
+        context = await create({ fs: createMemoryFuseFileSystem() });
       context.tools.register({
         name: "event",
         async *call() {
@@ -67,7 +68,7 @@ test("spawn copies UTF16 chunks with default concatenation hints and original ge
   const results = [];
   for (const [Host, create] of implementations) {
     const reads = [],
-      context = create();
+      context = await create({ fs: createMemoryFuseFileSystem() });
     let content = 0;
     const update = {
       get sessionUpdate() {
@@ -194,7 +195,7 @@ test("spawn always disposes and preserves arbitrary iteration/coercion/disposal 
           }
         };
         const host = new Host({
-          runContext: create(),
+          runContext: await create({ fs: createMemoryFuseFileSystem() }),
           model: neverModel,
           createSpawnSession() {
             return { client, cwd: "/owned" };
@@ -212,7 +213,7 @@ test("tool stream property ordering and emitter failure causes match the origina
     const results = [];
     for (const [Host, create] of implementations) {
       const reads = [],
-        context = create();
+        context = await create({ fs: createMemoryFuseFileSystem() });
       context.tools.register({
         name: "event",
         async *call() {

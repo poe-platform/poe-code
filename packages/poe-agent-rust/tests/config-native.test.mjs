@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createNativeFs } from "./native-memory.mjs";
 import * as own from "../dist/config.js";
 process.env.TSX_DISABLE_CACHE = "1";
 const { tsImport } = await import("tsx/esm/api");
@@ -12,11 +12,11 @@ const outcome = (fn, value) => {
     return { message: error.message, name: error.name };
   }
 };
-test("configuration clones and freezes plugin schemas, hooks, dependency aliases and MCP fields", () => {
+test("configuration clones and freezes plugin schemas, hooks, dependency aliases and MCP fields", async () => {
   const execute = async () => "ok",
     setup = async () => {},
     hook = () => {};
-  const fs = createMemoryFileSystem();
+  const fs = await createNativeFs();
   const input = {
     fs,
     model: " model ",
@@ -40,7 +40,7 @@ test("configuration clones and freezes plugin schemas, hooks, dependency aliases
   for (const api of [own, original]) {
     const defaults = api.createResolvedAgentConfig();
     assert.equal(defaults.customFs, false);
-    assert.equal(typeof defaults.fs.readFile, "function");
+    assert.equal(defaults.fs, undefined);
   }
   assert.equal(Object.isFrozen(result), true);
   assert.equal(Object.isFrozen(result.plugins), true);

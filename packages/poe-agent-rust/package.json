@@ -30,8 +30,7 @@
     "vitest": "4.1.11",
     "@poe-code/poe-acp-client-rust": "*",
     "@poe-code/user-error-rust": "*",
-    "@poe-code/agent-skill-config-rust": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/agent-skill-config-rust": "*"
   },
   "files": [
     "dist",
@@ -58,5 +57,8 @@
       "worker": "./dist/client/spawn.browser.js",
       "default": "./dist/client/spawn.node.js"
     }
+  },
+  "dependencies": {
+    "@poe-code/safe-fs": "*"
   }
 }

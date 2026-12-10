@@ -63,6 +63,8 @@ export default defineConfig({
           const transformed = ts.transform(source, [
             (context) => (root) =>
               ts.visitNode(root, function visit(node) {
+                if (ts.isStringLiteral(node) && node.text === "#agent-platform")
+                  return ts.factory.createStringLiteral("@poe-code/safe-fs/fs/real");
                 if (ts.isStringLiteral(node) && replacements.has(node.text))
                   return ts.factory.createStringLiteral(
                     path("dist/" + replacements.get(node.text) + ".js")
@@ -393,6 +395,24 @@ export default defineConfig({
         return { code: output, map: null };
       },
       resolveId(name, importer) {
+        if (importer === path("../poe-agent/src/runtime/filesystem-lifecycle.test.ts")) {
+          if (name === "#agent-platform") return this.resolve("@poe-code/safe-fs/fs/real", importer, { skipSelf: true });
+          if (name === "./run-context.js") return path("dist/run-context.js");
+          if (name === "../agent.js") return path("dist/agent.js");
+        }
+        if (importer === path("../poe-agent/src/runtime/session/session-store-lifetime.test.ts")) {
+          if (name === "#agent-platform") return this.resolve("@poe-code/safe-fs/fs/real", importer, { skipSelf: true });
+          if (name === "./session-store.js") return path("dist/session-log.js");
+        }
+        if (importer === path("../poe-agent/src/plugins/native-filesystem.test.ts")) {
+          const modules = new Map([
+            ["./poe-agent-plugin-files.js", "plugin-files"],
+            ["./poe-agent-plugin-memory.js", "plugin-memory"],
+            ["./poe-agent-plugin-audit-log.js", "plugin-audit-log"],
+            ["../runtime/transcript.js", "transcript"]
+          ]);
+          if (modules.has(name)) return path("dist/" + modules.get(name) + ".js");
+        }
         if (
           [
             path("../poe-agent/src/index.test.ts"),
@@ -502,6 +522,8 @@ export default defineConfig({
   ],
   test: {
     include: [
+      path("../poe-agent/src/runtime/session/session-store-lifetime.test.ts"),
+      path("../poe-agent/src/plugins/native-filesystem.test.ts"),
       path("../poe-agent/src/index.test.ts"),
       path("../poe-agent/src/agent-delegation.test.ts"),
       path("../poe-agent/src/agent-controls.test.ts"),
@@ -535,7 +557,8 @@ export default defineConfig({
       names,
       path("../poe-agent/src/session-store.test.ts"),
       path("../poe-agent/src/runtime/session/session-store.test.ts"),
-      path("../poe-agent/src/runtime/runtime.test.ts")
+      path("../poe-agent/src/runtime/runtime.test.ts"),
+      path("../poe-agent/src/runtime/filesystem-lifecycle.test.ts")
     ],
     environment: "node",
     fileParallelism: false,

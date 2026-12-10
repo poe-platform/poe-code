@@ -64,6 +64,19 @@ Object.assign(fs, {
       return callback(null);
     });
   },
+  read(fd, buffer, offset, length, position, callback) {
+    descriptor(fd); descriptorPosition(position);
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    const bytes = descriptorBytes(buffer);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset > bytes.length ||
+        !Number.isSafeInteger(length) || length < 0 || length > bytes.length - offset) throw new RangeError('Invalid buffer range');
+    setImmediate(() => {
+      let count;
+      try { count = fs.readSync(fd, buffer, offset, length, position); }
+      catch (error) { return callback(error, 0, buffer); }
+      return callback(null, count, buffer);
+    });
+  },
   readSync(fd, buffer, offset = 0, length, position = null) {
     descriptor(fd); descriptorPosition(position);
     const bytes = descriptorBytes(buffer);

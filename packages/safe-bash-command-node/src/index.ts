@@ -456,8 +456,12 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               break;
             }
             case 'stat':
-            case 'lstat': {
-              const stat = await statFusePath(fs, path(values[0]), { signal, followFinal: op === 'stat' });
+            case 'lstat':
+            case 'fstat': {
+              const entry = op === 'fstat' ? files.get(values[0] as number) : undefined;
+              if (op === 'fstat' && !entry) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+              const stat = entry ? await fs.getattr(entry.file.ino, entry.file.fh, { signal })
+                : await statFusePath(fs, path(values[0]), { signal, followFinal: op === 'stat' });
               const result: Record<string, unknown> = { type: stat.type, size: Number(stat.size), mode: stat.mode };
               for (const field of ['atime','mtime','ctime'] as const) {
                 const timestamp = stat[`${field}Ns`];

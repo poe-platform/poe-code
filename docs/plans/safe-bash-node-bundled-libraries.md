@@ -817,3 +817,25 @@ support from import-only smoke tests or substitute APIs.
   and maintained workspace build pass. Workerd passes all prior library probes
   with file-backed PDF.js (18,856,545 JS bytes, 5,971,107 compressed, five WASM modules).
   Standalone PR 365 remains open with passing checks. No publication/deployment.
+
+- Virtual PDF.js file reading is verified on remote main as d84edca16f. Additional
+  probes found Yauzl 3.4.0 memory ZIP parsing works, while file parsing requires
+  fstat and positional callback read. Babel 8.1.5 currently fails on node:tty;
+  Tar 7.5.22 initializes path.win32 helpers, which remain unavailable. Neither
+  Babel nor Tar is claimed supported. No guest installation is introduced.
+- Added fs.fstatSync/callback fs.fstat over retained virtual descriptors and
+  positional callback fs.read. Metadata survives unlink/replacement without
+  reopening paths. Reads preserve Buffer/view identity, offsets, explicit versus
+  implicit cursors and EOF. Invalid arguments fail before scheduling; filesystem
+  errors are deferred. Callback throws/rejections, budgets and caller cancellation
+  release handles and retain the correct failure.
+- Prepared Yazl 3.3.1 and Yauzl 3.4.0 now roundtrip compressed and stored ZIP/ZIP64
+  entries from virtual files, Unicode filenames, comments, binary and empty data.
+  Tests cover malformed input, early close and borrowed descriptors; the separate
+  ZIP64-capable office codec independently decodes generated contents. The small
+  sync ZIP test reader lacks ZIP64 support, so it is not used as that oracle.
+- Verification passes 302 units, 60 integrations, 18 public boundary cases plus
+  six focused descriptor tests, scoped lint/typecheck and maintained workspace
+  build. Workerd additionally passes virtual Yauzl ZIP64 reading with all prior
+  probes (18,900,229 JS bytes, 5,984,146 compressed, five WASM modules).
+  Package CI remains pending. No npm publication or deployed-worker acceptance.

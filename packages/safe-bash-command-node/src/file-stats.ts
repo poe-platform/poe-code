@@ -18,11 +18,14 @@ const statOptions = (options, sync) => {
   if (options.throwIfNoEntry !== undefined && typeof options.throwIfNoEntry !== 'boolean') throw new TypeError('Expected boolean throwIfNoEntry');
   return options;
 };
-for (const name of ['stat','lstat']) {
+for (const name of ['stat','lstat','fstat']) {
   fs[name + 'Sync'] = (path, options) => {
-    options = statOptions(options, true);
+    options = statOptions(options, name !== 'fstat');
+    if (name === 'fstat') {
+      if (!Number.isSafeInteger(path) || path < 0) throw new TypeError('Expected a nonnegative file descriptor');
+    } else path = filePath(path);
     let stat;
-    try { stat = call(name, filePath(path)); }
+    try { stat = call(name, path); }
     catch (error) {
       if (options.throwIfNoEntry === false && ['ENOENT','ENOTDIR'].includes(error.code)) return;
       throw error;
@@ -35,7 +38,9 @@ for (const name of ['stat','lstat']) {
   fs[name] = (path, options, callback) => {
     if (typeof options === 'function') { callback = options; options = undefined; }
     if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
-    path = filePath(path);
+    if (name === 'fstat') {
+      if (!Number.isSafeInteger(path) || path < 0) throw new TypeError('Expected a nonnegative file descriptor');
+    } else path = filePath(path);
     statOptions(options, false);
     setImmediate(() => {
       let stat;
@@ -44,6 +49,6 @@ for (const name of ['stat','lstat']) {
       return callback(null, stat);
     });
   };
-  fs.promises[name] = async (path, options) => { statOptions(options, false); return fs[name + 'Sync'](path); };
+  if (name !== 'fstat') fs.promises[name] = async (path, options) => { statOptions(options, false); return fs[name + 'Sync'](path); };
 }
 `;

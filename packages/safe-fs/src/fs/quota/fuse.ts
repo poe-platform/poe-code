@@ -404,6 +404,8 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       await releasing;
     },
   };
+  // Single-file quota admission cannot reserve and commit an atomic batch.
+  delete core.publishBatch;
   if (owned.create) core.create = (parent, name, controls) => {
     name = name.slice(); controls = { ...controls, ...(controls.signal === undefined ? {} : { signal: controls.signal }) };
     return wrap(controls, () => acquire(async () => {

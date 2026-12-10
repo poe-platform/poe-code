@@ -4,7 +4,7 @@ import { fuseCommitGuard } from "../fuse-atomic.js";
 import { FsError } from "../../contracts/errors.js";
 import { composeAbortSignals } from "../../contracts/abort.js";
 import { budgetKey } from "../../platform/transport-budget.js";
-import type { FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions, FuseReleaseOptions, FuseOpenOptions } from "../../contracts/fuse.js";
+import type { FuseBatchFile, FuseAppendResult, FuseAttributes, FuseDirectoryEntry, FuseDirectoryHandle, FuseDirectoryPage, ResolvedFusePath, FuseEntry, FuseFileHandle, FuseFileInfo, FuseFileSystem, FuseInode, FuseReadiness, FuseStat, FuseModeRestore, FuseMutationOptions, FuseReleaseOptions, FuseOpenOptions } from "../../contracts/fuse.js";
 import type { ExactFileStat } from "../../contracts/object.js";
 import { BytePath, fileOffset } from "../../contracts/object.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
@@ -981,6 +981,42 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
           signal: cancellation?.signal ?? controller.signal });
       } finally { publications.delete(controller); cancellation?.dispose(); }
     }, parent),
+    publishBatch: (files, options = {}) => invoke(async () => {
+      options.signal?.throwIfAborted();
+      if (!Array.isArray(files)) fail("EINVAL");
+      const targets = Array.from(files, (file: FuseBatchFile) => {
+        if (!file) fail("EINVAL");
+        return { ...file, ...mutationParent(file.parent, file.name) };
+      });
+      if (!backing?.publishBatch) fail("ENOTSUP");
+      for (const binding of [...options.entries ?? [], ...options.ancestors ?? []]) {
+        if (!(binding.name instanceof Uint8Array)) fail("EINVAL");
+      }
+      const controls = mutationOptions(options), held = new Set(targets.map(target => target.node));
+      let settle!: () => void;
+      const marker = new Promise<void>(resolve => { settle = resolve; });
+      for (const node of held) node.pending.add(marker);
+      const controller = new AbortController();
+      const cancellation = options.signal ? composeAbortSignals([options.signal, controller.signal]) : undefined;
+      publications.add(controller);
+      try {
+        const acquired = await dispatch(backing!.publishBatch!, controls,
+          targets.map(({ node, name, ...file }) => ({ ...file, parent: node.backing!, name })),
+          { ...controls, signal: cancellation?.signal ?? controller.signal });
+        const entries: FuseEntry[] = [];
+        try {
+          for (const entry of acquired) entries.push(publish(entry));
+          return entries;
+        } catch (error) {
+          for (const entry of entries) await retireAcquired(() => operations.forget(entry.ino, 1), error);
+          for (const entry of acquired.slice(entries.length)) await retireAcquired(() => backing!.forget(entry.ino, 1), error);
+          throw error;
+        }
+      } finally {
+        publications.delete(controller); cancellation?.dispose();
+        for (const node of held) { node.pending.delete(marker); retire(node); } settle();
+      }
+    }),
     publishSymlink: (parent, name, target, options) => invoke(() => operations.publishSymlink!(parent, name, target, options), parent),
     unlink: (parent, name, options) => invoke(() => operations.unlink!(parent, name, options), parent),
     rmdir: (parent, name, options) => invoke(() => operations.rmdir!(parent, name, options), parent),
@@ -1020,7 +1056,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
       return destruction;
     },
   };
-  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishSymlink"] as const) {
+  for (const method of ["getxattr", "listxattr", "ioctl", "getpath", "setattr", "create", "mkdir", "unlink", "rmdir", "removeTree", "removeRecursive", "prepareTreeCleanup", "checkTreeCleanup", "checkEntries", "trashPut", "trashList", "trashRestore", "rename", "link", "symlink", "publish", "publishBatch", "publishSymlink"] as const) {
     if (!backing?.[method] && (backing || method !== "getpath")) delete core[method];
   }
   registerFuseIdentity(core, (ino, options) => invoke(async () => {

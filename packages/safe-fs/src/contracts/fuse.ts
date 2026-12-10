@@ -207,6 +207,13 @@ export interface FusePublicationOptions extends FuseMutationOptions {
   readonly preserveIdentity?: boolean;
 }
 
+/** One regular-file replacement/creation in an atomic publication batch. */
+export interface FuseBatchFile extends Pick<FusePublicationOptions, "expected" | "maxBytes" | "mode" | "atimeNs" | "mtimeNs"> {
+  readonly parent: FuseInode;
+  readonly name: Uint8Array;
+  readonly source: ByteSource;
+}
+
 export interface FuseRemoveOptions extends FuseMutationOptions {
   /** Compare the entry and its revision atomically with removal. A stale or
    * foreign receipt rejects EAGAIN; unsupported guarded removal rejects ENOTSUP. */
@@ -379,6 +386,14 @@ export interface FuseFileSystem {
    * Existing handles keep their original inode and bytes after replacement.
    * Return the committed receipt even if cancellation arrives after commit. */
   publish?(parent: FuseInode, name: Uint8Array, source: ByteSource, options: FusePublicationOptions): Promise<FusePublishedEntry>;
+  /** Stage every source privately, then install all regular files in one owning
+   * storage transaction after revalidating targets and shared mutation guards.
+   * Duplicate/invalid targets and unsupported routes reject before acquiring any
+   * producer. Failure or cancellation leaves every destination unchanged. Parents
+   * may differ within one storage session; cross-provider emulation is forbidden.
+   * Results follow input order and each owns one lookup reference. No backup,
+   * cleanup, identity preservation or companion removal is performed. */
+  publishBatch?(files: readonly FuseBatchFile[], options?: FuseMutationOptions): Promise<FuseEntry[]>;
   /** Atomically publish a symlink without following the current entry. */
   publishSymlink?(parent: FuseInode, name: Uint8Array, target: Uint8Array, options: Omit<FusePublicationOptions, "preserveIdentity">): Promise<FuseEntry>;
   /** Revoke this handle immediately. A view may defer backing cleanup while

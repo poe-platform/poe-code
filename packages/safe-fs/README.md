@@ -94,7 +94,7 @@ Trusted adapters can register live ownership with `registerFuseIdentity(core, re
 | Change retained metadata or length | `setattr`, or `setattrFusePath`; size and timestamps are bigint |
 | Work directly with directories | `opendir`, paged `readdir`, `releasedir`; names are byte arrays |
 | Allocate private scratch | `createAnonymous`; one inode and read/write handle, with no directory entry |
-| Publish checked output | `publish` with an expected revision, optional backup, companion removals, or identity preservation |
+| Publish checked output | `publish` with an expected revision, optional backup, companion removals, or identity preservation; optional `publishBatch` commits regular files together |
 | Confine an invocation | `scopeFuseFileSystem` with cancellation, operation charging, and optional retained writable roots |
 | Explicit trash | `trashPut`, `trashList`, `trashRestore` where supported; ordinary removal never uses trash |
 
@@ -177,7 +177,7 @@ Every ordinary operation accepts an optional signal. Cleanup remains available a
 | `removeFusePath` | `recursive`, `force`; ordinary deletion, independent of trash |
 | `setattrFusePath` | Supported mode/owner fields, bigint size, and nanosecond timestamps |
 
-Atomic `publish` consumes input privately before comparing and committing. Source failure, cancellation before commit, or a stale revision preserves the destination. Successful replacement leaves existing readers on their retained inode; `preserveIdentity` requires explicit backend support. An unsupported host cannot emulate this with rename. See the [native contract](src/contracts/filesystem.md).
+Atomic `publish` consumes input privately before comparing and committing. Source failure, cancellation before commit, or a stale revision preserves the destination. Successful replacement leaves existing readers on their retained inode; `preserveIdentity` requires explicit backend support. Optional `publishBatch` stages and commits multiple regular files together; unsupported storage routes refuse before consuming input. An unsupported host cannot emulate this with rename. See the [native contract](src/contracts/filesystem.md).
 
 Overlay transfers use bounded chunks and native private storage. The upper must implement the required native acquisition, mutation, and publication guarantees. Memory stores retain payload bytes in RAM; real host and ordinary S3/WebDAV cores do not provide atomic conditional publication. A remote spill backend must supply its actual guarantees and maintain backpressure.
 

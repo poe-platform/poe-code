@@ -1,6 +1,6 @@
 import { registerFuseIdentity } from "../fuse-identity.js";
 
-import type { FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
+import type { FuseBatchFile, FuseEntry, FuseRevision, FuseStat, FuseDirectoryEntry, FuseDirectoryHandle, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseTreeCleanup, FuseModeRestore } from "../../contracts/fuse.js";
 
 import { fuseAtomicInspections, fuseCommitGuard } from "../fuse-atomic.js";
 
@@ -1090,6 +1090,131 @@ class MemoryStore {createFuseFileSystem(): FuseFileSystem {
           try { retire(parent, retained); } catch (reason) { cleanup ??= { reason }; }
           cancellation?.dispose();
           pending.delete(operation); finish();
+          if (cleanup && failed) suppressedCleanup ??= cleanup;
+        }
+        if (cleanup) throw cleanup.reason;
+        return published;
+      },
+      publishBatch: async (files, options = {}) => {
+        if (closed) return fail("EBADF", "publishBatch");
+        if (!Array.isArray(files)) return fail("EINVAL", "publishBatch");
+        checkMutation(options, "publishBatch");
+        if ("backup" in options || "ownCleanup" in options || "preserveIdentity" in options || "remove" in options) return fail("ENOTSUP", "publishBatch");
+        options = { ...options,
+          ...(options.entries === undefined ? {} : { entries: options.entries.map(binding => ({ ...binding, name: binding.name.slice() })) }),
+          ...(options.ancestors === undefined ? {} : { ancestors: options.ancestors.map(binding => ({ ...binding, name: binding.name.slice() })) }),
+        };
+        const names = new Map<DirectoryNode, Set<string>>();
+        const prepared = Array.from(files, (file: FuseBatchFile) => {
+          if (!file || typeof file !== "object" || file.expected === undefined
+            || !file.source || typeof file.source[Symbol.asyncIterator] !== "function") return fail("EINVAL", "publishBatch");
+          if ("backup" in file || "ownCleanup" in file || "preserveIdentity" in file || "remove" in file) return fail("ENOTSUP", "publishBatch");
+          const { parent, source, expected, maxBytes = Infinity } = file;
+          const target = location(parent, file.name, "publishBatch", options);
+          const seen = names.get(target.parent) ?? new Set<string>();
+          if (seen.has(target.name)) return fail("EINVAL", "publishBatch");
+          seen.add(target.name); names.set(target.parent, seen);
+          checkExpected(target.node, expected, "publishBatch");
+          if (target.node && target.node.type !== "file") return fail("EINVAL", "publishBatch");
+          if (maxBytes !== Infinity && (!Number.isSafeInteger(maxBytes) || maxBytes < 0)) return fail("EINVAL", "publishBatch");
+          return { parent, source, expected, maxBytes, target,
+            mode: this.mode(file.mode, 0o666, "publishBatch", target.name),
+            atimeNs: publicationTime(file.atimeNs), mtimeNs: publicationTime(file.mtimeNs),
+            chunks: [] as MemoryAllocation[], allocation: undefined as MemoryAllocation | undefined, length: 0,
+          };
+        });
+        const held = new Map(prepared.map(file => [file.parent, inode(file.parent, "publishBatch")]));
+        this.ledger.reserve(0, prepared.length, "publishBatch", "");
+        for (const retained of held.values()) { retained.operations++; retained.node.references++; }
+        let finish!: () => void;
+        const operation = new Promise<void>(resolve => { finish = resolve; });
+        pending.add(operation);
+        let cancellation: AbortSignalScope | undefined;
+        let failed = false, cleanup: { reason: unknown } | undefined;
+        let published: FuseEntry[];
+        try {
+          cancellation = options.signal ? composeAbortSignals([options.signal, publicationAbort.signal]) : undefined;
+          const signal = cancellation?.signal ?? publicationAbort.signal;
+          for (const file of prepared) {
+            for await (const chunk of readBytes(file.source, signal)) {
+              if (closed) return fail("EBADF", "publishBatch");
+              if (chunk.length > file.maxBytes - file.length) return fail("EFBIG", "publishBatch");
+              this.ledger.fileSize(file.length + chunk.length, "publishBatch", file.target.name);
+              file.chunks.push(this.bytes(chunk, "publishBatch", file.target.name));
+              file.length += chunk.length;
+            }
+            file.allocation = file.chunks.length === 1 ? file.chunks.pop()! : this.allocate(file.length, "publishBatch", file.target.name);
+            let offset = 0;
+            for (const chunk of file.chunks) { file.allocation.data.set(chunk.data, offset); offset += chunk.data.length; chunk.release(); }
+            file.chunks.length = 0;
+          }
+          // No awaits: all guards and aggregate reservations precede installation.
+          if (closed) return fail("EBADF", "publishBatch");
+          signal.throwIfAborted();
+          checkMutation(options, "publishBatch");
+          let bytes = 0, units = 0, added = 0;
+          const replaced = new Map<FileNode, number>();
+          for (const file of prepared) {
+            const target = file.target;
+            if (!target.parent.nlink) return fail("ENOENT", "publishBatch");
+            this.permission(target.parent, 3, "publishBatch", target.name);
+            target.node = target.parent.entries.get(target.name);
+            checkExpected(target.node, file.expected, "publishBatch");
+            if (target.node && target.node.type !== "file") return fail("EINVAL", "publishBatch");
+            if (target.node) replaced.set(target.node, (replaced.get(target.node) ?? 0) + 1);
+            else bytes += target.name.length * 2;
+            units += target.node ? 1 : 2;
+            added += file.length;
+          }
+          let reclaimed = 0;
+          for (const [node, links] of replaced) if (!node.references && links === node.nlink) reclaimed += node.byteLength;
+          if (added - reclaimed > (this.ledger.limits.maxBytes ?? Infinity) - this.totalBytes) return fail("ENOSPC", "publishBatch");
+          this.ledger.reserve(bytes, units, "publishBatch", "");
+          const created: FileNode[] = [];
+          try {
+            for (const file of prepared) {
+              const node = new MemoryFileNode(typeModes.file | file.mode, this.nextInode++, BigInt(Date.now()) * 1000000n, file.length, file.allocation!);
+              if (file.atimeNs !== undefined) node.atimeNs = file.atimeNs;
+              if (file.mtimeNs !== undefined) node.mtimeNs = file.mtimeNs;
+              created.push(node);
+            }
+            for (let index = 0; index < prepared.length; index++) {
+              const { target } = prepared[index]!;
+              target.parent.entries.set(target.name, created[index]!);
+            }
+          } catch (error) {
+            for (const { target } of prepared) {
+              if (target.node) target.parent.entries.set(target.name, target.node);
+              else target.parent.entries.delete(target.name);
+            }
+            this.ledger.release(bytes, units);
+            throw error;
+          }
+          this.totalBytes += added;
+          for (const file of prepared) {
+            file.allocation = undefined;
+            const current = file.target.node;
+            if (current) {
+              current.nlink--;
+              current.ctimeNs = BigInt(Date.now()) * 1000000n;
+              current.revision = Math.min(Number.MAX_SAFE_INTEGER + 1, current.revision + 1);
+              this.releaseNode(current);
+            }
+          }
+          memoryCaches.get(this.ledger)!.clearWrites();
+          for (const parent of names.keys()) this.changed(parent);
+          published = created.map(retain);
+        } catch (error) { failed = true; throw error; }
+        finally {
+          for (const file of prepared) for (const chunk of file.allocation ? [...file.chunks, file.allocation] : file.chunks) {
+            try { chunk.release(); } catch (reason) { cleanup ??= { reason }; }
+          }
+          this.ledger.release(0, prepared.length);
+          for (const [parent, retained] of held) {
+            retained.operations--; retained.node.references--;
+            try { retire(parent, retained); } catch (reason) { cleanup ??= { reason }; }
+          }
+          cancellation?.dispose(); pending.delete(operation); finish();
           if (cleanup && failed) suppressedCleanup ??= cleanup;
         }
         if (cleanup) throw cleanup.reason;

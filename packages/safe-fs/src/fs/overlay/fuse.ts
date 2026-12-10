@@ -1,5 +1,5 @@
 import { registerFuseIdentity, resolveFuseIdentity } from "../fuse-identity.js";
-import type { FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseOpenOptions, FusePublicationOptions, FusePublishedEntry, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup } from "../../contracts/fuse.js";
+import type { FuseBatchFile, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FuseMutationOptions, FuseOpenOptions, FusePublicationOptions, FusePublishedEntry, FuseRemovalReceipt, FuseRevision, FuseStat, FuseTreeCleanup } from "../../contracts/fuse.js";
 import type { ByteSource } from "../../contracts/io.js";
 import type { FsOptions } from "../../contracts/filesystem.js";
 import { FsError, isFsError } from "../../contracts/errors.js";
@@ -827,6 +827,83 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       }); } finally { await cleanupAfterFailure(() => forget(parentNode, 1)); }
     },
     publish(parent, input, source, options) { return publishEntry(parent, input, { source }, options); },
+    async publishBatch(files, options = {}) {
+      if (!upper.publishBatch) return fail("ENOTSUP");
+      if (!Array.isArray(files)) return fail("EINVAL");
+      options = guarded(options);
+      const names = new Map<Node, Set<string>>();
+      const targets = Array.from(files, (file: FuseBatchFile) => {
+        if (!file) return fail("EINVAL");
+        const parent = node(file.parent), { bytes, name } = component(file.name);
+        if (file.maxBytes !== undefined && file.maxBytes !== Infinity
+          && (!Number.isSafeInteger(file.maxBytes) || file.maxBytes < 0)) return fail("EINVAL");
+        // Creating upper ancestors would be a namespace change outside the batch.
+        if (!parent.upper) return fail("ENOTSUP");
+        const seen = names.get(parent) ?? new Set<string>();
+        if (seen.has(name)) return fail("EINVAL");
+        seen.add(name); names.set(parent, seen);
+        return { file: { ...file, name: bytes }, parent, bytes, name };
+      });
+      const retained = [...names.keys()], existing: Node[] = [];
+      for (const entry of retained) entry.references++;
+      try {
+        const prepared = await mutate(options, async () => {
+          const guards: (() => void)[] = [];
+          const inherited = (options as FuseMutationOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
+          if (inherited) guards.push(inherited);
+          const prepared = [];
+          for (const { file, parent, bytes, name } of targets) {
+            let entry: Node | undefined;
+            try { entry = await acquire(parent, bytes, options); existing.push(entry); }
+            catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+            const observed = entry && await attr(entry, options);
+            if (file.expected === null) { if (entry) fail("EEXIST"); }
+            else {
+              const expected = revisions.get(file.expected), current = entry && selected(entry);
+              if (!current || !expected || expected.side.core !== current.core
+                || !observed?.revision || revisions.get(observed.revision)?.revision !== expected.revision) fail("EAGAIN");
+            }
+            if (observed && observed.type !== "file") fail("EINVAL");
+            const lowerTarget = !entry?.upper, visible = lowerVisible(childPath(parent, name));
+            guards.push(() => {
+              if (lowerTarget && lowerVisible(childPath(parent, name)) !== visible
+                || entry && parent.children.get(name) !== entry) fail("EAGAIN");
+            });
+            if (lowerTarget && parent.lower && visible) {
+              const inspection = fuseAtomicInspections.get(lower), lowParent = parent.lower.ino;
+              if (!inspection || !fuseAtomicInspections.has(upper)) return fail("ENOTSUP");
+              const expected = entry?.lower && observed?.revision ? revisions.get(observed.revision)?.revision : undefined;
+              guards.push(() => { if (inspection.lookup(lowParent, bytes)?.revision !== expected) fail("EAGAIN"); });
+            }
+            prepared.push({ ...file, parent: parent.upper!.ino,
+              expected: entry?.upper ? revisions.get(observed!.revision!)!.revision : null,
+              maxBytes: Math.min(file.maxBytes ?? Infinity, maxBufferBytes),
+            });
+          }
+          const guard = () => { for (const check of guards) check(); };
+          return { files: prepared, controls: { ...options, [fuseCommitGuard]: guard } };
+        });
+        // Leave the overlay queue free while producers run; the upper transaction
+        // rechecks the retained overlay/lower observations at its commit point.
+        const acquired = await upper.publishBatch(prepared.files, prepared.controls);
+        const entries: FuseEntry[] = [];
+        try {
+          for (let index = 0; index < acquired.length; index++) {
+            const target = targets[index]!, published = acquired[index]!;
+            const entry = adoptUpper(target.parent, target.bytes, target.name, published);
+            entries.push(describe(entry, qualify(entry, entry.upper!, published.attr)));
+          }
+          invalidate();
+          return entries;
+        } catch (error) {
+          for (const entry of entries) await cleanupAfterFailure(() => forget(node(entry.ino), 1));
+          for (const entry of acquired.slice(entries.length)) await cleanupAfterFailure(() => upper.forget(entry.ino, 1));
+          throw error;
+        }
+      } finally {
+        for (const entry of [...existing, ...retained]) await cleanupAfterFailure(() => forget(entry, 1));
+      }
+    },
     publishSymlink(parent, input, target, options) { return publishEntry(parent, input, { target: new Uint8Array(target) }, options); },
     async mkdir(parent, input, mode, options = {}) {
       const entry = node(parent), { bytes, name } = component(input);
@@ -1095,6 +1172,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       }); } finally { for (const retainedNode of retained) await cleanupAfterFailure(() => forget(retainedNode, 1)); }
     },
   };
+  if (!upper.publishBatch) delete core.publishBatch;
   registerFuseIdentity(core, (ino, options) => {
     const side = selected(node(ino)); return resolveFuseIdentity(side.core, side.ino, options);
   });

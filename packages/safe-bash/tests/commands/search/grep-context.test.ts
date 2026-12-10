@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { EventEmitter } from "node:events";
@@ -6,7 +8,7 @@ import { createGrepCommands } from "../../../src/commands/search/grep.js";
 import type { RegexWorkerRequest } from "../../../src/commands/regex-execution/provider.js";
 import { createNodeRegexProvider } from "../../../src/node.js";
 import { grepCommands } from "../../../src/commands/grep.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { run } from "../grep-aliases/helpers.js";
 
@@ -41,10 +43,10 @@ for (const [index, entry] of cases.entries()) test(`grep context GNU case ${inde
 });
 
 test("grep context uses the VFS and separates groups across files", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first", Buffer.from("before\nalpha\nafter\n"));
-  await fs.writeFile("/second", Buffer.from("alpha\nlast\n"));
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Buffer.from("before\nalpha\nafter\n"));
+  await writeFuseFile(fs, "/second", Buffer.from("alpha\nlast\n"));
+  const shell = new Shell({ fs: fs });
   shell.register(grepCommands()[0]!);
   try {
     const result = await shell.exec("grep -nC1 alpha first second");
@@ -128,10 +130,10 @@ for (const args of [["foo\n"], ["-e", "foo\n"], ["-F", "foo\n"]]) test(`grep pre
 });
 
 test("grep include whitelist survives following exclusions", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir");
-  for (const name of ["app.ts", "app.test.ts", "README.md"]) await fs.writeFile("/dir/" + name, Buffer.from("match\n"));
-  const result = await run(grepCommands()[0]!, ["-r", "--include=*.ts", "--exclude=*.test.ts", "match", "/dir"], "", { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  for (const name of ["app.ts", "app.test.ts", "README.md"]) await writeFuseFile(fs, "/dir/" + name, Buffer.from("match\n"));
+  const result = await run(grepCommands()[0]!, ["-r", "--include=*.ts", "--exclude=*.test.ts", "match", "/dir"], "", { fs: fs });
   assert.equal(result.code, 0);
   assert.equal(result.stdout.toString(), "/dir/app.ts:match\n");
 });

@@ -1,6 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Shell, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, createMemoryFuseFileSystem } from "../../src/index.js";
 import { sipsCommands, createIdentifyCommand } from "../../src/commands/sips/index.js";
 import { pdftoppmCommands } from "../../src/commands/pdftoppm/index.js";
 import { imagemagickCommands } from "../../src/commands/imagemagick/index.js";
@@ -9,8 +11,8 @@ import { PdfDocument, rgb } from "@poe-code/pdf-ast";
 
 describe("safe-bash sips & identify integration", () => {
   it("runs sips and identify pipelines inside virtual Shell with pdftoppm interoperability", async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! })
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs })
       .use(sipsCommands())
       .use(imagemagickCommands())
       .use(pdftoppmCommands());
@@ -18,7 +20,7 @@ describe("safe-bash sips & identify integration", () => {
     const inputPng = await sharp({
       create: { width: 120, height: 80, channels: 4, background: "#336699ff" }
     }).png().toBuffer();
-    await fs.writeFile("/hero.png", inputPng);
+    await writeFuseFile(fs, "/hero.png", inputPng);
 
     const queryRes = await shell.exec("sips -g pixelWidth -g pixelHeight -g format /hero.png");
     assert.equal(queryRes.exitCode, 0);
@@ -36,7 +38,7 @@ describe("safe-bash sips & identify integration", () => {
     const pdf = PdfDocument.create();
     const page = pdf.addPage({ width: 200, height: 100 });
     page.drawRect({ x: 0, y: 0, width: 200, height: 100, fill: rgb(0.9, 0.2, 0.2) });
-    await fs.writeFile("/slide.pdf", pdf.save());
+    await writeFuseFile(fs, "/slide.pdf", pdf.save());
 
     const ppmRes = await shell.exec("pdftoppm -png -r 72 /slide.pdf /slide-page && sips -Z 100 /slide-page-1.png --out /slide-100.png && identify -format '%m %wx%h' /slide-100.png");
     assert.equal(ppmRes.exitCode, 0);
@@ -45,29 +47,29 @@ describe("safe-bash sips & identify integration", () => {
 });
 
 it("rejects HEIF-family exports through the caller filesystem", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = sharp({create: {width: 37, height: 29, channels: 4, background: "red"}}).png().toBufferSync();
-  await fs.writeFile("/input.png", input);
-  const shell = new Shell({fs: fs.fuse!}).use(sipsCommands()).use(imagemagickCommands());
+  await writeFuseFile(fs, "/input.png", input);
+  const shell = new Shell({fs: fs}).use(sipsCommands()).use(imagemagickCommands());
   try {
     for (const format of ["heic", "heif", "avif"]) {
       const path = `/output.${format}`;
-      await fs.writeFile(path, Uint8Array.of(42));
+      await writeFuseFile(fs, path, Uint8Array.of(42));
       for (const command of [`sips -s format ${format} /input.png --out ${path}`, `magick /input.png ${path}`]) {
         const result = await shell.exec(command);
         assert.equal(result.exitCode, 1);
         assert.ok(result.stderr.includes("no HEVC/AV1 encode delegate"));
-        assert.deepEqual(await fs.readFile(path), Uint8Array.of(42));
+        assert.deepEqual(await readFuseFile(fs, path), Uint8Array.of(42));
       }
     }
   } finally {await shell.dispose();}
 });
 
 it("streams Sips mutation through the Shell filesystem without whole-file I/O", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = await sharp({create: {width: 37, height: 29, channels: 4, background: "blue"}}).png().toBuffer();
-  await fs.writeFile("/in.png", bytes);
-  const supplied = new Proxy(fs.fuse!, {get(target, key) {
+  await writeFuseFile(fs, "/in.png", bytes);
+  const supplied = new Proxy(fs, {get(target, key) {
     if (key === "readFile" || key === "writeFile") return () => {throw new Error("whole-file I/O forbidden");};
     const value = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -77,6 +79,6 @@ it("streams Sips mutation through the Shell filesystem without whole-file I/O", 
     const result = await shell.exec("sips -r 90 -s format jpeg /in.png --out /out.jpg && identify -format '%m %wx%h' /out.jpg");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(result.stdout.endsWith("JPEG 29x37"));
-    assert.equal((await sharp(await fs.readFile("/out.jpg")).metadata()).format, "jpeg");
+    assert.equal((await sharp(await readFuseFile(fs, "/out.jpg")).metadata()).format, "jpeg");
   } finally {await shell.dispose();}
 });

@@ -1,7 +1,9 @@
+import { readFuseFile, renameFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { truncateCommand } from "../../src/commands/truncate.js";
 import { FsError } from "../../src/contracts/index.js";
 import type { FuseAttributes } from "@poe-code/safe-fs/contracts";
@@ -13,9 +15,9 @@ function deferred() {
 }
 
 async function fixture(options: Parameters<typeof truncateCommand>[0] = {}) {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/target", new TextEncoder().encode("abcd"));
-  const backend = { ...memory.fuse! }, calls: FuseAttributes[] = [], modes: (number | undefined)[] = [];
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/target", new TextEncoder().encode("abcd"));
+  const backend = { ...memory }, calls: FuseAttributes[] = [], modes: (number | undefined)[] = [];
   const create = backend.create!, setattr = backend.setattr!;
   backend.create = async (...args) => { modes.push(args[2].mode); return create(...args); };
   backend.setattr = async (...args) => { calls.push(args[1]); return setattr(...args); };
@@ -50,7 +52,7 @@ for (const [argument, size] of [
 
 test("native resize applies one reference snapshot and exact block sizes", async () => {
   const { memory, calls, shell } = await fixture();
-  await memory.writeFile("/reference", new TextEncoder().encode("1234567"));
+  await writeFuseFile(memory, "/reference", new TextEncoder().encode("1234567"));
   try {
     const result = await shell.exec("truncate -o -r /reference -s +2 /first /second");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -60,7 +62,7 @@ test("native resize applies one reference snapshot and exact block sizes", async
 
 test("native no-create suppresses missing targets but reports other failures", async () => {
   const { memory, backend, shell } = await fixture();
-  await memory.writeFile("/denied", new Uint8Array());
+  await writeFuseFile(memory, "/denied", new Uint8Array());
   backend.setattr = async () => { throw new FsError("EACCES"); };
   try {
     assert.equal((await shell.exec("truncate -c -s 0 /missing")).exitCode, 0);
@@ -72,24 +74,24 @@ test("native resize keeps retained inode authority after replacement", async () 
   const { memory, backend, shell } = await fixture();
   const setattr = backend.setattr!;
   backend.setattr = async (...args) => {
-    await memory.rename("/target", "/original");
-    await memory.writeFile("/target", new TextEncoder().encode("replacement"));
+    await renameFusePath(memory, "/target", "/original");
+    await writeFuseFile(memory, "/target", new TextEncoder().encode("replacement"));
     return setattr(...args);
   };
   try {
     assert.equal((await shell.exec("truncate -s 2 /target")).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await memory.readFile("/target")), "replacement");
-    assert.equal(new TextDecoder().decode(await memory.readFile("/original")), "ab");
+    assert.equal(new TextDecoder().decode(await readFuseFile(memory, "/target")), "replacement");
+    assert.equal(new TextDecoder().decode(await readFuseFile(memory, "/original")), "ab");
   } finally { await shell.dispose(); }
 });
 
 test("native resize refuses a missing mutation method before creation", async () => {
-  const memory = new MemoryFileSystem(), backend = { ...memory.fuse! };
+  const memory = createMemoryFuseFileSystem(), backend = { ...memory };
   delete backend.setattr;
   const shell = new Shell({fs: backend}).register(truncateCommand());
   try {
     assert.equal((await shell.exec("truncate -s 3 /file")).exitCode, 1);
-    await assert.rejects(memory.stat("/file"), {code: "ENOENT"});
+    await assert.rejects(statFusePath(memory, "/file"), {code: "ENOENT"});
   } finally { await shell.dispose(); }
 });
 

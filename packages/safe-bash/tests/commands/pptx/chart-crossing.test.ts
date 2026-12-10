@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { after, before, mock } from "node:test";
 import { Chart, createPptxCommandEngine, XL_AXIS_CROSSES } from "safe-bash-pptx-engine";
@@ -6,7 +8,7 @@ import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/f
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { parseXmlPart } from "../../../../safe-bash-presentation-engine/src/xml.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -40,13 +42,13 @@ for (const scenario of [
     const source = storedArchive(Object.entries(fixture.volume.toJSON())
       .filter(([, value]) => value !== null)
       .map(([path]) => ({ name: path.slice(fixture.root.length + 1), bytes: new Uint8Array(fixture.volume.readFileSync(path) as Buffer) })));
-    const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+    const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/input.pptx": Buffer.from(source) })) {
-    if (content === null) await volume.mkdir(path, { recursive: true });
-    else await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    if (content === null) await mkdirFusePath(volume, path, { recursive: true });
+    else await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
-    const fs = { ...volume.fuse! };
+    const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 16384, maxOutputBytes: 524288 })
     }));
@@ -67,6 +69,6 @@ for (const scenario of [
     const chart = new Chart(() => xml, () => assert.fail("reading the chart must not write"));
     assert.equal(chart.value_axis.crosses, XL_AXIS_CROSSES.CUSTOM);
     assert.equal(chart.value_axis.crosses_at, scenario.expected);
-    assert.deepEqual(await volume.readFile("/work/input.pptx"), source);
+    assert.deepEqual(await readFuseFile(volume, "/work/input.pptx"), source);
   });
 }

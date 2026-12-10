@@ -1,10 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { Shell } from '../../../src/core.js';
 import * as python from '../../../src/commands/python/index.js';
 
-function context() { const files = new MemoryFileSystem(); return { files, fs: { ...files.fuse! }, cwd: '/', signal: new AbortController().signal }; }
+function context() { const files = createMemoryFuseFileSystem(); return { files, fs: { ...files }, cwd: '/', signal: new AbortController().signal }; }
 const bytes = (value: string) => new TextEncoder().encode(value);
 
 test('omitted Python options expose default command aliases', () => {
@@ -288,7 +289,7 @@ test('canonical wheel URLs are resolved in each invocation filesystem rather tha
   const environment = python.createPythonPackageEnvironment({ cache });
   for (const value of ['tenant-one', 'tenant-two', 'updated-wheel']) {
     const host = context();
-    await host.files.writeFile('/package.whl', bytes(value));
+    await writeFuseFile(host.files, '/package.whl', bytes(value));
     const start = await environment.prepare(host);
     const opened = await environment.dispatch('package-open', [start.session, 'file:///package.whl'], host) as { key: string };
     assert.deepEqual(await environment.dispatch('package-read', [start.session, opened.key, 0, 128], host), Array.from(bytes(value)));
@@ -339,7 +340,7 @@ test('caller cancellation takes precedence over late invalid snapshots or confli
 test('shared manifest read failures have sanitized asset diagnostics and retain private host details', async () => {
   const cause = new Error('https://user:password@example.test/state?token=secret');
   const diagnostics: python.PythonDiagnostic[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(python.pythonCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(python.pythonCommands({
     createWorker() { throw new Error('must not start an interpreter'); },
     provisioning: { scope: 'tenant', manifestStore: {
       async get() { throw cause; }, async compareAndSet() { return false; },

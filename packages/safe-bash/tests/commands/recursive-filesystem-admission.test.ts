@@ -1,9 +1,11 @@
+import { mkdirFusePath, readFuseFile, readlinkFusePath, removeFusePath, statFusePath, symlinkFusePath, type FuseFileHandle, type FuseFileSystem, type FuseInode, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { CommandRegistry, FsError, toByteSource, type ByteSink, type CommandContext } from "../../src/contracts/index.js";
-import type { FileSystem, FuseInode, FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
+
 import { filesystemCommands } from "../../src/commands/filesystem.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 import { createStandardCommands } from "../../src/commands/index.js";
@@ -14,12 +16,12 @@ const decoder = new TextDecoder();
 const originalIterator = Set.prototype[Symbol.iterator];
 
 async function execute(
-  fs: FileSystem, command: "cp" | "ls" | "rm", args: readonly string[],
+  fs: FuseFileSystem, command: "cp" | "ls" | "rm", args: readonly string[],
   signal = new AbortController().signal, stdout?: ByteSink, maxDepth?: number,
 ) {
   let text = "", diagnostic = "";
   const context: CommandContext = {
-    command, args, fs: fs.fuse!, cwd: "/", env: {}, signal, stdin: toByteSource(new Uint8Array()),
+    command, args, fs: fs, cwd: "/", env: {}, signal, stdin: toByteSource(new Uint8Array()),
     stdout: stdout ?? { async write(chunk) { text += decoder.decode(chunk); } },
     stderr: { async write(chunk) { diagnostic += decoder.decode(chunk); } },
   };
@@ -30,8 +32,8 @@ async function execute(
 // Seed retained native directories directly so deep traversal does not spend
 // its setup time repeatedly resolving the complete pathname.
 async function chainHost(lastDirectory: number, context: TestContext) {
-  const fs = createMemoryFileSystem();
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  const core = { ...fs };
   context.after(() => core.destroy());
   const counts = { reads: 0, deepestRead: -1, copies: 0, opens: 0, closes: 0, mkdirs: 0, deepestHeader: -1, outputBytes: 0 };
   const source = await core.mkdir!(core.root, encoder.encode("source"), 0o755);
@@ -83,16 +85,16 @@ async function chainHost(lastDirectory: number, context: TestContext) {
       if (text.endsWith(":")) counts.deepestHeader = Math.max(counts.deepestHeader, (text.length - 1 - "/source".length) / 2);
     },
   };
-  return { fs, core, counts, stdout, depths };
+  return { fs: core, backing: fs, core, counts, stdout, depths };
 }
 
 for (const command of ["ls", "cp"] as const) {
   for (const directories of [4, 8, 16]) {
     test(`${command} keeps active ancestors without copying a ${directories}-directory chain`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const leaf = "/source" + "/n".repeat(directories - 1);
-      await fs.mkdir(leaf, { recursive: true });
-      await fs.writeFile(leaf + "/file", encoder.encode("x"));
+      await mkdirFusePath(fs, leaf, { recursive: true });
+      await writeFuseFile(fs, leaf + "/file", encoder.encode("x"));
       let copiedMembers = 0;
       Set.prototype[Symbol.iterator] = function (this: Set<unknown>) {
         if (this.values().next().value === "/source") copiedMembers += this.size;
@@ -149,16 +151,16 @@ test("standard and agent command factories forward recursive depth quotas", asyn
     createAgentCommands({ maxRecursiveDirectoryDepth: 0 }),
     createAgentCommands({ maxRecursiveDirectoryDepth: 0, metadata: {} }),
   ]) {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/source/n", { recursive: true });
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(commands) });
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/source/n", { recursive: true });
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry(commands) });
     try {
       const result = await shell.exec("ls -R /source");
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, /depth limit exceeded/);
       const removed = await shell.exec("rm -r /source");
       assert.equal(removed.exitCode, 1);
-      assert.equal((await fs.stat("/source/n")).type, "directory");
+      assert.equal((await statFusePath(fs, "/source/n")).type, "directory");
     } finally { await shell.dispose(); }
   }
 });
@@ -174,11 +176,11 @@ for (const maxDepth of [0, 1, Infinity]) {
     ["piped substitution", "out=$(printf '' | rm -rf /source)"],
   ] as const) {
     test(`rm -rf respects depth ${maxDepth} through ${path} execution`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/source/n", { recursive: true });
-      await fs.writeFile("/source/n/file", encoder.encode("retained"));
-      await fs.writeFile("/input", new Uint8Array());
-      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands({ maxRecursiveDirectoryDepth: maxDepth })) });
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/source/n", { recursive: true });
+      await writeFuseFile(fs, "/source/n/file", encoder.encode("retained"));
+      await writeFuseFile(fs, "/input", new Uint8Array());
+      const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands({ maxRecursiveDirectoryDepth: maxDepth })) });
       if (path === "middleware") shell.use(async (_context, next) => next());
       try {
         const result = source === undefined
@@ -188,10 +190,10 @@ for (const maxDepth of [0, 1, Infinity]) {
         assert.equal(result.stdout, "");
         if (maxDepth === 0) {
           assert.notEqual(result.stderr, "");
-          assert.deepEqual(await fs.readFile("/source/n/file"), encoder.encode("retained"));
+          assert.deepEqual(await readFuseFile(fs, "/source/n/file"), encoder.encode("retained"));
         } else {
           assert.equal(result.stderr, "");
-          await assert.rejects(fs.stat("/source"), { code: "ENOENT" });
+          await assert.rejects(statFusePath(fs, "/source"), { code: "ENOENT" });
         }
       } finally { await shell.dispose(); }
     });
@@ -200,7 +202,7 @@ for (const maxDepth of [0, 1, Infinity]) {
 
 test("cp depth refusal retains an earlier copied file and verbose output after preflight retry", async context => {
   const { fs, counts } = await chainHost(9, context);
-  await fs.writeFile("/source/file", encoder.encode("x"));
+  await writeFuseFile(fs, "/source/file", encoder.encode("x"));
   counts.copies = 0;
   const result = await execute(fs, "cp", ["-rv", "/source", "/target"], undefined, undefined, 8);
   assert.equal(result.exitCode, 1);
@@ -219,37 +221,37 @@ test("cp depth refusal retains an earlier copied file and verbose output after p
 
 for (const command of ["ls", "cp"] as const) {
   test(`${command} public Shell/registry traversal permits sibling aliases and fresh operands`, async context => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/source");
-    await fs.mkdir("/shared");
-    await fs.mkdir("/target");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/source");
+    await mkdirFusePath(fs, "/shared");
+    await mkdirFusePath(fs, "/target");
     const bytes = new Uint8Array([0, 255, 128, 10]);
-    await fs.writeFile("/shared/file", bytes);
-    await fs.symlink("/shared", "/source/a");
-    await fs.symlink("/shared", "/source/b");
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(filesystemCommands(8)) });
+    await writeFuseFile(fs, "/shared/file", bytes);
+    await symlinkFusePath(fs, "/shared", "/source/a");
+    await symlinkFusePath(fs, "/shared", "/source/b");
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry(filesystemCommands(8)) });
     context.after(() => shell.dispose());
     const result = await shell.exec(command === "ls" ? "ls -RL /source /source" : "cp -rL /source /target");
     assert.equal(result.exitCode, 0, result.stderr);
     if (command === "ls") {
       assert.equal(result.stdout, "/source:\na\nb\n\n/source/a:\nfile\n\n/source/b:\nfile\n\n/source:\na\nb\n\n/source/a:\nfile\n\n/source/b:\nfile\n");
     } else {
-      for (const alias of ["a", "b"]) assert.deepEqual(await fs.readFile(`/target/source/${alias}/file`), bytes);
+      for (const alias of ["a", "b"]) assert.deepEqual(await readFuseFile(fs, `/target/source/${alias}/file`), bytes);
       const repeated = await shell.exec("cp -rL /source/a /source/b /target");
       assert.equal(repeated.exitCode, 0, repeated.stderr);
-      for (const alias of ["a", "b"]) assert.deepEqual(await fs.readFile(`/target/${alias}/file`), bytes);
+      for (const alias of ["a", "b"]) assert.deepEqual(await readFuseFile(fs, `/target/${alias}/file`), bytes);
     }
   });
 
   test(`${command} retains cycle diagnostics and earlier effects through public Shell execution`, async context => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/source");
-    await fs.writeFile("/source/a", encoder.encode("kept"));
-    await fs.symlink(".", "/source/z");
-    const core = fs.fuse!, read = core.readdir.bind(core);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/source");
+    await writeFuseFile(fs, "/source/a", encoder.encode("kept"));
+    await symlinkFusePath(fs, ".", "/source/z");
+    const core = fs, read = core.readdir.bind(core);
     let reads = 0;
     core.readdir = async (...args) => { if (args[2] === 0n) reads++; return read(...args); };
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(filesystemCommands(8)) });
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry(filesystemCommands(8)) });
     context.after(() => shell.dispose());
     const result = await shell.exec(command === "ls" ? "ls -RL /source" : "cp -rvL /source /target");
     assert.equal(result.exitCode, 1);
@@ -257,16 +259,16 @@ for (const command of ["ls", "cp"] as const) {
     assert.doesNotMatch(result.stderr, /depth limit/u);
     assert.equal(reads, command === "cp" ? 2 : 1, "cp must retry ordinary preflight failures in its effectful walk");
     if (command === "cp") {
-      assert.deepEqual(await fs.readFile("/target/a"), encoder.encode("kept"));
+      assert.deepEqual(await readFuseFile(fs, "/target/a"), encoder.encode("kept"));
       assert.equal(result.stdout, "'/source/a' -> '/target/a'\n'/source' -> '/target'\n");
     } else assert.equal(result.stdout, "/source:\na\nz\n");
   });
 
   test(`${command} keeps actual cycle error priority at the depth boundary`, async context => {
-    const { fs, counts, stdout } = await chainHost(9, context);
+    const { fs, backing, counts, stdout } = await chainHost(9, context);
     const leaf = "/source" + "/n".repeat(9);
-    await fs.rm(leaf, { recursive: true });
-    await fs.symlink("/source", leaf);
+    await removeFusePath(backing, leaf, { recursive: true });
+    await symlinkFusePath(backing, "/source", leaf);
     const result = await execute(fs, command, command === "ls" ? ["-RL", "/source"] : ["-rL", "/source", "/target"], undefined, stdout);
     assert.equal(result.exitCode, 1);
     assert.match(result.stderr, /ELOOP/u);
@@ -278,7 +280,7 @@ for (const command of ["ls", "cp"] as const) {
   test(`${command} preserves falsey cancellation ahead of depth refusal`, async context => {
     const { fs, counts, stdout, depths } = await chainHost(9, context);
     const controller = new AbortController();
-    const core = fs.fuse!, lookup = core.lookup.bind(core);
+    const core = fs, lookup = core.lookup.bind(core);
     core.lookup = async (...args) => {
       const result = await lookup(...args);
       if (depths.get(result.ino) === 9) controller.abort(false);
@@ -290,11 +292,11 @@ for (const command of ["ls", "cp"] as const) {
   });
 
   test(`${command} waits for output backpressure before advancing the walk`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/source");
-    await fs.writeFile("/source/a", encoder.encode("a"));
-    await fs.writeFile("/source/b", encoder.encode("b"));
-    const core = fs.fuse!, read = core.readdir.bind(core), write = core.write!.bind(core);
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/source");
+    await writeFuseFile(fs, "/source/a", encoder.encode("a"));
+    await writeFuseFile(fs, "/source/b", encoder.encode("b"));
+    const core = fs, read = core.readdir.bind(core), write = core.write!.bind(core);
     let reads = 0, copies = 0, writes = 0;
     core.readdir = async (...args) => { if (args[2] === 0n) reads++; return read(...args); };
     core.write = async (...args) => { const result = await write(...args); if (result > 0) copies++; return result; };
@@ -316,16 +318,16 @@ for (const command of ["ls", "cp"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(copies, command === "cp" ? 2 : 0);
     if (command === "cp") for (const name of ["a", "b"]) {
-      assert.deepEqual(await fs.readFile(`/target/${name}`), encoder.encode(name));
+      assert.deepEqual(await readFuseFile(fs, `/target/${name}`), encoder.encode(name));
     }
   });
 
   for (const failure of ["read", "cancel"] as const) {
     test(`${command} releases active ancestors after ${failure}`, async () => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/source/child", { recursive: true });
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/source/child", { recursive: true });
       const controller = new AbortController();
-      const core = fs.fuse!, read = core.readdir.bind(core);
+      const core = fs, read = core.readdir.bind(core);
       const source = await core.lookup(core.root, encoder.encode("source"));
       const child = await core.lookup(source.ino, encoder.encode("child"));
       core.readdir = async (...args) => {
@@ -358,10 +360,10 @@ for (const command of ["ls", "cp"] as const) {
 
   for (const reason of [false, null, 0, ""]) {
     test(`${command} retains queued cancellation identity ${JSON.stringify(reason)} at the first directory yield`, async context => {
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/source/child", { recursive: true });
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/source/child", { recursive: true });
       const controller = new AbortController();
-      const core = fs.fuse!, read = core.readdir.bind(core);
+      const core = fs, read = core.readdir.bind(core);
       let reads = 0;
       let abort: ReturnType<typeof setImmediate> | undefined;
       context.after(() => { if (abort) clearImmediate(abort); });
@@ -377,36 +379,36 @@ for (const command of ["ls", "cp"] as const) {
 }
 
 test("cp preserves top-level/default nested symlink policy, -L, -P, and -H", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/source/deep", { recursive: true });
-  await fs.writeFile("/source/deep/file", encoder.encode("payload"));
-  await fs.symlink("deep", "/source/link");
-  await fs.symlink("source", "/alias");
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(filesystemCommands(8)) });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/source/deep", { recursive: true });
+  await writeFuseFile(fs, "/source/deep/file", encoder.encode("payload"));
+  await symlinkFusePath(fs, "deep", "/source/link");
+  await symlinkFusePath(fs, "source", "/alias");
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(filesystemCommands(8)) });
   context.after(() => shell.dispose());
   for (const source of ["cp -r /alias /default", "cp -r /source /default-nested", "cp -rL /alias /followed", "cp -rP /alias /preserved"]) {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);
   }
-  assert.equal(await fs.readlink!("/default"), "source");
-  assert.equal((await fs.lstat("/default-nested")).type, "directory");
-  assert.equal(await fs.readlink!("/default-nested/link"), "deep");
-  assert.equal((await fs.lstat("/followed/link")).type, "directory");
-  assert.equal(await fs.readlink!("/preserved"), "source");
+  assert.equal(await readlinkFusePath(fs, "/default"), "source");
+  assert.equal((await statFusePath(fs, "/default-nested", {followFinal:false})).type, "directory");
+  assert.equal(await readlinkFusePath(fs, "/default-nested/link"), "deep");
+  assert.equal((await statFusePath(fs, "/followed/link", {followFinal:false})).type, "directory");
+  assert.equal(await readlinkFusePath(fs, "/preserved"), "source");
   const commandLine = await shell.exec("cp -rH /alias /command-line");
   assert.equal(commandLine.exitCode, 0, commandLine.stderr);
-  assert.equal((await fs.lstat("/command-line")).type, "directory");
-  assert.equal(await fs.readlink!("/command-line/link"), "deep");
-  assert.equal(new TextDecoder().decode(await fs.readFile("/command-line/deep/file")), "payload");
+  assert.equal((await statFusePath(fs, "/command-line", {followFinal:false})).type, "directory");
+  assert.equal(await readlinkFusePath(fs, "/command-line/link"), "deep");
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/command-line/deep/file")), "payload");
 });
 
 test("cp verbose output stays postorder and ls recursive output keeps reverse sibling ordering", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/source/a", { recursive: true });
-  await fs.mkdir("/source/z");
-  await fs.writeFile("/source/a/file", encoder.encode("a"));
-  await fs.writeFile("/source/z/file", encoder.encode("z"));
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(filesystemCommands(8)) });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/source/a", { recursive: true });
+  await mkdirFusePath(fs, "/source/z");
+  await writeFuseFile(fs, "/source/a/file", encoder.encode("a"));
+  await writeFuseFile(fs, "/source/z/file", encoder.encode("z"));
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(filesystemCommands(8)) });
   context.after(() => shell.dispose());
   const copied = await shell.exec("cp -rv /source /target");
   assert.equal(copied.exitCode, 0, copied.stderr);

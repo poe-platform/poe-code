@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CommandRegistry, Shell, createAgentCommands, createMemoryFileSystem, type CommandContext, type CommandInvokeOptions, type PluginHost } from "../../../src/index.js";
+import { CommandRegistry, Shell, createAgentCommands, createMemoryFuseFileSystem, type CommandContext, type CommandInvokeOptions, type PluginHost } from "../../../src/index.js";
 import {
   createTimeoutCommand,
   createTimeoutCommands,
@@ -306,7 +306,7 @@ test("actual Shell registry invocation preserves literal argv and child status",
       return { exitCode: 126 };
     },
   });
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
   try {
     const result = await shell.exec("timeout 0 child --signal '$literal'");
     assert.equal(result.exitCode, 126);
@@ -324,7 +324,7 @@ for (const duration of ["0", "1s"]) {
     { script: `echo() { printf intercepted; }; timeout ${duration} echo expected; echo`, exitCode: 0, stdout: "expected\nintercepted" },
     { script: `myfn() { printf exported; }; export -f myfn; timeout ${duration} sh -c myfn`, exitCode: 0, stdout: "exported" },
   ]) test(`timeout external dispatch through actual Shell: ${entry.script}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createAgentCommands()) });
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createAgentCommands()) });
     try {
       const result = await shell.exec(entry.script);
       assert.equal(result.exitCode, entry.exitCode, result.stderr);

@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import {
   PdfDocument,
   cosArray,
@@ -13,7 +15,7 @@ import {
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DomUtils, parseDocument } from "htmlparser2";
-import { Shell, createMemoryFileSystem, standardCommands, pdfuniteCommands, pdfseparateCommands } from "../../src/index.js";
+import { Shell, createMemoryFuseFileSystem, standardCommands, pdfuniteCommands, pdfseparateCommands } from "../../src/index.js";
 import { pdfinfoCommands } from "../../src/commands/pdfinfo/index.js";
 import { pdftoppmPlugin } from "../../src/commands/pdftoppm/index.js";
 import { pdfimagesPlugin } from "../../src/commands/pdfimages/index.js";
@@ -26,19 +28,19 @@ import { pdfAstWkhtmltopdfCommands } from "../../src/commands/wkhtmltopdf/index.
 
 describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtmltopdf, exiftool)", () => {
   it("roundtrips selected pages through separate, unite, and pdfinfo in a shell pipeline", async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const doc = PdfDocument.create();
     for (let page = 1; page <= 3; page++) {
       doc.addPage([100 + page, 200]).drawText(`Page ${page}`, { x: 10, y: 20 });
     }
-    await fs.writeFile("/source.pdf", doc.save());
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(pdfinfoCommands())
+    await writeFuseFile(fs, "/source.pdf", doc.save());
+    const shell = new Shell({ fs: fs }).use(standardCommands()).use(pdfinfoCommands())
       .use(pdfuniteCommands({ replace: true })).use(pdfseparateCommands({ replace: true }));
     try {
       const result = await shell.exec("pdfseparate -f 2 -l 3 /source.pdf /page-%03d.pdf && pdfunite /page-002.pdf /page-003.pdf /joined.pdf && pdfinfo /joined.pdf | cat");
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stdout.split("\n").find(line => line.startsWith("Pages:"))?.slice(6).trim(), "2");
-      const joined = PdfDocument.load(await fs.readFile("/joined.pdf"));
+      const joined = PdfDocument.load(await readFuseFile(fs, "/joined.pdf"));
       assert.deepEqual(joined.getPage(0).getSize(), { width: 102, height: 200 });
       assert.deepEqual(joined.getPage(1).getSize(), { width: 103, height: 200 });
       assert.ok(joined.extractText().includes("Page 2"));
@@ -48,8 +50,8 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     } finally { await shell.dispose(); }
   });
   it("runs soffice -> pdfinfo -> pdftotext -> qpdf -> exiftool -> wkhtmltopdf pipeline inside virtual Shell", async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! })
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs })
       .use(pdfinfoCommands())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }))
@@ -83,12 +85,9 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
   </w:body>
 </w:document>`;
 
-    await fs.writeFile(
-      "/input.docx",
-      createStoredZipArchive({
+    await writeFuseFile(fs, "/input.docx", createStoredZipArchive({
         "word/document.xml": new TextEncoder().encode(docxXml)
-      })
-    );
+      }));
 
     // 1. Convert DOCX to PDF via soffice
     const sofficeRes = await shell.exec(
@@ -123,12 +122,9 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     assert.match(txtRes.stdout, /Verified/);
 
     // 5. Render HTML to multi-page PDF via wkhtmltopdf (pdfAstWkhtmltopdfCommands)
-    await fs.writeFile(
-      "/web.html",
-      new TextEncoder().encode(
+    await writeFuseFile(fs, "/web.html", new TextEncoder().encode(
         "<html><head><title>HTML Report</title></head><body><h1>HTML Heading</h1><p>Rendered via pdf-ast.</p></body></html>"
-      )
-    );
+      ));
     const wkRes = await shell.exec("wkhtmltopdf /web.html /web.pdf");
     assert.equal(wkRes.exitCode, 0, wkRes.stderr);
 
@@ -158,7 +154,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
 
     const ppmRes = await shell.exec("pdftoppm -png -r 72 -singlefile /page-1.pdf /rendered-p1");
     assert.equal(ppmRes.exitCode, 0);
-    const pngBytes = await fs.readFile("/rendered-p1.png");
+    const pngBytes = await readFuseFile(fs, "/rendered-p1.png");
     assert.equal(pngBytes[0], 137);
     assert.equal(pngBytes[1], 80);
 
@@ -188,8 +184,8 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
   });
 
   it("runs end-to-end pdftk AcroForm fill+flatten, encryption, binary stdin/stdout piping, pdftoppm, and pdfimages in Shell", async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! })
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs })
       .use(pdfinfoCommands())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }))
@@ -245,13 +241,10 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       })
     );
 
-    await fs.writeFile("/form.pdf", doc.save());
-    await fs.writeFile(
-      "/answers.fdf",
-      new TextEncoder().encode(
+    await writeFuseFile(fs, "/form.pdf", doc.save());
+    await writeFuseFile(fs, "/answers.fdf", new TextEncoder().encode(
         "%FDF-1.2\n1 0 obj << /FDF << /Fields [ << /T (applicant.name) /V (Grace Hopper) >> << /T (applicant.agreed) /V /Yes >> ] >> >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
-      )
-    );
+      ));
 
     // 1. Inspect fields via pdftk dump_data_fields_utf8
     const dumpFields = await shell.exec("pdftk /form.pdf dump_data_fields_utf8");
@@ -285,7 +278,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       "pdftoppm -png -r 72 -singlefile -upw secret123 /locked.pdf /unlocked-thumb"
     );
     assert.equal(ppmLocked.exitCode, 0);
-    const decodedThumb = decodePng(await fs.readFile("/unlocked-thumb.png"));
+    const decodedThumb = decodePng(await readFuseFile(fs, "/unlocked-thumb.png"));
     assert.equal(decodedThumb.width, 200);
     assert.equal(decodedThumb.height, 100);
 
@@ -294,20 +287,20 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       "pdftk /filled.pdf cat 1east output - | pdftoppm -png -r 72 -singlefile - /piped"
     );
     assert.equal(pipeRes.exitCode, 0);
-    const pipedPng = decodePng(await fs.readFile("/piped.png"));
+    const pipedPng = decodePng(await readFuseFile(fs, "/piped.png"));
     assert.equal(pipedPng.width, 100);
     assert.equal(pipedPng.height, 200);
 
     // 5. Extract embedded JPEG via pdfimages -j and PNG via pdfimages -png -p
     const imgJpgRes = await shell.exec("pdfimages -j /filled.pdf /extracted-raw");
     assert.equal(imgJpgRes.exitCode, 0);
-    const rawJpg = await fs.readFile("/extracted-raw-000.jpg");
+    const rawJpg = await readFuseFile(fs, "/extracted-raw-000.jpg");
     assert.equal(rawJpg[0], 0xff);
     assert.equal(rawJpg[1], 0xd8);
 
     const imgPngRes = await shell.exec("pdfimages -png -p /filled.pdf /extracted-png");
     assert.equal(imgPngRes.exitCode, 0);
-    const extPng = decodePng(await fs.readFile("/extracted-png-001-000.png"));
+    const extPng = decodePng(await readFuseFile(fs, "/extracted-png-001-000.png"));
     assert.equal(extPng.width, 8);
     assert.equal(extPng.height, 8);
 
@@ -316,14 +309,14 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       "pdftk A=- B=/filled.pdf cat A1 B1 output - < /filled.pdf | pdftoppm -png -r 72 -singlefile > /implicit-stdin.png"
     );
     assert.equal(implicitStdinPipe.exitCode, 0);
-    const implicitPng = decodePng(await fs.readFile("/implicit-stdin.png"));
+    const implicitPng = decodePng(await readFuseFile(fs, "/implicit-stdin.png"));
     assert.equal(implicitPng.width, 200);
     assert.equal(implicitPng.height, 100);
   });
 
   it("executes burst, shuffle, update_info_utf8 bookmarks/page-labels, attach_files/unpack_files, and pdftoppm -svg inside Shell VFS", async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! })
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs })
       .use(pdfinfoCommands())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }))
@@ -335,19 +328,19 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       const p = doc.addPage([300, 200]);
       p.drawText(`Packet Page ${i}`, { x: 40, y: 120, fontSize: 16 });
     }
-    await fs.writeFile("/packet.pdf", doc.save());
-    await fs.writeFile("/attachment.txt", new TextEncoder().encode("embedded-vfs-payload"));
+    await writeFuseFile(fs, "/packet.pdf", doc.save());
+    await writeFuseFile(fs, "/attachment.txt", new TextEncoder().encode("embedded-vfs-payload"));
 
     // 1. Burst /packet.pdf into /burst_out/pg_%04d.pdf
     const missingBurst = await shell.exec("pdftk /packet.pdf burst output /burst_out/pg_%04d.pdf");
     assert.equal(missingBurst.exitCode, 1);
     assert.ok(missingBurst.stderr.includes("Failed to open output file"));
-    await fs.mkdir("/burst_out");
+    await mkdirFusePath(fs, "/burst_out");
     const burstRes = await shell.exec("pdftk /packet.pdf burst output /burst_out/pg_%04d.pdf");
     assert.equal(burstRes.exitCode, 0);
     const pg1Txt = await shell.exec("pdftotext /burst_out/pg_0001.pdf -");
     assert.match(pg1Txt.stdout, /Packet Page 1/);
-    const docDataBytes = await fs.readFile("/burst_out/doc_data.txt");
+    const docDataBytes = await readFuseFile(fs, "/burst_out/doc_data.txt");
     assert.match(new TextDecoder().decode(docDataBytes), /NumberOfPages: 3/);
 
     // 2. Shuffle burst pages back into a combined document
@@ -371,7 +364,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       "PageLabelNumStyle: UppercaseRomanNumerals",
       "",
     ].join("\n");
-    await fs.writeFile("/meta.info", new TextEncoder().encode(infoTxt));
+    await writeFuseFile(fs, "/meta.info", new TextEncoder().encode(infoTxt));
     const updRes = await shell.exec("pdftk /reassembled.pdf update_info_utf8 /meta.info output /bookmarked.pdf");
     assert.equal(updRes.exitCode, 0);
 
@@ -385,16 +378,16 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       "pdftk /bookmarked.pdf attach_files /attachment.txt to_page 1 output /bundled.pdf"
     );
     assert.equal(attRes.exitCode, 0);
-    await fs.mkdir("/unpacked");
+    await mkdirFusePath(fs, "/unpacked");
     const unpRes = await shell.exec("pdftk /bundled.pdf unpack_files output /unpacked");
     assert.equal(unpRes.exitCode, 0);
-    const unpackedPayload = new TextDecoder().decode(await fs.readFile("/unpacked/attachment.txt"));
+    const unpackedPayload = new TextDecoder().decode(await readFuseFile(fs, "/unpacked/attachment.txt"));
     assert.equal(unpackedPayload, "embedded-vfs-payload");
 
     // 5. Render page 1 with font outlines and preserved glyph labels.
     const svgRes = await shell.exec("pdftoppm -svg -f 1 -l 1 -singlefile /bundled.pdf /page1-vec");
     assert.equal(svgRes.exitCode, 0);
-    const svgContent = new TextDecoder().decode(await fs.readFile("/page1-vec.svg"));
+    const svgContent = new TextDecoder().decode(await readFuseFile(fs, "/page1-vec.svg"));
     const svg = parseDocument(svgContent, { xmlMode: true }).children.find(node => node.type === "tag" && node.name === "svg");
     assert.ok(svg?.type === "tag");
     assert.equal(svg.attribs.viewBox, "0 0 300 200");
@@ -437,11 +430,11 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       cosArray([cosNumber(5), cosNumber(5), cosNumber(195), cosNumber(95)])
     );
 
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work", { recursive: true });
-    await fs.writeFile("/work/input.pdf", doc.save());
-    await fs.writeFile("/work/spec.txt", new TextEncoder().encode("Attached Specification v1\n"));
-    const shell = new Shell({ fs: fs.fuse! })
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work", { recursive: true });
+    await writeFuseFile(fs, "/work/input.pdf", doc.save());
+    await writeFuseFile(fs, "/work/spec.txt", new TextEncoder().encode("Attached Specification v1\n"));
+    const shell = new Shell({ fs: fs })
       .use(pdftkPlugin())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }));
@@ -459,13 +452,13 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     assert.equal(res.exitCode, 0);
     assert.match(res.stdout, /PageMediaCropBox: 5 5 195 95/);
 
-    const pageTif = await fs.readFile("/work/page_tif.tif");
+    const pageTif = await readFuseFile(fs, "/work/page_tif.tif");
     assert.deepEqual(Array.from(pageTif.subarray(0, 4)), [0x49, 0x49, 0x2a, 0x00]);
 
-    const extTif = await fs.readFile("/work/ext_tif-000.tif");
+    const extTif = await readFuseFile(fs, "/work/ext_tif-000.tif");
     assert.deepEqual(Array.from(extTif.subarray(0, 4)), [0x49, 0x49, 0x2a, 0x00]);
 
-    const svgContent = new TextDecoder().decode(await fs.readFile("/work/page_vec.svg"));
+    const svgContent = new TextDecoder().decode(await readFuseFile(fs, "/work/page_vec.svg"));
     assert.match(svgContent, /<image/);
     assert.match(svgContent, /data:image\/png;base64,/);
   });
@@ -504,21 +497,15 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     dictSet(p2.pageDict, "Annots", cosArray([w2]));
     dictSet(doc2.cos.resolveDict(doc2.cos.rootRef)!, "AcroForm", doc2.cos.allocateObject(cosDict({ Fields: cosArray([w2]) })));
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.mkdir("/tmp");
-    await vfs.writeFile("/work/f1.pdf", doc1.save());
-    await vfs.writeFile("/work/f2.pdf", doc2.save());
-    await vfs.writeFile(
-      "/work/bm1.info",
-      new TextEncoder().encode("BookmarkBegin\nBookmarkTitle: FirstDoc\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n")
-    );
-    await vfs.writeFile(
-      "/work/bm2.info",
-      new TextEncoder().encode("BookmarkBegin\nBookmarkTitle: SecondDoc\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n")
-    );
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await mkdirFusePath(vfs, "/tmp");
+    await writeFuseFile(vfs, "/work/f1.pdf", doc1.save());
+    await writeFuseFile(vfs, "/work/f2.pdf", doc2.save());
+    await writeFuseFile(vfs, "/work/bm1.info", new TextEncoder().encode("BookmarkBegin\nBookmarkTitle: FirstDoc\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n"));
+    await writeFuseFile(vfs, "/work/bm2.info", new TextEncoder().encode("BookmarkBegin\nBookmarkTitle: SecondDoc\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n"));
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdftkPlugin())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdfimagesPlugin({ replace: true }));
@@ -535,7 +522,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     );
     assert.equal(pipeline.exitCode, 0, pipeline.stderr);
     assert.equal(pipeline.stdout.trim(), "/work/ext_img-000.png");
-    assert.deepEqual(await vfs.readdir("/tmp"), []);
+    assert.deepEqual(await readFuseDirectory(vfs, "/tmp"), []);
 
     const dumpMergedFields = await shell.exec("pdftk /work/merged.pdf dump_data_fields_utf8");
     assert.match(dumpMergedFields.stdout, /FieldName: first_name/);
@@ -549,13 +536,13 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     assert.match(dumpBurst1.stdout, /FieldName: first_name/);
     assert.doesNotMatch(dumpBurst1.stdout, /FieldName: last_name/);
 
-    const svgStr = new TextDecoder().decode(await vfs.readFile("/work/cropped_svg.svg"));
+    const svgStr = new TextDecoder().decode(await readFuseFile(vfs, "/work/cropped_svg.svg"));
     assert.match(svgStr, /width="100" height="50" viewBox="10 40 100 50"/);
   });
 
   it("supports pdftk PdfID0/PdfID1, keep_final_id, compress/uncompress, and pdftoppm -transp -progress in VFS shell", async () => {
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
 
     const d1 = PdfDocument.create();
     const p1 = d1.addPage({ width: 100, height: 100 });
@@ -564,22 +551,16 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     const d2 = PdfDocument.create();
     d2.addPage({ width: 100, height: 100 });
 
-    await vfs.writeFile("/work/d1.pdf", d1.save());
-    await vfs.writeFile("/work/d2.pdf", d2.save());
-    await vfs.writeFile(
-      "/work/id1.info",
-      new TextEncoder().encode(
+    await writeFuseFile(vfs, "/work/d1.pdf", d1.save());
+    await writeFuseFile(vfs, "/work/d2.pdf", d2.save());
+    await writeFuseFile(vfs, "/work/id1.info", new TextEncoder().encode(
         "PdfID0: 1234567890abcdef1234567890abcdef\nPdfID1: 1234567890abcdef1234567890abcdef\n"
-      )
-    );
-    await vfs.writeFile(
-      "/work/id2.info",
-      new TextEncoder().encode(
+      ));
+    await writeFuseFile(vfs, "/work/id2.info", new TextEncoder().encode(
         "PdfID0: fedcba0987654321fedcba0987654321\nPdfID1: fedcba0987654321fedcba0987654321\n"
-      )
-    );
+      ));
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdftkPlugin())
       .use(pdftoppmPlugin({ replace: true }));
 
@@ -597,17 +578,17 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     const dumpRes = await shell.exec("pdftk /work/out.pdf dump_data_utf8");
     assert.match(dumpRes.stdout, /PdfID0: fedcba0987654321fedcba0987654321/);
 
-    const outPdfAscii = new TextDecoder("latin1").decode(await vfs.readFile("/work/out.pdf"));
+    const outPdfAscii = new TextDecoder("latin1").decode(await readFuseFile(vfs, "/work/out.pdf"));
     assert.match(outPdfAscii, /UncompressedTextToken/);
 
-    const trBmp = decodePng(await vfs.readFile("/work/tr_page.png"));
+    const trBmp = decodePng(await readFuseFile(vfs, "/work/tr_page.png"));
     assert.equal(trBmp.data[(5 * trBmp.width + 5) * 4 + 3], 0);
     assert.equal(trBmp.data[(40 * trBmp.width + 40) * 4 + 3], 255);
   });
 
   it("supports pdftotext -nodiag -cropbox, pdftohtml -xml -zoom, and qpdf --flatten-annotations=print in VFS shell", async () => {
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
 
     const doc = PdfDocument.create();
     const page = doc.addPage({ width: 200, height: 200 });
@@ -645,9 +626,9 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       })
     );
     dictSet(page.pageDict, "Annots", cosArray([printAnnotRef]));
-    await vfs.writeFile("/work/src.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/src.pdf", doc.save());
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdftotextCommands())
       .use(qpdfCommands());
 
@@ -672,17 +653,17 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
   });
 
   it("pdffonts, pdfdetach, and pdftoppm -transp -progress execute end-to-end in a VFS Shell", async () => {
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
 
     const doc = PdfDocument.create();
     const page = doc.addPage({ width: 100, height: 100 });
     page.drawText("Hello Poppler Suite", { x: 10, y: 50, size: 12 });
 
-    await vfs.writeFile("/work/input.pdf", doc.save());
-    await vfs.writeFile("/work/readme.txt", new TextEncoder().encode("embedded-readme-text"));
+    await writeFuseFile(vfs, "/work/input.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/readme.txt", new TextEncoder().encode("embedded-readme-text"));
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands({ replace: true }))
       .use(pdftoppmPlugin())
       .use(pdftkPlugin({ replace: true }));
@@ -704,10 +685,10 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     const missingDetach = await shell.exec("pdfdetach -saveall -o /work/detached /work/attached.pdf");
     assert.equal(missingDetach.exitCode, 2);
     assert.ok(missingDetach.stderr.includes("Error saving embedded file"));
-    await vfs.mkdir("/work/detached");
+    await mkdirFusePath(vfs, "/work/detached");
     const detachSave = await shell.exec("pdfdetach -saveall -o /work/detached /work/attached.pdf");
     assert.equal(detachSave.exitCode, 0);
-    const detachedContent = new TextDecoder().decode(await vfs.readFile("/work/detached/readme.txt"));
+    const detachedContent = new TextDecoder().decode(await readFuseFile(vfs, "/work/detached/readme.txt"));
     assert.equal(detachedContent, "embedded-readme-text");
 
     // 4. Render with pdftoppm -png -transp -progress -singlefile
@@ -716,13 +697,13 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     );
     assert.equal(ppmRes.exitCode, 0);
     assert.match(ppmRes.stderr, /1 1 \/work\/transparent-page\.png/);
-    const png = decodePng(await vfs.readFile("/work/transparent-page.png"));
+    const png = decodePng(await readFuseFile(vfs, "/work/transparent-page.png"));
     assert.equal(png.data[3], 0); // Background alpha is transparent
   });
 
   it("executes qpdf --add-attachment / --set-page-labels, pdftotext -clip, and pdftoppm axial gradient sh in VFS Shell", async () => {
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
 
     const doc = PdfDocument.create();
     const page = doc.addPage({ width: 100, height: 100 });
@@ -777,10 +758,10 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       doc.cos.allocateObject(cosStream(new TextEncoder().encode(content), { compress: false }))
     );
 
-    await vfs.writeFile("/work/grad.pdf", doc.save());
-    await vfs.writeFile("/work/manifest.json", new TextEncoder().encode('{"pkg":"pdf-suite"}'));
+    await writeFuseFile(vfs, "/work/grad.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/manifest.json", new TextEncoder().encode('{"pkg":"pdf-suite"}'));
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(qpdfCommands())
       .use(pdftotextCommands())
       .use(pdftoppmPlugin({ replace: true }));
@@ -804,7 +785,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     // 3. pdftoppm renders /Grad1 sh axial gradient
     const ppmRes = await shell.exec("pdftoppm -png -singlefile -r 72 /work/grad-att.pdf /work/grad-out");
     assert.equal(ppmRes.exitCode, 0);
-    const bmp = decodePng(await vfs.readFile("/work/grad-out.png"));
+    const bmp = decodePng(await readFuseFile(vfs, "/work/grad-out.png"));
     const leftPx = (25 * bmp.width + 10) * 4;
     const rightPx = (25 * bmp.width + 90) * 4;
     assert.ok(bmp.data[leftPx]! > 200);
@@ -812,15 +793,13 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
   });
 
   it("orchestrates pdftk update_info_utf8 & attach_files, qpdf --copy-attachments-from & --remove-info, pdfdetach, and pdftotext -htmlmeta -tsv", async () => {
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
 
     const doc = PdfDocument.create();
     doc.addPage({ width: 200, height: 100 }).drawText("Pipeline Content Row", { x: 20, y: 50, size: 12 });
-    await vfs.writeFile("/work/base.pdf", doc.save());
-    await vfs.writeFile(
-      "/work/info.txt",
-      new TextEncoder().encode(
+    await writeFuseFile(vfs, "/work/base.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/info.txt", new TextEncoder().encode(
         [
           "InfoBegin",
           "InfoKey: Title",
@@ -832,11 +811,10 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
           "InfoKey: ModDate",
           "InfoValue: D:20260924120000Z",
         ].join("\n")
-      )
-    );
-    await vfs.writeFile("/work/audit.csv", new TextEncoder().encode("id,score\n1,99\n"));
+      ));
+    await writeFuseFile(vfs, "/work/audit.csv", new TextEncoder().encode("id,score\n1,99\n"));
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdftkPlugin({ replace: true }))
       .use(qpdfCommands())
       .use(pdfinfoCommands())
@@ -862,7 +840,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     // 4. pdfdetach extracts the copied attachment
     const detachRes = await shell.exec("pdfdetach -savefile audit.csv -o /work/extracted-audit.csv /work/copied.pdf");
     assert.equal(detachRes.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await vfs.readFile("/work/extracted-audit.csv")), "id,score\n1,99\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs, "/work/extracted-audit.csv")), "id,score\n1,99\n");
 
     // 5. pdftotext -htmlmeta -tsv emits HTML <pre> around TSV
     const htmlTsv = await shell.exec("pdftotext -htmlmeta -tsv /work/with-csv.pdf -");
@@ -919,11 +897,11 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     );
     dictSet(p1.pageDict, "Annots", cosArray([linkAnnotRef]));
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.writeFile("/work/type3.pdf", doc.save());
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await writeFuseFile(vfs, "/work/type3.pdf", doc.save());
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdftkPlugin({ replace: true }))
       .use(qpdfCommands())
       .use(pdftoppmPlugin({ replace: true }))
@@ -943,7 +921,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     // 3. pdftoppm renders page 1 Type 3 /CharProcs glyph to red pixels
     const ppmRes = await shell.exec("pdftoppm -png -r 72 -f 1 -l 1 -singlefile /work/type3.pdf /work/p1");
     assert.equal(ppmRes.exitCode, 0);
-    const p1Png = decodePng(await vfs.readFile("/work/p1.png"));
+    const p1Png = decodePng(await readFuseFile(vfs, "/work/p1.png"));
     const idx = (60 * p1Png.width + 20) * 4;
     assert.equal(p1Png.data[idx], 255);
     assert.equal(p1Png.data[idx + 1], 0);
@@ -952,7 +930,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     // 4. qpdf rotates only even pages (--rotate=+90:1-z:even)
     const qpdfRes = await shell.exec("qpdf /work/type3.pdf /work/rot-even.pdf --rotate=+90:1-z:even");
     assert.equal(qpdfRes.exitCode, 0);
-    const rotDoc = PdfDocument.load(await vfs.readFile("/work/rot-even.pdf"));
+    const rotDoc = PdfDocument.load(await readFuseFile(vfs, "/work/rot-even.pdf"));
     assert.equal(rotDoc.getPage(0).getRotation(), 0);
     assert.equal(rotDoc.getPage(1).getRotation(), 90);
   });
@@ -1005,12 +983,12 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     dictSet(pStamp.pageDict, "Resources", cosDict({ Pattern: cosDict({ PShad: shadPatRef }) }));
     pStamp.setRawContentStream("/Pattern cs /PShad scn 50 20 40 40 re f");
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.writeFile("/work/base.pdf", baseDoc.save());
-    await vfs.writeFile("/work/stamp.pdf", stampDoc.save());
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await writeFuseFile(vfs, "/work/base.pdf", baseDoc.save());
+    await writeFuseFile(vfs, "/work/stamp.pdf", stampDoc.save());
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }));
@@ -1026,7 +1004,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
 
     const ppmRes = await shell.exec("pdftoppm -png -r 72 -singlefile /work/stamped.pdf /work/stamped-page");
     assert.equal(ppmRes.exitCode, 0);
-    const png = decodePng(await vfs.readFile("/work/stamped-page.png"));
+    const png = decodePng(await readFuseFile(vfs, "/work/stamped-page.png"));
     // At PDF (70, 40) -> screen (70, 60), the stamped /PatternType 2 shading paints green (0, 255, 0)
     const idx = (60 * png.width + 70) * 4;
     assert.equal(png.data[idx], 0);
@@ -1059,12 +1037,12 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     dictSet(blankDoc.cos.resolveDict(blankFirstRef)!, "Parent", blankParentRef);
     dictSet(blankDoc.cos.resolveDict(blankDoc.cos.rootRef)!, "AcroForm", blankDoc.cos.allocateObject(cosDict({ Fields: cosArray([blankParentRef]) })));
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.writeFile("/work/src.pdf", doc.save());
-    await vfs.writeFile("/work/blank.pdf", blankDoc.save());
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await writeFuseFile(vfs, "/work/src.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/blank.pdf", blankDoc.save());
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(qpdfCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(pdfinfoCommands());
@@ -1137,11 +1115,11 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       )
     );
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.writeFile("/work/raw.pdf", doc.save());
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await writeFuseFile(vfs, "/work/raw.pdf", doc.save());
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(qpdfCommands())
       .use(pdfinfoCommands())
       .use(pdfimagesPlugin({ replace: true }))
@@ -1255,12 +1233,12 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     const sp = stampDoc.addPage({ width: 100, height: 200 });
     sp.drawText("ROTATED-STAMP", { x: 20, y: 100, size: 9 });
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.writeFile("/work/base.pdf", doc.save());
-    await vfs.writeFile("/work/stamp.pdf", stampDoc.save());
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await writeFuseFile(vfs, "/work/base.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/stamp.pdf", stampDoc.save());
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }))
@@ -1281,7 +1259,7 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     assert.ok(res.stdout.includes("ROTATED-STAMP"));
     assert.ok(res.stdout.includes("app.alert('page-opened')"));
     assert.ok(res.stdout.includes("sep  "));
-    const renderedPng = await vfs.readFile("/work/page-1.png");
+    const renderedPng = await readFuseFile(vfs, "/work/page-1.png");
     assert.ok(renderedPng.byteLength > 50);
   });
 
@@ -1315,12 +1293,12 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       "%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [ << /T (BadgeId) /V (BADGE-777) >> ] >> >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n"
     );
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.writeFile("/work/form.pdf", doc.save());
-    await vfs.writeFile("/work/data.fdf", fdfBytes);
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await writeFuseFile(vfs, "/work/form.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/data.fdf", fdfBytes);
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(qpdfCommands())
@@ -1351,12 +1329,12 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       "PageMediaCropRect: 15 25 405 315",
     ].join("\n") + "\n";
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.writeFile("/work/src.pdf", doc.save());
-    await vfs.writeFile("/work/media.txt", new TextEncoder().encode(infoTxt));
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await writeFuseFile(vfs, "/work/src.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/media.txt", new TextEncoder().encode(infoTxt));
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands())
       .use(pdftkPlugin({ replace: true }))
       .use(qpdfCommands())
@@ -1396,12 +1374,12 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       ],
     });
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.writeFile("/work/in.pdf", doc.save());
-    await vfs.writeFile("/work/patch.json", new TextEncoder().encode(patchJson));
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await writeFuseFile(vfs, "/work/in.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/patch.json", new TextEncoder().encode(patchJson));
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands())
       .use(qpdfCommands())
       .use(pdftotextCommands());
@@ -1452,11 +1430,11 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     );
     dictSet(catalog, "Outlines", doc.cos.allocateObject(cosDict({ First: bmRef, Last: bmRef })));
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.writeFile("/work/book.pdf", doc.save());
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await writeFuseFile(vfs, "/work/book.pdf", doc.save());
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands())
       .use(pdftoppmPlugin({ replace: true }))
       .use(pdftkPlugin({ replace: true }))
@@ -1475,12 +1453,12 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     assert.ok(res.stdout.includes("BookmarkPageNumber: 2"));
     assert.ok(res.stdout.includes('<item page="2">Go To Page Two</item>'));
     assert.ok(res.stdout.includes("<b>Chapter One Cover</b>"));
-    const epsBytes = await vfs.readFile("/work/p1.eps");
+    const epsBytes = await readFuseFile(vfs, "/work/p1.eps");
     assert.ok(new TextDecoder().decode(epsBytes).includes("%!PS-Adobe-3.0 EPSF-3.0"));
-    const p2Doc = PdfDocument.load(await vfs.readFile("/work/p2.pdf"));
+    const p2Doc = PdfDocument.load(await readFuseFile(vfs, "/work/p2.pdf"));
     assert.equal(p2Doc.getPageCount(), 1);
     assert.deepEqual(p2Doc.getPage(0).getSize(), { width: 180, height: 120 });
-    const cropped = PdfDocument.load(await vfs.readFile("/work/cropped.pdf"));
+    const cropped = PdfDocument.load(await readFuseFile(vfs, "/work/cropped.pdf"));
     assert.equal(cropped.getPageCount(), 1);
     assert.deepEqual(cropped.getPage(0).getSize(), { width: 300, height: 200 });
   });
@@ -1515,13 +1493,11 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     const prevStream = new TextDecoder().decode(p1.getRawContentStream());
     p1.setRawContentStream(`${prevStream}\nq 20 0 0 20 10 10 cm /${kJb2} Do Q`);
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.mkdir("/tmp");
-    await vfs.writeFile("/work/multi.pdf", doc.save());
-    await vfs.writeFile(
-      "/work/labels.txt",
-      new TextEncoder().encode(
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await mkdirFusePath(vfs, "/tmp");
+    await writeFuseFile(vfs, "/work/multi.pdf", doc.save());
+    await writeFuseFile(vfs, "/work/labels.txt", new TextEncoder().encode(
         [
           "PageLabelBegin",
           "PageLabelNewIndex: 1",
@@ -1530,10 +1506,9 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
           "PageLabelNumStyle: DecimalArabicNumerals",
           "",
         ].join("\n")
-      )
-    );
+      ));
 
-    const shell = new Shell({ fs: vfs.fuse! })
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands())
       .use(pdfimagesPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }))
@@ -1550,13 +1525,13 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     assert.equal(res.exitCode, 0, res.stderr);
     assert.ok(res.stdout.includes("/work/ext-000.jb2e"));
     assert.ok(!res.stdout.includes("/work/ext-000.jb2g"));
-    assert.deepEqual(await vfs.readdir("/tmp"), []);
-    assert.deepEqual(await vfs.readFile("/work/ext-000.jb2e"), new Uint8Array(page));
-    assert.deepEqual(await vfs.readFile("/work/ext-000.jb2g"), new Uint8Array(globals));
+    assert.deepEqual(await readFuseDirectory(vfs, "/tmp"), []);
+    assert.deepEqual(await readFuseFile(vfs, "/work/ext-000.jb2e"), new Uint8Array(page));
+    assert.deepEqual(await readFuseFile(vfs, "/work/ext-000.jb2g"), new Uint8Array(globals));
     assert.ok(res.stdout.includes("PageLabelPrefix: Sec&#231;-"));
     assert.ok(res.stdout.includes("<b>BoldHeading</b>"));
     assert.ok(res.stdout.includes("<i>ItalicNote</i>"));
-    const defaultCairoPng = await vfs.readFile("/work/multi.png");
+    const defaultCairoPng = await readFuseFile(vfs, "/work/multi.png");
     assert.equal(defaultCairoPng[0], 0x89);
     assert.equal(defaultCairoPng[1], 0x50);
   });
@@ -1600,12 +1575,12 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
       )
     );
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.mkdir("/work/unpacked", { recursive: true });
-    await vfs.writeFile("/work/choice.pdf", docChoice.save());
-    await vfs.writeFile("/work/part2.pdf", docPart2.save());
-    const shell = new Shell({ fs: vfs.fuse! })
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await mkdirFusePath(vfs, "/work/unpacked", { recursive: true });
+    await writeFuseFile(vfs, "/work/choice.pdf", docChoice.save());
+    await writeFuseFile(vfs, "/work/part2.pdf", docPart2.save());
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands())
       .use(pdfimagesPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }))
@@ -1615,11 +1590,11 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
 
     const fdfRes = await shell.exec("pdftk /work/choice.pdf generate_fdf output /work/exported.fdf");
     assert.equal(fdfRes.exitCode, 0);
-    const exportedFdf = new TextDecoder().decode(await vfs.readFile("/work/exported.fdf"));
+    const exportedFdf = new TextDecoder().decode(await readFuseFile(vfs, "/work/exported.fdf"));
     assert.ok(exportedFdf.includes("/V [ (Rust) (SQL) ]"));
 
     const customFdf = "%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [ << /T (skills) /V [ (TypeScript) (SQL) ] >> ] >> >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
-    await vfs.writeFile("/work/new-choices.fdf", new TextEncoder().encode(customFdf));
+    await writeFuseFile(vfs, "/work/new-choices.fdf", new TextEncoder().encode(customFdf));
     const fillRes = await shell.exec("pdftk /work/choice.pdf fill_form /work/new-choices.fdf output /work/filled-choice.pdf");
     assert.equal(fillRes.exitCode, 0);
 
@@ -1648,11 +1623,11 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     assert.equal(catRes.exitCode, 0);
     const unpackRes = await shell.exec("pdftk /work/catted.pdf unpack_files output /work/unpacked");
     assert.equal(unpackRes.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await vfs.readFile("/work/unpacked/manifest.txt")), "attached-manifest-v1");
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs, "/work/unpacked/manifest.txt")), "attached-manifest-v1");
 
     const burstRes = await shell.exec("pdftk /work/catted.pdf burst output /work/pg_%02d.pdf uncompress");
     assert.equal(burstRes.exitCode, 0);
-    const burstPage2 = new TextDecoder("latin1").decode(await vfs.readFile("/work/pg_02.pdf"));
+    const burstPage2 = new TextDecoder("latin1").decode(await readFuseFile(vfs, "/work/pg_02.pdf"));
     assert.ok(burstPage2.includes("(Part Two Body)"));
   });
 
@@ -1692,11 +1667,11 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
     );
     dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AF", cosArray([fsSpec]));
 
-    const vfs = createMemoryFileSystem();
-    await vfs.mkdir("/work", { recursive: true });
-    await vfs.mkdir("/work/extracted", { recursive: true });
-    await vfs.writeFile("/work/suite22.pdf", doc.save());
-    const shell = new Shell({ fs: vfs.fuse! })
+    const vfs = createMemoryFuseFileSystem();
+    await mkdirFusePath(vfs, "/work", { recursive: true });
+    await mkdirFusePath(vfs, "/work/extracted", { recursive: true });
+    await writeFuseFile(vfs, "/work/suite22.pdf", doc.save());
+    const shell = new Shell({ fs: vfs })
       .use(pdfinfoCommands())
       .use(pdfimagesPlugin({ replace: true }))
       .use(pdftoppmPlugin({ replace: true }))
@@ -1717,18 +1692,18 @@ describe("safe-bash PDF tooling suite (pdfinfo, pdftotext, qpdf, soffice, wkhtml
 
     const detachSave = await shell.exec("pdfdetach -save 1 -o /work/extracted/ /work/suite22.pdf");
     assert.equal(detachSave.exitCode, 0);
-    assert.equal(new TextDecoder().decode(await vfs.readFile("/work/extracted/caf\u00e9_\uFB01le.txt")), "café-payload");
+    assert.equal(new TextDecoder().decode(await readFuseFile(vfs, "/work/extracted/caf\u00e9_\uFB01le.txt")), "café-payload");
 
     const cairoRes = await shell.exec("pdftocairo -pdf -paper A4 /work/suite22.pdf /work/a4.pdf");
     assert.equal(cairoRes.exitCode, 0);
-    const a4Doc = PdfDocument.load(await vfs.readFile("/work/a4.pdf"));
+    const a4Doc = PdfDocument.load(await readFuseFile(vfs, "/work/a4.pdf"));
     assert.equal(a4Doc.getPage(0).width, 595);
     assert.equal(a4Doc.getPage(0).height, 842);
     assert.equal(a4Doc.getMetadata().title, "VFS Suite Test 22");
 
     const ppmGray = await shell.exec("pdftoppm -png -gray -singlefile -f 1 -l 1 /work/suite22.pdf /work/gray");
     assert.equal(ppmGray.exitCode, 0);
-    const decodedGray = decodePng(await vfs.readFile("/work/gray.png"));
+    const decodedGray = decodePng(await readFuseFile(vfs, "/work/gray.png"));
     assert.equal(decodedGray.data[0], decodedGray.data[1]);
     assert.equal(decodedGray.data[1], decodedGray.data[2]);
     // Splash grayscale rounds the red channel with its 0.30 weight.

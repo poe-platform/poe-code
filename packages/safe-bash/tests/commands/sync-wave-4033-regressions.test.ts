@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { createStructuredCommands } from "../../src/commands/structured/index.js";
 import { createTextProgramCommands } from "../../src/commands/text-programs/index.js";
@@ -38,7 +38,7 @@ const cases = [
 for (const [name, input, filter, expected] of cases) {
   for (const mode of ["pipeline", "substitution", "loop", "arithmetic-loop"] as const) {
     test(`${name}: ${mode}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands()]) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands(), ...createStructuredCommands()]) });
       try {
         const pipeline = `printf -- '${input}' | ${filter}`;
         const source = mode === "pipeline" ? pipeline : mode === "substitution"

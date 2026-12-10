@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { networkCommands } from "../../../src/commands/network/index.js";
 
 for (const lines of [1024, 4095, 4096, 4097]) test(`wget bounds Worker URL-list turns for ${lines} blank lines`, async context => {
@@ -15,9 +17,9 @@ for (const lines of [1024, 4095, 4096, 4097]) test(`wget bounds Worker URL-list 
     if (delay === 0) { turns++; return immediate(callback); }
     return timeout(callback, delay);
   });
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let authorized = 0;
-  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({
+  const shell = new Shell({ fs: fs }).use(networkCommands({
     authorize: () => { authorized++; return false; },
     limits: { maxBufferBytes: 8192, maxUrls: 8, maxInputLines: 4096 },
   }));
@@ -28,9 +30,9 @@ for (const lines of [1024, 4095, 4096, 4097]) test(`wget bounds Worker URL-list 
 });
 
 test("wget total deadline bounds a stalled URL-list read before authorization", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/urls", new Uint8Array());
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/urls", new Uint8Array());
+  const core = fs;
   const native = { ...core, async read(...args: Parameters<typeof core.read>) {
     const signal = args[4]!.signal!;
     await new Promise<void>((_resolve, reject) => {
@@ -51,9 +53,9 @@ test("wget total deadline bounds a stalled URL-list read before authorization", 
 test("wget charges completed URL-list parsing to the transfer budget", async context => {
   let now = 0;
   context.mock.method(performance, "now", () => now);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/urls", new Uint8Array());
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/urls", new Uint8Array());
+  const core = fs;
   const native = { ...core, async read(...args: Parameters<typeof core.read>) {
     now = 11;
     return args[2] === 0n ? new TextEncoder().encode('https://example.test/') : new Uint8Array();

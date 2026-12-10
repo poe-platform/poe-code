@@ -1,3 +1,5 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { before, after, mock } from "node:test";
@@ -30,12 +32,12 @@ test("pptx groups retain geometry and identities through a quoted shell script a
     { x: 10, y: 20, width: 40, height: 20, text: "First" },
     { x: 70, y: 20, width: 20, height: 40, text: "Second" }
   ] }] }, context);
-  await f.volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(f.volume, "/work/deck.pptx", Buffer.from(input));
   const locations = (await readShapes(input, {}, context)).map(record => record.location);
-  await f.volume.writeFile("/work/groups.sh", Buffer.from(`pptx shapes group deck.pptx --shapes '${JSON.stringify(locations)}' --tolerance 0emu --output 'grouped deck.pptx' --json`));
+  await writeFuseFile(f.volume, "/work/groups.sh", Buffer.from(`pptx shapes group deck.pptx --shapes '${JSON.stringify(locations)}' --tolerance 0emu --output 'grouped deck.pptx' --json`));
   const result = await f.shell.exec("sh groups.sh");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-  const grouped = await f.volume.readFile("/work/grouped deck.pptx");
+  const grouped = await readFuseFile(f.volume, "/work/grouped deck.pptx");
   const expected = await groupShapes(input, { shapes: locations, tolerance: new Emu(0) }, context);
   assert.deepEqual(grouped, expected.bytes);
   const records = await readShapes(grouped, {}, context);
@@ -44,24 +46,24 @@ test("pptx groups retain geometry and identities through a quoted shell script a
   const token = records[0]!.token;
   const ungrouped = await f.shell.exec(`pptx shapes ungroup 'grouped deck.pptx' --select '${token}' --tolerance 0emu --output restored.pptx --json`);
   assert.equal(ungrouped.exitCode, 0, ungrouped.stdout + ungrouped.stderr);
-  const restored = await f.volume.readFile("/work/restored.pptx");
+  const restored = await readFuseFile(f.volume, "/work/restored.pptx");
   assert.deepEqual(restored, (await ungroupShape(grouped, { select: token, tolerance: new Emu(0) }, context)).bytes);
   assert.deepEqual((await readShapes(restored, {}, context)).map(record => record.shapeId), [2, 3]);
   const missing = await f.shell.exec("pptx shapes ungroup restored.pptx --in-place --json");
   assert.equal(missing.exitCode, 2);
-  assert.deepEqual(await f.volume.readFile("/work/restored.pptx"), restored);
+  assert.deepEqual(await readFuseFile(f.volume, "/work/restored.pptx"), restored);
 });
 
 test("pptx shapes uses quoted names and explicit units with SDK-equivalent publication", async () => {
   const f = await fixture();
   const input = await createPresentation({ slides: [{}] }, context);
-  await f.volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(f.volume, "/work/deck.pptx", Buffer.from(input));
   const expected = await addShape(input, { slide: 1, update: { kind: "RECTANGLE", name: "Blue card", left: { value: -2, unit: "pt" }, top: { value: 0, unit: "emu" }, width: { value: 2, unit: "in" }, height: { value: 1, unit: "in" }, fill: "234567", title: "A title", description: "A card" } }, context);
   const result = await f.shell.exec("pptx shapes add deck.pptx --slide 1 --kind RECTANGLE --name 'Blue card' --left -2pt --top 0emu --width 2in --height 1in --fill 234567 --title 'A title' --description 'A card' --output changed.pptx --json");
   assert.equal(result.exitCode, 0, result.stdout);
-  const output = await f.volume.readFile("/work/changed.pptx");
+  const output = await readFuseFile(f.volume, "/work/changed.pptx");
   assert.deepEqual(output, expected.bytes);
-  assert.deepEqual(await f.volume.readFile("/work/deck.pptx"), input);
+  assert.deepEqual(await readFuseFile(f.volume, "/work/deck.pptx"), input);
   const records = await readShapes(output, { slide: 1, shape: "Blue card" }, context);
   assert.equal(records.length, 1);
   assert.equal(records[0]!.left, -25400);
@@ -69,13 +71,13 @@ test("pptx shapes uses quoted names and explicit units with SDK-equivalent publi
   assert.equal(records[0]!.description, "A card");
   const invalid = await f.shell.exec("pptx shapes set changed.pptx --slide 1 --shape 'Blue card' --width 2 --in-place --json");
   assert.equal(invalid.exitCode, 2);
-  assert.deepEqual(await f.volume.readFile("/work/changed.pptx"), output);
+  assert.deepEqual(await readFuseFile(f.volume, "/work/changed.pptx"), output);
 });
 import { storedArchive } from "../../../../safe-bash-presentation-engine/tests/fixtures/archive.js";
 import { readPackage } from "../../../../safe-bash-presentation-engine/src/package-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
 import { FsError } from "../../../src/contracts/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -101,9 +103,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext: PptxCommandEngineOptions["context"] = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context: engineContext, maxOutputBytes: 262144, maxArgumentBytes: 65536 })
@@ -129,12 +131,12 @@ async function fontDeck() {
 test("pptx frame metadata flows through a virtual script and byte pipeline", async () => {
   const { shell, volume } = await fixture({ ...context, validationLimits: { ...context.xmlLimits, ...context.relationshipLimits, maxEntries: 64 } });
   const original = await fontDeck();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
-  await volume.writeFile("/work/frames.sh", Buffer.from("pptx text frames set deck.pptx --slide 1 --shape 'Coastal caption' --margin-left -1pt --margin-top 0pt --vertical-anchor bottom --columns 2 --wrap false --vertical-text vert --rotation -90 --autofit shape --output - | pptx xml get - --part /ppt/slides/slide1.xml --scope slides"));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/frames.sh", Buffer.from("pptx text frames set deck.pptx --slide 1 --shape 'Coastal caption' --margin-left -1pt --margin-top 0pt --vertical-anchor bottom --columns 2 --wrap false --vertical-text vert --rotation -90 --autofit shape --output - | pptx xml get - --part /ppt/slides/slide1.xml --scope slides"));
   const output = await shell.exec("sh frames.sh");
   assert.equal(output.exitCode, 0, output.stdout + output.stderr);
   for (const attribute of ['lIns="-12700"', 'tIns="0"', 'anchor="b"', 'numCol="2"', 'wrap="none"', 'vert="vert"', 'rot="-5400000"', 'spAutoFit', 'v:tracking="keep"', 'sz="900"', 'Cliff &amp; cove']) assert.ok(output.stdout.includes(attribute), attribute);
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), original);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), original);
   const invalid = await shell.exec("pptx text frames set deck.pptx --all --columns 17 --dry-run --json");
   assert.equal(invalid.exitCode, 2);
   assert.equal(JSON.parse(invalid.stdout).operation, "text.frames.set");
@@ -142,8 +144,8 @@ test("pptx frame metadata flows through a virtual script and byte pipeline", asy
 
 test("pptx paragraph formatting flows through a virtual script and byte pipeline", async () => {
   const {shell, volume} = await fixture({...context, validationLimits: {...context.xmlLimits, ...context.relationshipLimits, maxEntries: 64}});
-  await volume.writeFile("/work/deck.pptx", Buffer.from(await fontDeck()));
-  await volume.writeFile("/work/paragraphs.sh", Buffer.from("pptx text paragraphs set deck.pptx --slide 1 --shape 'Coastal caption' --paragraph 1 --alignment right --margin-left 0pt --indent -4pt --space-after 0pt --line-spacing 18pt --direction rtl --numbering lower-roman --tabs '[{\"position\":{\"value\":1,\"unit\":\"in\"},\"alignment\":\"decimal\"}]' --output - | pptx xml get - --part /ppt/slides/slide1.xml --scope slides"));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(await fontDeck()));
+  await writeFuseFile(volume, "/work/paragraphs.sh", Buffer.from("pptx text paragraphs set deck.pptx --slide 1 --shape 'Coastal caption' --paragraph 1 --alignment right --margin-left 0pt --indent -4pt --space-after 0pt --line-spacing 18pt --direction rtl --numbering lower-roman --tabs '[{\"position\":{\"value\":1,\"unit\":\"in\"},\"alignment\":\"decimal\"}]' --output - | pptx xml get - --part /ppt/slides/slide1.xml --scope slides"));
   const out = await shell.exec("sh paragraphs.sh");
   assert.equal(out.exitCode, 0, out.stderr + out.stdout);
   assert.ok(out.stdout.includes('algn="r"'));
@@ -156,7 +158,7 @@ test("pptx paragraph formatting flows through a virtual script and byte pipeline
   assert.ok(out.stdout.includes('v:tracking="keep"'));
   assert.ok(out.stdout.includes('sz="900"'));
   assert.ok(out.stdout.includes('Cliff &amp; cove'));
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), await fontDeck());
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), await fontDeck());
   const listed = await shell.exec("pptx text paragraphs list deck.pptx --json");
   assert.equal(listed.exitCode, 0, listed.stderr);
   assert.equal(JSON.parse(listed.stdout).data.paragraphs.length, 1);
@@ -172,7 +174,7 @@ test("pptx run font edits use scoped shell arguments and preserve unselected XML
   };
   const { shell, volume } = await fixture(xmlContext);
   const original = await fontDeck();
-  await volume.writeFile("/work/coastal deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/coastal deck.pptx", Buffer.from(original));
   const edited = await shell.exec(
     "pptx text runs set 'coastal deck.pptx' --slide 1 --shape 'Coastal caption' --paragraph 1 --run 1 --font 'Aptos Display' --size 18pt --language en-US --bold false --italic null --underline dbl --strike double --baseline 12 --capitalization small --spacing -1pt --color 123ABC --highlight FFEEDD --output 'styled deck.pptx' --json"
   );
@@ -182,7 +184,7 @@ test("pptx run font edits use scoped shell arguments and preserve unselected XML
   assert.equal(result.operation, "text.runs.set");
   assert.equal(result.affected, 1);
   assert.equal(result.ok, true);
-  const output = await volume.readFile("/work/styled deck.pptx");
+  const output = await readFuseFile(volume, "/work/styled deck.pptx");
   const { xml } = await getXmlPart(output, "/ppt/slides/slide1.xml", xmlContext);
   const tags: { name: string; attributes: Record<string, string> }[] = [];
   const parser = new SaxesParser({ xmlns: true });
@@ -229,7 +231,7 @@ test("pptx run font edits use scoped shell arguments and preserve unselected XML
   assert.ok(xml.includes("Cliff &amp; cove"));
   assert.ok(xml.includes(" — unchanged"));
   assert.deepEqual(
-    await volume.readFile("/work/coastal deck.pptx"),
+    await readFuseFile(volume, "/work/coastal deck.pptx"),
     original
   );
   const reset = await shell.exec(
@@ -273,19 +275,19 @@ test("pptx run font edits use scoped shell arguments and preserve unselected XML
     resetTags.some((tag) => tag.name === "a:solidFill" || tag.name === "a:highlight"),
     false
   );
-  assert.deepEqual(await volume.readFile("/work/styled deck.pptx"), output);
+  assert.deepEqual(await readFuseFile(volume, "/work/styled deck.pptx"), output);
 });
 
 test("pptx run formatting validates dry runs and rejects invalid values without publication", async () => {
   const { shell, volume } = await fixture();
   const original = await fontDeck();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
   const ambiguous = await shell.exec(
     "pptx text runs set deck.pptx --slide 1 --shape 'Coastal caption' --bold false --text replacement --output rejected.pptx --json"
   );
   assert.equal(ambiguous.exitCode, 1, ambiguous.stdout + ambiguous.stderr);
   assert.equal(JSON.parse(ambiguous.stdout).errors[0].code, "ambiguous-selection");
-  assert.equal((await volume.stat("/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+  assert.equal((await statFusePath(volume, "/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
   const dry = await shell.exec(
     "pptx text runs set deck.pptx --slide 1 --shape 'Coastal caption' --bold false --all --dry-run --json"
   );
@@ -303,9 +305,9 @@ test("pptx run formatting validates dry runs and rejects invalid values without 
     );
     assert.equal(result.exitCode, 2, result.stdout + result.stderr);
     assert.equal(JSON.parse(result.stdout).affected, 0);
-    assert.equal((await volume.stat("/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+    assert.equal((await statFusePath(volume, "/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
   }
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), original);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), original);
 });
 
 test("pptx run formatting help works before input admission", async () => {
@@ -316,7 +318,7 @@ test("pptx run formatting help works before input admission", async () => {
   assert.ok(help.stdout.includes("pptx text runs set"));
   assert.ok(help.stdout.includes("--bold"));
   assert.ok(help.stdout.includes("--highlight"));
-  assert.deepEqual((await volume.readdir("/work")).map(entry => entry.name), []);
+  assert.deepEqual((await readFuseDirectory(volume, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), []);
 });
 
 const assemblyContext = { ...context,
@@ -355,38 +357,38 @@ for (const [description, localKey, targetKey] of [['type and index', '', ' type=
   test(`pptx layouts apply resolves omitted placeholder ${description}`, async () => {
     const { bytes, localXml, targetXml, xmlContext } = layoutFixture(localKey, targetKey);
     const { shell, volume } = await fixture(xmlContext);
-    await volume.writeFile('/work/source deck.pptx', Buffer.from(bytes));
+    await writeFuseFile(volume, '/work/source deck.pptx', Buffer.from(bytes));
     const result = await shell.exec("pptx layouts apply 'source deck.pptx' --slide 1 --layout 'Coastal layout' --placeholder-policy reject-unmatched --output changed.pptx --json");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(result.stderr, '');
     assert.equal(JSON.parse(result.stdout).operation, 'layouts.apply');
     assert.equal(JSON.parse(result.stdout).affected, 1);
-    const changed = await volume.readFile('/work/changed.pptx');
+    const changed = await readFuseFile(volume, '/work/changed.pptx');
     assert.equal((await getXmlPart(changed, '/ppt/slides/slide1.xml', xmlContext)).xml, localXml);
     assert.equal((await getXmlPart(changed, '/ppt/slideLayouts/slideLayout2.xml', xmlContext)).xml, targetXml);
     assert.ok((await getXmlPart(changed, '/ppt/slides/_rels/slide1.xml.rels', xmlContext)).xml.includes('Target="../slideLayouts/slideLayout2.xml"'));
-    assert.deepEqual(await volume.readFile('/work/source deck.pptx'), bytes);
+    assert.deepEqual(await readFuseFile(volume, '/work/source deck.pptx'), bytes);
   });
 }
 
 test('pptx layouts apply keeps unmatched content and validates before publication', async () => {
   const { bytes, xmlContext } = layoutFixture(' type="body" idx="5"', ' type="body" idx="6"');
   const { shell, volume } = await fixture(xmlContext);
-  await volume.writeFile('/work/deck.pptx', Buffer.from(bytes));
-  await volume.writeFile('/work/keep.pptx', Buffer.from('Existing destination'));
+  await writeFuseFile(volume, '/work/deck.pptx', Buffer.from(bytes));
+  await writeFuseFile(volume, '/work/keep.pptx', Buffer.from('Existing destination'));
   const rejected = await shell.exec("pptx layouts apply deck.pptx --slide 1 --layout 'Coastal layout' --placeholder-policy reject-unmatched --output keep.pptx --force --json");
   assert.equal(rejected.exitCode, 1, rejected.stdout + rejected.stderr);
   assert.equal(JSON.parse(rejected.stdout).affected, 0);
-  assert.equal(Buffer.from(await volume.readFile('/work/keep.pptx')).toString('utf8'), 'Existing destination');
+  assert.equal(Buffer.from(await readFuseFile(volume, '/work/keep.pptx')).toString('utf8'), 'Existing destination');
   const omitted = await shell.exec("pptx layouts apply deck.pptx --slide 1 --layout 'Coastal layout' --in-place --json");
   assert.equal(omitted.exitCode, 2, omitted.stdout + omitted.stderr);
   assert.equal(JSON.parse(omitted.stdout).affected, 0);
   const dry = await shell.exec("pptx layouts apply deck.pptx --slide 1 --layout 'Coastal layout' --placeholder-policy type-index --dry-run --json");
   assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
-  assert.deepEqual(await volume.readFile('/work/deck.pptx'), bytes);
+  assert.deepEqual(await readFuseFile(volume, '/work/deck.pptx'), bytes);
   const kept = await shell.exec("pptx layouts apply deck.pptx --slide 1 --layout 'Coastal layout' --placeholder-policy type-index --in-place --json");
   assert.equal(kept.exitCode, 0, kept.stdout + kept.stderr);
-  const xml = (await getXmlPart(await volume.readFile('/work/deck.pptx'), '/ppt/slides/slide1.xml', xmlContext)).xml;
+  const xml = (await getXmlPart(await readFuseFile(volume, '/work/deck.pptx'), '/ppt/slides/slide1.xml', xmlContext)).xml;
   assert.ok(xml.includes('Harbor &amp; meadow'));
   assert.ok(xml.includes('Keep this local note'));
   assert.ok(xml.includes('<a:rPr b="1" sz="1800"/>'));
@@ -396,22 +398,22 @@ test('pptx layouts apply keeps unmatched content and validates before publicatio
 test('pptx layouts apply rejects duplicate normalized keys without creating output', async () => {
   const { bytes, xmlContext } = layoutFixture('', '', true);
   const { shell, volume } = await fixture(xmlContext);
-  await volume.writeFile('/work/deck.pptx', Buffer.from(bytes));
+  await writeFuseFile(volume, '/work/deck.pptx', Buffer.from(bytes));
   const result = await shell.exec("pptx layouts apply deck.pptx --slide 1 --layout 'Coastal layout' --placeholder-policy type-index --output out.pptx --json");
   assert.equal(result.exitCode, 1, result.stdout + result.stderr);
   assert.equal(JSON.parse(result.stdout).affected, 0);
-  assert.equal((await volume.stat('/work/out.pptx').then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
-  assert.deepEqual(await volume.readFile('/work/deck.pptx'), bytes);
+  assert.equal((await statFusePath(volume, '/work/out.pptx').then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+  assert.deepEqual(await readFuseFile(volume, '/work/deck.pptx'), bytes);
 });
 
 test('pptx slides add inherits placeholder geometry and formatting without copying prompts', async () => {
   const { bytes, targetXml, xmlContext } = layoutFixture('', '');
   const { shell, volume } = await fixture(xmlContext);
-  await volume.writeFile('/work/deck.pptx', Buffer.from(bytes));
+  await writeFuseFile(volume, '/work/deck.pptx', Buffer.from(bytes));
   const result = await shell.exec(`pptx slides add deck.pptx --layout 'Coastal layout' --placeholders-json '[{"type":"obj","index":0,"text":"Morning survey"}]' --output out.pptx --json`);
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(JSON.parse(result.stdout).affected, 1);
-  const output = await volume.readFile('/work/out.pptx');
+  const output = await readFuseFile(volume, '/work/out.pptx');
   const index = await readSelectionIndex(output, context);
   assert.equal(index.slides.length, 2);
   const xml = (await getXmlPart(output, index.slides[1]!.part, xmlContext)).xml;
@@ -422,7 +424,7 @@ test('pptx slides add inherits placeholder geometry and formatting without copyi
   assert.equal(xml.includes('<a:xfrm>'), false);
   assert.equal(xml.includes('sz="1800"'), false);
   assert.equal((await getXmlPart(output, '/ppt/slideLayouts/slideLayout2.xml', xmlContext)).xml, targetXml);
-  assert.deepEqual(await volume.readFile('/work/deck.pptx'), bytes);
+  assert.deepEqual(await readFuseFile(volume, '/work/deck.pptx'), bytes);
 });
 
 test("pptx shared master rename reports dependent slides and retains slide content", async () => {
@@ -432,14 +434,14 @@ test("pptx shared master rename reports dependent slides and retains slide conte
     { name: "Harbor", shapes: [{ name: "Local caption", x: 10, y: 20, width: 300, height: 100, text: "Local wording" }] },
     { name: "Island" }
   ] }, context);
-  await volume.writeFile("/work/input deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/input deck.pptx", Buffer.from(original));
   const result = await shell.exec("pptx masters set 'input deck.pptx' --scope shared --part /ppt/slideMasters/slideMaster1.xml --name 'Coastal τ' --output result.pptx --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   const envelope = JSON.parse(result.stdout);
   assert.equal(envelope.operation, "masters.set");
   assert.equal(envelope.affected, 1);
   assert.deepEqual(envelope.data.affectedSlides, [1, 2]);
-  const output = await volume.readFile("/work/result.pptx");
+  const output = await readFuseFile(volume, "/work/result.pptx");
   const index = await readSelectionIndex(output, context);
   const masterXml = await getXmlPart(output, "/ppt/slideMasters/slideMaster1.xml", xmlContext);
   assert.ok(masterXml.xml.includes('name="Coastal τ"'));
@@ -450,26 +452,26 @@ test("pptx shared master rename reports dependent slides and retains slide conte
   assert.equal(initial.exitCode, 0, initial.stderr);
   assert.equal(local.stdout, initial.stdout);
   assert.ok(local.stdout.includes("Local wording"));
-  assert.deepEqual(await volume.readFile("/work/input deck.pptx"), original);
+  assert.deepEqual(await readFuseFile(volume, "/work/input deck.pptx"), original);
   const dry = await shell.exec("pptx masters set result.pptx --scope shared --part /ppt/slideMasters/slideMaster1.xml --name Preview --in-place --dry-run --json");
   assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
   assert.deepEqual(JSON.parse(dry.stdout).data.outputs, []);
-  assert.deepEqual(await volume.readFile("/work/result.pptx"), output);
+  assert.deepEqual(await readFuseFile(volume, "/work/result.pptx"), output);
   const rejected = await shell.exec("pptx masters set result.pptx --part /ppt/slideMasters/slideMaster1.xml --name Rejected --in-place --json");
   assert.equal(rejected.exitCode, 2, rejected.stdout + rejected.stderr);
   assert.equal(JSON.parse(rejected.stdout).affected, 0);
-  assert.deepEqual(await volume.readFile("/work/result.pptx"), output);
+  assert.deepEqual(await readFuseFile(volume, "/work/result.pptx"), output);
 });
 
 test("pptx creates master content and reassigns layouts without modifying a shared theme", async () => {
   const xmlContext = { ...context, validationLimits: { ...context.xmlLimits, ...context.relationshipLimits, maxEntries: 64 } };
   const { shell, volume } = await fixture(xmlContext);
   const original = await createPresentation({ slides: [{ name: "Dawn" }, { name: "Dusk" }] }, context);
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
   const created = await shell.exec("pptx masters add deck.pptx --scope shared --name Lagoon --theme /ppt/theme/theme1.xml --output created.pptx --json");
   assert.equal(created.exitCode, 0, created.stdout + created.stderr);
   assert.deepEqual(JSON.parse(created.stdout).data.affectedSlides, []);
-  const index = await readSelectionIndex(await volume.readFile("/work/created.pptx"), context);
+  const index = await readSelectionIndex(await readFuseFile(volume, "/work/created.pptx"), context);
   const master = index.parts.find(part => part.scope === "masters" && part.part !== "/ppt/slideMasters/slideMaster1.xml");
   assert.ok(master);
   assert.equal(index.parts.filter(part => part.scope === "masters").length, 2);
@@ -498,21 +500,21 @@ test("pptx creates master content and reassigns layouts without modifying a shar
   const piped = await shell.exec(`pptx masters set associated.pptx --scope shared --part ${master.part} --name Estuary --output - | pptx masters list - --json`);
   assert.equal(piped.exitCode, 0, piped.stdout + piped.stderr);
   assert.equal(JSON.parse(piped.stdout).operation, "masters.list");
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), original);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), original);
 });
 
 test("pptx master text safely encodes XML closing delimiters", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(await createPresentation({}, context)));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(await createPresentation({}, context)));
   const result = await shell.exec("pptx masters add deck.pptx --scope masters --name Delimiters --text 'A]]>B' --in-place --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-  const xml = await getXmlPart(await volume.readFile("/work/deck.pptx"), "/ppt/slideMasters/slideMaster2.xml", { ...context, validationLimits: { ...context.xmlLimits, ...context.relationshipLimits, maxEntries: 64 } });
+  const xml = await getXmlPart(await readFuseFile(volume, "/work/deck.pptx"), "/ppt/slideMasters/slideMaster2.xml", { ...context, validationLimits: { ...context.xmlLimits, ...context.relationshipLimits, maxEntries: 64 } });
   assert.ok(xml.xml.includes("A]]&gt;B"));
 });
 
 test("pptx master geometry updates preserve unspecified coordinates and support inheritance reset", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(await createPresentation({}, context)));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(await createPresentation({}, context)));
   const add = await shell.exec("pptx shapes add deck.pptx --scope masters --part /ppt/slideMasters/slideMaster1.xml --kind text-box --name Caption --left 20emu --top 30emu --width 400emu --height 500emu --text Retained --in-place --json");
   assert.equal(add.exitCode, 0, add.stdout + add.stderr);
   const resize = await shell.exec("pptx shapes set deck.pptx --scope masters --part /ppt/slideMasters/slideMaster1.xml --shape Caption --width 600emu --in-place --json");
@@ -521,7 +523,7 @@ test("pptx master geometry updates preserve unspecified coordinates and support 
   assert.equal(solid.exitCode, 0, solid.stdout + solid.stderr);
   const reset = await shell.exec("pptx backgrounds set deck.pptx --scope masters --part /ppt/slideMasters/slideMaster1.xml --kind inherit --in-place --json");
   assert.equal(reset.exitCode, 0, reset.stdout + reset.stderr);
-  const xml = await getXmlPart(await volume.readFile("/work/deck.pptx"), "/ppt/slideMasters/slideMaster1.xml", { ...context, validationLimits: { ...context.xmlLimits, ...context.relationshipLimits, maxEntries: 64 } });
+  const xml = await getXmlPart(await readFuseFile(volume, "/work/deck.pptx"), "/ppt/slideMasters/slideMaster1.xml", { ...context, validationLimits: { ...context.xmlLimits, ...context.relationshipLimits, maxEntries: 64 } });
   assert.ok(xml.xml.includes('x="20" y="30"'));
   assert.ok(xml.xml.includes('cx="600" cy="500"'));
   assert.ok(xml.xml.includes("Retained"));
@@ -531,7 +533,7 @@ test("pptx master geometry updates preserve unspecified coordinates and support 
 
 test("pptx master part selectors remain exact when another master name resembles a URI", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(await createPresentation({}, context)));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(await createPresentation({}, context)));
   const added = await shell.exec("pptx masters add deck.pptx --scope masters --name /ppt/slideMasters/slideMaster1.xml --in-place --json");
   assert.equal(added.exitCode, 0, added.stdout + added.stderr);
   const edited = await shell.exec("pptx masters set deck.pptx --scope masters --part /ppt/slideMasters/slideMaster1.xml --name Primary --in-place --json");
@@ -544,14 +546,14 @@ test("pptx master part selectors remain exact when another master name resembles
 for (const names of [["3", "Other"], ["Caption", "2"]]) {
   test(`pptx master text selects exact shape names despite numeric identities ${names.join(" / ")}`, async () => {
     const { shell, volume } = await fixture();
-    await volume.writeFile("/work/deck.pptx", Buffer.from(await createPresentation({}, context)));
+    await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(await createPresentation({}, context)));
     for (const name of names) {
       const added = await shell.exec(`pptx shapes add deck.pptx --scope masters --part /ppt/slideMasters/slideMaster1.xml --kind text-box --name '${name}' --left 0emu --top 0emu --width 100emu --height 100emu --text Original --in-place --json`);
       assert.equal(added.exitCode, 0, added.stdout + added.stderr);
     }
     const result = await shell.exec(`pptx shapes set deck.pptx --scope masters --part /ppt/slideMasters/slideMaster1.xml --shape '${names[0]}' --text Changed --in-place --json`);
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-    const xml = await getXmlPart(await volume.readFile("/work/deck.pptx"), "/ppt/slideMasters/slideMaster1.xml", { ...context, validationLimits: { ...context.xmlLimits, ...context.relationshipLimits, maxEntries: 64 } });
+    const xml = await getXmlPart(await readFuseFile(volume, "/work/deck.pptx"), "/ppt/slideMasters/slideMaster1.xml", { ...context, validationLimits: { ...context.xmlLimits, ...context.relationshipLimits, maxEntries: 64 } });
     assert.ok(xml.xml.includes("Changed"));
     assert.ok(xml.xml.includes("Original"));
   });
@@ -560,10 +562,10 @@ for (const names of [["3", "Other"], ["Caption", "2"]]) {
 test("pptx settings edit through shell and public SDK with canvas-only defaults", async () => {
   const { shell, volume } = await fixture();
   const original = await createPresentation({ slides: [{ shapes: [{ x: 20, y: 30, width: 400, height: 500, text: "Independent canvas" }] }] }, context);
-  await volume.writeFile("/work/input deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/input deck.pptx", Buffer.from(original));
   const result = await shell.exec("pptx settings set 'input deck.pptx' --width 10in --height 5in --notes-orientation landscape --slide-number-start -2 --loop true --show-type window --output result.pptx --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
-  const bytes = await volume.readFile("/work/result.pptx");
+  const bytes = await readFuseFile(volume, "/work/result.pptx");
   assert.deepEqual(bytes, await mutatePresentationSettings(original, { width: 9144000, height: 4572000, notesOrientation: "landscape", slideNumberStart: -2, loop: true, showType: "window" }, context));
   const settings = await readPresentationSettings(bytes, context);
   assert.equal(settings.width, 9144000);
@@ -576,52 +578,52 @@ test("pptx settings edit through shell and public SDK with canvas-only defaults"
   assert.equal(JSON.parse(piped.stdout).data.settings.height, 9144000);
   const scaled = await shell.exec("pptx settings set result.pptx --width 20in --height 10in --scale-content true --output scaled.pptx --json");
   assert.equal(scaled.exitCode, 0, scaled.stdout + scaled.stderr);
-  assert.deepEqual(await volume.readFile("/work/scaled.pptx"), await mutatePresentationSettings(bytes, { width: 18288000, height: 9144000, scaleContent: true }, context));
+  assert.deepEqual(await readFuseFile(volume, "/work/scaled.pptx"), await mutatePresentationSettings(bytes, { width: 18288000, height: 9144000, scaleContent: true }, context));
   const dry = await shell.exec("pptx settings set result.pptx --loop false --in-place --dry-run --json");
   assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
-  assert.deepEqual(await volume.readFile("/work/result.pptx"), bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/result.pptx"), bytes);
   const unsupported = await shell.exec("pptx settings set result.pptx --width 12in --scale-content --in-place --json");
   assert.equal(unsupported.exitCode, 2, unsupported.stdout + unsupported.stderr);
   assert.equal(JSON.parse(unsupported.stdout).errors[0].code, "invalid-value");
-  assert.deepEqual(await volume.readFile("/work/result.pptx"), bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/result.pptx"), bytes);
 });
 test("pptx merges and splits through shell and byte SDK with matching packages", async () => {
   const { shell, volume } = await fixture(assemblyContext);
   const original = await createPresentation({ slides: [{ name: "Spring" }, { name: "Autumn" }] }, context);
   const destination = await createPresentation({}, context);
-  await volume.writeFile("/work/source.pptx", Buffer.from(original));
-  await volume.writeFile("/work/input.pptx", Buffer.from(destination));
-  await volume.mkdir("/work/out");
+  await writeFuseFile(volume, "/work/source.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/input.pptx", Buffer.from(destination));
+  await mkdirFusePath(volume, "/work/out");
   const merged = await shell.exec(`pptx slides merge input.pptx --sources '[{"vfsPath":"source.pptx"}]' --source-slides '[2,1]' --theme-policy source --output merged.pptx --json`);
   assert.equal(merged.exitCode, 0, merged.stdout + merged.stderr);
-  assert.deepEqual(await volume.readFile("/work/merged.pptx"), await mergeSlides(destination, [original], { sourceSlides: [2,1], themePolicy: "source" }, assemblyContext));
+  assert.deepEqual(await readFuseFile(volume, "/work/merged.pptx"), await mergeSlides(destination, [original], { sourceSlides: [2,1], themePolicy: "source" }, assemblyContext));
   const split = await shell.exec("pptx slides split source.pptx --slides '[2,1]' --output-dir out --allow-partial-output --json");
   assert.equal(split.exitCode, 0, split.stdout + split.stderr);
   const outputs = JSON.parse(split.stdout).data.outputs;
   assert.deepEqual(outputs.map((item: {path: string}) => item.path), ["out/slide-000001.pptx", "out/slide-000002.pptx"]);
   const sdk = await splitSlides(original, { slides: [2,1] }, assemblyContext);
-  for (const output of sdk) assert.deepEqual(await volume.readFile(`/work/out/${output.name}`), output.bytes);
-  assert.deepEqual(await volume.readFile("/work/source.pptx"), original);
+  for (const output of sdk) assert.deepEqual(await readFuseFile(volume, `/work/out/${output.name}`), output.bytes);
+  assert.deepEqual(await readFuseFile(volume, "/work/source.pptx"), original);
 });
 
 test("pptx split preflights every output and refuses aliases before writes", async () => {
   const { shell, volume } = await fixture(assemblyContext);
   const original = await createPresentation({ slides: [{ name: "East" }, { name: "West" }] }, context);
-  await volume.writeFile("/work/input.pptx", Buffer.from(original));
-  await volume.mkdir("/work/out");
-  await volume.link("/work/input.pptx", "/work/out/slide-000002.pptx");
+  await writeFuseFile(volume, "/work/input.pptx", Buffer.from(original));
+  await mkdirFusePath(volume, "/work/out");
+  await linkFusePath(volume, "/work/input.pptx", "/work/out/slide-000002.pptx");
   const result = await shell.exec("pptx slides split input.pptx --slides '[1,2]' --output-dir out --force --allow-partial-output --json");
   assert.equal(result.exitCode, 3, result.stdout + result.stderr);
   assert.equal(JSON.parse(result.stdout).affected, 0);
-  assert.equal((await volume.stat("/work/out/slide-000001.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
-  assert.deepEqual(await volume.readFile("/work/input.pptx"), original);
+  assert.equal((await statFusePath(volume, "/work/out/slide-000001.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+  assert.deepEqual(await readFuseFile(volume, "/work/input.pptx"), original);
 });
 
 test("pptx split reports completed output after conditional publication failure", async () => {
   const { shell, fs, volume } = await fixture(assemblyContext);
   const original = await createPresentation({ slides: [{ name: "Copper" }, { name: "Silver" }] }, context);
-  await volume.writeFile("/work/input.pptx", Buffer.from(original));
-  await volume.mkdir("/work/out");
+  await writeFuseFile(volume, "/work/input.pptx", Buffer.from(original));
+  await mkdirFusePath(volume, "/work/out");
   const write = fs.publish!;
   fs.publish = async (...args) => {
     if (new TextDecoder().decode(args[1]).endsWith("slide-000002.pptx")) throw new FsError("EIO");
@@ -633,40 +635,40 @@ test("pptx split reports completed output after conditional publication failure"
   assert.equal(envelope.affected, 1);
   assert.deepEqual(envelope.data.outputs.map((item: {path:string}) => item.path), ["out/slide-000001.pptx"]);
   assert.equal(envelope.data.sources[0].sourceSlide, 2);
-  assert.equal((await volume.stat("/work/out/slide-000002.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+  assert.equal((await statFusePath(volume, "/work/out/slide-000002.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
 });
 
 test("pptx split requires partial authorization and preserves existing output conflicts", async () => {
   const { shell, volume } = await fixture(assemblyContext);
   const original = await createPresentation({ slides: [{ name: "North" }, { name: "South" }] }, context);
-  await volume.writeFile("/work/input.pptx", Buffer.from(original));
-  await volume.mkdir("/work/out");
+  await writeFuseFile(volume, "/work/input.pptx", Buffer.from(original));
+  await mkdirFusePath(volume, "/work/out");
   const unavailable = await shell.exec("pptx slides split input.pptx --slides '[1,2]' --output-dir out --json");
   assert.equal(unavailable.exitCode, 1, unavailable.stdout + unavailable.stderr);
   assert.equal(JSON.parse(unavailable.stdout).errors[0].code, "publication-unsupported");
-  await volume.writeFile("/work/out/slide-000002.pptx", Buffer.from("retained"));
+  await writeFuseFile(volume, "/work/out/slide-000002.pptx", Buffer.from("retained"));
   const conflict = await shell.exec("pptx slides split input.pptx --slides '[1,2]' --output-dir out --allow-partial-output --json");
   assert.equal(conflict.exitCode, 3, conflict.stdout + conflict.stderr);
   assert.equal(JSON.parse(conflict.stdout).data, null);
-  assert.equal((await volume.stat("/work/out/slide-000001.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
-  assert.equal(Buffer.from(await volume.readFile("/work/out/slide-000002.pptx")).toString("utf8"), "retained");
+  assert.equal((await statFusePath(volume, "/work/out/slide-000001.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+  assert.equal(Buffer.from(await readFuseFile(volume, "/work/out/slide-000002.pptx")).toString("utf8"), "retained");
 });
 
 test("pptx imports ordered slides through SDK and shell with isolated source bytes", async () => {
   const { shell, volume } = await fixture();
   const source = await createPresentation({ slides: [{ name: "Lagoon" }, { name: "Beacon" }] }, context);
   const destination = await createPresentation({ slides: [{ name: "Pier" }] }, context);
-  await volume.writeFile("/work/source deck.pptx", Buffer.from(source));
-  await volume.writeFile("/work/destination.pptx", Buffer.from(destination));
+  await writeFuseFile(volume, "/work/source deck.pptx", Buffer.from(source));
+  await writeFuseFile(volume, "/work/destination.pptx", Buffer.from(destination));
   const result = await shell.exec("pptx slides import destination.pptx --source 'source deck.pptx' --source-slides '[2,1]' --position 1 --output result.pptx --json");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(JSON.parse(result.stdout).operation, "slides.import");
   assert.equal(JSON.parse(result.stdout).affected, 2);
-  const output = await volume.readFile("/work/result.pptx");
+  const output = await readFuseFile(volume, "/work/result.pptx");
   assert.deepEqual(output, await importSlides(destination, source, { sourceSlides: [2,1], position: 1 }, context));
   assert.deepEqual((await readSelectionIndex(output, context)).slides.map(slide => slide.name), ["Beacon", "Lagoon", "Pier"]);
-  assert.deepEqual(await volume.readFile("/work/source deck.pptx"), source);
-  assert.deepEqual(await volume.readFile("/work/destination.pptx"), destination);
+  assert.deepEqual(await readFuseFile(volume, "/work/source deck.pptx"), source);
+  assert.deepEqual(await readFuseFile(volume, "/work/destination.pptx"), destination);
   const dry = await shell.exec("pptx slides import destination.pptx --source 'source deck.pptx' --source-slides '[1]' --in-place --dry-run --json");
   assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
   assert.deepEqual(JSON.parse(dry.stdout).data.outputs, []);
@@ -678,17 +680,17 @@ test("pptx imports ordered slides through SDK and shell with isolated source byt
 test("pptx import never overwrites an aliased source under force", async () => {
   const { shell, volume } = await fixture();
   const source = await createPresentation({ slides: [{ name: "Source" }] }, context);
-  await volume.writeFile("/work/source.pptx", Buffer.from(source));
-  await volume.writeFile("/work/destination.pptx", Buffer.from(await createPresentation({}, context)));
-  await volume.link("/work/source.pptx", "/work/alias.pptx");
+  await writeFuseFile(volume, "/work/source.pptx", Buffer.from(source));
+  await writeFuseFile(volume, "/work/destination.pptx", Buffer.from(await createPresentation({}, context)));
+  await linkFusePath(volume, "/work/source.pptx", "/work/alias.pptx");
   for (const output of ["source.pptx", "./source.pptx", "alias.pptx"]) {
     const result = await shell.exec(`pptx slides import destination.pptx --source source.pptx --source-slides '[1]' --output ${output} --force --json`);
     assert.notEqual(result.exitCode, 0, result.stdout + result.stderr);
-    assert.deepEqual(await volume.readFile("/work/source.pptx"), source);
+    assert.deepEqual(await readFuseFile(volume, "/work/source.pptx"), source);
   }
   const same = await shell.exec("pptx slides import source.pptx --source ./source.pptx --source-slides '[1]' --in-place --json");
   assert.notEqual(same.exitCode, 0, same.stdout + same.stderr);
-  assert.deepEqual(await volume.readFile("/work/source.pptx"), source);
+  assert.deepEqual(await readFuseFile(volume, "/work/source.pptx"), source);
 });
 
 test("pptx slide duplication publishes fresh identities and preserves its source", async () => {
@@ -697,7 +699,7 @@ test("pptx slide duplication publishes fresh identities and preserves its source
     { name: "Estuary", shapes: [{ name: "Caption", x: 10, y: 20, width: 300, height: 100, text: "Tide survey" }] },
     { name: "Headland" }
   ] }, context);
-  await volume.writeFile("/work/source deck.pptx", Buffer.from(source));
+  await writeFuseFile(volume, "/work/source deck.pptx", Buffer.from(source));
   const result = await shell.exec(
     "pptx slides duplicate 'source deck.pptx' --slide 1 --position 2 --output 'copied deck.pptx' --json"
   );
@@ -705,7 +707,7 @@ test("pptx slide duplication publishes fresh identities and preserves its source
   assert.equal(result.stderr, "");
   assert.equal(JSON.parse(result.stdout).operation, "slides.duplicate");
   assert.equal(JSON.parse(result.stdout).affected, 1);
-  const output = await volume.readFile("/work/copied deck.pptx");
+  const output = await readFuseFile(volume, "/work/copied deck.pptx");
   assert.deepEqual(output, await duplicateSlides(source, {
     selection: { kind: "slide", position: { coordinateSystem: "one-based", value: 1 } },
     position: 2
@@ -718,22 +720,22 @@ test("pptx slide duplication publishes fresh identities and preserves its source
   const inspected = await shell.exec("pptx inspect 'copied deck.pptx' --slide 2 --shape Caption --json");
   assert.equal(inspected.exitCode, 0, inspected.stdout + inspected.stderr);
   assert.equal(JSON.parse(inspected.stdout).data.records[0].name, "Caption");
-  assert.deepEqual(await volume.readFile("/work/source deck.pptx"), source);
+  assert.deepEqual(await readFuseFile(volume, "/work/source deck.pptx"), source);
 });
 
 test("pptx slide duplication keeps dry runs and invalid selections from publishing", async () => {
   const { shell, volume } = await fixture();
   const source = await createPresentation({ slides: [{ name: "Soundings" }] }, context);
-  await volume.writeFile("/work/deck.pptx", Buffer.from(source));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(source));
   const dry = await shell.exec("pptx slides duplicate deck.pptx --slide 1 --position 2 --in-place --dry-run --json");
   assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
   assert.deepEqual(JSON.parse(dry.stdout).data.outputs, []);
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), source);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), source);
   for (const [flags, status] of [["--slide 1 --position 3", 2], ["--slide 2 --position 2", 1]] as const) {
     const result = await shell.exec(`pptx slides duplicate deck.pptx ${flags} --output rejected.pptx --json`);
     assert.equal(result.exitCode, status, result.stdout + result.stderr);
-    assert.equal((await volume.stat("/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
-    assert.deepEqual(await volume.readFile("/work/deck.pptx"), source);
+    assert.equal((await statFusePath(volume, "/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+    assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), source);
   }
   const piped = await shell.exec("pptx slides duplicate deck.pptx --slide 1 --position 1 --output - | pptx inspect - --json");
   assert.equal(piped.exitCode, 0, piped.stdout + piped.stderr);
@@ -743,7 +745,7 @@ test("pptx slide duplication keeps dry runs and invalid selections from publishi
   const inPlace = await shell.exec("pptx slides duplicate deck.pptx --slide 1 --position 2 --in-place --json");
   assert.equal(inPlace.exitCode, 0, inPlace.stdout + inPlace.stderr);
   assert.deepEqual(
-    (await readSelectionIndex(await volume.readFile("/work/deck.pptx"), context)).slides.map(slide => slide.id),
+    (await readSelectionIndex(await readFuseFile(volume, "/work/deck.pptx"), context)).slides.map(slide => slide.id),
     ["256", "257"]
   );
 });
@@ -754,7 +756,7 @@ test("pptx slide removal uses explicit VFS publication and matches SDK identity"
     { slides: [{ name: "First" }, { name: "Retained" }, { name: "Last" }] },
     context
   );
-  await volume.writeFile("/work/source deck.pptx", Buffer.from(source));
+  await writeFuseFile(volume, "/work/source deck.pptx", Buffer.from(source));
   const selection = [
     { kind: "slide", id: "258" },
     { kind: "slide", id: "256" }
@@ -763,7 +765,7 @@ test("pptx slide removal uses explicit VFS publication and matches SDK identity"
     `pptx slides remove 'source deck.pptx' --selection-json '${JSON.stringify(selection)}' --output 'remaining deck.pptx' --json`
   );
   assert.equal(removed.exitCode, 0, removed.stdout + removed.stderr);
-  const output = await volume.readFile("/work/remaining deck.pptx");
+  const output = await readFuseFile(volume, "/work/remaining deck.pptx");
   assert.deepEqual(output, await removeSlides(source, { selection }, context));
   assert.deepEqual(
     JSON.parse(removed.stdout).locations.map((location: { objectId: string }) => location.objectId),
@@ -773,13 +775,13 @@ test("pptx slide removal uses explicit VFS publication and matches SDK identity"
     (await readSelectionIndex(output, context)).slides.map((slide) => [slide.id, slide.name]),
     [["257", "Retained"]]
   );
-  assert.deepEqual(await volume.readFile("/work/source deck.pptx"), source);
+  assert.deepEqual(await readFuseFile(volume, "/work/source deck.pptx"), source);
   const dry = await shell.exec(
     "pptx slides remove 'remaining deck.pptx' --all --in-place --dry-run --json"
   );
   assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
   assert.deepEqual(
-    await volume.readFile("/work/remaining deck.pptx"),
+    await readFuseFile(volume, "/work/remaining deck.pptx"),
     output
   );
   const piped = await shell.exec(
@@ -795,7 +797,7 @@ test("pptx slide removal uses explicit VFS publication and matches SDK identity"
   assert.equal(
     (
       await readSelectionIndex(
-        await volume.readFile("/work/remaining deck.pptx"),
+        await readFuseFile(volume, "/work/remaining deck.pptx"),
         context
       )
     ).slides.length,
@@ -818,7 +820,7 @@ test("pptx creation publishes into explicit memfs and matches the SDK package", 
   );
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(result.stderr, "");
-  const bytes = await volume.readFile("/work/field show.ppsx");
+  const bytes = await readFuseFile(volume, "/work/field show.ppsx");
   assert.deepEqual(
     bytes,
     await createPresentation({ kind: "ppsx", width: 9144000, slides }, context)
@@ -840,14 +842,14 @@ test("pptx creation publishes into explicit memfs and matches the SDK package", 
 for (const mode of ["existing", "dry-run", "unsupported", "race", "symlink"] as const) {
   test(`pptx creation protects the destination during ${mode}`, async () => {
     const { shell, fs, volume } = await fixture();
-    await volume.writeFile("/work/deck.pptx", Buffer.from("existing bytes"));
+    await writeFuseFile(volume, "/work/deck.pptx", Buffer.from("existing bytes"));
     if (mode === "unsupported")
       delete fs.publish;
     if (mode === "race")
       fs.publish = async () => {
         throw new FsError("EAGAIN");
       };
-    if (mode === "symlink") await volume.symlink("/work/deck.pptx", "/work/link.pptx");
+    if (mode === "symlink") await symlinkFusePath(volume, "/work/deck.pptx", "/work/link.pptx");
     const destination = mode === "symlink" ? "link.pptx" : "deck.pptx";
     const result = await shell.exec(
       `pptx create --output ${destination} ${mode === "existing" ? "" : "--force"} ${mode === "dry-run" ? "--dry-run" : ""} --json`
@@ -857,15 +859,15 @@ for (const mode of ["existing", "dry-run", "unsupported", "race", "symlink"] as 
       mode === "dry-run" ? 0 : mode === "unsupported" || mode === "race" ? 1 : 3,
       result.stdout + result.stderr
     );
-    assert.equal(Buffer.from(await volume.readFile("/work/deck.pptx")).toString("utf8"), "existing bytes");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/deck.pptx")).toString("utf8"), "existing bytes");
     if (mode === "dry-run") assert.deepEqual(JSON.parse(result.stdout).data.outputs, []);
   });
 }
 
 test("pptx creation force replaces only the explicit destination and streams clean package bytes", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/deck.pptx", Buffer.from("old"));
-  await volume.writeFile("/work/keep.txt", Buffer.from("keep"));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from("old"));
+  await writeFuseFile(volume, "/work/keep.txt", Buffer.from("keep"));
   const published = await shell.exec("pptx create --output deck.pptx --force --json");
   assert.equal(published.exitCode, 0, published.stdout + published.stderr);
   const piped = await shell.exec("pptx create --output - | pptx inspect - --json");
@@ -880,7 +882,7 @@ test("pptx creation force replaces only the explicit destination and streams cle
     parts: 6,
     media: 0
   });
-  assert.equal(Buffer.from(await volume.readFile("/work/keep.txt")).toString("utf8"), "keep");
+  assert.equal(Buffer.from(await readFuseFile(volume, "/work/keep.txt")).toString("utf8"), "keep");
 });
 
 for (const position of [1, 2, 3]) {
@@ -890,14 +892,14 @@ for (const position of [1, 2, 3]) {
       { slides: [{ name: "Start" }, { name: "End" }] },
       context
     );
-    await volume.writeFile("/work/source deck.pptx", Buffer.from(original));
+    await writeFuseFile(volume, "/work/source deck.pptx", Buffer.from(original));
     const result = await shell.exec(
       `pptx slides add 'source deck.pptx' --layout Blank --position ${position} --name 'River survey' --output 'new deck.pptx' --json`
     );
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(result.stderr, "");
     assert.equal(JSON.parse(result.stdout).operation, "slides.add");
-    const output = await volume.readFile("/work/new deck.pptx");
+    const output = await readFuseFile(volume, "/work/new deck.pptx");
     assert.deepEqual(
       output,
       await addSlide(original, { layout: "Blank", position, name: "River survey" }, context)
@@ -907,7 +909,7 @@ for (const position of [1, 2, 3]) {
     expected.splice(position - 1, 0, "River survey");
     assert.deepEqual(names, expected);
     assert.deepEqual(
-      await volume.readFile("/work/source deck.pptx"),
+      await readFuseFile(volume, "/work/source deck.pptx"),
       original
     );
   });
@@ -916,13 +918,13 @@ for (const position of [1, 2, 3]) {
 test("pptx slides add supports in-place editing, dry runs and binary pipelines", async () => {
   const { shell, volume } = await fixture();
   const original = await createPresentation({}, context);
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
   const dry = await shell.exec(
     "pptx slides add deck.pptx --layout Blank --in-place --dry-run --json"
   );
   assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
   assert.deepEqual(JSON.parse(dry.stdout).data.outputs, []);
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), original);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), original);
   const changed = await shell.exec(
     "pptx slides add deck.pptx --layout Blank --name 'First slide' --in-place --json"
   );
@@ -942,7 +944,7 @@ test("pptx slides add rejects missing placeholders and out-of-range positions wi
   for (const options of ["--position 2", "--title 'No matching heading'", "--layout Missing"]) {
     const { shell, volume } = await fixture();
     const original = await createPresentation({}, context);
-    await volume.writeFile("/work/deck.pptx", Buffer.from(original));
+    await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
     const result = await shell.exec(
       `pptx slides add deck.pptx ${options.startsWith("--layout") ? "" : "--layout Blank"} ${options} --output out.pptx --json`
     );
@@ -951,23 +953,20 @@ test("pptx slides add rejects missing placeholders and out-of-range positions wi
       options.startsWith("--position") ? 2 : 1,
       result.stdout + result.stderr
     );
-    assert.equal((await volume.stat("/work/out.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
-    assert.deepEqual(await volume.readFile("/work/deck.pptx"), original);
+    assert.equal((await statFusePath(volume, "/work/out.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+    assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), original);
   }
 });
 
 test("pptx slide mutations preserve identity through ordered JSON selection and shell publication", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 }) }));
-  await fs.writeFile(
-    "/work/slides.pptx",
-    await createPresentation(
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(pptxCommands({ engine: createPptxCommandEngine({ context, maxOutputBytes: 262144, maxArgumentBytes: 65536 }) }));
+  await writeFuseFile(fs, "/work/slides.pptx", await createPresentation(
       { slides: [{ name: "Same" }, { name: "Second" }, { name: "Same" }, { name: "Fourth" }] },
       context
-    )
-  );
-  const source = await fs.readFile("/work/slides.pptx");
+    ));
+  const source = await readFuseFile(fs, "/work/slides.pptx");
   const selection = [
     { kind: "slide", position: { coordinateSystem: "one-based", value: 4 } },
     { kind: "slide", position: { coordinateSystem: "one-based", value: 2 } }
@@ -978,7 +977,7 @@ test("pptx slide mutations preserve identity through ordered JSON selection and 
   assert.equal(move.exitCode, 0, move.stdout + move.stderr);
   assert.equal(JSON.parse(move.stdout).affected, 2);
   assert.deepEqual(
-    await fs.readFile("/work/slides.pptx"),
+    await readFuseFile(fs, "/work/slides.pptx"),
     await mutateSlides(source, { selection, position: 1 }, context)
   );
   const listed = await shell.exec("pptx inspect slides.pptx --json");
@@ -1015,7 +1014,7 @@ test("pptx slide mutations preserve identity through ordered JSON selection and 
 
 test("pptx sections and shows preserve quoted empty names and shell pipeline bytes", async () => {
   const { shell, volume } = await fixture();
-  await volume.writeFile("/work/deck.pptx", Buffer.from(await createPresentation({ slides: [{name: "One"}, {name: "Two"}] }, context)));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(await createPresentation({ slides: [{name: "One"}, {name: "Two"}] }, context)));
   const section = await shell.exec("pptx sections add deck.pptx --name '' --slides '[1,2]' --in-place --json");
   assert.equal(section.exitCode, 0, section.stdout + section.stderr);
   const list = await shell.exec("pptx sections list deck.pptx --json");
@@ -1037,27 +1036,27 @@ test("pptx images add carries explicit bytes and sizing through virtual scripts 
   const f = await fixture();
   const input = await createPresentation({ slides: [{}] }, context);
   const image = new Uint8Array([71,73,70,56,57,97,1,0,1,0,128,0,0,0,0,0,255,255,255,33,249,4,1,0,0,0,0,44,0,0,0,0,1,0,1,0,0,2,2,68,1,0,59]);
-  await f.volume.writeFile("/work/deck.pptx", Buffer.from(input));
-  await f.volume.writeFile("/work/tide τ.GIF", Buffer.from(image));
-  await f.volume.writeFile("/work/images.sh", Buffer.from("pptx images add deck.pptx --slide 1 --file 'tide τ.GIF' --left -1pt --top 0emu --width 2in --height 1in --fit contain --alt-text 'Tide & foam' --output 'picture deck.pptx' --json"));
+  await writeFuseFile(f.volume, "/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(f.volume, "/work/tide τ.GIF", Buffer.from(image));
+  await writeFuseFile(f.volume, "/work/images.sh", Buffer.from("pptx images add deck.pptx --slide 1 --file 'tide τ.GIF' --left -1pt --top 0emu --width 2in --height 1in --fit contain --alt-text 'Tide & foam' --output 'picture deck.pptx' --json"));
   const result = await f.shell.exec("sh images.sh");
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(JSON.parse(result.stdout).affected, 1);
-  const output = await f.volume.readFile("/work/picture deck.pptx");
+  const output = await readFuseFile(f.volume, "/work/picture deck.pptx");
   assert.deepEqual(output, await addImage(input, { slide: 1, bytes: image, contentType: "image/gif", left: -12700, top: 0, width: 1828800, height: 914400, fit: "contain", altText: "Tide & foam" }, context));
   const inventory = await readImages(output, {}, context);
   assert.deepEqual(inventory.occurrences[0]!.geometry!.corners, [{ x: 444500, y: 0 }, { x: 1358900, y: 0 }, { x: 1358900, y: 914400 }, { x: 444500, y: 914400 }]);
   assert.equal(inventory.occurrences[0]!.altText, "Tide & foam");
-  assert.deepEqual(await f.volume.readFile("/work/deck.pptx"), input);
+  assert.deepEqual(await readFuseFile(f.volume, "/work/deck.pptx"), input);
   const dry = await f.shell.exec("pptx images add deck.pptx --slide 1 --file 'tide τ.GIF' --dry-run --json");
   assert.equal(dry.exitCode, 0, dry.stdout + dry.stderr);
   assert.equal(JSON.parse(dry.stdout).data.dryRun, true);
   const collision = await f.shell.exec("pptx images add deck.pptx --slide 1 --file 'tide τ.GIF' --output 'tide τ.GIF' --force --json");
   assert.equal(collision.exitCode, 3, collision.stdout + collision.stderr);
-  assert.deepEqual(await f.volume.readFile("/work/tide τ.GIF"), image);
+  assert.deepEqual(await readFuseFile(f.volume, "/work/tide τ.GIF"), image);
   const mismatch = await f.shell.exec("pptx images add deck.pptx --slide 1 --file 'tide τ.GIF' --content-type image/png --in-place --json");
   assert.equal(mismatch.exitCode, 1, mismatch.stdout + mismatch.stderr);
-  assert.deepEqual(await f.volume.readFile("/work/deck.pptx"), input);
+  assert.deepEqual(await readFuseFile(f.volume, "/work/deck.pptx"), input);
   const pipe = await f.shell.exec("pptx images add deck.pptx --slide 1 --file 'tide τ.GIF' --output - | pptx images list - --json");
   assert.equal(pipe.exitCode, 0, pipe.stdout + pipe.stderr);
   assert.equal(JSON.parse(pipe.stdout).data.occurrences.length, 1);

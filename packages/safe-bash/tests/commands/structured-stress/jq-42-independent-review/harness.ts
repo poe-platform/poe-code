@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import type { ByteSource, CommandContext } from "../../../../src/contracts/index.js";
 
@@ -51,14 +52,14 @@ export function collector() {
   };
 }
 export async function loadPublicHarness() {
-  const { createStructuredCommands, MemoryFileSystem, Shell, structuredCommands } = await import("../../../../src/index.js");
+  const { createStructuredCommands, createMemoryFuseFileSystem, Shell, structuredCommands } = await import("../../../../src/index.js");
   async function filesystem(vector: Vector) {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     for (const [name, hex] of Object.entries(vector.files ?? {})) {
       assert.match(name, /^[a-z]+\.txt$/u);
-      await fs.writeFile(`/${name}`, Buffer.from(hex, "hex"));
+      await writeFuseFile(fs, `/${name}`, Buffer.from(hex, "hex"));
     }
-    return fs.fuse!;
+    return fs;
   }
   async function directStage(vector: Vector, argv: string[], inputHex: string, transport: string): Promise<BytesResult> {
     const stdout = collector();

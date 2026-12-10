@@ -1,15 +1,17 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Shell, CommandRegistry, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, CommandRegistry, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { Shell as PortableShell } from "../../src/shell/shell.js";
 import { createTimeoutCommand } from "../../src/commands/timeout/index.js";
 import { parseSignal, signalName } from "safe-bash-command-timeout/signal";
 import { captureContext, ManualScheduler } from "./timeout-author-20260828/fixtures.js";
 
 test("timeout foreground options preserve file bytes and child status through Shell", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/Changed input.txt", new TextEncoder().encode("Changed12\r\n"));
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/Changed input.txt", new TextEncoder().encode("Changed12\r\n"));
+  const shell = new Shell({ fs: fs });
   await shell.use(agentCommands());
   try {
     for (const option of ["-f", "--foreground", "-f --preserve-status -sTERM", "-p", "-f -p -sTERM"]) {
@@ -72,7 +74,7 @@ test("timeout foreground selection reaches the explicit kill-after host policy",
 });
 
 test("timeout accepts preserve-status and named, numeric, attached signal options through Shell", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   await shell.use(agentCommands());
   try {
     for (const option of ["--preserve-status", "-s TERM", "--signal=SIGTERM", "--signal 15", "-sINT", "--preserve-status -sTERM"]) {
@@ -86,10 +88,10 @@ test("timeout accepts preserve-status and named, numeric, attached signal option
 });
 
 test("timeout accepts zero and SIG-prefixed numeric aliases through Shell", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Uint8Array.of(83, 252, 0, 13, 10);
-  await fs.writeFile("/Changed signal.bin", bytes);
-  const shell = new Shell({ fs: fs.fuse! });
+  await writeFuseFile(fs, "/Changed signal.bin", bytes);
+  const shell = new Shell({ fs: fs });
   await shell.use(agentCommands());
   try {
     for (const signal of ["SIG0", "sig0", "EXIT", "exit", "SIGEXIT", "sigexit", "SIG15", "sig15", "SIG9", "SIG34", "SIG64", "0", "15", "9", "34", "64", "TERM"]) {
@@ -98,7 +100,7 @@ test("timeout accepts zero and SIG-prefixed numeric aliases through Shell", asyn
         assert.equal(result.exitCode, 19, option);
         assert.equal(result.stdout, "", option);
         assert.equal(result.stderr, "", option);
-        assert.deepEqual(await fs.readFile("/Changed signal.bin"), bytes, option);
+        assert.deepEqual(await readFuseFile(fs, "/Changed signal.bin"), bytes, option);
       }
     }
   } finally { await shell.dispose(); }
@@ -177,7 +179,7 @@ test("portable timeout options preserve byte streams and cancellation status thr
         return { exitCode: 0 };
       },
     }]);
-    const shell = new PortableShell({ fs: (createMemoryFileSystem()).fuse!, commands });
+    const shell = new PortableShell({ fs: (createMemoryFuseFileSystem()), commands });
     try {
       const result = await shell.exec(`timeout ${option} 1 child --signal 'literal argument'`, {
         stdout: { async write(chunk) { chunks.push(Uint8Array.from(chunk)); } },

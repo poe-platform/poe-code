@@ -1,4 +1,6 @@
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
@@ -13,7 +15,7 @@ import aesFixtures from "./fixtures/zip-aes-independent.json" with { type: "json
 import type { ZipAes } from "../../src/commands/archive/zip/aes.js";
 import { createZipCommand } from "../../src/commands/archive/zip.js";
 import { encryptAesPayload, decryptAesPayload } from "../../src/commands/archive/zip/aes.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { archiveCommands } from "../../src/commands/archive/index.js";
 import { descriptorFileSystem } from "../../src/shell/descriptor-filesystem.js";
@@ -29,17 +31,17 @@ test("WinZip AES authenticates before yielding plaintext", async () => {
 });
 
 test("ZIP AES SDK profile writes method 99 and safely cross-reads through unzip -p", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("secret payload"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("secret payload"));
   const diagnostics: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "zip", args: ["-P", "test", "archive.zip", "file"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "zip", args: ["-P", "test", "archive.zip", "file"], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()),
     stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics.push(new Uint8Array(bytes)); } },
   };
   const result = await createZipCommand({ zip: { compression: "store", encryption: "aes-256-ae2" }, zipHost: { entropy: length => new Uint8Array(length).fill(42) } }).execute(context);
   assert.equal(result.exitCode, 0, Buffer.concat(diagnostics).toString());
-  const wire = await fs.readFile("/archive.zip");
+  const wire = await readFuseFile(fs, "/archive.zip");
   assert.equal(new DataView(wire.buffer, wire.byteOffset, wire.length).getUint16(8, true), 99);
   const output: Uint8Array[] = [];
   const read = await createUnzipCommand().execute({ ...context, command: "unzip", args: ["-p", "-P", "test", "archive.zip"], stdout: { async write(bytes) { output.push(new Uint8Array(bytes)); } } });
@@ -90,30 +92,30 @@ for (const fixture of aesFixtures.fixtures) {
 
 for (const fixture of aesFixtures.fixtures) {
   test(`AES ${fixture.strength} AE-${fixture.version} shell rejects every corrupted encrypted byte and preserves extraction targets`, async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(archiveCommands());
     const original = Buffer.from(fixture.archive, "base64");
     const view = new DataView(original.buffer, original.byteOffset, original.length);
     const start = 30 + view.getUint16(26, true) + view.getUint16(28, true);
     const length = view.getUint32(18, true);
-    await fs.mkdir("/destination");
+    await mkdirFusePath(fs, "/destination");
     const retained = Buffer.from("existing destination bytes");
-    await fs.writeFile("/destination/file", retained);
-    await fs.writeFile("/archive.zip", original);
+    await writeFuseFile(fs, "/destination/file", retained);
+    await writeFuseFile(fs, "/archive.zip", original);
     const good = await shell.exec("unzip -p -P password archive.zip");
     assert.equal(good.exitCode, 0, good.stderr);
     assert.deepEqual(good.stdoutBytes, new Uint8Array(Buffer.from(aesFixtures.plaintext, "hex")));
     for (let offset = 0; offset < length; offset++) {
       const bytes = Buffer.from(original);
       bytes[start + offset]! ^= 1;
-      await fs.writeFile("/archive.zip", bytes);
+      await writeFuseFile(fs, "/archive.zip", bytes);
       const piped = await shell.exec("unzip -p -P password archive.zip");
       assert.notEqual(piped.exitCode, 0, `encrypted byte ${offset}`);
       assert.equal(piped.stdoutBytes.length, 0, `encrypted byte ${offset}`);
       const extracted = await shell.exec("unzip -o -P password -d destination archive.zip");
       assert.notEqual(extracted.exitCode, 0, `extraction byte ${offset}`);
-      assert.deepEqual(await fs.readFile("/destination/file"), new Uint8Array(retained));
-      assert.deepEqual((await fs.readdir("/destination")).map(entry => entry.name), ["file"]);
+      assert.deepEqual(await readFuseFile(fs, "/destination/file"), new Uint8Array(retained));
+      assert.deepEqual((await readFuseDirectory(fs, "/destination")).map(entry => Buffer.from(entry.name).toString("utf8")), ["file"]);
     }
   });
 
@@ -144,18 +146,18 @@ for (const boundary of aesFixtures.boundaries) {
 for (const method of ["store", "deflate", "bzip2"] as const) {
   for (const version of [1, 2] as const) {
     test(`AES CLI ${method} AE-${version} handles a live source and preserves a plain neighbor`, async () => {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const plain = Buffer.from("neighbor");
       const signal = new AbortController().signal;
       const limits = settings({});
       const neighbor = await makeZipEntry("neighbor", plain, { modified: new Date(1980, 0, 1), mode: 0o100644, directory: false, symlink: false }, limits, signal, 0);
-      await fs.writeFile("/archive.zip", await writeZipArchive({ entries: [neighbor], comment: new Uint8Array() }, limits, signal));
+      await writeFuseFile(fs, "/archive.zip", await writeZipArchive({ entries: [neighbor], comment: new Uint8Array() }, limits, signal));
       const output: Uint8Array[] = [], errors: Uint8Array[] = [];
-      const context: CommandContext = { command: "zip", args: ["--encryption=aes-192-ae" + version, "-Z", method, "-P", "password", "archive.zip", "-"], cwd: "/", env: {}, fs: fs.fuse!, signal,
+      const context: CommandContext = { command: "zip", args: ["--encryption=aes-192-ae" + version, "-Z", method, "-P", "password", "archive.zip", "-"], cwd: "/", env: {}, fs: fs, signal,
         stdin: toByteSource(Buffer.from("secret secret secret".repeat(100))), stdout: { async write(bytes) { output.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { errors.push(new Uint8Array(bytes)); } } };
       const result = await createZipCommand({ zipHost: { entropy: n => new Uint8Array(n) } }).execute(context);
       assert.equal(result.exitCode, 0, Buffer.concat(errors).toString());
-      const archive = await readZipArchive(await fs.readFile("/archive.zip"), limits, signal);
+      const archive = await readZipArchive(await readFuseFile(fs, "/archive.zip"), limits, signal);
       assert.equal(archive.entries[1]!.aes!.version, version);
       assert.equal(archive.entries[1]!.aes!.method, method === "store" ? 0 : method === "deflate" ? 8 : 12);
       output.length = 0;
@@ -167,34 +169,34 @@ for (const method of ["store", "deflate", "bzip2"] as const) {
 }
 
 test("AES SDK and CLI profiles flow through the actual archive plugin; native -e remains ZipCrypto", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("secret"));
-  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zip: { compression: "store", encryption: "aes-128-ae1" }, zipHost: { entropy: n => new Uint8Array(n), async password() { return Buffer.from("password"); } } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("secret"));
+  const shell = new Shell({ fs: fs }).use(archiveCommands({ zip: { compression: "store", encryption: "aes-128-ae1" }, zipHost: { entropy: n => new Uint8Array(n), async password() { return Buffer.from("password"); } } }));
   assert.equal((await shell.exec("zip -P password sdk.zip file")).exitCode, 0);
   assert.equal((await shell.exec("unzip -p -P password sdk.zip")).stdout, "secret");
   assert.equal((await shell.exec("zip --encryption aes-256-ae2 -P password cli.zip file")).exitCode, 0);
   const limits = settings({}), signal = new AbortController().signal;
-  assert.equal((await readZipArchive(await fs.readFile("/sdk.zip"), limits, signal)).entries[0]!.aes!.strength, 128);
-  assert.equal((await readZipArchive(await fs.readFile("/cli.zip"), limits, signal)).entries[0]!.aes!.strength, 256);
-  const traditional = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n), async password() { return Buffer.from("password"); } } }));
+  assert.equal((await readZipArchive(await readFuseFile(fs, "/sdk.zip"), limits, signal)).entries[0]!.aes!.strength, 128);
+  assert.equal((await readZipArchive(await readFuseFile(fs, "/cli.zip"), limits, signal)).entries[0]!.aes!.strength, 256);
+  const traditional = new Shell({ fs: fs }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n), async password() { return Buffer.from("password"); } } }));
   assert.equal((await traditional.exec("zip -e native.zip file")).exitCode, 0);
-  assert.equal((await readZipArchive(await fs.readFile("/native.zip"), limits, signal)).entries[0]!.aes, undefined);
+  assert.equal((await readZipArchive(await readFuseFile(fs, "/native.zip"), limits, signal)).entries[0]!.aes, undefined);
   const invalid = await shell.exec("zip --encryption=aes-512-ae3 -P password invalid.zip file");
   assert.notEqual(invalid.exitCode, 0);
-  await assert.rejects(fs.stat("/invalid.zip"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/invalid.zip"), { code: "ENOENT" });
 });
 
 test("an explicit AES profile requests a password rather than silently publishing plaintext", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("secret"));
-  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n) } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("secret"));
+  const shell = new Shell({ fs: fs }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n) } }));
   const missing = await shell.exec("zip --encryption=aes-128-ae2 archive.zip file");
   assert.notEqual(missing.exitCode, 0);
-  await assert.rejects(fs.stat("/archive.zip"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/archive.zip"), { code: "ENOENT" });
 });
 
 test("AES profile selection retains its separate value in the CLI command display", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(archiveCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(archiveCommands());
   const shown = await shell.exec("zip --encryption aes-128-ae2 --show-command");
   assert.equal(shown.exitCode, 9);
   assert.ok(shown.stdout.includes("'--encryption'  'aes-128-ae2'"), shown.stdout);
@@ -227,37 +229,37 @@ test("AE-1 validates CRC before yielding; AE-2 requires zero CRC", async () => {
 });
 
 test("AES encryption streams beyond buffer budgets and rejects invalid entropy before publication", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from(aesFixtures.plaintext, "hex"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from(aesFixtures.plaintext, "hex"));
   for (const [name, limit, entropy, expected] of [
     ["small", 1024, (n: number) => new Uint8Array(n), 0],
     ["tiny", 1, (n: number) => new Uint8Array(n), 0],
     ["short", 1024, (n: number) => new Uint8Array(n - 1), 1],
   ] as const) {
-    const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ limits: { maxBufferedFileBytes: limit }, zip: { compression: "store", encryption: "aes-256-ae2" }, zipHost: { entropy } }));
+    const shell = new Shell({ fs: fs }).use(archiveCommands({ limits: { maxBufferedFileBytes: limit }, zip: { compression: "store", encryption: "aes-256-ae2" }, zipHost: { entropy } }));
     const result = await shell.exec(`zip -P password ${name}.zip file`);
     assert.equal(result.exitCode === 0 ? 0 : 1, expected, result.stderr);
-    if (expected === 0) assert.equal((await fs.stat(`/${name}.zip`)).type, "file");
-    else await assert.rejects(fs.stat(`/${name}.zip`), { code: "ENOENT" });
+    if (expected === 0) assert.equal((await statFusePath(fs, `/${name}.zip`)).type, "file");
+    else await assert.rejects(statFusePath(fs, `/${name}.zip`), { code: "ENOENT" });
   }
 });
 
 test("unzip -p and extraction publish no AES member bytes after an authentication failure", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Buffer.from(aesFixtures.fixtures[5]!.archive, "base64");
   const central = bytes.indexOf(Buffer.from([80, 75, 1, 2]));
   bytes[central - 1]! ^= 1;
-  await fs.writeFile("/archive.zip", bytes);
-  await fs.mkdir("/destination");
-  await fs.writeFile("/destination/file", Buffer.from("original"));
-  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands());
+  await writeFuseFile(fs, "/archive.zip", bytes);
+  await mkdirFusePath(fs, "/destination");
+  await writeFuseFile(fs, "/destination/file", Buffer.from("original"));
+  const shell = new Shell({ fs: fs }).use(archiveCommands());
   const piped = await shell.exec("unzip -p -P password archive.zip");
   assert.notEqual(piped.exitCode, 0);
   assert.equal(piped.stdout, "");
   const extracted = await shell.exec("unzip -o -P password -d destination archive.zip");
   assert.notEqual(extracted.exitCode, 0);
-  assert.equal(Buffer.from(await fs.readFile("/destination/file")).toString(), "original");
-  assert.deepEqual((await fs.readdir("/destination")).map(entry => entry.name), ["file"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/destination/file")).toString(), "original");
+  assert.deepEqual((await readFuseDirectory(fs, "/destination")).map(entry => Buffer.from(entry.name).toString("utf8")), ["file"]);
 });
 
 test("AES pre-abort and cancellation during transformation expose no output and retire the source", async () => {
@@ -334,17 +336,17 @@ test("AES empty members yield to cancellation before acquiring the next salt", a
 });
 
 test("AES invocation cleanup drains admitted entropy and preserves an existing archive on cancellation", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("secret"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("secret"));
   const old = Buffer.from(aesFixtures.fixtures[5]!.archive, "base64");
-  await fs.writeFile("/archive.zip", old);
+  await writeFuseFile(fs, "/archive.zip", old);
   const controller = new AbortController(), reason = { stop: "entropy" };
   let release!: () => void, entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
   const entropy = new Promise<Uint8Array>(resolve => { release = () => resolve(new Uint8Array(16)); });
   let cleanup!: () => void | Promise<void>;
   const command = createZipCommand({ zip: { encryption: "aes-256-ae2" }, zipHost: { entropy: () => { entered(); return entropy; } } });
-  const context: CommandContext = { command: "zip", args: ["-P", "password", "archive.zip", "file"], cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup(fn) { cleanup = fn; } };
+  const context: CommandContext = { command: "zip", args: ["-P", "password", "archive.zip", "file"], cwd: "/", env: {}, fs: fs, signal: controller.signal, stdin: toByteSource(new Uint8Array()), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup(fn) { cleanup = fn; } };
   const pending = Promise.resolve(command.execute(context));
   await started;
   controller.abort(reason);
@@ -354,21 +356,21 @@ test("AES invocation cleanup drains admitted entropy and preserves an existing a
   release();
   await assert.rejects(pending, error => error === reason);
   await closing;
-  assert.deepEqual(await fs.readFile("/archive.zip"), new Uint8Array(old));
+  assert.deepEqual(await readFuseFile(fs, "/archive.zip"), new Uint8Array(old));
 });
 
 test("ZipCrypto encrypts a replacement member while preserving its unselected AES neighbor", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("replacement"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("replacement"));
   const limits = settings({}), signal = new AbortController().signal;
   const aes = (await readZipArchive(Buffer.from(aesFixtures.fixtures[5]!.archive, "base64"), limits, signal)).entries[0]!;
   const neighbor = { ...aes, name: "neighbor", rawName: Buffer.from("neighbor"), localName: Buffer.from("neighbor") };
   const file = await makeZipEntry("file", Buffer.from("old"), { modified: new Date(1980, 0, 1), mode: 0o100644, directory: false, symlink: false }, limits, signal, 0);
-  await fs.writeFile("/archive.zip", await writeZipArchive({ entries: [file, neighbor], comment: new Uint8Array() }, limits, signal));
-  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n) } }));
+  await writeFuseFile(fs, "/archive.zip", await writeZipArchive({ entries: [file, neighbor], comment: new Uint8Array() }, limits, signal));
+  const shell = new Shell({ fs: fs }).use(archiveCommands({ zipHost: { entropy: n => new Uint8Array(n) } }));
   const result = await shell.exec("zip -P password archive.zip file");
   assert.equal(result.exitCode, 0, result.stderr);
-  const archive = await readZipArchive(await fs.readFile("/archive.zip"), limits, signal);
+  const archive = await readZipArchive(await readFuseFile(fs, "/archive.zip"), limits, signal);
   const entry = archive.entries[0]!;
   assert.equal(entry.flags! & 1, 1);
   assert.equal(entry.aes, undefined);
@@ -377,16 +379,16 @@ test("ZipCrypto encrypts a replacement member while preserving its unselected AE
 });
 
 test("zip -P creates an encrypted archive instead of rejecting the password option", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("secret payload"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("secret payload"));
   const diagnostics: Uint8Array[] = [];
   const result = await createZipCommand({ zipHost: { entropy: length => new Uint8Array(length).fill(42) } }).execute({
-    command: "zip", args: ["-P", "test", "archive.zip", "file"], cwd: "/", env: {}, fs: fs.fuse!,
+    command: "zip", args: ["-P", "test", "archive.zip", "file"], cwd: "/", env: {}, fs: fs,
     signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()),
     stdout: { async write() {} }, stderr: { async write(bytes) { diagnostics.push(new Uint8Array(bytes)); } },
   });
   assert.equal(result.exitCode, 0, Buffer.concat(diagnostics).toString());
-  assert.equal(new DataView((await fs.readFile("/archive.zip")).buffer).getUint16(6, true) & 1, 1);
+  assert.equal(new DataView((await readFuseFile(fs, "/archive.zip")).buffer).getUint16(6, true) & 1, 1);
 });
 
 // Independently generated with native Zip -0 -P; Python zipfile verified both
@@ -533,10 +535,10 @@ for (const password of passwords) for (const method of [0, 8, 12]) for (const li
   });
 }
 
-async function command(command: "zip" | "unzip", args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem } = {}) {
-  const { fs = createMemoryFileSystem(), ...contextOverrides } = overrides;
+async function command(command: "zip" | "unzip", args: readonly string[], options: ArchiveCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FuseFileSystem } = {}) {
+  const { fs = createMemoryFuseFileSystem(), ...contextOverrides } = overrides;
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-  const context: CommandContext = { command, args, cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...contextOverrides };
+  const context: CommandContext = { command, args, cwd: "/", env: {}, fs: fs, signal: new AbortController().signal, stdin: toByteSource(new Uint8Array()), stdout: { async write(bytes) { stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } }, ...contextOverrides };
   const registry = new CommandRegistry([createUnzipCommand(options)]);
   const registered: CommandContext = { ...context, invoke: context.invoke ?? (async (name, args, invocation = {}) => {
     const definition = registry.get(name);
@@ -553,8 +555,8 @@ async function command(command: "zip" | "unzip", args: readonly string[], option
 }
 
 test("password commands preserve raw argv bytes and verify -T and -p", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("payload"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("payload"));
   const password = shellValueFromBytes(Uint8Array.of(255, 128, 42));
   const values = createCommandArguments(["-P", password, "-T", "archive.zip", "file"]);
   const zipped = await command("zip", values.args, { zipHost: { entropy } }, { fs, argumentValues: values });
@@ -579,7 +581,7 @@ test("absent capabilities, EOF, mismatched and empty interactive passwords fail 
   for (const options of [{}, { zipHost: { entropy } }, { zipHost: { entropy, password: async () => undefined } }, { zipHost: { entropy, password: async () => new Uint8Array() } }, { zipHost: { entropy, password: async () => Buffer.from(String(prompt++)) } }]) {
     const result = await command("zip", ["-e", "archive.zip", "file"], options);
     assert.notEqual(result.exitCode, 0);
-    assert.equal((await result.fs.readdir("/")).length, 0);
+    assert.equal((await readFuseDirectory(result.fs, "/")).length, 0);
     assert.doesNotMatch(result.stdout.toString() + result.stderr.toString(), /secret/u);
   }
 });
@@ -600,15 +602,15 @@ test("matching verifier bytes are not authentication; wrong password cannot publ
   }
   assert.ok(collision, "fixed fixture must have a wrong-password verifier collision");
   for (const flags of [["-p"], ["-o"]]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/archive.zip", bytes);
-    await fs.writeFile("/file", Buffer.from("preserved"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/archive.zip", bytes);
+    await writeFuseFile(fs, "/file", Buffer.from("preserved"));
     const result = await command("unzip", [...flags, "-P", collision, "archive.zip"], {}, { fs });
     assert.notEqual(result.exitCode, 0);
     assert.match(result.stderr.toString(), /CRC32 mismatch/u);
     if (flags.includes("-p")) assert.equal(result.stdout.length, 0);
     else assert.doesNotMatch(result.stdout.toString(), /payload|extracting/u);
-    assert.equal(Buffer.from(await fs.readFile("/file")).toString(), "preserved");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/file")).toString(), "preserved");
     assert.doesNotMatch(result.stderr.toString(), /wrong[0-9]/u);
   }
 });
@@ -664,14 +666,14 @@ test("entropy cancellation retires command ownership without consuming input or 
 });
 
 test("entropy and prompt exceptions never reach diagnostics or internal-error callbacks", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("payload"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("payload"));
   let errors = 0;
   for (const zipHost of [{ entropy: () => { throw new Error("secret password value"); } }, { entropy, password: async () => { throw new Error("secret password value"); } }, { entropy: () => new Uint8Array(10) }]) {
     const result = await command("zip", [zipHost.password ? "-e" : "-Psecret", "archive.zip", "file"], { zipHost }, { fs, onInternalError: () => { errors++; } });
     assert.notEqual(result.exitCode, 0);
     assert.doesNotMatch(result.stdout.toString() + result.stderr.toString(), /secret password value/u);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["file"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["file"]);
   }
   assert.equal(errors, 0);
 });
@@ -690,12 +692,12 @@ test("Info-ZIP encrypted STORE profile admits version 10 with a descriptor", asy
 });
 
 test("native zip -P rejects an empty supplied password before publication", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("payload"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("payload"));
   const result = await command("zip", ["-P", "", "archive.zip", "file"], { zipHost: { entropy } }, { fs });
   assert.equal(result.exitCode, 16);
   assert.match(result.stdout.toString(), /Invalid command arguments/u);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["file"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["file"]);
 });
 
 test("recursive suggestions and debug progress redact supplied passwords", async () => {
@@ -725,8 +727,8 @@ for (const fixture of nativeFixtures.entries) {
 }
 
 test("unzip retries a no-echo password at most three times and reuses only a verified password", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/archive.zip", Buffer.from(nativeFixtures.entries[0]!.archive, "base64"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/archive.zip", Buffer.from(nativeFixtures.entries[0]!.archive, "base64"));
   let calls = 0;
   const success = await command("unzip", ["-p", "archive.zip"], { zipHost: { password: async () => Buffer.from(++calls < 3 ? "wrong" : "test") } }, { fs });
   assert.equal(success.exitCode, 0, success.stderr.toString());
@@ -740,17 +742,17 @@ test("unzip retries a no-echo password at most three times and reuses only a ver
 });
 
 test("command copy, comments, mixed-member update and -T preserve encrypted neighbors", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("first"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("first"));
   assert.equal((await command("zip", ["-Ptest", "-T", "-cz", "archive.zip", "file"], { zipHost: { entropy } }, { fs, stdin: toByteSource(Buffer.from("entry comment\narchive comment\n.\n")) })).exitCode, 0);
-  const original = await readZipArchive(await fs.readFile("/archive.zip"), limits, new AbortController().signal);
-  await fs.writeFile("/plain", Buffer.from("second"));
+  const original = await readZipArchive(await readFuseFile(fs, "/archive.zip"), limits, new AbortController().signal);
+  await writeFuseFile(fs, "/plain", Buffer.from("second"));
   assert.equal((await command("zip", ["archive.zip", "plain"], {}, { fs })).exitCode, 0);
-  const updated = await readZipArchive(await fs.readFile("/archive.zip"), limits, new AbortController().signal);
+  const updated = await readZipArchive(await readFuseFile(fs, "/archive.zip"), limits, new AbortController().signal);
   assert.deepEqual(updated.entries[0]!.data, original.entries[0]!.data);
   assert.equal(updated.entries[1]!.flags! & 1, 0);
   assert.equal((await command("zip", ["-U", "-Ptest", "-T", "archive.zip", "-O", "copy.zip"], { zipHost: { entropy } }, { fs })).exitCode, 0);
-  const copied = await readZipArchive(await fs.readFile("/copy.zip"), limits, new AbortController().signal);
+  const copied = await readZipArchive(await readFuseFile(fs, "/copy.zip"), limits, new AbortController().signal);
   assert.deepEqual(copied.entries[0]!.data, original.entries[0]!.data);
   assert.deepEqual(copied.comment, original.comment);
   assert.deepEqual(copied.entries[0]!.comment, original.entries[0]!.comment);
@@ -759,7 +761,7 @@ test("command copy, comments, mixed-member update and -T preserve encrypted neig
   assert.equal(pipe.stdout.toString(), "firstsecond");
   const failedTest = await command("zip", ["-Pwrong", "-T", "archive.zip"], { zipHost: { entropy } }, { fs });
   assert.equal(failedTest.exitCode, 8);
-  assert.deepEqual(await fs.readFile("/archive.zip"), await fs.readFile("/copy.zip"));
+  assert.deepEqual(await readFuseFile(fs, "/archive.zip"), await readFuseFile(fs, "/copy.zip"));
 });
 
 test("password prompt cancellation preserves the root reason and retires registered ownership", async () => {
@@ -777,14 +779,14 @@ test("password prompt cancellation preserves the root reason and retires registe
 });
 
 test("native wrong-password statuses skip encrypted members and preserve plain neighbors", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/archive.zip", Buffer.from(nativeFixtures.entries[0]!.archive, "base64"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/archive.zip", Buffer.from(nativeFixtures.entries[0]!.archive, "base64"));
   const wrong = await command("unzip", ["-pPwrong", "archive.zip"], {}, { fs });
   assert.equal(wrong.exitCode, 82);
   assert.equal(wrong.stdout.length, 0);
-  const read = await readZipArchive(await fs.readFile("/archive.zip"), limits, new AbortController().signal);
+  const read = await readZipArchive(await readFuseFile(fs, "/archive.zip"), limits, new AbortController().signal);
   const plain = await makeZipEntry("plain", Buffer.from("neighbor"), attributes, limits, new AbortController().signal, 0);
-  await fs.writeFile("/mixed.zip", await writeZipArchive({ ...read, entries: [...read.entries, plain] }, limits, new AbortController().signal));
+  await writeFuseFile(fs, "/mixed.zip", await writeZipArchive({ ...read, entries: [...read.entries, plain] }, limits, new AbortController().signal));
   const mixed = await command("unzip", ["-pPwrong", "mixed.zip"], {}, { fs });
   assert.equal(mixed.exitCode, 1);
   assert.equal(mixed.stdout.toString(), "neighbor");
@@ -797,15 +799,15 @@ test("absent no-echo capability reports a precise fixed diagnostic without expos
 });
 
 test("password-only -T and ciphertext copy do not require entropy", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/archive.zip", Buffer.from(nativeFixtures.entries[0]!.archive, "base64"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/archive.zip", Buffer.from(nativeFixtures.entries[0]!.archive, "base64"));
   const checked = await command("zip", ["-Ptest", "-T", "archive.zip"], {}, { fs });
   assert.equal(checked.exitCode, 0, checked.stdout.toString() + checked.stderr.toString());
   const copied = await command("zip", ["-Ptest", "-T", "-U", "archive.zip", "-O", "copy.zip"], {}, { fs });
   assert.equal(copied.exitCode, 0, copied.stdout.toString() + copied.stderr.toString());
   const signal = new AbortController().signal;
-  const original = await readZipArchive(await fs.readFile("/archive.zip"), limits, signal);
-  const copy = await readZipArchive(await fs.readFile("/copy.zip"), limits, signal);
+  const original = await readZipArchive(await readFuseFile(fs, "/archive.zip"), limits, signal);
+  const copy = await readZipArchive(await readFuseFile(fs, "/copy.zip"), limits, signal);
   assert.deepEqual(copy.entries[0]!.data, original.entries[0]!.data);
   assert.equal(copy.entries[0]!.flags, original.entries[0]!.flags);
   assert.equal(copy.entries[0]!.dosTime, original.entries[0]!.dosTime);
@@ -813,24 +815,24 @@ test("password-only -T and ciphertext copy do not require entropy", async () => 
 
 test("no-echo password admission accepts the exact byte budget and rejects NUL or one extra byte", async () => {
   for (const [password, accepted] of [[new Uint8Array(32).fill(42), true], [new Uint8Array(33).fill(42), false], [Uint8Array.of(42, 0), false]] as const) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/file", Buffer.from("payload"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/file", Buffer.from("payload"));
     const result = await command("zip", ["-e", "archive.zip", "file"], { limits: { maxArgumentBytes: 32 }, zipHost: { entropy, password: async ({ maxBytes }) => { assert.equal(maxBytes, 32); return password; } } }, { fs });
     assert.equal(result.exitCode === 0, accepted, result.stderr.toString());
-    assert.equal((await fs.readdir("/")).some(entry => entry.name === "archive.zip"), accepted);
+    assert.equal((await readFuseDirectory(fs, "/")).some(entry => Buffer.from(entry.name).toString("utf8") === "archive.zip"), accepted);
   }
 });
 
 test("distinct raw password bytes with identical display text never merge", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("payload"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("payload"));
   const rawPasswords = [Uint8Array.of(255), Uint8Array.of(254)];
   for (const [index, bytes] of rawPasswords.entries()) {
     const argumentsValue = createCommandArguments(["-P", shellValueFromBytes(bytes), `archive${index}.zip`, "file"]);
     const zipped = await command("zip", argumentsValue.args, { zipHost: { entropy } }, { fs, argumentValues: argumentsValue });
     assert.equal(zipped.exitCode, 0, zipped.stderr.toString());
     const signal = new AbortController().signal;
-    const read = await readZipArchive(await fs.readFile(`/archive${index}.zip`), limits, signal);
+    const read = await readZipArchive(await readFuseFile(fs, `/archive${index}.zip`), limits, signal);
     assert.equal(Buffer.from(await collectBytes(decodeZipEntry(read.entries[0]!, limits, signal, bytes), { maxBytes: 20, signal })).toString(), "payload");
     await assert.rejects(collectBytes(decodeZipEntry(read.entries[0]!, limits, signal, rawPasswords[1 - index]!), { maxBytes: 20, signal }));
   }
@@ -849,8 +851,8 @@ test("native -e rejects empty input before confirmation and returns 16 for confi
 });
 
 test("entropy callback cannot leak contextualized typed error messages", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("payload"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("payload"));
   const failure = new ZipHostFailure("entropy");
   failure.message = "private-value";
   const result = await command("zip", ["-Ptest", "archive.zip", "file"], { zipHost: { entropy: () => { throw failure; } } }, { fs });
@@ -859,12 +861,12 @@ test("entropy callback cannot leak contextualized typed error messages", async (
 });
 
 test("interactive extraction replaces a cached password for a different member and preserves plain neighbors", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const signal = new AbortController().signal;
   const entries = await Promise.all(["first", "plain", "last"].map(name => makeZipEntry(name, Buffer.from(name), attributes, limits, signal, 0)));
   entries[0]!.encryption = { password: Buffer.from("first-key"), entropy };
   entries[2]!.encryption = { password: Buffer.from("last-key"), entropy };
-  await fs.writeFile("/archive.zip", await writeZipArchive({ entries, comment: new Uint8Array() }, limits, signal));
+  await writeFuseFile(fs, "/archive.zip", await writeZipArchive({ entries, comment: new Uint8Array() }, limits, signal));
   let calls = 0;
   const result = await command("unzip", ["-p", "archive.zip"], { zipHost: { password: async () => Buffer.from(calls++ === 0 ? "first-key" : "last-key") } }, { fs });
   assert.equal(result.exitCode, 0, result.stderr.toString());
@@ -874,12 +876,12 @@ test("interactive extraction replaces a cached password for a different member a
 });
 
 test("listing and selecting only a plain member never acquire password or entropy capabilities", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const signal = new AbortController().signal;
   const encrypted = await makeZipEntry("encrypted", Buffer.from("secret payload"), attributes, limits, signal, 0);
   encrypted.encryption = { password: Buffer.from("private-key"), entropy };
   const plain = await makeZipEntry("plain", Buffer.from("neighbor"), attributes, limits, signal, 0);
-  await fs.writeFile("/archive.zip", await writeZipArchive({ entries: [encrypted, plain], comment: new Uint8Array() }, limits, signal));
+  await writeFuseFile(fs, "/archive.zip", await writeZipArchive({ entries: [encrypted, plain], comment: new Uint8Array() }, limits, signal));
   const zipHost = { password: async (): Promise<Uint8Array> => { assert.fail("unexpected password prompt"); }, entropy: (): Uint8Array => { assert.fail("unexpected entropy request"); } };
   const listed = await command("unzip", ["-l", "archive.zip"], { zipHost }, { fs });
   assert.equal(listed.exitCode, 0, listed.stderr.toString());

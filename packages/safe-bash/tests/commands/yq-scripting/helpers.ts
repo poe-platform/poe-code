@@ -3,13 +3,13 @@ import { createReadStream, lstatSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createYqCommand } from "safe-bash-command-yq/query";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
 export async function run(args: readonly string[], input = "", overrides: Partial<CommandContext> & { limits?: Record<string, number> } = {}) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const result = await createYqCommand(overrides.limits ? { limits: overrides.limits } : {}).execute({
-    command: "yq", args, cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+    command: "yq", args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },

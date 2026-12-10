@@ -1,5 +1,6 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { dirname } from "node:path";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/core";
 
 export function trackReads(fs: FuseFileSystem, reads: string[]): void {
@@ -17,26 +18,26 @@ export function trackReads(fs: FuseFileSystem, reads: string[]): void {
   };
 }
 
-export async function createFixture(files: Record<string, string | Uint8Array | null>): Promise<MemoryFileSystem> {
-  const fs = new MemoryFileSystem();
+export async function createFixture(files: Record<string, string | Uint8Array | null>): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+  const fs = createMemoryFuseFileSystem();
   for (const [path, contents] of Object.entries(files)) {
-    await fs.mkdir(dirname(path), { recursive: true });
-    if (contents === null) await fs.mkdir(path, { recursive: true });
-    else await fs.writeFile(path, typeof contents === "string" ? new TextEncoder().encode(contents) : contents);
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    if (contents === null) await mkdirFusePath(fs, path, { recursive: true });
+    else await writeFuseFile(fs, path, typeof contents === "string" ? new TextEncoder().encode(contents) : contents);
   }
   return fs;
 }
 
-export async function snapshotFiles(fs: MemoryFileSystem, directory = "/"): Promise<Record<string, string | null>> {
+export async function snapshotFiles(fs: ReturnType<typeof createMemoryFuseFileSystem>, directory = "/"): Promise<Record<string, string | null>> {
   const files: Record<string, string | null> = {};
-  for (const entry of await fs.readdir(directory)) {
-    const path = `${directory === "/" ? "" : directory}/${entry.name}`;
+  for (const entry of await readFuseDirectory(fs, directory)) {
+    const path = `${directory === "/" ? "" : directory}/${new TextDecoder("utf-8", { ignoreBOM: true }).decode(entry.name)}`;
     if (entry.type === "directory") {
       const children = await snapshotFiles(fs, path);
       if (Object.keys(children).length === 0) files[path] = null;
       else Object.assign(files, children);
     } else {
-      files[path] = new TextDecoder().decode(await fs.readFile(path));
+      files[path] = new TextDecoder().decode(await readFuseFile(fs, path));
     }
   }
   return files;

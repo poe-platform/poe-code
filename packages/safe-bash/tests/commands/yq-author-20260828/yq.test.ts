@@ -1,9 +1,11 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { toByteSource, type ByteSink, type CommandContext } from "../../../src/contracts/index.js";
 import { registerYieldCheckpoint } from "../../../src/contracts/yield.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { createYqCommand, createYqCommands, yqCommands } from "safe-bash-command-yq/query";
 import { createYqQuerySession, type YqOwnedWork } from "../../../src/commands/structured/query-core.js";
@@ -361,7 +363,7 @@ async function run(args: readonly string[], input = ""): Promise<{ status: numbe
     stderr,
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
   };
   const result = await createYqCommand().execute(context);
@@ -379,7 +381,7 @@ async function executeWith(overrides: Partial<CommandContext>): Promise<{ readon
     stderr,
     cwd: "/",
     env: {},
-    fs: createMemoryFileSystem().fuse!,
+    fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal,
     ...overrides,
   };
@@ -477,10 +479,10 @@ test("quoted folding preserves doubled single quotes and literal backslashes", a
 });
 
 test("quoted folding preserves paragraphs through a VFS shell invocation", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input.yaml", new TextEncoder().encode('text: "first\n  second\n\n  paragraph"\n'));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(yqCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input.yaml", new TextEncoder().encode('text: "first\n  second\n\n  paragraph"\n'));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(yqCommands());
   try {
     const result = await shell.exec("yq -o json -c '.' input.yaml");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -586,10 +588,10 @@ for (const quote of ["", "'", '"']) test(`supplementary Unicode mapping values p
 });
 
 test("supplementary Unicode in a VFS file survives shell yq invocation", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input.yaml", new TextEncoder().encode("label: 😀\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(yqCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input.yaml", new TextEncoder().encode("label: 😀\n"));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(yqCommands());
   try {
     const result = await shell.exec("yq -o json -c '.' input.yaml");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -851,14 +853,14 @@ test("sink failures escape by identity even when shaped like a query limit", asy
 });
 
 test("literal VFS order and repetitions use the configured filesystem", async () => {
-  const filesystem = createMemoryFileSystem();
-  await filesystem.mkdir("/v", { recursive: true });
-  await filesystem.writeFile("/v/a", Buffer.from("1\n"));
-  await filesystem.writeFile("/v/b", Buffer.from("2\n"));
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/v", { recursive: true });
+  await writeFuseFile(filesystem, "/v/a", Buffer.from("1\n"));
+  await writeFuseFile(filesystem, "/v/b", Buffer.from("2\n"));
   const result = await executeWith({
     args: ["-o", "json", "-c", ".", "/v/b", "-", "/v/a", "/v/b"],
     stdin: toByteSource("3\n"),
-    fs: filesystem.fuse!,
+    fs: filesystem,
   });
   assert.deepEqual({ status: result.result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "2\n3\n1\n2\n", stderr: "" });
 });

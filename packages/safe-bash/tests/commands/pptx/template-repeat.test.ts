@@ -1,10 +1,12 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { compileJsonSchema } from "toolcraft-schema";
 import * as pptx from "safe-bash-pptx-engine";
 import { createPptxCommandEngine, createPresentation } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -30,9 +32,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
@@ -90,7 +92,7 @@ for (const mediaPolicy of ["shared-media", "isolated-instance"] as const) {
     test(`repeat CLI replaces prototypes for ${label} records with ${mediaPolicy}`, async () => {
       const { shell, volume } = await fixture();
       const input = await originalDeck();
-      await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+      await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(input));
       const data = repeat(values, mediaPolicy);
       try {
         const result = await shell.exec(
@@ -110,16 +112,16 @@ for (const mediaPolicy of ["shared-media", "isolated-instance"] as const) {
                 ...Array.from({ length: 2 * values.length }, () => "replace")
               ]
         );
-        const bytes = await volume.readFile("/work/result.pptx");
+        const bytes = await readFuseFile(volume, "/work/result.pptx");
         assert.deepEqual(bytes, (await pptx.applyTemplateRepeat(input, data, context)).bytes);
         const text = await pptx.readPresentationText(bytes, {}, context);
         assert.equal(text.text, expected.join("\n"));
-        assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+        assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), input);
         const repeated = await shell.exec(
           `pptx template apply deck.pptx --data-json '${JSON.stringify(data)}' --output again.pptx --json`
         );
         assert.equal(repeated.exitCode, 0, repeated.stdout + repeated.stderr);
-        assert.deepEqual(await volume.readFile("/work/again.pptx"), bytes);
+        assert.deepEqual(await readFuseFile(volume, "/work/again.pptx"), bytes);
       } finally {
         await shell.dispose();
       }
@@ -133,8 +135,8 @@ test("repeat file input validates dry-run without publishing", async () => {
   fs.publish = publication;
   const input = await originalDeck();
   const data = JSON.stringify(repeat(["First", "Second"]));
-  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
-  await volume.writeFile("/work/records.json", Buffer.from(data));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/records.json", Buffer.from(data));
   try {
     const result = await shell.exec(
       "pptx template apply deck.pptx --data-file records.json --output result.pptx --dry-run --json"
@@ -142,16 +144,16 @@ test("repeat file input validates dry-run without publishing", async () => {
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
     assert.equal(JSON.parse(result.stdout).ok, true);
     assert.equal(publication.mock.callCount(), 0);
-    assert.equal((await volume.stat("/work/result.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
-    assert.equal(Buffer.from(await volume.readFile("/work/records.json")).toString("utf8"), data);
-    assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+    assert.equal((await statFusePath(volume, "/work/result.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/records.json")).toString("utf8"), data);
+    assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), input);
     const applied = await shell.exec(
       "pptx template apply deck.pptx --data-file records.json --output result.pptx --json"
     );
     assert.equal(applied.exitCode, 0, applied.stdout + applied.stderr);
     assert.equal(publication.mock.callCount(), 1);
     assert.deepEqual(
-      await volume.readFile("/work/result.pptx"),
+      await readFuseFile(volume, "/work/result.pptx"),
       (await pptx.applyTemplateRepeat(input, repeat(["First", "Second"]), context)).bytes
     );
   } finally {
@@ -165,8 +167,8 @@ test("repeat later invalid records preserve the source and existing destination 
   fs.publish = publication;
   const input = await originalDeck();
   const sentinel = new Uint8Array([31, 41, 59]);
-  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
-  await volume.writeFile("/work/existing.pptx", Buffer.from(sentinel));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/existing.pptx", Buffer.from(sentinel));
   const valid = repeat(["Ready", "Later"]);
   try {
     for (const [record, exitCode, code] of [
@@ -185,9 +187,9 @@ test("repeat later invalid records preserve the source and existing destination 
         assert.equal(envelope.data, null);
         assert.equal(envelope.errors[0].code, code);
         assert.equal(publication.mock.callCount(), 0);
-        assert.deepEqual(await volume.readFile("/work/deck.pptx"), input);
+        assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), input);
         assert.deepEqual(
-          await volume.readFile("/work/existing.pptx"),
+          await readFuseFile(volume, "/work/existing.pptx"),
           sentinel
         );
       }

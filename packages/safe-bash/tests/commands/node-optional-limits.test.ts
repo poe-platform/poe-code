@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Shell } from '../../src/core.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { NODE_PROFILE, nodeCommands } from '../../src/commands/node/index.js';
 import { FsError } from '../../src/contracts/errors.js';
 import { fsDescriptor } from '../../src/commands/node/host.js';
@@ -35,7 +35,7 @@ test('Node transports branded filesystem errors without inspecting accessors or 
 });
 
 for (const limits of [undefined, { outputBytes: 200 }]) test(`provider Node has independent optional budgets: ${JSON.stringify(limits)}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ ...limits === undefined ? {} : { limits }, grants: { stdoutWrite: true }, provider: {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ ...limits === undefined ? {} : { limits }, grants: { stdoutWrite: true }, provider: {
     profile: NODE_PROFILE, identity: 'optional-limits', prepare(request, services) {
       assert.equal(request.limits.steps, undefined);
       assert.equal(request.limits.oldGenerationMiB, undefined);
@@ -57,7 +57,7 @@ for (const limits of [undefined, { outputBytes: 200 }]) test(`provider Node has 
 });
 
 test('explicit provider output budget remains enforced', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ limits: { outputBytes: 1 }, grants: { stdoutWrite: true }, provider: {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ limits: { outputBytes: 1 }, grants: { stdoutWrite: true }, provider: {
     profile: NODE_PROFILE, identity: 'explicit-limit', prepare(_request, services) {
       return { async start() {
         await services.request({ sequence: 1, op: 'writeOutput', authority: 'stdout', path: null, flag: null, text: 'xx', moduleKey: null });
@@ -81,7 +81,7 @@ test('Node transfer counters preserve safe integers above signed 32-bit range', 
 test('Worker transport streams large metadata and payloads beyond former total budgets', async () => {
   const { createNodeWorkerProvider } = await import('@poe-platform/safe-bash/commands/node/host');
   const provider = createNodeWorkerProvider({ entry: new URL('./node-optional-limits-adapter.ts', import.meta.url).href, identity: 'optional-transport-fixture' });
-  const fs = new MemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs: { ...fs, async lookup(parent, name, options) {
     if (name.length > 70_000) throw new FsError('ENOENT', { path: '/' + new TextDecoder().decode(name), syscall: 'lookup' });
     return fs.lookup(parent, name, options);

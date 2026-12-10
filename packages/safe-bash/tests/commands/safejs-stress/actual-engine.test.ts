@@ -1,8 +1,10 @@
-import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
+
 import assert from "node:assert/strict";
 import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { safeJsCommands, type SafeJsCommandLimits, type SafeJsRunOptions, type SafeJsRuntime } from "../../../src/commands/safejs/index.js";
 import { Shell } from "../../../src/shell/index.js";
@@ -13,18 +15,18 @@ function quote(value: string): string { return `'${value.replaceAll("'", "'\\''"
 
 for (const mode of ["inline", "file", "stdin"] as const) {
   test(`actual engine: ${mode} source and hostile literal argv never become guest code`, { skip: localSkip }, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
     const source = 'import { args, cwd, env } from "command"; import { writeFile } from "fs"; import { readText } from "stdio"; await writeFile("observed", cwd + ":" + env.KEY + ":" + await readText()); return args;';
     const args = ["", "--help", "-p", '"); throw "injected"; //', "$(touch /escape)", "\n; cat /host", "é😀", "__proto__"];
-    await fs.writeFile("/work/source.ajs", Buffer.from(source));
+    await writeFuseFile(fs, "/work/source.ajs", Buffer.from(source));
     const argv = mode === "inline" ? ["-p", "-e", source, "--", ...args] : ["-p", mode === "stdin" ? "-" : "source.ajs", ...args];
     const stdin = mode === "stdin" ? { async *[Symbol.asyncIterator]() { for (const byte of Buffer.from(source)) yield Uint8Array.of(byte); } } : "guest é😀";
-    const result = await execute(argv, { runtime: await localRuntime() }, stdin, { fs: fs.fuse! });
+    const result = await execute(argv, { runtime: await localRuntime() }, stdin, { fs: fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(JSON.parse(result.stdout.toString()), args);
-    assert.equal(Buffer.from(await fs.readFile("/work/observed")).toString(), `/work:virtual:${mode === "stdin" ? "" : "guest é😀"}`);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["work"]);
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/observed")).toString(), `/work:virtual:${mode === "stdin" ? "" : "guest é😀"}`);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["work"]);
   });
 }
 
@@ -84,16 +86,16 @@ test("actual engine: partial UTF-8 is a catchable decoding error, not replacemen
 
 test("actual engine: pending guest VFS read receives cancellation and blocks subsequent writes", { skip: localSkip, timeout: 2000 }, async () => {
   const runtime = await localRuntime();
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const entered = deferred();
   const blocked = deferred<Uint8Array>();
   let hostSignal: AbortSignal | undefined;
-  await fs.writeFile("/work/pending", new TextEncoder().encode("blocked"));
-  fs.fuse!.read = async (_ino, _handle, _offset, _size, options) => { hostSignal = options?.signal; entered.resolve(); return blocked.promise; };
+  await writeFuseFile(fs, "/work/pending", new TextEncoder().encode("blocked"));
+  fs.read = async (_ino, _handle, _offset, _size, options) => { hostSignal = options?.signal; entered.resolve(); return blocked.promise; };
   const controller = new AbortController();
   const reason = new Error("independent VFS cancellation");
-  const task = execute(["-e", 'import { readFile, writeFile } from "fs"; await writeFile("before", "kept"); await readFile("pending", "utf8"); await writeFile("after", "wrong");'], { runtime }, "", { fs: fs.fuse!, signal: controller.signal });
+  const task = execute(["-e", 'import { readFile, writeFile } from "fs"; await writeFile("before", "kept"); await readFile("pending", "utf8"); await writeFile("after", "wrong");'], { runtime }, "", { fs: fs, signal: controller.signal });
   const rejected = assert.rejects(task, error => error === reason);
   await entered.promise;
   assert(hostSignal);
@@ -103,28 +105,28 @@ test("actual engine: pending guest VFS read receives cancellation and blocks sub
   assert.equal(hostSignal.aborted, true);
   blocked.reject(new Error("late VFS rejection"));
   await delay(10);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["pending", "before"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["pending", "before"]);
 });
 
 test("actual engine: asynchronous sink backpressure delays later virtual writes", { skip: localSkip, timeout: 2000 }, async () => {
   const entered = deferred();
   const released = deferred();
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const output: Uint8Array[] = [];
-  const task = execute(["-e", 'import { writeBytes } from "stdio"; import { writeFile } from "fs"; await writeBytes([0, 255, 128]); await writeFile("after", "written");'], { runtime: await localRuntime() }, "", { fs: fs.fuse!, stdout: { async write(bytes) { entered.resolve(); await released.promise; output.push(bytes.slice()); } } });
+  const task = execute(["-e", 'import { writeBytes } from "stdio"; import { writeFile } from "fs"; await writeBytes([0, 255, 128]); await writeFile("after", "written");'], { runtime: await localRuntime() }, "", { fs: fs, stdout: { async write(bytes) { entered.resolve(); await released.promise; output.push(bytes.slice()); } } });
   await entered.promise;
   await setImmediate();
-  await assert.rejects(fs.lstat("/work/after"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/work/after", {followFinal:false}), { code: "ENOENT" });
   released.resolve();
   assert.equal((await task).exitCode, 0);
   assert.deepEqual(Buffer.concat(output), Buffer.from([0, 255, 128]));
-  assert.equal(Buffer.from(await fs.readFile("/work/after")).toString(), "written");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/after")).toString(), "written");
 });
 
 test("actual engine: Shell early-close pipeline stops producer without hanging", { skip: localSkip, timeout: 2000 }, async () => {
   const source = 'import { write } from "stdio"; for (let index = 0; index < 1000; index++) { await write("line\\n"); }';
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(safeJsCommands({ runtime: await localRuntime() }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { pipeHighWaterMark: 1 } }).use(standardCommands()).use(safeJsCommands({ runtime: await localRuntime() }));
   const result = await shell.exec(`node -e ${quote(source)} | head -n 1`);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "line\n");

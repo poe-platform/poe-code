@@ -1,17 +1,19 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { Shell } from '../../../src/core.js';
 import { pythonCommands, inspectPythonCapabilities, type PythonExecutorStart } from '../../../src/commands/python/index.js';
 
 test('async executor performs canonical binary I/O without shared memory and preserves literal invocation', async context => {
   context.mock.method(globalThis, 'SharedArrayBuffer', function () { throw new Error('shared memory forbidden'); });
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/input', new Uint8Array([0, 255, 42]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', new Uint8Array([0, 255, 42]));
   let retired = 0;
   const starts: PythonExecutorStart[] = [];
   const phases: string[] = [];
-  const shell = new Shell({ fs: fs.fuse! }).use(pythonCommands({
+  const shell = new Shell({ fs: fs }).use(pythonCommands({
     createExecutor() { return {
       async run(start) {
         starts.push(start);
@@ -47,14 +49,14 @@ test('async capability inspection does not require the worker shared-memory tran
 });
 
 test('Shell cancellation lets the asynchronous executor release descriptors before retiring its filesystem service', async () => {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.writeFile('/input', new Uint8Array([42]));
+  const filesystem = createMemoryFuseFileSystem();
+  await writeFuseFile(filesystem, '/input', new Uint8Array([42]));
   let entered!: () => void;
   let finished!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
   const retired = new Promise<void>(resolve => { finished = resolve; });
   let released = false;
-  const shell = new Shell({fs: filesystem.fuse!}).use(pythonCommands({createExecutor: () => ({
+  const shell = new Shell({fs: filesystem}).use(pythonCommands({createExecutor: () => ({
     async run(start) {
       try {
         const handle = await start.dispatch({op:'open',args:['/input',0]});
@@ -79,7 +81,7 @@ test('async executor failures expose safe diagnostics and retire only their invo
   let attempts = 0;
   const causes: unknown[] = [];
   const secret = new Error('https://user:password@example.test/?token=secret');
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({ maxConcurrentWorkers: 1,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(pythonCommands({ maxConcurrentWorkers: 1,
     createExecutor: () => ({
       async run(start) { start.onReady(); if (attempts++ === 0) throw secret; return 0; },
       async terminate() { retired++; },
@@ -98,7 +100,7 @@ test('async executor failures expose safe diagnostics and retire only their invo
 
 test('async executor cannot swallow a host readiness observer failure and report success', async () => {
   let retired = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(pythonCommands({
     createExecutor: () => ({
       async run(start) { try { start.onReady(); } catch {} return 0; },
       async terminate() { retired++; },
@@ -114,7 +116,7 @@ test('async executor cannot swallow a host readiness observer failure and report
 test('async package transport failures keep the safe package diagnostic without leaking host errors', async () => {
   const failure = new Error('private package TLS credentials');
   const diagnostics: string[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(pythonCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(pythonCommands({
     createExecutor: () => ({
       async run(start) {
         start.onReady();

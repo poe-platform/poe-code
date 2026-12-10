@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { textCommands } from "../../src/commands/text.js";
@@ -33,7 +35,7 @@ for (const [env, unicode] of [
         assert.equal(result.stderr, "");
         assert.deepEqual(result.stdoutBytes, expected);
       }
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env }).use(standardCommands());
+      const shell = new Shell({ fs: fs, cwd: "/work", env }).use(standardCommands());
       context.after(() => shell.dispose());
       for (const source of [`uniq ${option} in`, `cat in | uniq ${option}`, `uniq ${option} < in`, `uniq ${option} <<< "$input"`]) {
         const result = await shell.exec(`input=$(cat in); for ((i=0;i<2;i++)); do result=$(${source}); done; printf '%s\\n' "$result"`);
@@ -41,7 +43,7 @@ for (const [env, unicode] of [
         assert.equal(result.stderr, "", source);
         assert.deepEqual(Buffer.from(result.stdout), expected, source);
       }
-      assert.deepEqual(Buffer.from(await fs.readFile("/work/in")), input);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/in")), input);
     });
   }
 }
@@ -62,9 +64,9 @@ for (const [name, hex, locale, zero, expected] of [
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
       assert.deepEqual(result.stdoutBytes, Buffer.from(expected, "hex"));
-      assert.deepEqual(Buffer.from(await fs.readFile("/work/in")), input);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/in")), input);
       for (const [path, content] of [["out", "KEEP"], ["-", "DASH"], ["+1", "named\n"]] as const) {
-        assert.equal(Buffer.from(await fs.readFile(`/work/${path}`)).toString(), content);
+        assert.equal(Buffer.from(await readFuseFile(fs, `/work/${path}`)).toString(), content);
       }
     }
   });
@@ -129,7 +131,7 @@ for (const [name, env, unicode] of [
         assert.equal(result.stderr, "");
         assert.deepEqual(result.stdoutBytes, Buffer.from(expected), `${option} ${source}`);
       }
-      const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env }).use({ name: "text", setup({ commands }) {
+      const shell = new Shell({ fs: fs, cwd: "/work", env }).use({ name: "text", setup({ commands }) {
         for (const command of textCommands()) commands.register(command);
       } });
       try {

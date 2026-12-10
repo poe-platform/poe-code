@@ -1,8 +1,10 @@
+import { mkdirFusePath, setattrFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWhichCommand, createWhichCommands, whichCommands } from "../../../src/commands/which/index.js";
 import { CommandRegistry, FsError, type ErrnoCode, type PluginHost } from "../../../src/contracts/index.js";
-import { ReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { controlled, run, seed } from "./helpers.js";
 
@@ -25,7 +27,7 @@ test("internal factories and real registry collision/replacement snapshot", asyn
 
 test("first hits, all hits, duplicate operands, misses and quiet bundles", async () => {
   const memory = await seed();
-  const fs = memory.fuse!;
+  const fs = memory;
   for (const [args, expected, status] of [
     [["p"], "/a/p\n", 0],
     [["-aa", "-a", "p", "p"], "/a/p\n/b/p\n/a/p\n/b/p\n", 0],
@@ -43,7 +45,7 @@ test("first hits, all hits, duplicate operands, misses and quiet bundles", async
 
 test("literal stop-at-operand grammar, dash and terminator", async () => {
   const memory = await seed();
-  const fs = memory.fuse!;
+  const fs = memory;
   for (const args of [["p", "-a", "--"], ["--", "p", "-a", "--"]]) {
     const result = await run(args, {}, { fs, env: { PATH: "" } });
     assert.equal(result.stdout, "./p\n./-a\n./--\n");
@@ -95,11 +97,11 @@ test("slash operands are considered once and directory suffixes never stat", asy
 
 test("actual memory symlinks follow; dangling/loop/nonregular entries miss", async () => {
   const memory = await seed();
-  const fs = memory.fuse!;
-  await memory.symlink("/a/p", "/a/link");
-  await memory.symlink("/missing", "/a/dangling");
-  await memory.symlink("/a/loop", "/a/loop");
-  await memory.mkdir("/a/directory");
+  const fs = memory;
+  await symlinkFusePath(memory, "/a/p", "/a/link");
+  await symlinkFusePath(memory, "/missing", "/a/dangling");
+  await symlinkFusePath(memory, "/a/loop", "/a/loop");
+  await mkdirFusePath(memory, "/a/directory");
   const result = await run(["link", "dangling", "loop", "directory"], {}, { fs });
   assert.equal(result.stdout, "/a/link\n");
   assert.equal(result.stderr, "");
@@ -108,10 +110,10 @@ test("actual memory symlinks follow; dangling/loop/nonregular entries miss", asy
 
 test("real readonly memory permits X_OK; effective access overrides mode bits", async () => {
   const memory = await seed();
-  const fs = new ReadOnlyFileSystem(memory).fuse!;
+  const fs = createReadOnlyFuseFileSystem(memory);
   assert.equal((await run(["p"], {}, { fs })).stdout, "/a/p\n");
-  await memory.chmod("/a/p", 0o001);
-  await memory.chmod("/b/p", 0o001);
+  await setattrFusePath(memory, "/a/p", {mode:0o001});
+  await setattrFusePath(memory, "/b/p", {mode:0o001});
   assert.equal((await run(["p"], {}, { fs })).exitCode, 1);
   const provider = await controlled();
   const lookup = provider.fs.lookup;
@@ -212,8 +214,8 @@ test("all remaining typed codes use fixed descriptions; raw/code-shaped failures
 });
 
 test("actual Shell plugin uses exported invocation PATH, readonly filesystem and byte pipeline", async () => {
-  const fs = new ReadOnlyFileSystem(await seed());
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/v", env: { PATH: "/a:/b" } }).use(whichCommands());
+  const fs = createReadOnlyFuseFileSystem(await seed());
+  const shell = new Shell({ fs: fs, cwd: "/v", env: { PATH: "/a:/b" } }).use(whichCommands());
   const seen: Uint8Array[] = [];
   shell.commands.register({ name: "capture", async execute(context) {
     for await (const bytes of context.stdin) seen.push(new Uint8Array(bytes));

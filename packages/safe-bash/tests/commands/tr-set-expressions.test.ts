@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { chunks, run } from "./helpers.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
@@ -71,7 +71,7 @@ for (const [args, input, expected, status] of [
 ] as const) {
   for (const mode of ["substitution", "loop", "arithmetic-loop"] as const) {
     test(`tr optimized ${mode}: ${args}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
       try {
         const pipeline = `printf '%s' '${input}' | tr ${args}`;
         const direct = await shell.exec(pipeline);

@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { wrapped } from "../archive/helpers.js";
 import { createNodeHttpTransport } from "../../../src/commands/network/node.js";
 import assert from "node:assert/strict";
@@ -10,7 +12,7 @@ import { toByteSource } from "../../../src/contracts/index.js";
 import type { HttpTransport } from "../../../src/commands/network/index.js";
 import { createFetchTransport, networkCommands } from "../../../src/commands/network/index.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { run, server, type TestServer } from "./helpers.js";
 
@@ -24,9 +26,9 @@ test("curl multipart transfer encoders preserve native headers and wire bytes", 
       : encoder === "quoted-printable"
         ? Buffer.from("A".repeat(75) + "=\r\nAAAAA =09\r\n=00=FF=3D=0Aend=20") : input;
     for (const option of ["--form", "-F"]) {
-      const fs = new MemoryFileSystem();
-      await fs.mkdir("/work");
-      await fs.writeFile("/work/input", input);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work");
+      await writeFuseFile(fs, "/work/input", input);
       let body = Buffer.alloc(0);
       const actual = await run([option, `field=@input;encoder=${encoder}`, "http://127.0.0.1/"], { fs,
         options: { transport: async request => {
@@ -37,7 +39,7 @@ test("curl multipart transfer encoders preserve native headers and wire bytes", 
       const split = body.indexOf("\r\n\r\n");
       assert.ok(body.subarray(0, split).toString().includes(`Content-Transfer-Encoding: ${encoder}`));
       assert.deepEqual(body.subarray(split + 4, body.lastIndexOf("\r\n--")), expected);
-      assert.deepEqual(Buffer.from(await fs.readFile("/work/input")), input);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/input")), input);
     }
   }
 });
@@ -76,15 +78,15 @@ after(async () => { await (await acquisition)?.close(); });
 
 test("curl loads LF, CRLF, comment and empty header files through every header spelling", async () => {
   for (const content of ["X-Test: gamma delta\nX-Other: eta\n", "# comment\r\n\r\nX-Test: gamma delta\r\nX-Other: eta\r\n", ""]) {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/changed headers", Buffer.from(content));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/changed headers", Buffer.from(content));
     for (const flags of [["-H", "@changed headers"], ["-H@changed headers"], ["--header", "@changed headers"], ["--header=@changed headers"]]) {
       const actual = await run([...flags, `${host.origin}/echo`], { fs });
       assert.equal(actual.exitCode, 0, actual.stderr.toString());
       assert.equal(host.requests.at(-1)!.headers["x-test"], content ? "gamma delta" : undefined);
       assert.equal(host.requests.at(-1)!.headers["x-other"], content ? "eta" : undefined);
-      assert.equal(Buffer.from(await fs.readFile("/work/changed headers")).toString(), content);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/work/changed headers")).toString(), content);
     }
   }
 });
@@ -107,32 +109,32 @@ test("Shell curl header stdin matches native curl and writes named VFS responses
     const child = execFile("/usr/bin/curl", args, { encoding: "buffer" }, (error, stdout) => error ? reject(error) : resolve(stdout));
     child.stdin!.end(content);
   });
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/headers", Buffer.from(content));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands()).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === host.origin }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/headers", Buffer.from(content));
+  const shell = new Shell({ fs: fs }).use(agentCommands()).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === host.origin }));
   try {
     for (const command of [`curl -sS --header @/headers ${host.origin}/echo -o /response`, `curl -sS -H@- ${host.origin}/echo -o /response < /headers`, `cat /headers | curl -sS -H@- ${host.origin}/echo -o /response`]) {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(Buffer.from(await fs.readFile("/response")), native, command);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/response")), native, command);
     }
   } finally { await shell.dispose(); }
 });
 
 test("curl config and variable expansion load header operands in place", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/headers", Buffer.from("X-Test: file\n"));
-  await fs.writeFile("/config", Buffer.from('header = "@/headers"\n'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/headers", Buffer.from("X-Test: file\n"));
+  await writeFuseFile(fs, "/config", Buffer.from('header = "@/headers"\n'));
   const actual = await run(["-H", "X-Test: before", "-K/config", "--variable", "path=/headers", "--expand-header", "@{{path}}", "-H", "X-Test: after", `${host.origin}/echo`], { fs });
   assert.equal(actual.exitCode, 0, actual.stderr.toString());
   assert.equal(host.requests.at(-1)!.headers["x-test"], "before, file, file, after");
 });
 
 test("curl cancels pending virtual header reads", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   const reason = new Error("owned header cancellation");
-  await fs.writeFile("/headers", new Uint8Array());
+  await writeFuseFile(fs, "/headers", new Uint8Array());
   const view = wrapped(fs, { async read() { controller.abort(reason); throw reason; } });
   await assert.rejects(run(["-H@/headers", `${host.origin}/echo`], { fs: view, signal: controller.signal }), error => error === reason);
 });
@@ -157,8 +159,8 @@ test("curl negated flags restore GET, body and redirect behavior", async () => {
 });
 
 test("curl url-query encodes values and VFS bytes without making a POST", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/query", Buffer.from("a &b\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/query", Buffer.from("a &b\n"));
   const result = await run(["-sS", "--url-query", "name=a &b", "--url-query", "file@/query", "--url-query", "+raw=a%2Fb", `${host.origin}/echo?existing=1`], { fs });
   assert.equal(result.exitCode, 0, result.stderr.toString());
   assert.equal(host.requests.at(-1)!.method, "GET");
@@ -167,8 +169,8 @@ test("curl url-query encodes values and VFS bytes without making a POST", async 
 });
 
 test("curl explicit config and variables expand in argument order through the VFS", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/config", Buffer.from('# owned virtual config\nuser-agent = "SYNTHETIC"\nvariable = "audit=first"\nexpand-data = "{{audit}}"\n'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/config", Buffer.from('# owned virtual config\nuser-agent = "SYNTHETIC"\nvariable = "audit=first"\nexpand-data = "{{audit}}"\n'));
   const result = await run(["-sS", "-K/config", "--variable", "audit=second", "--expand-data", "{{audit}}", `${host.origin}/echo`], { fs });
   assert.equal(result.exitCode, 0, result.stderr.toString());
   assert.equal(host.requests.at(-1)!.body.toString(), "first&second");
@@ -212,18 +214,18 @@ test("curl variable transformations agree with native curl", async () => {
 });
 
 test("curl variable files preserve binary bytes for base64 expansion", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/variable", Buffer.from([0, 255, 128, 65]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/variable", Buffer.from([0, 255, 128, 65]));
   const actual = await run(["--variable", "audit@/variable", "--expand-data", "{{audit:b64}}", `${host.origin}/echo`], { fs });
   assert.equal(actual.exitCode, 0, actual.stderr.toString());
   assert.equal(host.requests.at(-1)!.body.toString(), "AP+AQQ==");
 });
 
 test("curl nested config preserves ordering and consumes option-like data literally", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/outer", Buffer.from('config inner\nheader = "X-Test: outer"\n'));
-  await fs.writeFile("/work/inner", Buffer.from('header: "X-Test: inner"\ndata = "--config"\n'));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/outer", Buffer.from('config inner\nheader = "X-Test: outer"\n'));
+  await writeFuseFile(fs, "/work/inner", Buffer.from('header: "X-Test: inner"\ndata = "--config"\n'));
   const actual = await run(["-sSK", "outer", `${host.origin}/echo`], { fs });
   assert.equal(actual.exitCode, 0, actual.stderr.toString());
   assert.equal(host.requests.at(-1)!.body.toString(), "--config");
@@ -231,7 +233,7 @@ test("curl nested config preserves ordering and consumes option-like data litera
 });
 
 test("curl reads explicit stdin config and imports only requested shell environment variables", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { AUDIT: "SYNTHETIC" } }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: () => true }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { AUDIT: "SYNTHETIC" } }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: () => true }));
   try {
     const actual = await shell.exec(`curl -sS --variable %AUDIT --expand-data '{{AUDIT}}' ${host.origin}/echo`);
     assert.equal(actual.exitCode, 0, actual.stderr);
@@ -243,9 +245,9 @@ test("curl reads explicit stdin config and imports only requested shell environm
 });
 
 test("curl bounds recursive config, expansion and virtual input before network dispatch", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/loop", Buffer.from("config /loop\n"));
-  await fs.writeFile("/large", Buffer.alloc(1024, 65));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/loop", Buffer.from("config /loop\n"));
+  await writeFuseFile(fs, "/large", Buffer.alloc(1024, 65));
   for (const args of [
     ["--config", "/loop"], ["--config", "/large"], ["--variable", "x@/large"],
     ["--variable", "x=abcdefghij", "--expand-data", "{{x}}{{x}}{{x}}{{x}}{{x}}{{x}}{{x}}{{x}}{{x}}{{x}}{{x}}{{x}}{{x}}{{x}}"],
@@ -275,10 +277,10 @@ for (const status of [301, 302, 303, 307, 308]) {
     ["explicit JSON type", "--data-binary @/input -H 'Content-Type: application/json'", "application/json", "*/*"],
   ] as const) {
     test(`Shell curl ${status} redirect preserves ${name}`, async () => {
-      const fs = new MemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = Buffer.from('{"x":true}\n');
-      await fs.writeFile("/input", input);
-      const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport: createNodeHttpTransport(),
+      await writeFuseFile(fs, "/input", input);
+      const shell = new Shell({ fs: fs }).use(networkCommands({ transport: createNodeHttpTransport(),
         authorize: request => new URL(request.url).origin === host.origin,
       }));
       try {
@@ -300,7 +302,7 @@ for (const status of [301, 302, 303, 307, 308]) {
   }
   for (const method of [undefined, "POST", "PUT", "PATCH"]) {
     test(`Shell curl ${status} redirect handles POST data with ${method ?? "implicit POST"}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands({ transport: createNodeHttpTransport(),
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(networkCommands({ transport: createNodeHttpTransport(),
         authorize: request => new URL(request.url).origin === host.origin,
       }));
       try {
@@ -318,9 +320,9 @@ for (const status of [301, 302, 303, 307, 308]) {
     });
   }
   test(`Shell curl ${status} redirect handles genuine PUT upload`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from("x"));
-    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport: createNodeHttpTransport(),
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from("x"));
+    const shell = new Shell({ fs: fs }).use(networkCommands({ transport: createNodeHttpTransport(),
       authorize: request => new URL(request.url).origin === host.origin,
     }));
     try {
@@ -335,7 +337,7 @@ for (const status of [301, 302, 303, 307, 308]) {
 }
 
 test("Shell curl GET query retains JSON semantic headers without a request body", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands({ transport: createNodeHttpTransport(),
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(networkCommands({ transport: createNodeHttpTransport(),
     authorize: request => new URL(request.url).origin === host.origin,
   }));
   try {
@@ -351,10 +353,10 @@ test("Shell curl GET query retains JSON semantic headers without a request body"
 
 for (const method of ["DELETE", "GET", "OPTIONS", "POST"]) {
   test(`Shell curl frames ${method} request bodies and redirect replays`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const binary = Buffer.from([0, 255, 120, 121]);
-    await fs.writeFile("/input", binary);
-    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === host.origin }));
+    await writeFuseFile(fs, "/input", binary);
+    const shell = new Shell({ fs: fs }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === host.origin }));
     try {
       for (const [option, expected] of [
         ["--data x", Buffer.from("x")],
@@ -384,10 +386,10 @@ for (const method of ["DELETE", "GET", "OPTIONS", "POST"]) {
 }
 
 test("Shell curl matches curl 8.5/8.10 empty-file URL encoding for POST and GET", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/empty", new Uint8Array());
-  await fs.writeFile("/input", Buffer.from("hello world"));
-  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === host.origin }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/empty", new Uint8Array());
+  await writeFuseFile(fs, "/input", Buffer.from("hello world"));
+  const shell = new Shell({ fs: fs }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === host.origin }));
   try {
     for (const get of [false, true]) {
       for (const [argument, expected] of [
@@ -407,10 +409,10 @@ test("Shell curl matches curl 8.5/8.10 empty-file URL encoding for POST and GET"
 });
 
 test("Shell curl joins data using curl 8.10.1 accumulated-byte semantics", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/empty", new Uint8Array());
-  await fs.writeFile("/stripped", Buffer.from([0, 10, 13]));
-  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === host.origin }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/empty", new Uint8Array());
+  await writeFuseFile(fs, "/stripped", Buffer.from([0, 10, 13]));
+  const shell = new Shell({ fs: fs }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === host.origin }));
   try {
     for (const [data, expected] of [
       ["--data '' --data SYNTHETIC", "SYNTHETIC"],
@@ -448,8 +450,8 @@ test("Shell curl sends byte ranges and streams partial responses", async () => {
     return true;
   });
   try {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === partial.origin }));
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === partial.origin }));
     for (const [option, expected] of [
       ["--range 0-2", "hel"], ["-r 0-2", "hel"], ["-r0-2", "hel"],
       ["--range 3-", "lo\n"], ["--range -2", "o\n"], ["--range=0-2", "hel"],
@@ -462,7 +464,7 @@ test("Shell curl sends byte ranges and streams partial responses", async () => {
     const output = await shell.exec(`curl --range 0-2 -o /partial ${partial.origin}/hello`);
     assert.equal(output.exitCode, 0, output.stderr);
     assert.equal(output.stdout, "");
-    assert.deepEqual(Buffer.from(await fs.readFile("/partial")), Buffer.from("hel"));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/partial")), Buffer.from("hel"));
     const suppressed = await shell.exec(`curl --range 0-2 -H 'Range:' ${partial.origin}/hello`);
     assert.equal(suppressed.exitCode, 0, suppressed.stderr);
     assert.equal(suppressed.stdout, "hello\n");
@@ -473,7 +475,7 @@ test("Shell curl sends byte ranges and streams partial responses", async () => {
 test("Shell curl accepts separate and equals connection timeouts", async () => {
   const hello = await server((_request, response) => { response.end("hello\n"); return true; });
   try {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: () => true }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(networkCommands({ transport: createNodeHttpTransport(), authorize: () => true }));
     for (const option of ["--connect-timeout 1", "--connect-timeout=0.5", "--connect-timeout 0"]) {
       const result = await shell.exec(`curl ${option} ${hello.origin}/hello`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -568,7 +570,7 @@ test("compressed responses decode while raw responses retain encoded bytes", asy
     assert.deepEqual(requests, ["gzip, deflate", "gzip, deflate", undefined, "gzip, deflate"]);
     const output = await run(["--compressed", "-o", "decoded", compressed.origin + "/gzip"]);
     assert.equal(output.exitCode, 0, output.stderr.toString());
-    assert.deepEqual(Buffer.from(await output.fs.readFile("/work/decoded")), plain);
+    assert.deepEqual(Buffer.from(await readFuseFile(output.fs, "/work/decoded")), plain);
   } finally { await compressed.close(); }
 });
 
@@ -684,13 +686,13 @@ test("curl automatic Referer validates raw operands and each hop header budget",
 });
 
 test("curl automatic Referer works through Shell and VFS response files", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  const shell = new Shell({ fs: fs, cwd: "/work" });
   shell.use(networkCommands({ transport: createNodeHttpTransport(), authorize: request => new URL(request.url).origin === host.origin }));
   const start = host.requests.length;
   const result = await shell.exec(`curl -s -L -e';auto' '${host.origin}/redirect/307' > 'changed output'`);
   assert.equal(result.exitCode, 0);
   assert.deepEqual(host.requests.slice(start).map(request => request.headers.referer), [undefined, `${host.origin}/redirect/307`]);
-  assert.ok((await fs.readFile("/work/changed output")).length > 0);
+  assert.ok((await readFuseFile(fs, "/work/changed output")).length > 0);
 });

@@ -1,8 +1,10 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createSsconvertCommand, ssconvertCommands } from "../../src/commands/ssconvert/index.js";
 import type { Codec } from "safe-bash-command-ssconvert";
 
@@ -11,7 +13,7 @@ const codec: Codec = { id: "original", description: "Original resource fixture",
   async read(bytes) { assert.deepEqual([...bytes], [1, 2]); return { sheets: [{ id: "s", name: "S", cells: [] }] }; },
   async write() { return new Uint8Array([3, 4]); } };
 test("ssconvert bounds empty input chunks before import and namespace acquisition", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let retired = false, imports = 0;
   const errors: string[] = [];
   const result = await createSsconvertCommand({ codecs: [{ ...codec,
@@ -27,7 +29,7 @@ test("ssconvert bounds empty input chunks before import and namespace acquisitio
     } } },
     limits: { inputBytes: 100, outputBytes: 100, cells: 10, sheets: 2, operations: 10, workbookWork: 4 },
     environment: { env: {}, locale: "C", timezone: "UTC" } }).execute({
-    command: "ssconvert", args: ["fixture://input", "/output.fixture"], fs: fs.fuse!, cwd: "/", env: {},
+    command: "ssconvert", args: ["fixture://input", "/output.fixture"], fs: fs, cwd: "/", env: {},
     signal: new AbortController().signal, stdinIsDefault: false,
     stdin: (async function* () {})(),
     stdout: { async write() { throw new Error("output before input admission"); } },
@@ -36,13 +38,13 @@ test("ssconvert bounds empty input chunks before import and namespace acquisitio
   assert.equal(result.exitCode, 1);
   assert.deepEqual(errors, ["ssconvert input chunks limit exceeded\n"]);
   assert.equal(retired, true); assert.equal(imports, 0);
-  assert.deepEqual(await fs.readdir("/"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
 });
 
 test("ssconvert consumes native reads and preserves reused chunks and parent state", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.fixture", new Uint8Array([1, 2]));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.fixture", new Uint8Array([1, 2]));
+  const core = fs;
   const input = await core.lookup(core.root, new TextEncoder().encode("input.fixture"));
   const read = core.read.bind(core);
   const events: string[] = [], chunk = new Uint8Array(1);
@@ -74,9 +76,9 @@ test("ssconvert consumes native reads and preserves reused chunks and parent sta
 });
 
 test("ssconvert input refusal releases native input before import or publication", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.fixture", new Uint8Array([1, 2]));
-  const core = fs.fuse!, release = core.release.bind(core);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.fixture", new Uint8Array([1, 2]));
+  const core = fs, release = core.release.bind(core);
   let returned = 0, imports = 0, writes = 0;
   core.release = async (...args) => { returned++; await release(...args); };
   core.publish = async () => { writes++; throw new Error("publication before input admission"); };
@@ -89,14 +91,14 @@ test("ssconvert input refusal releases native input before import or publication
     assert.equal(result.exitCode, 1);
     assert.equal(result.stderr, "ssconvert input bytes limit exceeded\n");
     assert.equal(returned, 1); assert.equal(imports, 0); assert.equal(writes, 0);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.fixture"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input.fixture"]);
   } finally { await shell.dispose(); }
 });
 
 test("ssconvert root abort drains cooperative native read cleanup", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.fixture", new Uint8Array([1, 2]));
-  const core = fs.fuse!, release = core.release.bind(core);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.fixture", new Uint8Array([1, 2]));
+  const core = fs, release = core.release.bind(core);
   const abort = new AbortController();
   let start!: () => void;
   const started = new Promise<void>(resolve => { start = resolve; });
@@ -120,7 +122,7 @@ test("ssconvert root abort drains cooperative native read cleanup", async () => 
     abort.abort(reason);
     await assert.rejects(running, error => error === reason);
     assert.deepEqual(events, ["read-abort", "release", "settled"]);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input.fixture"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input.fixture"]);
   } finally { await shell.dispose(); }
 });
 
@@ -137,7 +139,7 @@ test("ssconvert refuses argument copies before materializing owned argv bytes", 
   const result = await createSsconvertCommand({ codecs: [codec],
     limits: { argumentBytes: 5, inputBytes: 100, outputBytes: 100, cells: 10, sheets: 2, operations: 10 },
     environment: { env: {}, locale: "C", timezone: "UTC" } }).execute({ command: "ssconvert", args: args.args,
-      argumentValues: args, fs: new MemoryFileSystem().fuse!, cwd: "/", env: {}, signal: new AbortController().signal,
+      argumentValues: args, fs: createMemoryFuseFileSystem(), cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() { throw new Error("terminal output forbidden"); } },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } } });
   assert.equal(result.exitCode, 1);
@@ -145,7 +147,7 @@ test("ssconvert refuses argument copies before materializing owned argv bytes", 
 });
 
 test("ssconvert streaming read failures retain native I/O diagnostics", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(ssconvertCommands({ codecs: [codec],
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(ssconvertCommands({ codecs: [codec],
     limits: { inputBytes: 100, outputBytes: 100, cells: 10, sheets: 2, operations: 10 },
     environment: { env: {}, locale: "C", timezone: "UTC" } }));
   try {

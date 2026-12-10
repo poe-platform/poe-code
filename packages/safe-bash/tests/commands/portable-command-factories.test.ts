@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync } from "node:zlib";
@@ -11,7 +13,7 @@ import { ssconvertCommands } from "../../src/commands/ssconvert/index.js";
 import * as core from "../../src/core.js";
 import * as publicApi from "../../src/index.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 test("workspace and shell factories support omitted options", () => {
   assert.ok(csvkit.createCsvkitCommands().some(command => command.name === "csvcut"));
@@ -27,12 +29,12 @@ test("workspace and shell factories support omitted options", () => {
 
 for (const [csv, sheet] of [[csvkit.csvkitCommands, ssconvert.ssconvertCommands], [csvkitCommands, ssconvertCommands]] as const) {
   test("portable bindings execute CSV, spreadsheet and XML commands in the VFS", async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const signal = new AbortController().signal;
-    await fs.writeFile("/input.csv", new TextEncoder().encode("name,value\nAda,2\n"), { signal });
-    await fs.writeFile("/input.csv.gz", gzipSync("name,value\nAda,2\n"), { signal });
-    await fs.writeFile("/input.xml", new TextEncoder().encode("<root><item/></root>"), { signal });
-    const shell = new Shell({ fs: fs.fuse! }).use(csv()).use(sheet()).use({ name: "xml", setup(host) { host.commands.register(createXmllintCommand()); } });
+    await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("name,value\nAda,2\n"), { signal });
+    await writeFuseFile(fs, "/input.csv.gz", gzipSync("name,value\nAda,2\n"), { signal });
+    await writeFuseFile(fs, "/input.xml", new TextEncoder().encode("<root><item/></root>"), { signal });
+    const shell = new Shell({ fs: fs }).use(csv()).use(sheet()).use({ name: "xml", setup(host) { host.commands.register(createXmllintCommand()); } });
     try {
       const cut = await shell.exec("csvcut -c name /input.csv");
       assert.equal(cut.exitCode, 0, cut.stderr); assert.equal(cut.stdout, "name\nAda\n");
@@ -60,7 +62,7 @@ for (const [entry, api] of [["core", core], ["index", publicApi]] as const) {
   test(`${entry} exposes portable command factories with zero-argument defaults`, async () => {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
     Reflect.deleteProperty(globalThis, "Buffer");
-    const shell = new api.Shell({ fs: (new api.MemoryFileSystem()).fuse! });
+    const shell = new api.Shell({ fs: (api.createMemoryFuseFileSystem()) });
     try {
       const htmlOptions: core.HtmlqCommandsOptions & publicApi.HtmlqCommandsOptions = {};
       for (const [factory, name] of [

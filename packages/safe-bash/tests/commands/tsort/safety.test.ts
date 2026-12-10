@@ -1,7 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { FsError, toByteSource, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { createTsortCommand, createTsortCommands, tsortCommands, type TsortCommandsOptions, type TsortLimits } from "../../../src/commands/tsort/index.js";
@@ -9,7 +11,7 @@ import { createTsortCommand, createTsortCommands, tsortCommands, type TsortComma
 async function run(args: string[] = [], input = "a b", options: TsortCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: number[] = [], stderr: number[] = [];
   const result = await createTsortCommand(options).execute({
-    command: "tsort", args, cwd: "/", env: { LC_ALL: "C" }, fs: new MemoryFileSystem().fuse!,
+    command: "tsort", args, cwd: "/", env: { LC_ALL: "C" }, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(value) { stdout.push(...value); } }, stderr: { async write(value) { stderr.push(...value); } }, ...overrides,
   });
@@ -24,7 +26,7 @@ function deferred() {
 
 test("factories expose one command and preserve explicit replacement", async () => {
   assert.deepEqual(createTsortCommands().map(command => command.name), ["tsort"]);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(tsortCommands());
   try {
     await shell.exec(":");
     assert.throws(() => tsortCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -94,7 +96,7 @@ test("cycle diagnostics stop at the cumulative stderr bound", async () => {
 });
 
 test("actual Shell stdout budget charges node bytes exactly once", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(tsortCommands());
   try {
     const result = await shell.exec("tsort", { stdin: "a b", limits: { maxOutputBytes: 4 } });
     assert.equal(result.exitCode, 0);
@@ -103,7 +105,7 @@ test("actual Shell stdout budget charges node bytes exactly once", async () => {
 });
 
 test("virtual null input reaches EOF without reading stdin", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(tsortCommands());
   try {
     const result = await shell.exec("tsort /dev/null", { stdin: { [Symbol.asyncIterator]() { return {
       async next() { assert.fail("stdin read for explicit null input"); },
@@ -113,16 +115,16 @@ test("virtual null input reaches EOF without reading stdin", async () => {
 });
 
 test("provider character streams still enforce input bounds and return cleanup", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/device", Buffer.from(""));
-  const native = fs.fuse!, lookup = native.lookup, release = native.release;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/device", Buffer.from(""));
+  const native = fs, lookup = native.lookup, release = native.release;
   native.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, type: "character" } }; };
   const open = native.open;
   native.open = (ino, options) => { const controls = { ...options }; delete controls.special; return open(ino, controls); };
   let returned = 0, reads = 0;
   native.read = async (_ino, _handle, _offset, maximum) => { reads++; return Buffer.from("a a ").subarray(0, maximum); };
   native.release = async (...args) => { returned++; await release(...args); };
-  const result = await run(["device"], "", { limits: { maxInputBytes: 4 } }, { fs: fs.fuse! });
+  const result = await run(["device"], "", { limits: { maxInputBytes: 4 } }, { fs: fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.equal(result.stderr, "tsort: input bytes limit exceeded\n");
@@ -130,20 +132,20 @@ test("provider character streams still enforce input bounds and return cleanup",
 });
 
 test("native input preserves bytes and bounds each read", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("b a"));
-  const read = fs.fuse!.read;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("b a"));
+  const read = fs.read;
   const maxima: number[] = [];
-  fs.fuse!.read = async (ino, handle, offset, maximum, options) => { maxima.push(maximum); return read(ino, handle, offset, maximum, options); };
-  assert.equal((await run(["input"], "", { limits: { maxInputBytes: 8 } }, { fs: fs.fuse! })).stdout, "b\na\n");
+  fs.read = async (ino, handle, offset, maximum, options) => { maxima.push(maximum); return read(ino, handle, offset, maximum, options); };
+  assert.equal((await run(["input"], "", { limits: { maxInputBytes: 8 } }, { fs: fs })).stdout, "b\na\n");
   assert.equal(maxima.length, 2);
   assert.ok(maxima.every(maximum => maximum > 0 && maximum <= 16384));
 });
 
 test("native input chunks and parsed tokens share retained memory", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a".repeat(512)));
-  const result = await run(["input"], "", { limits: { maxBufferedBytes: 1100, maxInputBytes: 512 } }, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a".repeat(512)));
+  const result = await run(["input"], "", { limits: { maxBufferedBytes: 1100, maxInputBytes: 512 } }, { fs: fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
   assert.ok(result.stderr.includes("buffered bytes limit exceeded"));
@@ -222,16 +224,16 @@ test("input fragments are copied before producer reuse and finalization", async 
 });
 
 test("BOM filenames remain distinct from unprefixed filenames", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/\ufeffinput", Buffer.from("b a"));
-  await fs.writeFile("/input", Buffer.from("x y"));
-  assert.equal((await run(["\ufeffinput"], "", {}, { fs: fs.fuse! })).stdout, "b\na\n");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/\ufeffinput", Buffer.from("b a"));
+  await writeFuseFile(fs, "/input", Buffer.from("x y"));
+  assert.equal((await run(["\ufeffinput"], "", {}, { fs: fs })).stdout, "b\na\n");
 });
 
 test("invalid raw UTF8 argv cannot hit the replacement filename", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/�", Buffer.from("wrong wrong"));
-  const shell = new Shell({ fs: fs.fuse! }).use(tsortCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/�", Buffer.from("wrong wrong"));
+  const shell = new Shell({ fs: fs }).use(tsortCommands());
   try {
     const result = await shell.exec("tsort $'\\xff'");
     assert.equal(result.exitCode, 1);
@@ -245,10 +247,10 @@ test("malformed JavaScript argv and NUL argv are rejected", async () => {
 });
 
 test("argument memory accounts UTF8 byte length before filesystem admission", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let calls = 0;
-  fs.fuse!.lookup = async () => { calls++; throw new FsError("ENOENT"); };
-  const result = await run(["é"], "", { limits: { maxBufferedBytes: 40 } }, { fs: fs.fuse! });
+  fs.lookup = async () => { calls++; throw new FsError("ENOENT"); };
+  const result = await run(["é"], "", { limits: { maxBufferedBytes: 40 } }, { fs: fs });
   assert.equal(result.exitCode, 1);
   assert.equal(calls, 0);
   assert.ok(result.stderr.includes("buffered bytes limit exceeded"));
@@ -285,15 +287,15 @@ test("odd input and failing return preserve both errors", async () => {
 
 for (const reason of [false, 0, "", null]) {
   test(`native acquisition cancellation releases admitted handle: ${JSON.stringify(reason)}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input", Buffer.from("a b"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input", Buffer.from("a b"));
     const caller = new AbortController();
     let returned = 0, pulled = 0;
-    const native = fs.fuse!, open = native.open, release = native.release;
+    const native = fs, open = native.open, release = native.release;
     native.open = async (...args) => { const handle = await open(...args); caller.abort(reason); return handle; };
     native.read = async () => { pulled++; return new Uint8Array(); };
     native.release = async (...args) => { returned++; await release(...args); };
-    await assert.rejects(run(["input"], "", {}, { fs: fs.fuse!, signal: caller.signal }), error => Object.is(error, reason));
+    await assert.rejects(run(["input"], "", {}, { fs: fs, signal: caller.signal }), error => Object.is(error, reason));
     assert.deepEqual({ returned, pulled }, { returned: 1, pulled: 0 });
   });
 
@@ -321,7 +323,7 @@ for (const reason of [false, 0, "", null]) {
   test(`actual Shell owned stdout drains before caller ${JSON.stringify(reason)}`, async () => {
     const entered = deferred(), gate = deferred();
     const caller = new AbortController();
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(tsortCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(tsortCommands());
     let settled = false, writes = 0;
     const execution = shell.exec("tsort", { stdin: "a b", signal: caller.signal, stdout: {
       async write() { assert.fail("opaque output route"); },

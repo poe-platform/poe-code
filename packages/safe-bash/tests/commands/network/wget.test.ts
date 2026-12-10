@@ -1,21 +1,23 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { createNodeHttpTransport } from "../../../src/commands/network/node.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { networkCommands, type HttpTransport, type NetworkCommandsOptions } from "../../../src/commands/network/index.js";
 import { collectBytes, toByteSource } from "../../../src/contracts/index.js";
 import { server } from "./helpers.js";
 
 async function fixture(options: Partial<NetworkCommandsOptions> = {}) {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/work');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work');
   const requests: string[] = [];
   const transport: HttpTransport = async request => {
     requests.push(request.url);
     return { status: 200, statusText: 'OK', headers: [], body: toByteSource(Uint8Array.of(0, 255, 97)), async dispose() {} };
   };
-  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(networkCommands({ authorize: () => true, transport, ...options }));
+  const shell = new Shell({ fs: fs, cwd: '/work' }).use(networkCommands({ authorize: () => true, transport, ...options }));
   return { shell, fs, requests };
 }
 
@@ -62,7 +64,7 @@ for (const method of ['--method HEAD', '--method=head', '--method GET']) {
         if (output === '-O -') assert.deepEqual(result.stdoutBytes, expected);
         else {
           assert.equal(result.stdout, '');
-          assert.deepEqual(await fs.readFile('/work/changed response'), expected);
+          assert.deepEqual(await readFuseFile(fs, '/work/changed response'), expected);
         }
       } finally { await shell.dispose(); await endpoint.close(); }
     });
@@ -76,36 +78,36 @@ test('wget HEAD omits transport bodies and ignores representation download size'
     return { status: 200, statusText: 'OK', headers: [['Content-Length', '100']],
       body: { [Symbol.asyncIterator](): AsyncIterator<Uint8Array> { throw new Error('HEAD body must not be read'); } }, async dispose() {} };
   } });
-  await fs.writeFile('/work/result', Uint8Array.of(1));
+  await writeFuseFile(fs, '/work/result', Uint8Array.of(1));
   try {
     const result = await shell.exec('wget -q --tries=1 -O result --method HEAD https://example.test/resource');
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, '');
     assert.equal(result.stderr, '');
-    assert.deepEqual(await fs.readFile('/work/result'), new Uint8Array());
+    assert.deepEqual(await readFuseFile(fs, '/work/result'), new Uint8Array());
   } finally { await shell.dispose(); }
 });
 
 for (const flag of ['--spider', '--continue', '--no-clobber', '--directory-prefix=sub', '--input-file=urls.txt', '--content-disposition', '-T2 -t1']) {
   test(`wget download controls: ${flag}`, async () => {
     const { shell, fs, requests } = await fixture();
-    await fs.writeFile('/work/urls.txt', new TextEncoder().encode('https://example.test/file.bin\n'));
+    await writeFuseFile(fs, '/work/urls.txt', new TextEncoder().encode('https://example.test/file.bin\n'));
     try {
       const result = await shell.exec(`wget -q ${flag} ${flag.includes('input-file') ? '' : 'https://example.test/file.bin'}`);
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(requests.length, 1);
-      if (flag === '--spider') await assert.rejects(fs.stat('/work/file.bin'), { code: 'ENOENT' });
-      else assert.deepEqual([...await fs.readFile(flag.includes('directory') ? '/work/sub/file.bin' : '/work/file.bin')], [0, 255, 97]);
+      if (flag === '--spider') await assert.rejects(statFusePath(fs, '/work/file.bin'), { code: 'ENOENT' });
+      else assert.deepEqual([...await readFuseFile(fs, flag.includes('directory') ? '/work/sub/file.bin' : '/work/file.bin')], [0, 255, 97]);
     } finally { await shell.dispose(); }
   });
 }
 
 test('wget no-clobber skips existing files without network access', async () => {
   const { shell, fs, requests } = await fixture();
-  await fs.writeFile('/work/file.bin', Uint8Array.of(7));
+  await writeFuseFile(fs, '/work/file.bin', Uint8Array.of(7));
   try {
     assert.equal((await shell.exec('wget -nc https://example.test/file.bin')).exitCode, 0);
-    assert.deepEqual([...await fs.readFile('/work/file.bin')], [7]);
+    assert.deepEqual([...await readFuseFile(fs, '/work/file.bin')], [7]);
     assert.equal(requests.length, 0);
   } finally { await shell.dispose(); }
 });
@@ -116,10 +118,10 @@ for (const partial of [true, false]) test(`wget resumes with server range suppor
     return { status: partial ? 206 : 200, statusText: 'OK', headers: partial ? [['Content-Range', 'bytes 2-3/4']] : [],
       body: toByteSource(partial ? 'cd' : 'abcd'), async dispose() {} };
   } });
-  await fs.writeFile('/work/file', new TextEncoder().encode('ab'));
+  await writeFuseFile(fs, '/work/file', new TextEncoder().encode('ab'));
   try {
     assert.equal((await shell.exec('wget -c https://example.test/file')).exitCode, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile('/work/file')), 'abcd');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/file')), 'abcd');
   } finally { await shell.dispose(); }
 });
 
@@ -127,29 +129,29 @@ test('wget input lists download multiple URLs with safe content-disposition name
   const { shell, fs } = await fixture({ transport: async request => ({ status: 200, statusText: 'OK',
     headers: [['Content-Disposition', `attachment; filename="../${new URL(request.url).pathname.slice(1)}.txt"`]],
     body: toByteSource('ok'), async dispose() {} }) });
-  await fs.writeFile('/work/urls', new TextEncoder().encode('https://example.test/a\nhttps://example.test/b\n'));
+  await writeFuseFile(fs, '/work/urls', new TextEncoder().encode('https://example.test/a\nhttps://example.test/b\n'));
   try {
     const result = await shell.exec('wget -i urls -P sub --content-disposition');
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await fs.readFile('/work/sub/a.txt')), 'ok');
-    assert.equal(new TextDecoder().decode(await fs.readFile('/work/sub/b.txt')), 'ok');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/sub/a.txt')), 'ok');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/sub/b.txt')), 'ok');
   } finally { await shell.dispose(); }
 });
 
 test('wget refuses incorrect resume ranges without changing the existing file', async () => {
   const { shell, fs } = await fixture({ transport: async () => ({ status: 206, statusText: 'OK',
     headers: [['Content-Range', 'bytes 1-3/4']], body: toByteSource('bcd'), async dispose() {} }) });
-  await fs.writeFile('/work/file', new TextEncoder().encode('ab'));
+  await writeFuseFile(fs, '/work/file', new TextEncoder().encode('ab'));
   try {
     assert.equal((await shell.exec('wget -c https://example.test/file')).exitCode, 4);
-    assert.equal(new TextDecoder().decode(await fs.readFile('/work/file')), 'ab');
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/file')), 'ab');
   } finally { await shell.dispose(); }
 });
 
 test('wget input lists enforce URL and buffer limits before transferring', async () => {
   const { shell, fs, requests } = await fixture({ limits: { maxUrls: 1, maxBufferBytes: 128 } });
-  await fs.writeFile('/work/urls', new TextEncoder().encode('https://example.test/a\nhttps://example.test/b\n'));
-  await fs.writeFile('/work/large', new Uint8Array(129));
+  await writeFuseFile(fs, '/work/urls', new TextEncoder().encode('https://example.test/a\nhttps://example.test/b\n'));
+  await writeFuseFile(fs, '/work/large', new Uint8Array(129));
   try {
     assert.equal((await shell.exec('wget -i urls')).exitCode, 2);
     assert.equal((await shell.exec('wget -i large')).exitCode, 3);
@@ -303,8 +305,8 @@ for (const options of ['--post-file=input', '--post-file input', '--method=PUT -
     const endpoint = await server();
     const { shell, fs } = await fixture({ transport: createNodeHttpTransport() });
     const bytes = Uint8Array.of(0, 255, 97, 13, 10, 128);
-    await fs.writeFile('/work/input', bytes);
-    await fs.writeFile('/work/-', bytes);
+    await writeFuseFile(fs, '/work/input', bytes);
+    await writeFuseFile(fs, '/work/-', bytes);
     try {
       const result = await shell.exec(`wget -qO- ${options} ${endpoint.origin}/echo`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -325,7 +327,7 @@ test('wget request bodies retain upload limits and authorization', async () => {
       return { status: 200, statusText: 'OK', headers: [], body: toByteSource(''), async dispose() {} };
     },
   });
-  await fs.writeFile('/work/input', new TextEncoder().encode('abc'));
+  await writeFuseFile(fs, '/work/input', new TextEncoder().encode('abc'));
   try {
     for (const options of ['--post-data=abc', '--post-file=input']) {
       const result = await shell.exec(`wget --tries=1 -O- ${options} https://example.test/echo`);
@@ -375,7 +377,7 @@ for (const [args, path] of [
   try {
     const result = await shell.exec(`wget ${args}`);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual([...path ? await fs.readFile(path) : result.stdoutBytes], [0, 255, 97]);
+    assert.deepEqual([...path ? await readFuseFile(fs, path) : result.stdoutBytes], [0, 255, 97]);
     assert.equal(requests.length, 1);
   } finally { await shell.dispose(); }
 });
@@ -406,7 +408,7 @@ test('wget reauthorizes redirects before transport', async () => {
 });
 
 test('network plugin preflights wget conflicts without partially installing curl', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.register({ name: 'wget', execute() { return { exitCode: 0 }; } });
   try {
     await assert.rejects(async () => networkCommands({ authorize: () => true }).setup(shell), /already registered/u);
@@ -508,7 +510,7 @@ for (const name of ['\ud800', '\udfff', '\ufffd', '\ufefffile']) test(`wget SDK 
     const invalid = name === '\ud800' || name === '\udfff';
     assert.equal(result.exitCode, invalid ? 2 : 0);
     assert.equal(requests.length, invalid ? 0 : 1);
-    if (!invalid) assert.deepEqual([...await fs.readFile(`/work/${name}`)], [0, 255, 97]);
+    if (!invalid) assert.deepEqual([...await readFuseFile(fs, `/work/${name}`)], [0, 255, 97]);
   } finally { await shell.dispose(); }
 });
 

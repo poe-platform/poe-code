@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import dns from "node:dns/promises";
 import { EventEmitter } from "node:events";
@@ -8,7 +10,7 @@ import { test, type TestContext } from "node:test";
 import { createNodeHttpTransport, type NodeHttpTransportOptions } from "../../../src/commands/network/transport.js";
 import type { HttpRequest } from "../../../src/commands/network/types.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createOriginAuthorizer } from "../../../src/commands/network/authorizer.js";
 import { networkCommands } from "../../../src/commands/network/index.js";
 import { run } from "./helpers.js";
@@ -255,7 +257,7 @@ for (const candidate of [
         resolutions.push(hostname);
         return hostname === "public.example" ? { address: "8.8.8.8", family: 4 } : candidate;
       } });
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(networkCommands({ transport,
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(networkCommands({ transport,
         authorize: createOriginAuthorizer("*", { denyPrivateNetworks: true }),
       }));
       try {
@@ -404,14 +406,14 @@ test("cleanup during unresolved DNS settles admission and ignores late successfu
 
 test("Shell existing private-network option reaches actual Node transport and denies resolved private upload", async context => {
   const calls = mockRequests(context);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/payload", new Uint8Array([1, 2, 3]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/payload", new Uint8Array([1, 2, 3]));
   const resolutions: string[] = [];
   const transport = createNodeHttpTransport({ resolveAddress: async hostname => {
     resolutions.push(hostname);
     return { address: "127.0.0.1", family: 4 };
   } });
-  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport,
+  const shell = new Shell({ fs: fs }).use(networkCommands({ transport,
     authorize: createOriginAuthorizer("*", { denyPrivateNetworks: true }),
   }));
   try {
@@ -426,10 +428,10 @@ test("Shell existing private-network option reaches actual Node transport and de
 
 test("Shell existing private-network option reaches actual Node transport and pins public upload", async context => {
   const calls = mockRequests(context);
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/payload", new Uint8Array([1, 2, 3]));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/payload", new Uint8Array([1, 2, 3]));
   const transport = createNodeHttpTransport({ resolveAddress: async () => ({ address: "93.184.216.34", family: 4 }) });
-  const shell = new Shell({ fs: fs.fuse! }).use(networkCommands({ transport,
+  const shell = new Shell({ fs: fs }).use(networkCommands({ transport,
     authorize: createOriginAuthorizer("*", { denyPrivateNetworks: true }),
   }));
   try {

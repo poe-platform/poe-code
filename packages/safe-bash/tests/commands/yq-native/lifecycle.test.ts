@@ -1,7 +1,9 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, renameFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Composer, Document, Lexer } from "yaml";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { FsError, type InvocationCleanup, type ByteSource } from "../../../src/contracts/index.js";
 import { createMikeYqCommand } from "safe-bash-command-yq/mike";
 import { run } from "./helpers.js";
@@ -50,9 +52,9 @@ test("empty chunks yield to timers and return the producer", async () => {
 });
 
 test("native reads honor the remaining input budget", async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("1"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("1"));
+  const fs = memory;
   const read = fs.read.bind(fs);
   const sizes: number[] = [];
   context.mock.method(fs, "read", async (...args: Parameters<typeof read>) => {
@@ -65,24 +67,25 @@ test("native reads honor the remaining input budget", async context => {
 
 for (const args of [[".", "/input"], ["-p=json", ".", "/input"], ["-i", ".", "/input"], ["--from-file", "/input", "-n"]]) {
   test(`oversized retained input refuses before reading: ${args.join(" ")}`, async context => {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/input", Buffer.from("12345"));
-    const fs = memory.fuse!;
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/input", Buffer.from("12345"));
+    const fixtureFs = { ...memory };
+    const fs = memory;
     let reads = 0;
     context.mock.method(fs, "read", async () => { reads++; throw new Error("read before input admission"); });
     const result = await run(args, "", { fs }, { limits: { maxInputBytes: 4 } });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /maxInputBytes/);
     assert.equal(reads, 0);
-    assert.equal(Buffer.from(await memory.readFile("/input")).toString(), "12345");
+    assert.equal(Buffer.from(await readFuseFile(fixtureFs, "/input")).toString(), "12345");
   });
 }
 
 for (const args of [[".", "/input", "/input"], ["-p=json", ".", "/input", "/input"], ["-i", ".", "/input"]]) {
   test(`native input allowance decreases across reads: ${args.join(" ")}`, async context => {
-    const memory = createMemoryFileSystem();
-    await memory.writeFile("/input", Buffer.from("1"));
-    const fs = memory.fuse!, read = fs.read.bind(fs);
+    const memory = createMemoryFuseFileSystem();
+    await writeFuseFile(memory, "/input", Buffer.from("1"));
+    const fs = memory, read = fs.read.bind(fs);
     const requests: number[] = [];
     context.mock.method(fs, "read", async (...parameters: Parameters<typeof read>) => {
       requests.push(parameters[3]);
@@ -94,8 +97,8 @@ for (const args of [[".", "/input", "/input"], ["-p=json", ".", "/input", "/inpu
 }
 
 test("late native handle admission is cleaned after concurrent invocation close", async context => {
-  const memory = createMemoryFileSystem(); await memory.writeFile("/input", Buffer.from("a: 1\n"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem(); await writeFuseFile(memory, "/input", Buffer.from("a: 1\n"));
+  const fs = memory;
   let release!: () => void; let opened!: () => void; let cleanup: InvocationCleanup | undefined;
   const admitted = new Promise<void>(resolve => { opened = resolve; });
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -113,8 +116,8 @@ test("late native handle admission is cleaned after concurrent invocation close"
   const closing = cleanup!();
   release(); await closing; await rejected;
   assert.equal(releases, 1);
-  assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["input"]);
-  assert.equal(Buffer.from(await memory.readFile("/input")).toString(), "a: 1\n");
+  assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input"]);
+  assert.equal(Buffer.from(await readFuseFile(memory, "/input")).toString(), "a: 1\n");
 });
 
 test("JSON containers never materialize through plain-object JSON.parse", async context => {
@@ -137,14 +140,14 @@ test("duplicate JSON member admission is bounded before output", async () => {
 });
 
 test("quoted-indentation workspace refusal preserves the original in-place file", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = 'a: "one\ntwo"\n';
-  await fs.writeFile("/input", Buffer.from(input));
-  const result = await run(["-i", ".", "/input"], "", { fs: fs.fuse! }, { limits: { maxDocumentBytes: Buffer.byteLength(input) } });
+  await writeFuseFile(fs, "/input", Buffer.from(input));
+  const result = await run(["-i", ".", "/input"], "", { fs: fs }, { limits: { maxDocumentBytes: Buffer.byteLength(input) } });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /maxDocumentBytes/u);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), input);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), input);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input"]);
 });
 
 test("a known first quote error does not allocate later document error records", async () => {
@@ -159,9 +162,10 @@ test("wildcard backtracking consumes the configured work budget", async () => {
 });
 
 for (const phase of ["open", "publish"] as const) for (const reason of [false, new Error("writer cancellation")]) test(`direct execute drains native ${phase} without external cleanup: ${String(reason)}`, async context => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("a: 1\n"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("a: 1\n"));
+  const fixtureFs = { ...memory };
+  const fs = memory;
   const controller = new AbortController();
   let release!: () => void; let entered!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -194,12 +198,12 @@ for (const phase of ["open", "publish"] as const) for (const reason of [false, n
   try {
     await new Promise<void>(resolve => { setImmediate(resolve); });
     assert.equal(settled, false); assert.equal(finished, false);
-    assert.equal(Buffer.from(await memory.readFile("/input")).toString(), "a: 1\n");
+    assert.equal(Buffer.from(await readFuseFile(fixtureFs, "/input")).toString(), "a: 1\n");
   } finally { release(); }
   await rejected;
   assert.equal(finished, true);
-  assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["input"]);
-  assert.equal(Buffer.from(await memory.readFile("/input")).toString(), phase === "open" ? "a: 1\n" : "a: 2\n");
+  assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input"]);
+  assert.equal(Buffer.from(await readFuseFile(fixtureFs, "/input")).toString(), phase === "open" ? "a: 1\n" : "a: 2\n");
 });
 
 test("pending source next is drained and iterator returned exactly once", async () => {
@@ -254,9 +258,9 @@ test("prototype names cannot be admitted as flags or limits", async () => {
 });
 
 test("document quota spans all input files in eval mode", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/first", Buffer.from("1\n")); await fs.writeFile("/second", Buffer.from("2\n"));
-  const result = await run([".", "/first", "/second"], "", { fs: fs.fuse! }, { limits: { maxDocuments: 1 } });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first", Buffer.from("1\n")); await writeFuseFile(fs, "/second", Buffer.from("2\n"));
+  const result = await run([".", "/first", "/second"], "", { fs: fs }, { limits: { maxDocuments: 1 } });
   assert.equal(result.status, 1); assert.equal(result.stdout, "1\n"); assert.match(result.stderr, /maxDocuments/u);
 });
 
@@ -278,18 +282,18 @@ test("JSON node admission precedes recursive library node construction", async c
 });
 
 for (const rename of [true, false]) test(`in-place refuses ancestor substitution with rename=${rename}`, async context => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/visible"); await fs.mkdir("/private");
-  await fs.writeFile("/visible/input", Buffer.from("a: 1\n"));
-  await fs.writeFile("/private/input", Buffer.from("a: 9\n"));
-  const native = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/visible"); await mkdirFusePath(fs, "/private");
+  await writeFuseFile(fs, "/visible/input", Buffer.from("a: 1\n"));
+  await writeFuseFile(fs, "/private/input", Buffer.from("a: 9\n"));
+  const native = fs;
   const read = native.read.bind(native);
   let swapped = false;
   context.mock.method(native, "read", async (...args: Parameters<typeof read>) => {
     const bytes = await read(...args);
     if (!swapped && bytes.length === 0) {
       swapped = true;
-      await fs.rename("/visible", "/old"); await fs.symlink("/private", "/visible");
+      await renameFusePath(fs, "/visible", "/old"); await symlinkFusePath(fs, "/private", "/visible");
     }
     return bytes;
   });
@@ -300,51 +304,51 @@ for (const rename of [true, false]) test(`in-place refuses ancestor substitution
   } });
   const result = await run(["-i", ".a = 2", "/visible/input"], "", { fs: backend });
   assert.equal(result.status, 1);
-  assert.equal(Buffer.from(await fs.readFile("/private/input")).toString(), "a: 9\n");
-  assert.equal(Buffer.from(await fs.readFile("/old/input")).toString(), "a: 1\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/private/input")).toString(), "a: 9\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/old/input")).toString(), "a: 1\n");
 });
 
 test("in-place refuses backends without atomic ancestry publication", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a: 1\n"));
-  const backend = new Proxy(fs.fuse!, { get(target, key) {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a: 1\n"));
+  const backend = new Proxy(fs, { get(target, key) {
     if (key === "publish") return undefined;
     const value: unknown = Reflect.get(target, key);
     return typeof value === "function" ? value.bind(target) : value;
   } });
   const result = await run(["-i", ".a = 2", "/input"], "", { fs: backend });
   assert.equal(result.status, 1);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 1\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input"]);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a: 1\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input"]);
 });
 
 test("in-place conditional publication preserves a replaced target", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a: 1\n"));
-  const native = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a: 1\n"));
+  const native = fs;
   const publish = native.publish!.bind(native);
   native.publish = async (...args: Parameters<typeof publish>) => {
-    await fs.rename("/input", "/old");
-    await fs.writeFile("/input", Buffer.from("a: 9\n"));
+    await renameFusePath(fs, "/input", "/old");
+    await writeFuseFile(fs, "/input", Buffer.from("a: 9\n"));
     return publish(...args);
   };
-  assert.equal((await run(["-i", ".a = 2", "/input"], "", { fs: fs.fuse! })).status, 1);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 9\n");
-  assert.equal(Buffer.from(await fs.readFile("/old")).toString(), "a: 1\n");
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["input", "old"]);
+  assert.equal((await run(["-i", ".a = 2", "/input"], "", { fs: fs })).status, 1);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a: 9\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/old")).toString(), "a: 1\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString("utf8")).sort(), ["input", "old"]);
 });
 
 test("in-place refuses replaced ancestors and cleans retained staging", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/visible/child", { recursive: true });
-  await fs.mkdir("/private/child", { recursive: true });
-  await fs.writeFile("/visible/child/input", Buffer.from("a: 1\n"));
-  await fs.writeFile("/private/child/input", Buffer.from("a: 9\n"));
-  const native = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/visible/child", { recursive: true });
+  await mkdirFusePath(fs, "/private/child", { recursive: true });
+  await writeFuseFile(fs, "/visible/child/input", Buffer.from("a: 1\n"));
+  await writeFuseFile(fs, "/private/child/input", Buffer.from("a: 9\n"));
+  const native = fs;
   const publish = native.publish!.bind(native);
   let refused = 0;
   native.publish = async (...args: Parameters<typeof publish>) => {
-    await fs.rename("/visible", "/old"); await fs.symlink("/private", "/visible");
+    await renameFusePath(fs, "/visible", "/old"); await symlinkFusePath(fs, "/private", "/visible");
     try { return await publish(...args); }
     catch (error) {
       assert.ok(error instanceof FsError);
@@ -354,33 +358,33 @@ test("in-place refuses replaced ancestors and cleans retained staging", async ()
     }
   };
   // Retained cleanup removes only owned staging in the original directory.
-  const result = await run(["-i", ".a = 2", "/visible/child/input"], "", { fs: fs.fuse! });
+  const result = await run(["-i", ".a = 2", "/visible/child/input"], "", { fs: fs });
   assert.equal(result.status, 1);
   assert.equal(result.stdout, "");
   assert.equal(refused, 1);
-  assert.equal(Buffer.from(await fs.readFile("/private/child/input")).toString(), "a: 9\n");
-  assert.equal(Buffer.from(await fs.readFile("/old/child/input")).toString(), "a: 1\n");
-  assert.deepEqual((await fs.readdir("/private/child")).map(entry => entry.name), ["input"]);
-  assert.deepEqual((await fs.readdir("/old/child")).map(entry => entry.name), ["input"]);
-  assert.equal((await fs.lstat("/visible")).type, "symlink");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/private/child/input")).toString(), "a: 9\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/old/child/input")).toString(), "a: 1\n");
+  assert.deepEqual((await readFuseDirectory(fs, "/private/child")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/old/child")).map(entry => Buffer.from(entry.name).toString("utf8")), ["input"]);
+  assert.equal((await statFusePath(fs, "/visible", {followFinal:false})).type, "symlink");
 });
 
 test("in-place refuses publication after the captured symlink is replaced", async context => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a: 1\n"));
-  await fs.writeFile("/other", Buffer.from("a: 9\n"));
-  await fs.symlink("/input", "/alias");
-  const native = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a: 1\n"));
+  await writeFuseFile(fs, "/other", Buffer.from("a: 9\n"));
+  await symlinkFusePath(fs, "/input", "/alias");
+  const native = fs;
   const lookup = native.lookup.bind(native);
   let replaced = false;
   context.mock.method(native, "lookup", async (...args: Parameters<typeof lookup>) => {
     const stat = await lookup(...args);
-    if (!replaced && Buffer.from(args[1]).toString() === "input") { replaced = true; await fs.rm("/alias"); await fs.symlink("/other", "/alias"); }
+    if (!replaced && Buffer.from(args[1]).toString() === "input") { replaced = true; await removeFusePath(fs, "/alias"); await symlinkFusePath(fs, "/other", "/alias"); }
     return stat;
   });
   const result = await run(["-i", ".a += 1", "/alias"], "", { fs: native });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /EAGAIN/u);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a: 1\n");
-  assert.equal(Buffer.from(await fs.readFile("/other")).toString(), "a: 9\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a: 1\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/other")).toString(), "a: 9\n");
 });

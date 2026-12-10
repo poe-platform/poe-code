@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
 import { seed, shellRun } from "./helpers.js";
 
 interface Row { args: string[]; stdout: string; stderr: string; exitCode: number }
@@ -15,9 +15,9 @@ interface Fixtures {
 const fixtures = JSON.parse(await readFile(new URL("./native-fixtures.json", import.meta.url), "utf8")) as Fixtures;
 
 for (const row of fixtures.exact) test(`frozen tree 2.2.1 C/ASCII exact: ${row.args.join(" ") || "default"}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   await seed(fs);
-  const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/fixture": fs } });
+  const mounted = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/fixture",core:fs,readOnly:false}]);
   const result = await shellRun(mounted, row.args, {}, "/fixture");
   assert.equal(result.exitCode, row.exitCode);
   assert.equal(result.stdout, row.stdout);
@@ -25,9 +25,9 @@ for (const row of fixtures.exact) test(`frozen tree 2.2.1 C/ASCII exact: ${row.a
 });
 
 for (const row of fixtures.semantic) test(`frozen tree 2.2.1 JSON semantic: ${row.args.join(" ")}`, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   await seed(fs);
-  const mounted = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/fixture": fs } });
+  const mounted = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/fixture",core:fs,readOnly:false}]);
   const result = await shellRun(mounted, row.args, {}, "/fixture");
   assert.equal(result.exitCode, row.exitCode);
   assert.deepEqual(JSON.parse(result.stdout), JSON.parse(row.stdout));

@@ -1,3 +1,5 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { execFile } from "node:child_process";
@@ -10,7 +12,7 @@ test("Shell attached and long inline part headers agree with native curl", async
   const host = await server();
   try {
     const fs = await fixture();
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(networkCommands({
       authorize: request => new URL(request.url).origin === host.origin,
     }));
     for (const option of ["-F", "--form"]) {
@@ -23,8 +25,8 @@ test("Shell attached and long inline part headers agree with native curl", async
       const part = (body: Buffer) => body.subarray(body.indexOf("\r\n") + 2, body.lastIndexOf("\r\n--"));
       assert.deepEqual(part(virtual), part(native));
     }
-    await fs.writeFile("/work/input", Buffer.from([249, 0, 248]));
-    await fs.writeFile("/work/headers", Buffer.from("X-Owned: file\nX-Other: second\n"));
+    await writeFuseFile(fs, "/work/input", Buffer.from([249, 0, 248]));
+    await writeFuseFile(fs, "/work/headers", Buffer.from("X-Owned: file\nX-Other: second\n"));
     for (const option of ["-F", "--form"]) {
       const actual = await shell.exec(`curl -s ${option === "-F" ? "-F" : "--form "}'changed=@input;headers=@headers' '${host.origin}'`);
       assert.equal(actual.exitCode, 0, actual.stderr);

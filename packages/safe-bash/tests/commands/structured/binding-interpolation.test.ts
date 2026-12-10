@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { row, run } from "./helpers.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { structuredCommands } from "../../../src/commands/structured/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const cases = [
@@ -72,7 +72,7 @@ test('bindings do not escape parentheses', async () => {
 });
 
 test('reported jq commands work through shell quoting and pipelines', async () => {
-  const shell = new Shell({fs: (new MemoryFileSystem()).fuse!}).use(standardCommands()).use(structuredCommands());
+  const shell = new Shell({fs: (createMemoryFuseFileSystem())}).use(standardCommands()).use(structuredCommands());
   for (const [command, output] of [
     [String.raw`printf '%s\n' '{"a":10,"b":5}' | jq -c '.a as $x | .b + $x'`, '15\n'],
     [String.raw`printf '%s\n' '{"name":"k","val":42}' | jq -r '"\(.name)=\(.val)"'`, 'k=42\n'],

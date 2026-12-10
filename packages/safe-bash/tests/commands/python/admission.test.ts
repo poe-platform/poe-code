@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import type { CommandContext } from '../../../src/contracts/command.js';
 import { createPythonCommands, type PythonWorkerEndpoint } from '../../../src/commands/python/index.js';
 import { registerYieldCheckpoint } from '../../../src/contracts/yield.js';
 
 function context(signal = new AbortController().signal): CommandContext {
-  return { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: new MemoryFileSystem().fuse!, signal,
+  return { command: 'python', args: ['-c', 'pass'], cwd: '/', env: {}, fs: createMemoryFuseFileSystem(), signal,
     stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} } };
 }
 

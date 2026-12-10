@@ -1,7 +1,9 @@
+import { readFuseFile, setattrFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { timeEnvCommands } from "../../../src/commands/time-env/index.js";
 import { Shell } from "../../../src/shell/index.js";
@@ -52,25 +54,25 @@ test("date and printenv honor byte rather than character limits, including outpu
 
 test("date rejects clock setting before clock/metadata access and pre-abort wins", async () => {
   let calls = 0;
-  const fs = createMemoryFileSystem();
-  fs.fuse!.lookup = async () => { calls++; throw new Error("unexpected metadata"); };
+  const fs = createMemoryFuseFileSystem();
+  fs.lookup = async () => { calls++; throw new Error("unexpected metadata"); };
   for (const args of [["-s", "2024-01-01"], ["--set=@0"], ["082712002026"]]) {
-    assert.equal((await run("date", args, { clock: () => { calls++; return 0; } }, { fs: fs.fuse! })).exitCode, 1);
+    assert.equal((await run("date", args, { clock: () => { calls++; return 0; } }, { fs: fs })).exitCode, 1);
   }
   const controller = new AbortController(), reason = new FsError("ENOENT");
   controller.abort(reason);
-  await assert.rejects(run("date", ["-r", "/file"], {}, { fs: fs.fuse!, signal: controller.signal }), error => error === reason);
+  await assert.rejects(run("date", ["-r", "/file"], {}, { fs: fs, signal: controller.signal }), error => error === reason);
   assert.equal(calls, 0);
 });
 
 test("date reference preserves authorization errors and abort during cooperative metadata work", async () => {
-  const fs = createMemoryFileSystem();
-  fs.fuse!.lookup = async () => { throw new FsError("EACCES", { path: "/file" }); };
-  const denied = await run("date", ["-r", "/file"], {}, { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  fs.lookup = async () => { throw new FsError("EACCES", { path: "/file" }); };
+  const denied = await run("date", ["-r", "/file"], {}, { fs: fs });
   assert.equal(denied.exitCode, 1); assert.equal(denied.stdout, ""); assert.match(denied.stderr, /permission denied/);
   const controller = new AbortController(), reason = new FsError("ENOENT");
-  fs.fuse!.lookup = async (_parent, _name, options) => { controller.abort(reason); options?.signal?.throwIfAborted(); throw new Error("missing cancellation"); };
-  await assert.rejects(run("date", ["-r", "/file"], {}, { fs: fs.fuse!, signal: controller.signal }), error => error === reason);
+  fs.lookup = async (_parent, _name, options) => { controller.abort(reason); options?.signal?.throwIfAborted(); throw new Error("missing cancellation"); };
+  await assert.rejects(run("date", ["-r", "/file"], {}, { fs: fs, signal: controller.signal }), error => error === reason);
 });
 
 test("sleep timer creation failure and successful completion remove abort listeners", async () => {
@@ -81,17 +83,17 @@ test("sleep timer creation failure and successful completion remove abort listen
 });
 
 test("actual Shell date loop, sorting pipeline, references and null-delimited environment publication", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, env: { B: "two", A: "one" } }).use(standardCommands()).use(timeEnvCommands({ clock: () => 0 }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, env: { B: "two", A: "one" } }).use(standardCommands()).use(timeEnvCommands({ clock: () => 0 }));
   try {
     const dates = await shell.exec("for instant in 0 86400 -1; do date -ud@$instant +%F; done | sort -u > dates; cat dates");
     assert.equal(dates.exitCode, 0, dates.stderr);
     assert.equal(dates.stdout, "1969-12-31\n1970-01-01\n1970-01-02\n");
-    await fs.utimes!("/dates", 125, 125);
+    await setattrFusePath(fs, "/dates", {atimeNs:BigInt(125)*1000000n,mtimeNs:BigInt(125)*1000000n});
     const stamp = await shell.exec("date -r dates +%s.%N > stamp; env -i B=two A=one printenv | sort | cut -d= -f2; cat stamp");
     assert.equal(stamp.exitCode, 0, stamp.stderr); assert.equal(stamp.stdout, "one\ntwo\n0.125000000\n");
     const values = await shell.exec("env -i A=one B=two printenv -0 A B > env.bin; sleep 0; wc -c < env.bin");
     assert.equal(values.exitCode, 0, values.stderr); assert.equal(values.stdout.trim(), "8");
-    assert.equal(Buffer.from(await fs.readFile("/env.bin")).toString("hex"), "6f6e650074776f00");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/env.bin")).toString("hex"), "6f6e650074776f00");
   } finally { await shell.dispose(); }
 });

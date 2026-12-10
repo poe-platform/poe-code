@@ -1,8 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ByteSource, InvocationCleanup } from "../../../src/contracts/index.js";
 import { createYqCommand } from "safe-bash-command-yq/query";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { run } from "./helpers.js";
 
@@ -44,9 +46,9 @@ test("Shell exec cancellation awaits yq VFS producer teardown", { timeout: 2000 
   const gate = new Promise<void>(resolve => { release = resolve; });
   const entered = new Promise<void>(resolve => { closing = resolve; });
   let returns = 0, settled = false;
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input.yaml", Buffer.from("1"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input.yaml", Buffer.from("1"));
+  const fs = memory;
   fs.read = async () => { controller.abort(reason); return new Uint8Array(); };
   const close = fs.release.bind(fs);
   fs.release = async (...args) => { returns++; closing(); await gate; await close(...args); };

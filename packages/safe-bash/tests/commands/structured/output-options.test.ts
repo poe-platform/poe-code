@@ -1,7 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell, agentCommands } from "../../../src/core.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { chunks, run, runWithBytes } from "./helpers.js";
 
 // Fixed output bytes from jq-1.7; these regressions do not require a host jq.
@@ -64,9 +66,9 @@ for (const flags of [["--indent"], ["--indent", "8"], ["--indent", "-2"], ["--in
 }
 
 test("jq formatting and NUL output work with virtual files, pipes, and redirects", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from('{"z":"é","a":"😀"}'));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from('{"z":"é","a":"😀"}'));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     const formatted = await shell.exec("jq -aS --indent 4 . input > formatted; cat formatted");
     assert.equal(formatted.exitCode, 0, formatted.stderr);
@@ -74,7 +76,7 @@ test("jq formatting and NUL output work with virtual files, pipes, and redirects
     const raw = await shell.exec("jq -c . input | jq --raw-output0 '.[]' > raw; cat raw");
     assert.equal(raw.exitCode, 0, raw.stderr);
     assert.deepEqual(raw.stdoutBytes, new Uint8Array(Buffer.from("é\0😀\0")));
-    assert.deepEqual(await fs.readFile("/raw"), new Uint8Array(Buffer.from("é\0😀\0")));
+    assert.deepEqual(await readFuseFile(fs, "/raw"), new Uint8Array(Buffer.from("é\0😀\0")));
   } finally { await shell.dispose(); }
 });
 

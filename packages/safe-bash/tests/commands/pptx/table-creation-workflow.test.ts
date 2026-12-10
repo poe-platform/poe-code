@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { SaxesParser } from "saxes";
@@ -10,7 +12,7 @@ import {
 } from "safe-bash-pptx-engine";
 import { inspectZip } from "../../../../safe-bash-presentation-engine/tests/zip-reader.js";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -36,9 +38,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
@@ -81,7 +83,7 @@ for (const scenario of [
       },
       context
     );
-    await volume.writeFile("/work/field deck.pptx", Buffer.from(initial));
+    await writeFuseFile(volume, "/work/field deck.pptx", Buffer.from(initial));
     const deck = await Presentation(initial, context);
     const slide = deck.slides[0]!;
     const frame = slide.shapes.add_table(
@@ -113,8 +115,8 @@ for (const scenario of [
       ["", "", "", ""]
     );
     frame.table.cell(1, 1).text = "Salt marsh count";
-    await volume.writeFile("/work/model.pptx", Buffer.from(await deck.save()));
-    await volume.writeFile("/work/table.sh", Buffer.from(`pptx tables add 'field deck.pptx' --slide 1 --rows 2 --columns 2 ${scenario.flags} --data '[["",""],["","Salt marsh count"]]' --in-place --json\npptx tables list 'field deck.pptx' --slide 1 --table 1 --json`));
+    await writeFuseFile(volume, "/work/model.pptx", Buffer.from(await deck.save()));
+    await writeFuseFile(volume, "/work/table.sh", Buffer.from(`pptx tables add 'field deck.pptx' --slide 1 --rows 2 --columns 2 ${scenario.flags} --data '[["",""],["","Salt marsh count"]]' --in-place --json\npptx tables list 'field deck.pptx' --slide 1 --table 1 --json`));
     try {
       const result = await shell.exec("sh table.sh");
       assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -134,7 +136,7 @@ for (const scenario of [
         ["", "Salt marsh count"]
       ]);
       for (const path of ["/work/model.pptx", "/work/field deck.pptx"]) {
-        const bytes = await volume.readFile(path);
+        const bytes = await readFuseFile(volume, path);
         const slideXml = inspectZip(bytes).find((part) => part.name === "ppt/slides/slide1.xml")!;
         const tags: { uri: string; name: string; attrs: Record<string, string> }[] = [];
         const texts: string[] = [];

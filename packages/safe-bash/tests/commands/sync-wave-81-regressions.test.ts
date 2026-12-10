@@ -1,8 +1,10 @@
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
 
 const cases = [
@@ -25,9 +27,9 @@ for (const [name, source, expected] of cases) test(name, async () => {
     assert.equal(native.status, 0, native.stderr);
     assert.equal(native.stdout, expected);
   }
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/dir");
-  const shell = new Shell({ fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  const shell = new Shell({ fs: fs });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);
@@ -57,7 +59,7 @@ const wave86Cases = [
 for (const [name, source] of wave86Cases) test(`wave 86: ${name}: ${source}`, async () => {
   const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(native.status, 0, native.stderr);
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(source);

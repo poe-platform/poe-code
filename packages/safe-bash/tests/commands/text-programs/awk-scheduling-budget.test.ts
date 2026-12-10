@@ -1,6 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CommandRegistry, MemoryFileSystem, Shell, createTextProgramCommands, createStandardCommands, textProgramCommands } from "../../../src/index.js";
+import { CommandRegistry, createMemoryFuseFileSystem, Shell, createTextProgramCommands, createStandardCommands, textProgramCommands } from "../../../src/index.js";
 import { Budget } from "../../../src/commands/text-programs/shared.js";
 import { runVirtual } from "./helpers.js";
 import { string } from "../../../src/commands/text-programs/awk-values.js";
@@ -15,10 +17,10 @@ test("AWK sliced strings preserve every UTF-16 code unit without sharing scalar 
 });
 
 test("AWK BEGIN reads memory-backed files above the batch threshold", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createTextProgramCommands()) });
   try {
-    await fs.writeFile("/large.txt", new TextEncoder().encode("10\n".repeat(100)));
+    await writeFuseFile(fs, "/large.txt", new TextEncoder().encode("10\n".repeat(100)));
     for (let i = 0; i < 2; i++) {
       const result = await shell.exec("awk 'BEGIN { sum = 0 } { sum += $1 } END { print NR, sum }' /large.txt");
       assert.equal(result.exitCode, 0, result.stderr);
@@ -43,31 +45,31 @@ for (const [name, rows, program, expected] of [
       return checkpoint.call(this) ?? Promise.resolve();
     });
   }
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(() => shell.dispose());
-  await fs.writeFile("/rows", Buffer.from(rows));
+  await writeFuseFile(fs, "/rows", Buffer.from(rows));
   const result = await shell.exec(`awk -F: '${program}' /rows`);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, expected);
 });
 
 test("AWK writes redirections and stderr once", async context => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(() => shell.dispose());
-  await fs.writeFile("/rows", Buffer.from("a:10\n"));
+  await writeFuseFile(fs, "/rows", Buffer.from("a:10\n"));
   const result = await shell.exec(`awk -F: '{ print $2 >> "/out"; print $2 > "/dev/stderr" }' /rows`);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "10\n");
-  assert.equal(Buffer.from(await fs.readFile("/out")).toString(), "10\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/out")).toString(), "10\n");
 });
 
 test("AWK repeated files preserve output and current environment and filename", async context => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createStandardCommands(), ...createTextProgramCommands()]) });
   context.after(() => shell.dispose());
-  await fs.writeFile("/rows", Buffer.from("a:10:20\nb:30:40\n".repeat(40)));
+  await writeFuseFile(fs, "/rows", Buffer.from("a:10:20\nb:30:40\n".repeat(40)));
   for (let i = 0; i < 3; i++) {
     const result = await shell.exec(`awk -F: '{ sum += $3; count++ } END { print sum, count }' /rows`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -82,11 +84,11 @@ awk -F: '{ sum += $3 } END { printf "%s %s %d\\n", ENVIRON["MODE"], FILENAME, su
 });
 
 test("AWK memory-backed files honor lazy input limits", async context => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const rows = Buffer.from("a:10:20\nb:30:40\n".repeat(40));
-  await fs.writeFile("/rows", rows);
+  await writeFuseFile(fs, "/rows", rows);
   for (const maxInputBytes of [4, rows.byteLength - 1, rows.byteLength]) {
-    const shell = new Shell({ fs: fs.fuse!, limits: { maxInputBytes }, commands: new CommandRegistry(createTextProgramCommands()) });
+    const shell = new Shell({ fs: fs, limits: { maxInputBytes }, commands: new CommandRegistry(createTextProgramCommands()) });
     context.after(() => shell.dispose());
     const output: Uint8Array[] = [];
     const execution = shell.exec(`awk -F: '{ sum += $3; count++ } END { print sum, count }' /rows`, {
@@ -105,10 +107,10 @@ test("AWK memory-backed files honor lazy input limits", async context => {
 });
 
 test("AWK awaits asynchronous stdout and END output exactly once", async context => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createTextProgramCommands()) });
   context.after(() => shell.dispose());
-  await fs.writeFile("/rows", Buffer.from("a:123456789012345678901234567890\n".repeat(600)));
+  await writeFuseFile(fs, "/rows", Buffer.from("a:123456789012345678901234567890\n".repeat(600)));
   const chunks: Uint8Array[] = [];
   const result = await shell.exec(`awk -F: '{ print $2 } END { print "done" }' /rows`, {
     stdout: { async write(chunk) { await Promise.resolve(); chunks.push(chunk.slice()); } },
@@ -122,9 +124,9 @@ test("AWK awaits asynchronous stdout and END output exactly once", async context
 test("AWK independent shells have fresh ARGV and field buffers", async context => {
   const shells = [];
   for (let i = 0; i < 2; i++) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/rows", Buffer.from(i === 0 ? "Alpha:111\n" : "Long-beta:22:extra\n"));
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/rows", Buffer.from(i === 0 ? "Alpha:111\n" : "Long-beta:22:extra\n"));
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry(createTextProgramCommands()) });
     context.after(() => shell.dispose());
     shells.push(shell);
   }
@@ -160,18 +162,18 @@ for (const fallback of [false, true]) test(`infinite AWK preserves the published
     Object.defineProperty(globalThis, "setImmediate", { ...descriptor, value: undefined });
     context.after(() => Object.defineProperty(globalThis, "setImmediate", descriptor));
   }
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()) });
   shell.use({ name: "budget-regression", setup(host) {
     for (const command of createTextProgramCommands({ maxSteps: 5_000_000 })) host.commands.register(command, { replace: true });
   } });
   context.after(() => shell.dispose());
-  await fs.writeFile("/snapshot", Buffer.from("previous complete snapshot\n"));
+  await writeFuseFile(fs, "/snapshot", Buffer.from("previous complete snapshot\n"));
   const result = await shell.exec(`awk 'BEGIN { print "partial"; while (1) i++; print "complete" }' > /staging && mv /staging /snapshot`);
   assert.equal(result.exitCode, 2);
   assert.match(result.stderr, /execution step limit exceeded/u);
-  assert.equal(Buffer.from(await fs.readFile("/staging")).toString(), "partial\n");
-  assert.equal(Buffer.from(await fs.readFile("/snapshot")).toString(), "previous complete snapshot\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/staging")).toString(), "partial\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/snapshot")).toString(), "previous complete snapshot\n");
   assert.equal((await shell.exec("printf recovered")).stdout, "recovered");
 });
 
@@ -182,7 +184,7 @@ test("AWK retains the ordinary 20,001-row workload at the consumer step budget",
 });
 
 test("disposal of active AWK drains execution and preserves its rejection", { timeout: 5000 }, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createTextProgramCommands()) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createTextProgramCommands()) });
   let started!: () => void;
   const ready = new Promise<void>(resolve => { started = resolve; });
   let output = "";
@@ -197,7 +199,7 @@ test("disposal of active AWK drains execution and preserves its rejection", { ti
 });
 
 test("cancellation stops active AWK before its completion marker and permits recovery", { timeout: 5000 }, async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
   shell.use(textProgramCommands({ maxSteps: 5_000_000, replace: true }));
   context.after(() => shell.dispose());
   const controller = new AbortController();
@@ -223,7 +225,7 @@ for (const [script, exitCode, stdout] of [
   [`awk 'BEGIN { exit 2 }' || printf recovered`, 0, "recovered"],
   [`awk 'BEGIN { exit 0 }' && printf continued`, 0, "continued"],
 ] as const) test(`AWK completion preserves conditional execution: ${script}`, async context => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
   shell.use(textProgramCommands({ maxSteps: 5_000_000, replace: true }));
   context.after(() => shell.dispose());
   const result = await shell.exec(script);

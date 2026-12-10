@@ -1,14 +1,16 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, ShellLimitError, cloudflareWorkerLimits, createMemoryFileSystem, standardCommands } from "../../../src/index.js";
+import { Shell, ShellLimitError, cloudflareWorkerLimits, createMemoryFuseFileSystem, standardCommands } from "../../../src/index.js";
 import { FsError } from "../../../src/contracts/index.js";
 import { networkCommands, type NetworkLimits } from "../../../src/commands/network/index.js";
 
 function fixture(options: { shortWrites?: boolean; chunkBytes?: number; maxOutputBytes?: number; limits?: Partial<NetworkLimits>; quota?: boolean; headers?: [string, string][] } = {}) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const payload = Uint8Array.from({ length: 4096 }, (_, index) => index % 256);
   const state = { disposed: 0, produced: 0, streams: 0 };
-  const core = fs.fuse!;
+  const core = fs;
   const native = { ...core,
     async create(...args: Parameters<NonNullable<typeof core.create>>) { state.streams++; return core.create!(...args); },
     async open(...args: Parameters<typeof core.open>) { state.streams++; return core.open(...args); },
@@ -45,7 +47,7 @@ for (const shortWrites of [false, true]) for (const chunkBytes of [256, 4096]) {
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, "");
         assert.equal(result.stderr, "");
-        assert.deepEqual(await fs.readFile("/file.bin"), payload);
+        assert.deepEqual(await readFuseFile(fs, "/file.bin"), payload);
         assert.equal(state.produced, payload.length / chunkBytes);
         assert.equal(state.disposed, 1);
         assert.equal(state.streams, 1);
@@ -61,8 +63,8 @@ for (const maxOutputBytes of [0, 3]) test(`body and header files leave ${maxOutp
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "x".repeat(maxOutputBytes));
     assert.equal(result.stderr, "");
-    assert.deepEqual(await fs.readFile("/file.bin"), payload);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/headers")), "HTTP/1.1 200 OK\r\n\r\n");
+    assert.deepEqual(await readFuseFile(fs, "/file.bin"), payload);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/headers")), "HTTP/1.1 200 OK\r\n\r\n");
     assert.equal(state.disposed, 1);
   } finally { await shell.dispose(); }
 });

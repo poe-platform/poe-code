@@ -1,3 +1,5 @@
+import { readFuseDirectory, readFuseFile, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { archiveBytes, execute, fixture } from "./zip-standard-flags.helpers.js";
@@ -25,13 +27,13 @@ test("FF verifies complete central metadata once at the total byte boundary", as
   await assert.rejects(repairZip(bytes, "F", limits, signal), /payload could not be verified/);
   await assert.rejects(repairZip(bytes, "FF", { ...limits, maxTotalBytes: 3 }, signal));
   const fs = await fixture(bytes);
-  await fs.writeFile("/work/repaired.zip", Buffer.from("keep destination"));
+  await writeFuseFile(fs, "/work/repaired.zip", Buffer.from("keep destination"));
   assert.equal((await execute("zip", fs, ["-F", "sample.zip", "-O", "repaired.zip"], { limits: limitOverrides })).exitCode, 3);
-  assert.equal(Buffer.from(await fs.readFile("/work/repaired.zip")).toString(), "keep destination");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/repaired.zip")).toString(), "keep destination");
   const command = await execute("zip", fs, ["-FF", "sample.zip", "-O", "repaired.zip"], { limits: limitOverrides });
   assert.equal(command.exitCode, 0, command.stderr);
   assert.ok(command.stdout.includes("partial recovery"));
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), bytes);
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), bytes);
   assert.equal((await execute("unzip", fs, ["-t", "repaired.zip"], { limits: limitOverrides })).exitCode, 0);
 });
 function directory(bytes: Uint8Array): number {
@@ -49,7 +51,7 @@ test("zip -A preserves the SFX prefix and adjusts offsets", async () => {
   const fs = await fixture(Buffer.concat([prefix, await archiveBytes()]));
   const result = await execute("zip", fs, ["-A", "sample.zip"]);
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
-  const bytes = await fs.readFile("/work/sample.zip");
+  const bytes = await readFuseFile(fs, "/work/sample.zip");
   assert.deepEqual(bytes.subarray(0, prefix.length), new Uint8Array(prefix));
   assert.equal((await readZipArchive(bytes, settings({}), signal, { prefix: true })).entries.length, 5);
 });
@@ -59,8 +61,8 @@ for (const flag of ["-F", "-FF"]) test(`zip ${flag} repairs a missing EOCD to a 
   const fs = await fixture(damaged);
   const result = await execute("zip", fs, [flag, "sample.zip", "-O", "repaired.zip"]);
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), damaged);
-  assert.equal((await readZipArchive(await fs.readFile("/work/repaired.zip"), settings({}), signal)).entries.length, 5);
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), damaged);
+  assert.equal((await readZipArchive(await readFuseFile(fs, "/work/repaired.zip"), settings({}), signal)).entries.length, 5);
 });
 test("zip -FF recovers orphan local records without a central directory", async () => {
   const original = await archiveBytes([{ name: "a", body: Buffer.from("body") }]);
@@ -83,11 +85,11 @@ for (const flag of ["-F", "-FF", "--fix", "--fixfix"]) {
     const damaged = await local("a", Buffer.from("payload"));
     const fs = await fixture(damaged);
     assert.equal((await execute("zip", fs, [flag, "sample.zip"])).exitCode, 16);
-    assert.deepEqual(await fs.readFile("/work/sample.zip"), damaged);
+    assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), damaged);
     assert.equal((await execute("zip", fs, [flag, "sample.zip", "-O", "sample.zip"])).exitCode, 16);
-    await fs.symlink!("sample.zip", "/work/alias.zip");
+    await symlinkFusePath(fs, "sample.zip", "/work/alias.zip");
     assert.notEqual((await execute("zip", fs, [flag, "sample.zip", "-O", "alias.zip"])).exitCode, 0);
-    assert.deepEqual(await fs.readFile("/work/sample.zip"), damaged);
+    assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), damaged);
   });
 }
 for (const descriptors of [false, true]) for (const wide of [false, true]) test(`FF validates local descriptor=${descriptors} ZIP64=${wide}`, async () => {
@@ -104,7 +106,7 @@ test("FF skips corrupt payloads and duplicates with an explicit partial warning"
   const result = await execute("zip", fs, ["-FF", "sample.zip", "-O", "repaired.zip"]);
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
   assert.ok(result.stdout.includes("partial recovery"));
-  assert.deepEqual((await readZipArchive(await fs.readFile("/work/repaired.zip"), settings({}), signal)).entries.map(entry => entry.name), ["a"]);
+  assert.deepEqual((await readZipArchive(await readFuseFile(fs, "/work/repaired.zip"), settings({}), signal)).entries.map(entry => entry.name), ["a"]);
 });
 test("FF does not promote signatures inside a corrupt bounded payload", async () => {
   const nested = await local("embedded", Buffer.from("nested"));
@@ -113,7 +115,7 @@ test("FF does not promote signatures inside a corrupt bounded payload", async ()
   const fs = await fixture(Buffer.concat([outer, await local("real", Buffer.from("real"))]));
   const result = await execute("zip", fs, ["-FF", "sample.zip", "-O", "repaired.zip"]);
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
-  assert.deepEqual((await readZipArchive(await fs.readFile("/work/repaired.zip"), settings({}), signal)).entries.map(entry => entry.name), ["real"]);
+  assert.deepEqual((await readZipArchive(await readFuseFile(fs, "/work/repaired.zip"), settings({}), signal)).entries.map(entry => entry.name), ["real"]);
 });
 test("FF skips malformed extras in a bounded local record and recovers later members", async () => {
   const nested = await local("embedded", Buffer.from("nested"));
@@ -132,9 +134,9 @@ test("FF skips malformed extras in a bounded local record and recovers later mem
   const result = await execute("zip", fs, ["-q", "-FF", "sample.zip", "-O", "repaired.zip"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.includes("partial recovery"));
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), new Uint8Array(bytes));
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), new Uint8Array(bytes));
   assert.equal((await execute("unzip", fs, ["-t", "repaired.zip"])).exitCode, 0);
-  assert.deepEqual((await readZipArchive(await fs.readFile("/work/repaired.zip"), settings({}), signal)).entries.map(entry => entry.name), ["before", "after"]);
+  assert.deepEqual((await readZipArchive(await readFuseFile(fs, "/work/repaired.zip"), settings({}), signal)).entries.map(entry => entry.name), ["before", "after"]);
 });
 for (const profile of ["empty", "descriptor", "zip64", "truncated"] as const) test(`FF malformed extra boundary control: ${profile}`, async () => {
   const body = profile === "empty" ? new Uint8Array() : await local("embedded", Buffer.from("nested"));
@@ -154,13 +156,13 @@ test("FF scan cancellation with malformed extras preserves source and destinatio
   view.setUint16(32 + view.getUint16(26, true), 65535, true);
   const bytes = Buffer.concat([damaged, Buffer.alloc(32768, 77), await local("after", Buffer.from("good"))]);
   const fs = await fixture(bytes);
-  await fs.writeFile("/work/repaired.zip", Buffer.from("keep destination"));
+  await writeFuseFile(fs, "/work/repaired.zip", Buffer.from("keep destination"));
   const controller = new AbortController(), reason = new Error("cancel malformed-extra recovery");
   const pending = execute("zip", fs, ["-FF", "sample.zip", "-O", "repaired.zip"], {}, { signal: controller.signal });
   setTimeout(() => controller.abort(reason), 0);
   await assert.rejects(pending, error => error === reason);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), new Uint8Array(bytes));
-  assert.equal(Buffer.from(await fs.readFile("/work/repaired.zip")).toString(), "keep destination");
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), new Uint8Array(bytes));
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/repaired.zip")).toString(), "keep destination");
 });
 test("FF rejects a fake descriptor inside payload before finding the verified descriptor", async () => {
   const fake = new Uint8Array(16);
@@ -168,13 +170,13 @@ test("FF rejects a fake descriptor inside payload before finding the verified de
   view.setUint32(0, 0x08074b50, true);
   view.setUint32(8, 0, true);
   const fs = await fixture(await local("a", Buffer.concat([fake, Buffer.from("body")]), true));
-  const bytes = await fs.readFile("/work/sample.zip");
+  const bytes = await readFuseFile(fs, "/work/sample.zip");
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (const offset of [14, 18, 22]) header.setUint32(offset, 0, true);
-  await fs.writeFile("/work/sample.zip", bytes);
+  await writeFuseFile(fs, "/work/sample.zip", bytes);
   const result = await execute("zip", fs, ["-FF", "sample.zip", "-O", "repaired.zip"]);
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
-  assert.equal((await readZipArchive(await fs.readFile("/work/repaired.zip"), settings({}), signal)).entries[0]!.size, fake.length + 4);
+  assert.equal((await readZipArchive(await readFuseFile(fs, "/work/repaired.zip"), settings({}), signal)).entries[0]!.size, fake.length + 4);
 });
 test("strict reads reject gaps and trailing data; explicit FF recovers verified locals", async () => {
   const bytes = Buffer.concat([await local("a", Buffer.from("a")), Buffer.from("gap"), await local("b", Buffer.from("b")), Buffer.from("trailing")]);
@@ -189,11 +191,11 @@ for (const mode of ["F", "FF"] as const) test(`${mode} cancellation and exact wo
   const reason = new Error("stop recovery"); controller.abort(reason);
   await assert.rejects(repairZip(bytes, mode, settings({}), controller.signal), error => error === reason);
   const fs = await fixture(bytes);
-  await fs.writeFile("/work/repaired.zip", Buffer.from("keep destination"));
+  await writeFuseFile(fs, "/work/repaired.zip", Buffer.from("keep destination"));
   const result = await execute("zip", fs, [`-${mode}`, "sample.zip", "-O", "repaired.zip"], { limits: { maxPatternSteps: 1 } });
   assert.notEqual(result.exitCode, 0);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), bytes);
-  assert.equal(Buffer.from(await fs.readFile("/work/repaired.zip")).toString(), "keep destination");
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), bytes);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/repaired.zip")).toString(), "keep destination");
 });
 test("recovered names retain traversal protections", async () => {
   const bytes = new Uint8Array(await local("safe", Buffer.from("data")));
@@ -204,10 +206,10 @@ test("Shell and command SDK recovery share output and status", async () => {
   const bytes = await local("a", Buffer.from("payload"));
   const directFs = await fixture(bytes), shellFs = await fixture(bytes);
   const direct = await execute("zip", directFs, ["--fixfix", "sample.zip", "--output-file", "repaired.zip"]);
-  const shell = new Shell({ fs: shellFs.fuse!, cwd: "/work" }).use(archiveCommands());
+  const shell = new Shell({ fs: shellFs, cwd: "/work" }).use(archiveCommands());
   const result = await shell.exec("zip --fixfix sample.zip --output-file repaired.zip");
   assert.equal(result.exitCode, direct.exitCode);
-  assert.deepEqual(await shellFs.readFile("/work/repaired.zip"), await directFs.readFile("/work/repaired.zip"));
+  assert.deepEqual(await readFuseFile(shellFs, "/work/repaired.zip"), await readFuseFile(directFs, "/work/repaired.zip"));
 });
 for (const wide of [false, true]) test(`SFX adjustment is idempotent for ZIP64=${wide}`, async () => {
   const original = await archiveBytes(undefined, entries => { if (wide) for (const entry of entries) entry.zip64 = true; });
@@ -215,9 +217,9 @@ for (const wide of [false, true]) test(`SFX adjustment is idempotent for ZIP64=$
   assert.equal((await execute("unzip", fs, ["-t", "sample.zip"])).exitCode, 0);
   const result = await execute("zip", fs, ["--adjust-sfx", "sample.zip"]);
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
-  const once = await fs.readFile("/work/sample.zip");
+  const once = await readFuseFile(fs, "/work/sample.zip");
   assert.equal((await execute("zip", fs, ["-A", "sample.zip"])).exitCode, 0);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), once);
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), once);
   assert.equal((await execute("unzip", fs, ["-t", "sample.zip"])).exitCode, 0);
 });
 test("FF retains verified central symlink metadata and extraction protections", async () => {
@@ -225,9 +227,9 @@ test("FF retains verified central symlink metadata and extraction protections", 
   const fs = await fixture(original.subarray(0, original.length - 22 - Buffer.byteLength("archive comment\n")));
   const result = await execute("zip", fs, ["-FF", "sample.zip", "-O", "repaired.zip"]);
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
-  assert.equal((await readZipArchive(await fs.readFile("/work/repaired.zip"), settings({}), signal)).entries[0]!.symlink, true);
+  assert.equal((await readZipArchive(await readFuseFile(fs, "/work/repaired.zip"), settings({}), signal)).entries[0]!.symlink, true);
   assert.notEqual((await execute("unzip", fs, ["repaired.zip"])).exitCode, 0);
-  await assert.rejects(fs.stat("/outside"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(fs, "/outside"), { code: "ENOENT" });
 });
 for (const flag of ["-F", "-FF"]) for (const prefix of ["", "MZ prefix\n"]) for (const cut of [1, 22, 40]) test(`${flag} repairs truncated EOCD cut=${cut} prefix=${prefix.length}`, async () => {
   const original = await archiveBytes([{ name: "a", body: Buffer.from("payload") }]);
@@ -236,12 +238,12 @@ for (const flag of ["-F", "-FF"]) for (const prefix of ["", "MZ prefix\n"]) for 
   const result = await execute("zip", fs, [flag, "sample.zip", "-O", "repaired.zip"]);
   if (flag === "-F" && cut === 40) {
     assert.equal(result.exitCode, 3, result.stdout.toString() + result.stderr);
-    assert.deepEqual(await fs.readFile("/work/sample.zip"), new Uint8Array(damaged));
+    assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), new Uint8Array(damaged));
     return;
   }
   assert.equal(result.exitCode, 0, result.stdout.toString() + result.stderr);
   assert.equal((await execute("unzip", fs, ["-t", "repaired.zip"])).exitCode, 0);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), new Uint8Array(damaged));
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), new Uint8Array(damaged));
 });
 test("F refuses missing central records; FF labels truncated local salvage partial", async () => {
   const damaged = Buffer.concat([await local("a", Buffer.from("good")), (await local("b", Buffer.from("truncated"))).subarray(0, 34)]);
@@ -286,9 +288,9 @@ test("A rejects corrupt payloads without changing the SFX", async () => {
   const payload = 30 + view.getUint16(26, true) + view.getUint16(28, true);
   original[payload] = original[payload]! ^ 255;
   const fs = await fixture(Buffer.concat([Buffer.from("MZ prefix\n"), original]));
-  const before = await fs.readFile("/work/sample.zip");
+  const before = await readFuseFile(fs, "/work/sample.zip");
   assert.notEqual((await execute("zip", fs, ["-A", "sample.zip"])).exitCode, 0);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
 });
 test("FF refuses ambiguous unknown-size descriptors and their embedded members", async () => {
   const fake = new Uint8Array(16); new DataView(fake.buffer).setUint32(0, 0x08074b50, true);
@@ -331,10 +333,10 @@ test("empty archives and inert empty SFX are repairable", async () => {
 for (const flag of ["-A", "-F", "-FF"]) test(`${flag} cancellation during stage acquisition drains owned cleanup`, async () => {
   const bytes = await archiveBytes([{ name: "a", body: Buffer.from("body") }]);
   const fs = await fixture(Buffer.concat([Buffer.from("MZ inert\n"), bytes]));
-  await fs.writeFile("/work/repaired.zip", Buffer.from("preserve destination"));
-  const before = await fs.readFile("/work/sample.zip");
+  await writeFuseFile(fs, "/work/repaired.zip", Buffer.from("preserve destination"));
+  const before = await readFuseFile(fs, "/work/sample.zip");
   const controller = new AbortController(), reason = new Error("cancel staged repair");
-  const guarded = new Proxy(fs.fuse!, { get(target, property) {
+  const guarded = new Proxy(fs, { get(target, property) {
     const value = Reflect.get(target, property);
     if (property === "createAnonymous") return async (...args: unknown[]) => {
       const stage = await Reflect.apply(value, target, args);
@@ -344,9 +346,9 @@ for (const flag of ["-A", "-F", "-FF"]) test(`${flag} cancellation during stage 
     return typeof value === "function" ? value.bind(target) : value;
   } });
   await assert.rejects(execute("zip", guarded, [flag, "sample.zip", "-O", "repaired.zip"], {}, { signal: controller.signal }), error => error === reason);
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), before);
-  assert.equal(Buffer.from(await fs.readFile("/work/repaired.zip")).toString(), "preserve destination");
-  assert.ok((await fs.readdir("/work")).every(entry => !entry.name.startsWith(".zip-")));
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), before);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/repaired.zip")).toString(), "preserve destination");
+  assert.ok((await readFuseDirectory(fs, "/work")).every(entry => !Buffer.from(entry.name).toString("utf8").startsWith(".zip-")));
 });
 test("SFX reading observes exact archive bounds", async () => {
   const bytes = Buffer.concat([Buffer.from("MZ inert\n"), await archiveBytes()]);
@@ -415,5 +417,5 @@ for (const length of [4, 14, 29]) test(`FF labels a truncated orphan local heade
   const result = await execute("zip", fs, ["-q", "-FF", "sample.zip", "-O", "repaired.zip"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(result.stdout.includes("partial recovery"));
-  assert.deepEqual(await fs.readFile("/work/sample.zip"), new Uint8Array(damaged));
+  assert.deepEqual(await readFuseFile(fs, "/work/sample.zip"), new Uint8Array(damaged));
 });

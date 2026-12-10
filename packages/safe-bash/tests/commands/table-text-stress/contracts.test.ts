@@ -1,6 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { FsError, type ByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import type { TableTextCommandsOptions } from "../../../src/commands/table-text/index.js";
 
@@ -12,9 +14,9 @@ function deferred() {
   return { promise, resolve };
 }
 async function execute(command: string, args: string[], source: ByteSource, files: Record<string, string> = {}, options: TableTextCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
-  const memory = createMemoryFileSystem();
-  for (const [name, text] of Object.entries(files)) await memory.writeFile(`/${name}`, Buffer.from(text));
-  const fs = overrides.fs ?? memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  for (const [name, text] of Object.entries(files)) await writeFuseFile(memory, `/${name}`, Buffer.from(text));
+  const fs = overrides.fs ?? memory;
   const output: Uint8Array[] = [], errors: Uint8Array[] = [];
   const context: CommandContext = { command, args, cwd: "/", fs, env: { LC_ALL: "C" }, stdin: source, signal: new AbortController().signal, stdout: { async write(bytes) { output.push(Uint8Array.from(bytes)); } }, stderr: { async write(bytes) { errors.push(Uint8Array.from(bytes)); } }, ...overrides };
   const result = await factory.createTableTextCommands(options).find(definition => definition.name === command)!.execute(context);
@@ -56,9 +58,9 @@ for (const command of ["paste", "comm", "join"]) {
   });
   test(`${command} blocked native lookup receives cancellation`, async () => {
     const entered = deferred(), controller = new AbortController(), reason = new Error("cancel native lookup");
-    const base = createMemoryFileSystem();
+    const base = createMemoryFuseFileSystem();
     let received: AbortSignal | undefined;
-    const fs = base.fuse!;
+    const fs = base;
     fs.lookup = async (_parent, _name, options) => {
       received = options?.signal;
       entered.resolve();

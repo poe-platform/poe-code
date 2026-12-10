@@ -1,36 +1,38 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { createCommandArguments, FsError } from "../../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { authenticateOracle, entropy, native, nativeOptions, run } from "./helpers.js";
 
 test("review: entropy cleanup cannot replace an escaping output failure", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/random", entropy);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/random", entropy);
   const primary = new Error("primary output failure");
   const cleanup = new Error("entropy return failure");
   let returns = 0;
-  const release = fs.fuse!.release;
-  fs.fuse!.read = async () => { assert.fail("unused entropy"); };
-  fs.fuse!.release = async (...args) => { returns++; await release(...args); throw cleanup; };
+  const release = fs.release;
+  fs.read = async () => { assert.fail("unused entropy"); };
+  fs.release = async (...args) => { returns++; await release(...args); throw cleanup; };
   await assert.rejects(run(["-e", "x", "--random-source=/random"], undefined, undefined, {
-    fs: fs.fuse!, stdout: { async write() { throw primary; } },
+    fs: fs, stdout: { async write() { throw primary; } },
   }), reason => reason === primary);
   assert.equal(returns, 1);
 });
 
 test("review: falsey execution failures and diagnostic sink failures survive cleanup", async () => {
   for (const primary of [undefined, null, false, 0, "", new Error("diagnostic sink failure")]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/random", entropy);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/random", entropy);
     let returns = 0;
-    const release = fs.fuse!.release;
-    fs.fuse!.read = async () => { assert.fail("unused entropy"); };
-    fs.fuse!.release = async (...args) => { returns++; await release(...args); throw new Error("cleanup failure"); };
+    const release = fs.release;
+    fs.read = async () => { assert.fail("unused entropy"); };
+    fs.release = async (...args) => { returns++; await release(...args); throw new Error("cleanup failure"); };
     const operation = run(["-e", "x", "--random-source=/random"], undefined, undefined, {
-      fs: fs.fuse!,
+      fs: fs,
       stdout: { async write() { throw primary instanceof Error ? new FsError("EIO") : primary; } },
       stderr: { async write() { throw primary; } },
     });
@@ -40,29 +42,29 @@ test("review: falsey execution failures and diagnostic sink failures survive cle
 });
 
 test("review: cleanup failure after successful execution remains observable", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/random", entropy);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/random", entropy);
   const cleanup = new Error("cleanup is the only failure");
   let returns = 0;
-  const release = fs.fuse!.release;
-  fs.fuse!.read = async () => { assert.fail("unused entropy"); };
-  fs.fuse!.release = async (...args) => { returns++; await release(...args); throw cleanup; };
-  await assert.rejects(run(["-e", "x", "--random-source=/random"], undefined, undefined, { fs: fs.fuse! }), reason => reason === cleanup);
+  const release = fs.release;
+  fs.read = async () => { assert.fail("unused entropy"); };
+  fs.release = async (...args) => { returns++; await release(...args); throw cleanup; };
+  await assert.rejects(run(["-e", "x", "--random-source=/random"], undefined, undefined, { fs: fs }), reason => reason === cleanup);
   assert.equal(returns, 1);
 });
 
 for (const reason of [undefined, null, false, 0, new FsError("EIO")]) {
   test(`review: caller cancellation outranks rejected entropy cleanup: ${String(reason)}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/random", entropy);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/random", entropy);
     const controller = new AbortController();
     const cleanup = new Error("entropy return failure");
     let returns = 0;
-    const release = fs.fuse!.release;
-    fs.fuse!.read = async () => { assert.fail("unused entropy"); };
-    fs.fuse!.release = async (...args) => { returns++; await release(...args); throw cleanup; };
+    const release = fs.release;
+    fs.read = async () => { assert.fail("unused entropy"); };
+    fs.release = async (...args) => { returns++; await release(...args); throw cleanup; };
     const operation = run(["-e", "x", "--random-source=/random"], undefined, undefined, {
-      fs: fs.fuse!, signal: controller.signal,
+      fs: fs, signal: controller.signal,
       stdout: { async write() { controller.abort(reason); } },
     });
     await assert.rejects(operation, error => error === controller.signal.reason);
@@ -71,11 +73,11 @@ for (const reason of [undefined, null, false, 0, new FsError("EIO")]) {
 }
 
 for (const live of [false, true]) test(`review: nonregular named input uses GNU unknown-size reservoir selection (${live ? "live" : "admission"})`, live ? nativeOptions : {}, async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Buffer.from("a\nb\nc\nd\ne\nf\ng\n");
-  await fs.writeFile("/input", bytes);
-  await fs.writeFile("/random", entropy);
-  const nativeCore = fs.fuse!, lookup = nativeCore.lookup, open = nativeCore.open;
+  await writeFuseFile(fs, "/input", bytes);
+  await writeFuseFile(fs, "/random", entropy);
+  const nativeCore = fs, lookup = nativeCore.lookup, open = nativeCore.open;
   const input = await nativeCore.lookup(nativeCore.root, new TextEncoder().encode("input"));
   nativeCore.lookup = async (parent, name, options) => {
     const entry = await lookup(parent, name, options);
@@ -87,7 +89,7 @@ for (const live of [false, true]) test(`review: nonregular named input uses GNU 
     delete controls.special;
     return open(ino, controls);
   };
-  const actual = await run(["--random-source=/random", "-n2", "/input"], undefined, undefined, { fs: fs.fuse! });
+  const actual = await run(["--random-source=/random", "-n2", "/input"], undefined, undefined, { fs: fs });
   await nativeCore.forget(input.ino, 1);
   assert.equal(actual.exitCode, 0, actual.stderr);
   assert.equal(actual.stderr, "");

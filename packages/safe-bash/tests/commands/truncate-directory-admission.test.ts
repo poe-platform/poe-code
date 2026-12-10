@@ -1,10 +1,12 @@
+import { mkdirFusePath, readFuseFile, removeFusePath, resolveFusePath, statFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import { truncateCommand } from "../../src/commands/truncate.js";
 import { FsError, type CommandContext, type InvocationCleanup } from "../../src/contracts/index.js";
-import { resolveFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const maximum = (1n << 63n) - 1n;
@@ -20,10 +22,10 @@ function deferred() {
 }
 
 async function fixture(offset = 0n) {
-  const memory = new MemoryFileSystem();
-  await memory.mkdir("/work/reference", { recursive: true });
-  await memory.writeFile("/work/target", encode("abcdef"), { mode: 0o640 });
-  const backing = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/work/reference", { recursive: true });
+  await writeFuseFile(memory, "/work/target", encode("abcdef"), { mode: 0o640 });
+  const backing = memory;
   const reference = await resolveFusePath(backing, "/work/reference");
   const callbacks: InvocationCleanup[] = [];
   const events: string[] = [];
@@ -101,7 +103,7 @@ async function execute(
     exitCode: result.exitCode,
     stdout: Uint8Array.from(stdout),
     stderr: Uint8Array.from(stderr),
-    target: await setup.memory.readFile("/work/target")
+    target: await readFuseFile(setup.memory, "/work/target")
   };
 }
 
@@ -117,7 +119,7 @@ test("truncate admits native readonly directory references before targets", asyn
   ]);
   await Promise.all(setup.callbacks.map(cleanup => cleanup()));
   assert.equal(setup.events.filter(event => event === "reference-close").length, 1);
-  assert.equal((await setup.memory.stat("/work/target")).mode & 0o777, 0o640);
+  assert.equal((await statFusePath(setup.memory, "/work/target")).mode! & 0o777, 0o640);
 });
 
 for (const entry of [
@@ -191,8 +193,8 @@ test("truncate uses Memory ext4 directory end rather than its stat size", async 
 
 test("truncate regular reference never requests retained directory admission", async () => {
   const setup = await fixture();
-  await setup.memory.rm("/work/reference", { recursive: true });
-  await setup.memory.writeFile("/work/reference", encode("123"));
+  await removeFusePath(setup.memory, "/work/reference", { recursive: true });
+  await writeFuseFile(setup.memory, "/work/reference", encode("123"));
   Object.defineProperty(setup.fs, "seekEnd", {
     get() {
       assert.fail("regular reference read lookup");
@@ -256,7 +258,7 @@ for (const reason of [false, null, 0, "", NaN])
         setup.events.filter((event) => event === "reference-close").length,
         method === "seekEnd" ? 1 : 0
       );
-      assert.deepEqual(await setup.memory.readFile("/work/target"), encode("abcdef"));
+      assert.deepEqual(await readFuseFile(setup.memory, "/work/target"), encode("abcdef"));
     });
 
 for (const reason of [false, null, 0, ""])
@@ -349,7 +351,7 @@ for (const reason of [false, null, 0, ""])
       await retirement;
       assert.equal(setup.events.filter((event) => event === "reference-close").length, 1);
       assert.ok(!setup.events.includes("target-open"));
-      assert.deepEqual(await setup.memory.readFile("/work/target"), encode("abcdef"));
+      assert.deepEqual(await readFuseFile(setup.memory, "/work/target"), encode("abcdef"));
     });
 
 for (const failure of [false, null, 0, "", new Error("ignored reference close")])
@@ -390,7 +392,7 @@ test("truncate preserves directory ESPIPE over ignored close and never attempts 
   await Promise.all(setup.callbacks.map((cleanup) => cleanup()));
   assert.ok(!setup.events.includes("target-open"));
   await assert.rejects(
-    setup.memory.stat("/work/new"),
+    statFusePath(setup.memory, "/work/new"),
     (error) => error instanceof FsError && error.code === "ENOENT"
   );
 });

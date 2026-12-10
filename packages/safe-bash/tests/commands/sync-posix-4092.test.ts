@@ -3,7 +3,7 @@ import { streamFormatCommands } from "../../src/commands/stream-format/index.js"
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 
@@ -16,7 +16,7 @@ const classes = [
 ] as const;
 
 async function verify(command: string, expected: string): Promise<void> {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.use(standardCommands()).use(textProgramCommands()).use(streamFormatCommands()).use(stringsCommands());
   try {
     for (const script of [command, `x=$(${command}); printf '%s\\n' "$x"`, `for i in 1 2; do x=$(${command}); done; printf '%s\\n' "$x"`]) {

@@ -1,9 +1,11 @@
+import { readFuseFile, setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { getEventListeners } from "node:events";
 import test from "node:test";
 import { CommandRegistry, type PluginHost } from "../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { standardCommands } from "../../../src/commands/index.js";
 import { Shell, ShellLimitError } from "../../../src/shell/index.js";
 import { timeEnvCommands, createTimeEnvCommands } from "../../../src/commands/time-env/index.js";
@@ -24,26 +26,26 @@ test("sleep consumes only the option terminator and preserves duration operands"
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, ""); assert.equal(result.stderr, `sleep: ${message}\n`);
   }
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const fixture = Uint8Array.from([0xfa, 0, 13, 10]);
-  await fs.writeFile("/Changed sleep.bin", fixture);
-  const shell = new Shell({ fs: fs.fuse! }).use(timeEnvCommands());
+  await writeFuseFile(fs, "/Changed sleep.bin", fixture);
+  const shell = new Shell({ fs: fs }).use(timeEnvCommands());
   try {
     for (const operands of ["-- 0.00s", "-- 0E-3m .00h"]) {
       for (const redirect of ["", " > '/Sleep result.txt'"]) {
         const result = await shell.exec(`sleep ${operands}${redirect}`);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, ""); assert.equal(result.stderr, "");
-        assert.deepEqual(await fs.readFile("/Changed sleep.bin"), fixture);
+        assert.deepEqual(await readFuseFile(fs, "/Changed sleep.bin"), fixture);
       }
-      assert.deepEqual(await fs.readFile("/Sleep result.txt"), new Uint8Array());
+      assert.deepEqual(await readFuseFile(fs, "/Sleep result.txt"), new Uint8Array());
     }
   } finally { await shell.dispose(); }
 });
 
 test("Shell sleep terminator preserves zero-duration operands and empty redirection", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(timeEnvCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(standardCommands()).use(timeEnvCommands());
   try {
     for (const operands of ["0.00s", "0E-3m .00h"]) {
       for (const redirect of ["", " > '/Sleep result.txt'"]) {
@@ -51,14 +53,14 @@ test("Shell sleep terminator preserves zero-duration operands and empty redirect
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, ""); assert.equal(result.stderr, "");
       }
-      assert.deepEqual(await fs.readFile("/Sleep result.txt"), new Uint8Array());
+      assert.deepEqual(await readFuseFile(fs, "/Sleep result.txt"), new Uint8Array());
     }
   } finally { await shell.dispose(); }
 });
 
 test("Shell sleep accepts native hexadecimal and leading-whitespace operands with redirection", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(timeEnvCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(timeEnvCommands());
   try {
     for (const operand of ["0x0p0", "0x0p0s", "0X0P+4m", "0x0.00p-3h", " 0E-3m", "\t0.00h", " +0E0d"]) {
       for (const redirect of ["", " > '/Sleep result.txt'"]) {
@@ -66,7 +68,7 @@ test("Shell sleep accepts native hexadecimal and leading-whitespace operands wit
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stdout, ""); assert.equal(result.stderr, "");
       }
-      assert.deepEqual(await fs.readFile("/Sleep result.txt"), new Uint8Array());
+      assert.deepEqual(await readFuseFile(fs, "/Sleep result.txt"), new Uint8Array());
     }
     const result = await shell.exec("sleep 0x1p-10s");
     assert.equal(result.exitCode, 0); assert.equal(result.stdout, ""); assert.equal(result.stderr, "");
@@ -74,9 +76,9 @@ test("Shell sleep accepts native hexadecimal and leading-whitespace operands wit
 });
 
 test("Shell date file input works with virtual files and pipelines", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("@0\n@1\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands()).use(timeEnvCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("@0\n@1\n"));
+  const shell = new Shell({ fs: fs }).use(standardCommands()).use(timeEnvCommands());
   for (const source of ["date --file=/input +%s", "cat /input | date -f - +%s"]) {
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0);
@@ -97,12 +99,12 @@ test("time-env definitions and plugin collision preflight are atomic", () => {
 });
 
 test("actual Shell pipelines, virtual files, command substitutions and replaced environments", async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse!, env: { LEAK: "host-independent parent" } }).use(standardCommands()).use(timeEnvCommands({ clock: () => 1709210096123 }));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs, env: { LEAK: "host-independent parent" } }).use(standardCommands()).use(timeEnvCommands({ clock: () => 1709210096123 }));
   try {
     const result = await shell.exec("stamp=$(date -u +%F); printf '%s\\n' \"$stamp\" > stamp; env -i A=hello EMPTY= printenv -0 A EMPTY > values; sleep .001; cat stamp; env -i A=hello printenv A | tr a-z A-Z");
     assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stderr, ""); assert.equal(result.stdout, "2024-02-29\nHELLO\n");
-    assert.equal(Buffer.from(await fs.readFile("/values")).toString("hex"), "68656c6c6f0000");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/values")).toString("hex"), "68656c6c6f0000");
     assert.equal((await shell.exec("env -i printenv LEAK")).exitCode, 1);
     assert.equal((await shell.exec("printenv LEAK")).stdout, "host-independent parent\n");
     assert.equal((await shell.exec("env TZ=UTC-05:30 date -d@0 +%T")).stdout, "05:30:00\n");
@@ -112,7 +114,7 @@ test("actual Shell pipelines, virtual files, command substitutions and replaced 
 test("actual shell propagates own prototype-shaped environment data through printenv", async () => {
   const env = Object.create(null) as Record<string, string>;
   env.__proto__ = "prototype data"; Object.defineProperty(env, "constructor", { value: "constructor data", enumerable: true });
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env }).use(timeEnvCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env }).use(timeEnvCommands());
   try {
     const result = await shell.exec("printenv __proto__ constructor");
     assert.equal(result.exitCode, 0); assert.equal(result.stdout, "prototype data\nconstructor data\n");
@@ -120,7 +122,7 @@ test("actual shell propagates own prototype-shaped environment data through prin
 });
 
 test("sleep output is zero under a zero shared output budget; real writes still charge", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, env: { A: "value" } }).use(timeEnvCommands({ clock: () => 0 }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { A: "value" } }).use(timeEnvCommands({ clock: () => 0 }));
   try {
     const result = await shell.exec("sleep 0", { limits: { maxOutputBytes: 0 } });
     assert.equal(result.exitCode, 0); assert.equal(result.stdout, "");
@@ -132,7 +134,7 @@ test("sleep output is zero under a zero shared output budget; real writes still 
 test("actual Shell cancellation stops sleep before following command and clears the timer", async () => {
   const scheduler = new Timers(), controller = new AbortController();
   const reason = new Error("cancel sleep pipeline");
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(timeEnvCommands({ scheduler }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(timeEnvCommands({ scheduler }));
   try {
     const execution = shell.exec("sleep 100; date +%s", { signal: controller.signal });
     for (let attempts = 0; attempts < 100 && !scheduler.pending.size; attempts++) await new Promise<void>(resolve => setImmediate(resolve));
@@ -146,11 +148,11 @@ test("actual Shell cancellation stops sleep before following command and clears 
 
 test("default long timer cancellation permits its isolated process to exit", () => {
   const source = `import { createTimeEnvCommands } from './src/commands/time-env/index.ts';
-import { createMemoryFileSystem } from './src/fs/memory/index.ts';
+import { createMemoryFuseFileSystem } from './src/fs/memory/index.ts';
 const controller = new AbortController();
 const reason = new Error('owned abort');
 const command = createTimeEnvCommands().find(entry => entry.name === 'sleep');
-const result = command.execute({ command:'sleep', args:['3600'], cwd:'/', env:{}, fs:createMemoryFileSystem().fuse, signal:controller.signal,
+const result = command.execute({ command:'sleep', args:['3600'], cwd:'/', env:{}, fs:createMemoryFuseFileSystem(), signal:controller.signal,
 stdin:(async function*(){})(), stdout:{async write(){throw new Error('unexpected output')}}, stderr:{async write(){throw new Error('unexpected output')}} });
 setTimeout(() => controller.abort(reason), 10);
 try { await result; throw new Error('missing abort'); } catch(error) { if(error !== reason) throw error; }
@@ -188,11 +190,11 @@ test("all three validate bounded arguments and factory settings", async () => {
 });
 
 test("VFS reference decimal millisecond precision and empty operands are explicit", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", Buffer.from("bytes"));
-  for (const [time, expected] of [[123.456, "0 123456000\n"], [-0.001, "-1 999999000\n"], [-123.456, "-1 876544000\n"]] as const) {
-    await fs.utimes!("/file", time, time);
-    assert.equal((await run("date", ["-r/file", "+%s %N"], {}, { fs: fs.fuse! })).stdout, expected);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", Buffer.from("bytes"));
+  for (const [time, expected] of [[123456000n, "0 123456000\n"], [-1000n, "-1 999999000\n"], [-123456000n, "-1 876544000\n"]] as const) {
+    await setattrFusePath(fs, "/file", { atimeNs: time, mtimeNs: time });
+    assert.equal((await run("date", ["-r/file", "+%s %N"], {}, { fs: fs })).stdout, expected);
   }
-  assert.equal((await run("date", ["-r", ""], {}, { fs: fs.fuse! })).exitCode, 1);
+  assert.equal((await run("date", ["-r", ""], {}, { fs: fs })).exitCode, 1);
 });

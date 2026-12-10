@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
 import { basicCommands } from "../../src/commands/basic.js";
 
@@ -20,7 +20,7 @@ const cases = [
   ['conditional until', 'j=0; until [[ $j -ge 4 ]]; do ((j+=1)); done; echo "$j"', '4\n'],
 ] as const;
 for (const [name, source, expected] of cases) test(name, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxLoopIterations: 100 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxLoopIterations: 100 } });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   try {
     const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
@@ -38,7 +38,7 @@ for (const source of [
   'j=0; until [ $j -ge 3000 ]; do ((j+=1)); done',
   'IFS=:; j=0; until [ $j -ge 3000 ]; do ((j+=1)); done',
 ]) test(`numeric bracket loops yield and preserve arithmetic progress: ${source}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxLoopIterations: 4000 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxLoopIterations: 4000 } });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   let yielded = false;
   const turn = setImmediate(() => { yielded = true; });
@@ -62,7 +62,7 @@ for (const [name, source] of [
   ["case assignment", 'j=0; while [ "$j" -lt 2 ]; do case $j in 0) j=bad;; esac; done; echo "done"'],
   ["nested for binding", 'j=0; while [ "$j" -lt 2 ]; do for j in bad; do ((n+=1)); done; done; echo "done"'],
 ] as const) test(`invalid integer fallback: ${name}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxLoopIterations: 100 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxLoopIterations: 100 } });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   try {
     const result = await shell.exec(source);
@@ -73,7 +73,7 @@ for (const [name, source] of [
 });
 
 test("quoted case patterns preserve loop state", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxLoopIterations: 100 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxLoopIterations: 100 } });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   try {
     const result = await shell.exec('x="*"; n=0; for i in {1..2}; do case $x in "*") ((n+=10));; "a"|"b") ((n+=1));; esac; done; echo "$n"');
@@ -89,7 +89,7 @@ for (const name of ["SHELLOPTS", "BASHOPTS"]) {
     [`for i in 1 2; do ((${name}=1)); done; echo AFTER`, "AFTER\n", 0, 2],
   ] as const) {
     test(`loop admission preserves readonly option variable: ${source}`, async () => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
       for (const command of basicCommands()) shell.commands.register(command);
       try {
         const result = await shell.exec(source);
@@ -104,7 +104,7 @@ for (const name of ["SHELLOPTS", "BASHOPTS"]) {
 test("unquoted numeric operands preserve IFS changes", async () => {
   const source = 'j=0; while [ $j -lt 2 ]; do IFS=1; ((j+=1)); done; echo "$j"';
   const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxLoopIterations: 100 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxLoopIterations: 100 } });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   try {
     const result = await shell.exec(source);
@@ -115,7 +115,7 @@ test("unquoted numeric operands preserve IFS changes", async () => {
 });
 
 test("unset POSIX integer operand reports status two", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxLoopIterations: 100 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxLoopIterations: 100 } });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   try {
     const result = await shell.exec('[ "$missing" -lt 2 ]; echo "$?"');
@@ -125,7 +125,7 @@ test("unset POSIX integer operand reports status two", async () => {
 });
 
 test("numeric conditions respect custom predicate commands", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, limits: { maxLoopIterations: 100 } });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxLoopIterations: 100 } });
   for (const command of basicCommands()) shell.commands.register(command);
   shell.commands.register({ name: "[", execute: () => ({ exitCode: 1 }) });
   try {

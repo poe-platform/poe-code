@@ -1,16 +1,18 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { grepCommands } from "../../../src/commands/grep.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 test("grep supports -I, -T, --binary-files=without-match, -NUM, and option override ordering", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/a.txt", Buffer.from("foo\nbar\nbaz\nqux\nfoo\n"));
-  await fs.writeFile("/bin.dat", Buffer.from([102, 111, 111, 0, 10]));
-  await fs.mkdir("/sub", { recursive: true });
-  await fs.writeFile("/sub/c.txt", Buffer.from("foo\n"));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/" });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/a.txt", Buffer.from("foo\nbar\nbaz\nqux\nfoo\n"));
+  await writeFuseFile(fs, "/bin.dat", Buffer.from([102, 111, 111, 0, 10]));
+  await mkdirFusePath(fs, "/sub", { recursive: true });
+  await writeFuseFile(fs, "/sub/c.txt", Buffer.from("foo\n"));
+  const shell = new Shell({ fs: fs, cwd: "/" });
   for (const command of grepCommands()) shell.register(command);
   try {
     const r1 = await shell.exec("grep -I foo a.txt bin.dat");

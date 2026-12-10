@@ -1,3 +1,5 @@
+import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import { wrapped } from "../archive/helpers.js";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -32,7 +34,7 @@ test("native curl and the Node transport agree on agent and request header overr
 
 test("curl accepts native finite timeout spellings and preserves host caps", async () => {
   const host = await server();
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(networkCommands({ authorize: () => true }));
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(networkCommands({ authorize: () => true }));
   try {
     for (const option of ["--max-time", "--connect-timeout"]) {
       for (const [value, seconds] of [[".1e2", 10], ["10.", 10], ["+10.0", 10], ["1E+1", 10],
@@ -72,7 +74,7 @@ test("multipart Content-Type preserves MIME parameters and following form attrib
       for (const value of ["inline", "@input", "<input"]) {
         const fs = await fixture();
         const payload = Buffer.from([249, 0, 248, 10]);
-        await fs.writeFile("/work/input", payload);
+        await writeFuseFile(fs, "/work/input", payload);
         let body = Buffer.alloc(0);
         const result = await run([option, `field=${value};type=${type};filename=chosen`, "http://127.0.0.1/"], { fs, options: {
           transport: async request => {
@@ -105,7 +107,7 @@ test("Shell multipart charset grammar agrees with native curl and form-string st
   const host = await server();
   try {
     const fs = await fixture();
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(networkCommands({ authorize: request => new URL(request.url).origin === host.origin }));
     for (const option of ["-F", "--form"]) {
       for (const type of ['text/plain;charset=UTF-8', 'application/json; charset="UTF-8"', 'text/plain;note="a;b";charset=UTF-8']) {
         const field = `field=inline;type=${type};filename=chosen`;
@@ -268,7 +270,7 @@ test("stdin replay storage overflow fails honestly instead of sending a prefix",
     let stagedBytes = 0;
     const view = wrapped(fs, { async write(...args) {
       if (stagedBytes + args[3].length > 128) throw new FsError("ENOSPC");
-      const count = await fs.fuse!.write!(...args);
+      const count = await fs.write!(...args);
       stagedBytes += count; return count;
     } });
     const payload = Buffer.alloc(400, 97);
@@ -277,7 +279,7 @@ test("stdin replay storage overflow fails honestly instead of sending a prefix",
     assert.equal(result.exitCode, 65); assert.equal(host.requests.filter(request => request.path === "/echo").length, 0);
     assert.equal(stagedBytes, 100);
     assert.deepEqual(host.requests.map(({ path, body }) => ({ path, body })), [{ path: "/redirect/307", body: payload }]);
-    assert.deepEqual(await fs.readdir("/work"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
   } finally { await host.close(); }
 });
 
@@ -292,7 +294,7 @@ test("stdin replay beyond the control buffer limit sends the complete stored bod
       { path: "/redirect/307", body: payload },
       { path: "/echo", body: payload },
     ]);
-    assert.deepEqual(await fs.readdir("/work"), []);
+    assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
   } finally { await host.close(); }
 });
 

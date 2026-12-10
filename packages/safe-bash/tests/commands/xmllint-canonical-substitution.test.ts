@@ -1,16 +1,18 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 import { createXmllintCommands } from "../../src/commands/xml/index.js";
 
 for (const flags of ["", "--format", "--c14n", "--c14n11", "--exc-c14n"]) {
   test(`xmllint ${flags || "ordinary output"} preserves serialization escaping in substitution`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/doc.xml", new TextEncoder().encode('<r label="a>b">café 😀 a>b</r>'));
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/doc.xml", new TextEncoder().encode('<r label="a>b">café 😀 a>b</r>'));
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
     try {
       // Native libxml2 uses different escaping for canonical and ordinary XML.
       const expected = flags.includes("c14n")
@@ -36,9 +38,9 @@ for (const flags of ["", "--format", "--c14n", "--c14n11", "--exc-c14n"]) {
 
 for (const flags of ["--c14n", "--c14n11", "--exc-c14n", "--format"]) {
   test(`xmllint ${flags} validates relative namespaces in substitution`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/doc.xml", new TextEncoder().encode('<r xmlns:p="relative"><p:x/></r>'));
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/doc.xml", new TextEncoder().encode('<r xmlns:p="relative"><p:x/></r>'));
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
     try {
       const direct = await shell.exec(`xmllint ${flags} /doc.xml`);
       const assignment = await shell.exec(`value="$(xmllint ${flags} /doc.xml)"`);
@@ -69,9 +71,9 @@ for (const [input, expected] of [
 ] as const) {
   for (const flags of ["--c14n", "--c14n11", "--exc-c14n"]) {
     test(`xmllint ${flags} preserves canonical attribute order in substitution: ${input}`, async () => {
-      const fs = new MemoryFileSystem();
-      await fs.writeFile("/doc.xml", new TextEncoder().encode(input));
-      const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/doc.xml", new TextEncoder().encode(input));
+      const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createStandardCommands(), ...createXmllintCommands()]) });
       try {
         const direct = await shell.exec(`xmllint ${flags} /doc.xml`);
         assert.equal(direct.exitCode, 0, direct.stderr);

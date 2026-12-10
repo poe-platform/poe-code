@@ -1,3 +1,5 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { jsonEvents, virtual } from "./helpers.js";
@@ -9,8 +11,8 @@ for (const option of ["-h", "--help", "-V", "--version"]) {
   test(`Shell rg ${option} succeeds without searching or reading pattern files`, async () => {
     const { shell, commands, fs } = setup();
     commands.register(rgCommand());
-    fs.fuse!.read = async () => { throw new Error("informational options must not read files"); };
-    fs.fuse!.readdir = async () => { throw new Error("informational options must not traverse files"); };
+    fs.read = async () => { throw new Error("informational options must not read files"); };
+    fs.readdir = async () => { throw new Error("informational options must not traverse files"); };
     const result = await shell.exec(`rg ${option} -f missing /missing`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
@@ -62,9 +64,9 @@ test("JSON schema uses original invalid bytes and byte offsets", async () => {
 for (const flag of ["-c", "-q", "-l"]) test(`rg --stats counts every occurrence and searches all files with ${flag}`, async () => {
   const { shell, commands, fs } = setup();
   commands.register(rgCommand());
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", Buffer.from("foo foo\nbar\nfoo\n"));
-  await fs.writeFile("/work/other", Buffer.from("absent\n"));
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", Buffer.from("foo foo\nbar\nfoo\n"));
+  await writeFuseFile(fs, "/work/other", Buffer.from("absent\n"));
   try {
     const result = await shell.exec(`rg --stats ${flag} foo /work`);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -89,8 +91,8 @@ test("rg --stats observes occurrence counts on streamed input and --no-stats dis
 test("literal memory-file search accounts for each line and stops quiet searches at the first match", async context => {
   const { shell, commands, fs } = setup();
   commands.register(rgCommand());
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/input", Buffer.from("foo\nmiss\nfoo\n"));
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/input", Buffer.from("foo\nmiss\nfoo\n"));
   const tick = Limits.prototype.tick;
   let ticks = 0;
   let yieldAt = Infinity;
@@ -136,12 +138,12 @@ test("literal memory-file search accounts for each line and stops quiet searches
 for (const onlyMatching of [false, true]) test(`rg multiline statistics count original matches and physical lines, onlyMatching=${onlyMatching}`, async () => {
   const { shell, commands, fs } = setup();
   commands.register(rgCommand());
-  await fs.writeFile("/input", Buffer.from("foo\nbar\n"));
+  await writeFuseFile(fs, "/input", Buffer.from("foo\nbar\n"));
   try {
     const result = await shell.exec(`rg --stats -U ${onlyMatching ? "-o" : ""} 'foo\\nbar' /input`);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.match(result.stdout, /^foo\nbar\n\n1 matches\n2 matched lines\n/u);
-    await fs.writeFile("/input", Buffer.from("foo foo\n"));
+    await writeFuseFile(fs, "/input", Buffer.from("foo foo\n"));
     const repeated = await shell.exec(`rg --stats -U ${onlyMatching ? "-o" : ""} 'foo|x\\ny' /input`);
     assert.equal(repeated.exitCode, 0, repeated.stderr);
     assert.ok(repeated.stdout.includes("\n2 matches\n1 matched lines\n"), repeated.stdout);

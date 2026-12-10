@@ -1,3 +1,5 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createXanCommands, xanCommands } from "../../src/commands/xan/index.js";
@@ -30,7 +32,7 @@ for (const flag of ["--evaluate", "-e", "--evaluate-file", "-f"]) {
 
 test("expression flags run through the Shell plugin and retain literal/slice controls", async () => {
   const fs = await fixture({ data: 'name,n\n"Ada",1\nGrace,2\n', expr: "name" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(xanCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(xanCommands());
   for (const command of ["xan select -e name data", "xan select -f expr data", "xan select --evaluate name data", "xan select --evaluate-file expr data"]) {
     const result = await shell.exec(command);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -60,7 +62,7 @@ test("expression file obeys selector byte budget before output publication", asy
   const result = await run("xan", ["select", "-f", "expr", "data", "-o", "output"], { fs, commands: createXanCommands({ limits: { maxSelectorBytes: 3 } }) });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /maxSelectorBytes/);
-  assert.equal(Buffer.from(await fs.readFile("/work/output")).toString(), "keep");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/output")).toString(), "keep");
 });
 
 for (const expression of ["!name", "name*", "name:n", "unknown_fn(name)"]) {

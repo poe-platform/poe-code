@@ -1,6 +1,8 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { createSafeJsCommands, type SafeJsRunOptions } from "../../../src/commands/safejs/index.js";
 import { contractRuntime, execute, operation } from "../safejs/helpers.js";
 
@@ -8,9 +10,9 @@ for (const mode of ["inline", "file", "stdin"] as const) {
   test(`fixture: ${mode} source remains exact data across source/argv boundaries`, async () => {
     const source = 'return "é😀";\n// -- -p ; $(touch /escape)';
     const args = ["", "--help", "-p", "$(touch /escape)", "'\"\n", "__proto__"];
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/-script", Buffer.from(source));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/-script", Buffer.from(source));
     const runtime = contractRuntime(async (received, options) => {
       assert.equal(received, source);
       assert.deepEqual(options.modules.command?.args, args);
@@ -19,23 +21,23 @@ for (const mode of ["inline", "file", "stdin"] as const) {
     });
     const input = mode === "stdin" ? { async *[Symbol.asyncIterator]() { for (const byte of Buffer.from(source)) yield Uint8Array.of(byte); } } : "guest data";
     const argv = mode === "inline" ? ["--eval", source, "--", ...args] : mode === "file" ? ["--", "-script", ...args] : ["-", ...args];
-    const result = await execute(argv, { runtime }, input, { fs: fs.fuse! });
+    const result = await execute(argv, { runtime }, input, { fs: fs });
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["-script"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["-script"]);
   });
 }
 
 for (const mode of ["inline", "file", "stdin"] as const) {
   test(`fixture: ${mode} source byte budget exact boundary includes BOM`, async () => {
     const source = "\uFEFFé😀";
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
-    await fs.writeFile("/work/source", Buffer.from(source));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/source", Buffer.from(source));
     let calls = 0;
     const runtime = contractRuntime(async received => { calls++; assert.equal(received, "é😀"); });
     const argv = mode === "inline" ? ["-e", source] : [mode === "file" ? "source" : "-"];
     for (const maxSourceBytes of [8, 9]) {
-      const result = await execute(argv, { runtime, limits: { maxSourceBytes } }, source, { fs: fs.fuse! });
+      const result = await execute(argv, { runtime, limits: { maxSourceBytes } }, source, { fs: fs });
       assert.equal(result.exitCode, maxSourceBytes === 9 ? 0 : 124, result.stderr);
     }
     assert.equal(calls, 1);

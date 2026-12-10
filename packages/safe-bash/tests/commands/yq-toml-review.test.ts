@@ -1,9 +1,11 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createYqCommand } from "safe-bash-command-yq/query";
 import { createCommandArguments, toByteSource, type CommandContext } from "../../src/contracts/index.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 async function run(input: string, filter = ".", signal = new AbortController().signal, afterInput?: () => void) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -12,7 +14,7 @@ async function run(input: string, filter = ".", signal = new AbortController().s
     stdin: afterInput ? { async *[Symbol.asyncIterator]() { yield Buffer.from(input); afterInput(); } } : toByteSource(input),
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal,
   };
   const result = await createYqCommand().execute(context);
   return { status: result.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
@@ -95,16 +97,16 @@ for (const reason of [false, Object.freeze({ cancelled: "TOML long token" })]) t
 });
 
 for (const filename of ["/\ufffd.toml", "/\ufeff.toml"]) test(`TOML VFS filename preserves literal Unicode identity ${JSON.stringify(filename)}`, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile(filename, Buffer.from("answer=42"));
-  await fs.writeFile("/.toml", Buffer.from("answer=7"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, filename, Buffer.from("answer=42"));
+  await writeFuseFile(fs, "/.toml", Buffer.from("answer=7"));
   const carrier = createCommandArguments(["-p", "toml", "-o", "json", "-c", ".answer", filename]);
   const output: Uint8Array[] = [];
   const context: CommandContext = {
     command: "yq", args: carrier.args, argumentValues: carrier, stdin: toByteSource(""),
     stdout: { async write(chunk) { output.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { assert.fail(Buffer.from(chunk).toString()); } },
-    cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
   };
   assert.equal((await createYqCommand().execute(context)).exitCode, 0);
   assert.equal(Buffer.concat(output).toString(), "42\n");

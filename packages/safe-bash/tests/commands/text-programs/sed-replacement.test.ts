@@ -16,7 +16,7 @@ for (const pattern of ["foo", "^foo"]) {
 }
 
 test("sed preserves retained async stdout chunks across sync and async invocations", async () => {
-  const shell = new Shell({ fs: (await makeFileSystem({ "in.txt": "HELLO\n" })).fuse!, cwd: "/work" }).use(textProgramCommands());
+  const shell = new Shell({ fs: (await makeFileSystem({ "in.txt": "HELLO\n" })), cwd: "/work" }).use(textProgramCommands());
   const chunks: Uint8Array[] = [];
   try {
     const first = await shell.exec("sed 's/HELLO/WORLD/' in.txt", {
@@ -32,7 +32,7 @@ test("sed preserves retained async stdout chunks across sync and async invocatio
 });
 
 test("sed paired file substitutions remain independent of interleaved executions", async () => {
-  const shell = new Shell({ fs: (await makeFileSystem({ "in.txt": "foo baz\n".repeat(256) })).fuse!, cwd: "/work" }).use(textProgramCommands());
+  const shell = new Shell({ fs: (await makeFileSystem({ "in.txt": "foo baz\n".repeat(256) })), cwd: "/work" }).use(textProgramCommands());
   try {
     for (let iteration = 0; iteration < 6; iteration++) {
       const paired = await shell.exec("sed 's/foo/BAR/;s/baz/QUX/' in.txt");
@@ -46,7 +46,7 @@ test("sed paired file substitutions remain independent of interleaved executions
 
 test("sed preserves retained async chunks across multiple buffer flushes", async () => {
   const input = "HELLO\n".repeat(22000);
-  const shell = new Shell({ fs: (await makeFileSystem({ "in.txt": input })).fuse!, cwd: "/work" }).use(textProgramCommands());
+  const shell = new Shell({ fs: (await makeFileSystem({ "in.txt": input })), cwd: "/work" }).use(textProgramCommands());
   const chunks: Uint8Array[] = [];
   try {
     const result = await shell.exec("sed 's/HELLO/WORLD/' in.txt", {

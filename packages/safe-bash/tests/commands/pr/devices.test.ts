@@ -1,9 +1,11 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { createPrCommand, prCommands, type PrLimits } from "../../../src/commands/pr/index.js";
 
 const nativeCases = [
@@ -15,33 +17,33 @@ const nativeCases = [
 ] as const;
 
 for (const fixture of nativeCases) test(`native pr device bytes: ${fixture.name}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.symlink("/dev/null", "/work/null-link");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await symlinkFusePath(fs, "/dev/null", "/work/null-link");
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec(`pr ${fixture.args.map(argument => `'${argument}'`).join(" ")}`, { stdin: Buffer.from("616c7068610a626574610a", "hex") });
     assert.deepEqual({ status: result.exitCode, stdoutHex: Buffer.from(result.stdoutBytes).toString("hex"), stderrHex: Buffer.from(result.stderrBytes).toString("hex") }, {
       status: 0, stdoutHex: fixture.stdoutHex, stderrHex: "",
     });
-    assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name), ["null-link"]);
-    assert.equal(await fs.readlink("/work/null-link"), "/dev/null");
+    assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString("utf8")), ["null-link"]);
+    assert.equal(await readlinkFusePath(fs, "/work/null-link"), "/dev/null");
   } finally { await shell.dispose(); }
 });
 
 for (const name of ["/dev/null", "null-link"]) test(`null input ignores stdin and preserves backing shadow: ${name}`, async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.mkdir("/dev");
-  await fs.writeFile("/dev/null", Buffer.from("shadow must remain"));
-  await fs.symlink("/dev/null", "/work/null-link");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await mkdirFusePath(fs, "/dev");
+  await writeFuseFile(fs, "/dev/null", Buffer.from("shadow must remain"));
+  await symlinkFusePath(fs, "/dev/null", "/work/null-link");
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec(`pr -t ${name}`, { stdin: { [Symbol.asyncIterator]() { return {
       async next() { assert.fail("stdin must not be read for null input"); },
     }; } } });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 0, stdout: "", stderr: "" });
-    assert.equal(Buffer.from(await fs.readFile("/dev/null")).toString(), "shadow must remain");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/dev/null")).toString(), "shadow must remain");
   } finally { await shell.dispose(); }
 });
 
@@ -57,9 +59,9 @@ async function runDevice(fs: FuseFileSystem, limits: Partial<PrLimits> = {}, ove
 }
 
 async function characterFile(): Promise<FuseFileSystem> {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/device", Uint8Array.of(255, 10, 65, 10));
-  const native = fs.fuse!, lookup = native.lookup, open = native.open;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/device", Uint8Array.of(255, 10, 65, 10));
+  const native = fs, lookup = native.lookup, open = native.open;
   native.lookup = async (...args) => { const entry = await lookup(...args); return { ...entry, attr: { ...entry.attr, type: "character" } }; };
   native.open = (ino, options) => {
     assert.equal(options?.special, "character");
@@ -106,7 +108,7 @@ for (const reason of [false, 0, "", null]) test(`character acquisition cancellat
 });
 
 test("pr rejects directory operands", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C", TZ: "UTC" } }).use(prCommands());
   try {
     const result = await shell.exec("pr -t .");
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status: 1, stdout: "", stderr: "pr: .: Is a directory\n" });

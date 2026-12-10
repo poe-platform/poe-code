@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { addImage, createPresentation, createPptxCommandEngine, readImages } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -40,11 +42,11 @@ test("pptx picture formatting publishes through a virtual script and preserves m
       { slide: 1, bytes: pixel, contentType: "image/gif", altText: "Harbor" },
       context
     );
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  await volume.writeFile("/work/deck.pptx", Buffer.from(original));
-  await volume.writeFile("/work/format.sh", Buffer.from("pptx images set deck.pptx --slide 1 --image 1 --crop-left -0.4 --crop-right 1.2 --rotation 45 --flip-horizontal true --opacity 0.625 --border-color 336699 --border-width 2pt --alt-text 'Harbor & tide' --output changed.pptx --json"));
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(original));
+  await writeFuseFile(volume, "/work/format.sh", Buffer.from("pptx images set deck.pptx --slide 1 --image 1 --crop-left -0.4 --crop-right 1.2 --rotation 45 --flip-horizontal true --opacity 0.625 --border-color 336699 --border-width 2pt --alt-text 'Harbor & tide' --output changed.pptx --json"));
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxArgumentBytes: 8192, maxOutputBytes: 262144 })
@@ -54,7 +56,7 @@ test("pptx picture formatting publishes through a virtual script and preserves m
   assert.equal(result.exitCode, 0, result.stdout + result.stderr);
   assert.equal(JSON.parse(result.stdout).affected, 1);
   const images = await readImages(
-    await volume.readFile("/work/changed.pptx"),
+    await readFuseFile(volume, "/work/changed.pptx"),
     {},
     context
   );
@@ -63,12 +65,12 @@ test("pptx picture formatting publishes through a virtual script and preserves m
   assert.equal(images.occurrences[0]!.sha256, images.occurrences[1]!.sha256);
   assert.deepEqual(images.occurrences[0]!.crop, { left: -0.4, right: 1.2, top: 0, bottom: 0 });
   assert.deepEqual(images.occurrences[1]!.crop, { left: 0, right: 0, top: 0, bottom: 0 });
-  assert.deepEqual(await volume.readFile("/work/deck.pptx"), original);
+  assert.deepEqual(await readFuseFile(volume, "/work/deck.pptx"), original);
   const rejected = await shell.exec(
     "pptx images set deck.pptx --slide 1 --image 1 --crop-left 0.75 --crop-right 0.25 --output rejected.pptx --json"
   );
   assert.equal(rejected.exitCode, 2);
-  assert.equal((await volume.stat("/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+  assert.equal((await statFusePath(volume, "/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
   const dry = await shell.exec(
     "pptx images set deck.pptx --slide 1 --image 1 --opacity 0 --dry-run --json"
   );

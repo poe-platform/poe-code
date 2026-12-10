@@ -1,25 +1,26 @@
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { type ByteSource, type CommandContext, type FuseFileSystem, toByteSource } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { createSplitCommands, type SplitCommandsOptions } from "../../../src/commands/split/index.js";
 
-export async function run(args: readonly string[], input: string | Uint8Array | ByteSource = "", options: SplitCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FileSystem } = {}) {
-  const fs = overrides.fs ?? createMemoryFileSystem();
+export async function run(args: readonly string[], input: string | Uint8Array | ByteSource = "", options: SplitCommandsOptions = {}, overrides: Omit<Partial<CommandContext>, "fs"> & { fs?: FuseFileSystem } = {}) {
+  const fs = overrides.fs ?? createMemoryFuseFileSystem();
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
     command: "split", args, stdin: typeof input === "string" || input instanceof Uint8Array ? toByteSource(input) : input,
     stdinIsDefault: false, stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: { LC_ALL: "C" }, signal: new AbortController().signal, ...overrides, fs: fs.fuse!,
+    cwd: "/", env: { LC_ALL: "C" }, signal: new AbortController().signal, ...overrides, fs: fs,
   };
   const result = await createSplitCommands(options)[0]!.execute(context);
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString(), fs };
 }
 
-export async function files(fs: FileSystem, path = "/"): Promise<Record<string, string>> {
+export async function files(fs: FuseFileSystem, path = "/"): Promise<Record<string, string>> {
   const entries: Record<string, string> = {};
-  for (const entry of (await fs.readdir(path)).sort((left, right) => left.name.localeCompare(right.name))) {
-    if (entry.type === "file") entries[entry.name] = Buffer.from(await fs.readFile(`${path}/${entry.name}`)).toString("hex");
+  for (const entry of (await readFuseDirectory(fs, path)).sort((left, right) => Buffer.from(left.name).toString().localeCompare(Buffer.from(right.name).toString()))) {
+    if (entry.type === "file") entries[Buffer.from(entry.name).toString()] = Buffer.from(await readFuseFile(fs, `${path}/${Buffer.from(entry.name).toString()}`)).toString("hex");
   }
   return entries;
 }
@@ -39,11 +40,6 @@ export function chunks(input: Uint8Array, size: number, reuse = false): ByteSour
   })();
 }
 
-export function wrapped(fs: FileSystem, overrides: Partial<FuseFileSystem>): FileSystem {
-  const core = { ...fs.fuse!, ...overrides };
-  return new Proxy(fs, { get(target, key) {
-    if (key === "fuse") return core;
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+export function wrapped(fs: FuseFileSystem, overrides: Partial<FuseFileSystem>): FuseFileSystem {
+  return { ...fs, ...overrides };
 }

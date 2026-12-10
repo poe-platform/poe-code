@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { settings as timeEnvSettings, type TimeEnvCommandsOptions } from "../../src/commands/time-env/shared.js";
@@ -34,7 +36,7 @@ import { createDos2unixCommand } from "../../src/commands/line-endings/index.js"
 import { createWhichCommand } from "../../src/commands/which/index.js";
 import { createSplitCommands } from "../../src/commands/split/index.js";
 import { createCmpCommand } from "../../src/commands/cmp/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { toByteSource, type CommandContext, type CommandDefinition } from "../../src/contracts/index.js";
 import { commandLimits as safeJsLimits } from "../../src/commands/safejs/options.js";
 import { validateOptions as xanOptions } from "safe-bash-command-xan/options";
@@ -180,11 +182,11 @@ test("directory reads use bounded native pages and enforce explicit entry limits
 });
 
 test("find pattern matching has no implicit million-step quota", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const name = "a".repeat(200);
-  await fs.writeFile("/" + name, new Uint8Array());
+  await writeFuseFile(fs, "/" + name, new Uint8Array());
   const command = findCommands(() => ({ exitCode: 0 }))[0]!;
-  assert.deepEqual(await run(command, [...Array<string>(150).fill("/" + name), "-name", "*" + "a".repeat(100) + "b"], "", { fs: fs.fuse! }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(command, [...Array<string>(150).fill("/" + name), "-name", "*" + "a".repeat(100) + "b"], "", { fs: fs }), { exitCode: 0, stdout: "", stderr: "" });
 });
 
 test("xargs accepts a long input argument and explicit finite or infinite command sizes", async () => {
@@ -214,10 +216,10 @@ test("shared buffering and sort record admission have no implicit byte or record
 });
 
 test("shared input and standard cmp keep native reads bounded with unlimited input", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/left", Buffer.from("same"));
-  await memory.writeFile("/right", Buffer.from("same"));
-  const fs = memory.fuse!, read = fs.read;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/left", Buffer.from("same"));
+  await writeFuseFile(memory, "/right", Buffer.from("same"));
+  const fs = memory, read = fs.read;
   fs.read = async (...args) => { assert.ok(Number.isFinite(args[3]) && args[3] > 0); return read(...args); };
   assert.deepEqual(await run({ name: "cat", async execute(context) {
     for await (const bytes of fileInput(context, "/left")) await context.stdout.write(bytes);
@@ -229,7 +231,7 @@ test("shared input and standard cmp keep native reads bounded with unlimited inp
 async function run(command: CommandDefinition, args: readonly string[], input = "", overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await command.execute({
-    command: command.name, args, cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: command.name, args, cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout.push(Uint8Array.from(bytes)); } },
     stderr: { async write(bytes) { stderr.push(Uint8Array.from(bytes)); } }, ...overrides,
@@ -251,14 +253,14 @@ test("getopt accepts more than 4096 arguments unless a count cap is configured",
 });
 
 test("metadata traverses past the former depth cap with optional depth enforcement", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const path = "/d".repeat(130);
-  await fs.mkdir(path, { recursive: true });
+  await mkdirFusePath(fs, path, { recursive: true });
   const create = (limits = {}) => createMetadataCommands({ limits }).find(command => command.name === "chmod")!;
-  const result = await run(create(), ["-R", "700", "/d"], "", { fs: fs.fuse! });
+  const result = await run(create(), ["-R", "700", "/d"], "", { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal((await fs.stat(path)).mode & 0o777, 0o700);
-  assert.notEqual((await run(create({ maxDepth: 128 }), ["-R", "755", "/d"], "", { fs: fs.fuse! })).exitCode, 0);
+  assert.equal((await statFusePath(fs, path)).mode! & 0o777, 0o700);
+  assert.notEqual((await run(create({ maxDepth: 128 }), ["-R", "755", "/d"], "", { fs: fs })).exitCode, 0);
 });
 
 test("tsort accepts more than 4096 empty chunks unless an input cap is configured", async () => {
@@ -271,12 +273,12 @@ test("tsort accepts more than 4096 empty chunks unless an input cap is configure
 });
 
 test("tsort bounds native read requests when input limits are omitted", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a b"));
-  const read = fs.fuse!.read;
-  fs.fuse!.read = async (...args) => { assert.ok(Number.isFinite(args[3]) && args[3] > 0); return read(...args); };
-  assert.deepEqual(await run(createTsortCommand(), ["/input"], "", { fs: fs.fuse! }), { exitCode: 0, stdout: "a\nb\n", stderr: "" });
-  assert.notEqual((await run(createTsortCommand({ limits: { maxInputBytes: 2 } }), ["/input"], "", { fs: fs.fuse! })).exitCode, 0);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a b"));
+  const read = fs.read;
+  fs.read = async (...args) => { assert.ok(Number.isFinite(args[3]) && args[3] > 0); return read(...args); };
+  assert.deepEqual(await run(createTsortCommand(), ["/input"], "", { fs: fs }), { exitCode: 0, stdout: "a\nb\n", stderr: "" });
+  assert.notEqual((await run(createTsortCommand({ limits: { maxInputBytes: 2 } }), ["/input"], "", { fs: fs })).exitCode, 0);
 });
 
 test("column accepts more than 1000 fields and pr accepts more than 256 columns", async () => {
@@ -289,12 +291,12 @@ test("column accepts more than 1000 fields and pr accepts more than 256 columns"
 });
 
 test("join accepts groups beyond 4096 records with optional group limits", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("a x\n".repeat(4097)));
-  await fs.writeFile("/right", Buffer.from("a y\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("a x\n".repeat(4097)));
+  await writeFuseFile(fs, "/right", Buffer.from("a y\n"));
   const create = (limits = {}) => createTableTextCommands({ limits }).find(command => command.name === "join")!;
-  assert.deepEqual(await run(create(), ["/left", "/right"], "", { fs: fs.fuse! }), { exitCode: 0, stdout: "a x y\n".repeat(4097), stderr: "" });
-  assert.notEqual((await run(create({ maxGroupRecords: 4096 }), ["/left", "/right"], "", { fs: fs.fuse! })).exitCode, 0);
+  assert.deepEqual(await run(create(), ["/left", "/right"], "", { fs: fs }), { exitCode: 0, stdout: "a x y\n".repeat(4097), stderr: "" });
+  assert.notEqual((await run(create({ maxGroupRecords: 4096 }), ["/left", "/right"], "", { fs: fs })).exitCode, 0);
 });
 
 test("seq accepts more than 1024 decimal digits with optional numeric limits", async () => {
@@ -305,40 +307,40 @@ test("seq accepts more than 1024 decimal digits with optional numeric limits", a
 });
 
 test("which accepts PATH beyond the former byte cap and enforces an explicit cap", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/bin");
-  await fs.writeFile("/bin/tool", new Uint8Array(), { mode: 0o755 });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/bin");
+  await writeFuseFile(fs, "/bin/tool", new Uint8Array(), { mode: 0o755 });
   const env = { PATH: "/bin:" + "/x".repeat(32_768) };
-  assert.deepEqual(await run(createWhichCommand(), ["tool"], "", { fs: fs.fuse!, env }), { exitCode: 0, stdout: "/bin/tool\n", stderr: "" });
-  assert.notEqual((await run(createWhichCommand({ limits: { maxPathEnvBytes: 65_536 } }), ["tool"], "", { fs: fs.fuse!, env })).exitCode, 0);
+  assert.deepEqual(await run(createWhichCommand(), ["tool"], "", { fs: fs, env }), { exitCode: 0, stdout: "/bin/tool\n", stderr: "" });
+  assert.notEqual((await run(createWhichCommand({ limits: { maxPathEnvBytes: 65_536 } }), ["tool"], "", { fs: fs, env })).exitCode, 0);
 });
 
 test("line-ending conversion accepts an unlimited chunk size on streams and VFS files", async () => {
   const command = createDos2unixCommand({ limits: { chunkSize: Infinity, maxBufferedBytes: Infinity } });
   assert.deepEqual(await run(command, [], "a\r\nb\r\n"), { exitCode: 0, stdout: "a\nb\n", stderr: "" });
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a\r\n"));
-  const result = await run(command, ["-q", "/input"], "", { fs: fs.fuse! });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a\r\n"));
+  const result = await run(command, ["-q", "/input"], "", { fs: fs });
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.equal(Buffer.from(await fs.readFile("/input")).toString(), "a\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/input")).toString(), "a\n");
 });
 
 test("split accepts an unlimited chunk size for VFS input", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input", Buffer.from("a\nb\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input", Buffer.from("a\nb\n"));
   const command = createSplitCommands({ limits: { maxChunkBytes: Infinity } })[0]!;
-  const result = await run(command, ["-l", "1", "/input"], "", { fs: fs.fuse! });
+  const result = await run(command, ["-l", "1", "/input"], "", { fs: fs });
   assert.deepEqual(result, { exitCode: 0, stdout: "", stderr: "" });
-  assert.equal(Buffer.from(await fs.readFile("/xaa")).toString(), "a\n");
-  assert.equal(Buffer.from(await fs.readFile("/xab")).toString(), "b\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xaa")).toString(), "a\n");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/xab")).toString(), "b\n");
 });
 
 test("cmp accepts explicit Infinity for native file comparison", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/left", Buffer.from("same"));
-  await memory.writeFile("/right", Buffer.from("same"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/left", Buffer.from("same"));
+  await writeFuseFile(memory, "/right", Buffer.from("same"));
   const command = createCmpCommand({ limits: { maxChunkBytes: Infinity, maxFallbackBytes: Infinity } });
-  assert.deepEqual(await run(command, ["/left", "/right"], "", { fs: memory.fuse! }), { exitCode: 0, stdout: "", stderr: "" });
+  assert.deepEqual(await run(command, ["/left", "/right"], "", { fs: memory }), { exitCode: 0, stdout: "", stderr: "" });
 });
 
 test("factor supports exact integers beyond uint32 and Number.MAX_SAFE_INTEGER", async () => {

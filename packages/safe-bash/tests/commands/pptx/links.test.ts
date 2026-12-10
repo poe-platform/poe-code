@@ -1,8 +1,10 @@
+import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import { createPresentation, createPptxCommandEngine, setLink, listLinks } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -28,9 +30,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture() {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({ context, maxOutputBytes: 65536, maxArgumentBytes: 65536 })
@@ -50,8 +52,8 @@ test("links preserve quoted relative URL bytes through a virtual script and SDK"
     },
     context
   );
-  await volume.writeFile("/work/input deck.pptx", Buffer.from(input));
-  await volume.writeFile("/work/links.sh", Buffer.from("pptx links set 'input deck.pptx' --slide 1 --shape 'Read more' --url '../guide.html?q=two&lang=pl#entry' --output 'linked deck.pptx' --json\npptx links get 'linked deck.pptx' --json"));
+  await writeFuseFile(volume, "/work/input deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/links.sh", Buffer.from("pptx links set 'input deck.pptx' --slide 1 --shape 'Read more' --url '../guide.html?q=two&lang=pl#entry' --output 'linked deck.pptx' --json\npptx links get 'linked deck.pptx' --json"));
   try {
     const result = await shell.exec("sh links.sh");
     assert.equal(result.exitCode, 0, result.stdout + result.stderr);
@@ -62,7 +64,7 @@ test("links preserve quoted relative URL bytes through a virtual script and SDK"
     assert.equal(lines[0].operation, "links.set");
     assert.equal(lines[0].affected, 1);
     assert.equal(lines[1].data.links[0].url, "../guide.html?q=two&lang=pl#entry");
-    const bytes = await volume.readFile("/work/linked deck.pptx");
+    const bytes = await readFuseFile(volume, "/work/linked deck.pptx");
     const sdk = await setLink(
       input,
       {
@@ -93,7 +95,7 @@ test("navigation flags, dry run and mutation failures preserve virtual bytes", a
     },
     context
   );
-  await volume.writeFile("/work/deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/deck.pptx", Buffer.from(input));
   try {
     const dry = await shell.exec(
       "pptx links set deck.pptx --slide 1 --shape Next --target-slide 2 --dry-run --json"
@@ -110,7 +112,7 @@ test("navigation flags, dry run and mutation failures preserve virtual bytes", a
       );
       assert.equal(failed.exitCode, status, failed.stdout + failed.stderr);
       assert.equal(JSON.parse(failed.stdout).affected, 0);
-      assert.equal((await volume.stat("/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
+      assert.equal((await statFusePath(volume, "/work/rejected.pptx").then(() => true, error => { if (error.code === "ENOENT") return false; throw error; })), false);
     }
     const added = await shell.exec(
       "pptx links add deck.pptx --slide 1 --shape Next --action next --in-place --json"
@@ -122,7 +124,7 @@ test("navigation flags, dry run and mutation failures preserve virtual bytes", a
     assert.equal(removed.exitCode, 0, removed.stdout + removed.stderr);
     assert.deepEqual(
       await listLinks(
-        await volume.readFile("/work/deck.pptx"),
+        await readFuseFile(volume, "/work/deck.pptx"),
         {},
         context
       ),

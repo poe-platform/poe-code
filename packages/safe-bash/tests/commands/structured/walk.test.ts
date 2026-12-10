@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { run } from "./helpers.js";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../../src/index.js";
 
 test("walk reproducer through the public shell", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec('jq -c \'walk(if type == "number" then .+1 else . end)\'', { stdin: '{"a":[1,2]}\n' });
     assert.equal(result.exitCode, 0);

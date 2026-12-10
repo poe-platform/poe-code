@@ -1,3 +1,5 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell, agentCommands } from "../../src/node.js";
@@ -9,8 +11,8 @@ for (const adapter of adapters.filter(adapter => adapter.name !== "real")) {
   test(`timeout kill-after preserves bytes and retires children on ${adapter.name}`, async context => {
     const { fs } = await adapter.create(context);
     const bytes = new TextEncoder().encode("Changed12\r\n");
-    await fs.writeFile("/Changed input.txt", bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    await writeFuseFile(fs, "/Changed input.txt", bytes);
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       for (const option of ["-k 0.03", "-k0.03", "--kill-after 0.03", "--kill-after=0.03"]) {
         const result = await shell.exec(`timeout ${option} 2 cat 'Changed input.txt'`);
@@ -30,7 +32,7 @@ for (const adapter of adapters.filter(adapter => adapter.name !== "real")) {
       const reused = await shell.exec("timeout -k0.03 2 cat 'Changed input.txt'");
       assert.equal(reused.exitCode, 0, reused.stderr);
       assert.deepEqual(reused.stdoutBytes, bytes);
-      assert.deepEqual(await fs.readFile("/Changed input.txt"), bytes);
+      assert.deepEqual(await readFuseFile(fs, "/Changed input.txt"), bytes);
     } finally { await shell.dispose(); }
   });
 }

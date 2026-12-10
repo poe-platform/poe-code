@@ -1,3 +1,5 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execute, fixture } from "./zip-standard-flags.helpers.js";
@@ -11,7 +13,7 @@ import { createCodec } from "../../src/commands/bytes/compression/codec-loader.j
 import { boundedCodec, type BoundedCodecOptions, type CodecFactory } from "../../src/commands/bytes/compression/bounded-codec.js";
 import type { RawCodecModule } from "../../src/commands/bytes/compression/native/types.js";
 import xz from "../../src/commands/bytes/compression/native/generated/xz.mjs";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { archiveCommands } from "../../src/commands/archive/index.js";
 
@@ -79,28 +81,28 @@ for (const flags of [["-Zlzma"], ["--compression-method=lzma"], ["-Zl"], ["-Zlzm
     const fs = await fixture();
     const made = await execute("zip", fs, ["-q", ...flags, "out.zip", "folder/data"], { zipHost: { entropy: n => new Uint8Array(n) } });
     assert.equal(made.exitCode, 0, made.stderr);
-    const bytes = await fs.readFile("/work/out.zip");
+    const bytes = await readFuseFile(fs, "/work/out.zip");
     const entry = (await readZipArchive(bytes, limits, signal())).entries[0]!;
     assert.equal(entry.method, 14);
     assert.equal(entry.flags! & 6, 2);
     assert.equal(new DataView(bytes.buffer, bytes.byteOffset).getUint16(4, true), 63);
     const decoded = await execute("unzip", fs, ["-p", ...(flags.includes("-P") ? ["-P", "password"] : []), "out.zip", entry.name]);
     assert.equal(decoded.exitCode, 0, decoded.stderr);
-    assert.deepEqual(decoded.stdout, Buffer.from(await fs.readFile("/work/folder/data")));
+    assert.deepEqual(decoded.stdout, Buffer.from(await readFuseFile(fs, "/work/folder/data")));
   });
 }
 
 test("LZMA SDK creation default and CLI override use actual Shell", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/data", Buffer.alloc(4096, 65));
-  const shell = new Shell({ fs: fs.fuse! }).use(archiveCommands({ zip: { compression: "lzma" } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data", Buffer.alloc(4096, 65));
+  const shell = new Shell({ fs: fs }).use(archiveCommands({ zip: { compression: "lzma" } }));
   try {
     const result = await shell.exec("zip -q a.zip data; unzip -p a.zip");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "A".repeat(4096));
-    assert.equal((await readZipArchive(await fs.readFile("/a.zip"), limits, signal())).entries[0]!.method, 14);
+    assert.equal((await readZipArchive(await readFuseFile(fs, "/a.zip"), limits, signal())).entries[0]!.method, 14);
     assert.equal((await shell.exec("zip -q -Zstore b.zip data")).exitCode, 0);
-    assert.equal((await readZipArchive(await fs.readFile("/b.zip"), limits, signal())).entries[0]!.method, 0);
+    assert.equal((await readZipArchive(await readFuseFile(fs, "/b.zip"), limits, signal())).entries[0]!.method, 0);
   } finally { await shell.dispose(); }
 });
 
@@ -187,7 +189,7 @@ test("LZMA live ZIP source cancellation preserves reason, closes source, and doe
   })();
   await assert.rejects(execute("zip", fs, ["-qZlzma", "out.zip", "-"], {}, { stdin: source, signal: controller.signal }), error => error === reason);
   assert.equal(returned, true);
-  await assert.rejects(fs.stat("/work/out.zip"));
+  await assert.rejects(statFusePath(fs, "/work/out.zip"));
 });
 
 test("LZMA no-EOS vectors reject every prefix, altered size, and trailing data", async () => {
@@ -274,10 +276,10 @@ for (const body of [new Uint8Array(), Uint8Array.of(0, 255), random]) {
   });
   test(`LZMA buffered ${body.length} bytes retains STORE fallback`, async () => {
     const fs = await fixture();
-    await fs.writeFile("/work/data", body);
+    await writeFuseFile(fs, "/work/data", body);
     const result = await execute("zip", fs, ["-qZlzma", "out.zip", "data"]);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal((await readZipArchive(await fs.readFile("/work/out.zip"), limits, signal())).entries[0]!.method, 0);
+    assert.equal((await readZipArchive(await readFuseFile(fs, "/work/out.zip"), limits, signal())).entries[0]!.method, 0);
   });
 }
 
@@ -387,10 +389,10 @@ test("LZMA malformed archive extraction preserves an existing destination", asyn
   const archive = await readZipArchive(oracle, limits, abort);
   archive.entries[0]!.data[4] = 255;
   const fs = await fixture(await writeZipArchive(archive, limits, abort));
-  await fs.writeFile("/work/x", Buffer.from("retained"));
+  await writeFuseFile(fs, "/work/x", Buffer.from("retained"));
   const result = await execute("unzip", fs, ["-o", "sample.zip"]);
   assert.notEqual(result.exitCode, 0);
-  assert.deepEqual(Buffer.from(await fs.readFile("/work/x")), Buffer.from("retained"));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/x")), Buffer.from("retained"));
 });
 
 for (const offset of [0, 1, 4, 8, 9]) {
@@ -425,18 +427,18 @@ test("LZMA EOS rejects wrong declared size and CRC with an independent valid con
 
 test("LZMA archive update, copy, test, and deletion preserve neighboring codecs", async () => {
   const fs = await fixture();
-  await fs.writeFile("/work/neighbor", random);
+  await writeFuseFile(fs, "/work/neighbor", random);
   for (const args of [["-qZlzma", "out.zip", "folder/data"], ["-qZstore", "out.zip", "neighbor"], ["-T", "out.zip"]]) {
     const result = await execute("zip", fs, args);
     assert.equal(result.exitCode, 0, result.stderr);
   }
-  const before = await readZipArchive(await fs.readFile("/work/out.zip"), limits, signal());
+  const before = await readZipArchive(await readFuseFile(fs, "/work/out.zip"), limits, signal());
   assert.deepEqual(before.entries.map(entry => entry.method), [14, 0]);
   const copied = await execute("zip", fs, ["-q", "out.zip", "--out", "copy.zip"]);
   assert.equal(copied.exitCode, 0, copied.stderr);
-  const copy = await readZipArchive(await fs.readFile("/work/copy.zip"), limits, signal());
+  const copy = await readZipArchive(await readFuseFile(fs, "/work/copy.zip"), limits, signal());
   assert.deepEqual(copy.entries.map(entry => entry.data), before.entries.map(entry => entry.data));
-  await fs.writeFile("/work/folder/data", Buffer.alloc(3000, 66));
+  await writeFuseFile(fs, "/work/folder/data", Buffer.alloc(3000, 66));
   const updated = await execute("zip", fs, ["-qZlzma", "out.zip", "folder/data"]);
   assert.equal(updated.exitCode, 0, updated.stderr);
   const decoded = await execute("unzip", fs, ["-p", "out.zip", "folder/data"]);

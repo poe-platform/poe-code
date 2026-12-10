@@ -10,7 +10,7 @@ for (const [other, conclusion] of [
   ["a\n3\n", "All files have the same headers!\n"],
   ["a,a\n3,4\n", "All files have the same headers!\n"],
 ] as const) test(`xan headers counts duplicate names once per file: ${JSON.stringify(other)}`, async () => {
-  const shell = new Shell({ fs: (await fixture({ data: "a,a\n1,2\n", other })).fuse!, cwd: "/work" }).use(xanCommands());
+  const shell = new Shell({ fs: (await fixture({ data: "a,a\n1,2\n", other })), cwd: "/work" }).use(xanCommands());
   try {
     const result = await shell.exec("xan headers data other");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -24,7 +24,7 @@ for (const [script, stdout] of [
   ["xan headers --start=7 --color=never data", "7 name\n8 n\n"],
   ["xan headers --just-names data", "name\nn\n"],
 ] as const) test(`${script} matches XAN 0.61.0 header spacing`, async () => {
-  const shell = new Shell({ fs: (await fixture({ data: "name,n\nAda,1\nGrace,2\n" })).fuse!, cwd: "/work" }).use(xanCommands());
+  const shell = new Shell({ fs: (await fixture({ data: "name,n\nAda,1\nGrace,2\n" })), cwd: "/work" }).use(xanCommands());
   try {
     const result = await shell.exec(script);
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, stdout, ""]);

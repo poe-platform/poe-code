@@ -1,20 +1,22 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { posix } from "node:path";
 import test from "node:test";
 import { Budget, declareHostOperation, makeFsModule, run } from "@poe-code/safe-js";
 import { nodeCommands } from "../../src/commands/node/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 const runtime = { run, makeFsModule, declareHostOperation, createBudget: (options: ConstructorParameters<typeof Budget>[0]) => new Budget(options) };
 
 test("node exposes CommonJS __dirname for eval, print, stdin, and virtual files", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/virtual-work/scripts", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/virtual-work/scripts", { recursive: true });
   const source = 'console.log(typeof __dirname); console.log(__dirname);';
-  await fs.writeFile("/virtual-work/scripts/main.js", new TextEncoder().encode(source));
-  await fs.writeFile("/virtual-work/scripts/main.cjs", new TextEncoder().encode(source));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/virtual-work" }).use(nodeCommands({ runtime }));
+  await writeFuseFile(fs, "/virtual-work/scripts/main.js", new TextEncoder().encode(source));
+  await writeFuseFile(fs, "/virtual-work/scripts/main.cjs", new TextEncoder().encode(source));
+  const shell = new Shell({ fs: fs, cwd: "/virtual-work" }).use(nodeCommands({ runtime }));
   try {
     for (const [command, stdin, expected] of [
       ["node -e 'console.log(typeof __dirname)' a b", undefined, "string\n"],
@@ -36,11 +38,11 @@ test("node exposes CommonJS __dirname for eval, print, stdin, and virtual files"
 });
 
 test("node keeps __dirname absent for module input and .mjs files", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/virtual-work", { recursive: true });
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/virtual-work", { recursive: true });
   const source = "console.log(typeof __dirname);";
-  await fs.writeFile("/virtual-work/main.mjs", new TextEncoder().encode(source));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/virtual-work" }).use(nodeCommands({ runtime }));
+  await writeFuseFile(fs, "/virtual-work/main.mjs", new TextEncoder().encode(source));
+  const shell = new Shell({ fs: fs, cwd: "/virtual-work" }).use(nodeCommands({ runtime }));
   try {
     for (const [command, stdin] of [
       [`node --input-type=module -e '${source}'`, undefined],
@@ -63,7 +65,7 @@ for (const name of ["path", "node:path"]) {
         : loading === "default" ? `import path from "${name}"; console.log(path.join("a", "b"));`
         : loading === "namespace" ? `import * as path from "${name}"; console.log(path.join("a", "b"));`
         : `import {join} from "${name}"; console.log(join("a", "b"));`;
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime }));
       try {
         const result = await shell.exec(`node --input-type=module -e '${source}' a b`);
         assert.equal(result.exitCode, 0, result.stderr);
@@ -75,9 +77,9 @@ for (const name of ["path", "node:path"]) {
 }
 
 test("node path methods match POSIX Node using the virtual cwd", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/virtual-work", { recursive: true });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/virtual-work" }).use(nodeCommands({ runtime }));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/virtual-work", { recursive: true });
+  const shell = new Shell({ fs: fs, cwd: "/virtual-work" }).use(nodeCommands({ runtime }));
   const cases: readonly [string, readonly string[]][] = [
     ["join", ["a", "..", "b/"]], ["join", []], ["normalize", ["../a//b/../"]],
     ["resolve", []], ["resolve", ["a", "/b", "../c"]], ["relative", ["a/b", "../c"]],
@@ -106,7 +108,7 @@ test("node path imports retain execution limits and reject other modules", async
     [{}, 'require("node:child_process")', 1],
     [{}, 'import child from "node:child_process";', 2],
   ] as const) {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime, limits }));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime, limits }));
     try {
       const result = await shell.exec(`node -e '${source}'`);
       assert.equal(result.exitCode, exitCode, result.stderr);
@@ -117,7 +119,7 @@ test("node path imports retain execution limits and reject other modules", async
 test("node path calls preserve the caller's cancellation reason", async () => {
   const controller = new AbortController();
   const reason = new Error("cancel path call");
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime: {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime: {
     ...runtime,
     run(source, options) {
       const path = options.modules.path!;
@@ -136,7 +138,7 @@ test("node path calls preserve the caller's cancellation reason", async () => {
 });
 
 test("node path rejects missing or non-string arguments like Node", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(nodeCommands({ runtime }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(nodeCommands({ runtime }));
   try {
     for (const call of ["normalize()", "normalize(1)", "resolve(null)", "relative()", "join(1)"]) {
       const result = await shell.exec(`node -e 'const path = require("path"); path.${call};'`);

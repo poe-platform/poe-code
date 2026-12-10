@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { toByteSource, type CommandContext } from "../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createYqCommand, type YqCommandsOptions } from "safe-bash-command-yq/query";
 import { copyAlias, YqLedger, resolveYqLimits } from "safe-bash-command-yq/accounting";
 import { createYqQuerySession } from "../../src/commands/structured/query-core.js";
@@ -47,7 +47,7 @@ async function run(input: string, options: YqCommandsOptions = {}) {
     command: "yq", args: [".selected"], stdin: toByteSource(input),
     stdout: { async write(bytes) { stdout.push(bytes); } },
     stderr: { async write(bytes) { stderr.push(bytes); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
   };
   const result = await createYqCommand(options).execute(context);
   return { exitCode: result.exitCode, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
@@ -84,7 +84,7 @@ test("command captures host limits before later mutation", async () => {
   const result = await command.execute({
     command: "yq", args: [".selected"], stdin: toByteSource("selected: ok\na: &a x\nb: *a"),
     stdout: { async write() {} }, stderr: { async write(chunk) { bytes.push(chunk); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
   });
   assert.equal(result.exitCode, 5);
   assert.match(Buffer.concat(bytes).toString(), /LIMIT_MAX_ALIAS_REFERENCES/);

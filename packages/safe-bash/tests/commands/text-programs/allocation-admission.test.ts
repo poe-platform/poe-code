@@ -82,7 +82,7 @@ for (const [format, argumentsAfterValue, expected] of [
 
 test("awk format work does not charge untouched cached numeric text", async () => {
   const command = {
-    command: "awk", args: [], cwd: "/work", env: {}, fs: (await makeFileSystem()).fuse!,
+    command: "awk", args: [], cwd: "/work", env: {}, fs: (await makeFileSystem()),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("formatter must not write directly"); } },
     stderr: { async write() { assert.fail("formatter must not write diagnostics"); } },
@@ -164,7 +164,7 @@ test("awk format work admits string slicing and floating precision before native
 test("awk numeric format work admits complete output and preserves abort identity", async () => {
   const controller = new AbortController();
   const command = {
-    command: "awk", args: [], cwd: "/work", env: {}, fs: (await makeFileSystem()).fuse!, signal: controller.signal, stdin: toByteSource(""),
+    command: "awk", args: [], cwd: "/work", env: {}, fs: (await makeFileSystem()), signal: controller.signal, stdin: toByteSource(""),
     stdout: { async write() { assert.fail("formatter must not write directly"); } },
     stderr: { async write() { assert.fail("formatter must not write diagnostics"); } },
   };
@@ -412,7 +412,7 @@ for (const tool of ["sed", "awk"] as const) {
     });
     const definition = createTextProgramCommands().find(command => command.name === tool)!;
     await assert.rejects(async () => definition.execute({
-      command: tool, args: tool === "sed" ? ["y/a/b/"] : ["-F", "", "{}"], cwd: "/work", fs: fs.fuse!, env: {},
+      command: tool, args: tool === "sed" ? ["y/a/b/"] : ["-F", "", "{}"], cwd: "/work", fs: fs, env: {},
       signal: controller.signal, stdin: input,
       stdout: { async write() { assert.fail("aborted transform must not write"); } }, stderr: { async write() { assert.fail("cancellation is not a diagnostic"); } },
     }), (reason: unknown) => reason === false);
@@ -429,7 +429,7 @@ for (const tool of ["sed", "awk"] as const) {
     let settled = false;
     const definition = createTextProgramCommands().find(command => command.name === tool)!;
     const execution = Promise.resolve(definition.execute({
-      command: tool, args: tool === "sed" ? ["y/a/b/"] : ["-F", "", '{ print $1,$2 }'], cwd: "/work", fs: fs.fuse!, env: {},
+      command: tool, args: tool === "sed" ? ["y/a/b/"] : ["-F", "", '{ print $1,$2 }'], cwd: "/work", fs: fs, env: {},
       signal: new AbortController().signal, stdin: toByteSource("aa"),
       stdout: { async write() { entered(); await blocked; } }, stderr: { async write() { assert.fail("unexpected diagnostic"); } },
     })).then(result => { settled = true; return result; });

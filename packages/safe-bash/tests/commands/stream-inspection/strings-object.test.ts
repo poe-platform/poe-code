@@ -1,18 +1,20 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture, runFixture } from "./helpers.js";
 import { Shell } from "../../../src/shell/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
 // Issue 457: owned, data-only ELF64 REL with .data and nonallocated .debug_str.
 const object = Buffer.from("f0VMRgIBAQAAAAAAAAAAAAEAPgABAAAAAAAAAAAAAAAAAAAAAAAAAJAAAAAAAAAAAAAAAEAAAAAAAEAABgAFAFNFQ09ORF9PV05FRF9EQVRBAFNFQ09ORF9PV05FRF9ERUJVRwAALnNoc3RydGFiAC50ZXh0AC5kYXRhAC5ic3MALmRlYnVnX3N0cgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAsAAAABAAAABgAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAARAAAAAQAAAAMAAAAAAAAAAAAAAAAAAABAAAAAAAAAABIAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAFwAAAAgAAAADAAAAAAAAAAAAAAAAAAAAUgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAABwAAAABAAAAAAAAAAAAAAAAAAAAAAAAAFIAAAAAAAAAEwAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAwAAAAAAAAAAAAAAAAAAAAAAAABlAAAAAAAAACcAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAA", "base64");
 
 for (const args of [["--data"], ["-d"], ["--target=elf64-x86-64", "-d"], ["-T", "elf64-x86-64", "--data"], ["-ada" , "-d"]]) {
   test(`strings selects initialized data: ${args.join(" ")}`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/second.o", object);
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/second.o", object);
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     try {
       const result = await shell.exec(`strings ${args.join(" ")} second.o`);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -85,9 +87,11 @@ test("strings rejects unsupported targets before reading", async () => {
 });
 
 test("strings object parsing owns reused producer chunks", async () => {
-  const memory = createMemoryFileSystem();
+  const memory = createMemoryFuseFileSystem();
+  await mkdirFusePath(memory, "/work");
+  await writeFuseFile(memory, "/work/second.o", object);
   const buffer = new Uint8Array(17);
-  memory.fuse!.read = async (_ino, _fh, position, maximum) => {
+  memory.read = async (_ino, _fh, position, maximum) => {
     const offset = Number(position);
     const count = Math.min(buffer.length, maximum, object.length - offset);
     buffer.fill(0);
@@ -95,7 +99,7 @@ test("strings object parsing owns reused producer chunks", async () => {
     return buffer.subarray(0, count);
   };
   const fs = memory;
-  const result = await runFixture(fixture("reuse", "strings", ["-d", "second.o"], "", { "second.o": object.toString("hex") }), {}, { fs });
+  const result = await runFixture(fixture("reuse", "strings", ["-d", "second.o"], ""), {}, { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "SECOND_OWNED_DATA\n");
 });

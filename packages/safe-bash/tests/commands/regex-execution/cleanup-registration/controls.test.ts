@@ -11,7 +11,7 @@ import { RegexExecutor, RegexExecutionError, RegexSession, withRegexSession } fr
 import type { Request } from "../../../../src/commands/regex-execution/protocol.js";
 import { exprMatchCeilings, trustedInputRows } from "../../../../src/commands/regex-execution/protocol.js";
 import { createBoundedRegexProvider } from "../../../../src/commands/regex-execution/bounded-provider.js";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { toByteSource, type CommandContext, type InvocationCleanup } from "../../../../src/contracts/index.js";
 
 function deferred<Value>() {
@@ -93,7 +93,7 @@ function settled<Value>(promise: PromiseLike<Value> | Value) {
 }
 function context(tool: string, overrides: Partial<CommandContext> = {}): CommandContext {
   return {
-    command: tool, args: ["a", "-"], cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!,
+    command: tool, args: ["a", "-"], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource("a\n"), stdinIsDefault: false,
     stdout: { async write() {} }, stderr: { async write() {} }, ...overrides,
   };

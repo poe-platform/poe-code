@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFileSystem, agentCommands, Shell } from "../../../src/index.js";
+import { createMemoryFuseFileSystem, agentCommands, Shell } from "../../../src/index.js";
 import { run } from "./helpers.js";
 
 test("date accepts multiple relative items, attached units and abbreviations", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("date -u -d '2024-01-05 + 3 days 2 hours' +%FT%T; date -u -d '2024-01-05 +1 day +1 day' +%F; date -u -d '2024-01-05 1 day ago 2 hours ago' +%FT%T; date -u -d '2024-01-05 -3days' +%F; date -u -d '2024-01-05 1 sec' +%T; date -u -d '2024-01-05 +1 Day' +%F; date -u -d '-1day' >/dev/null; echo $?; date -u -d '10 min ago' >/dev/null; echo $?");
     assert.equal(result.stderr, "");

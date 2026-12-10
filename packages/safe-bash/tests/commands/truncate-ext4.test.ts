@@ -1,7 +1,9 @@
+import { mkdirFusePath, openFuseFile, readFuseDirectory, readFuseFile, removeFusePath, resolveFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { agentCommands, createMemoryFileSystem, FsError, Shell } from "../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, FsError, Shell } from "../../src/index.js";
 
 interface NativeCase {
   name: string;
@@ -49,30 +51,30 @@ test("truncate static oracle is the complete bounded GNU 8.30 Linux64 ext4 profi
   }
 });
 
-async function targetEffect(fs: ReturnType<typeof createMemoryFileSystem>): Promise<NativeCase["expected"]["target"]> {
+async function targetEffect(fs: ReturnType<typeof createMemoryFuseFileSystem>): Promise<NativeCase["expected"]["target"]> {
   let stat;
   try {
-    stat = await fs.stat("/work/target");
+    stat = await statFusePath(fs, "/work/target");
   } catch (error) {
     if (error instanceof FsError && error.code === "ENOENT") return { exists: false };
     throw error;
   }
   return {
     exists: true,
-    bytesBase64: Buffer.from(await fs.readFile("/work/target", { maxBytes: 64 })).toString("base64"),
-    size: stat.size,
-    mode: stat.mode & 0o777,
+    bytesBase64: Buffer.from(await readFuseFile(fs, "/work/target", { maxBytes: 64 })).toString("base64"),
+    size: Number(stat.size),
+    mode: stat.mode! & 0o777,
     type: stat.type
   };
 }
 
 for (const entry of native.cases) {
   test(`truncate Linux64 ext4 ${entry.name} populated=${entry.populated} existing=${entry.existing}`, async () => {
-    const fs = createMemoryFileSystem({ maxFileBytes: 64, maxRetainedBytes: 1024, maxMetadataUnits: 16 });
-    await fs.mkdir("/work/reference", { recursive: true });
-    if (entry.populated) await fs.writeFile("/work/reference/child", new TextEncoder().encode("child"));
-    if (entry.existing) await fs.writeFile("/work/target", new TextEncoder().encode("abcdef"), { mode: 0o640 });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem({ maxFileBytes: 64, maxRetainedBytes: 1024, maxMetadataUnits: 16 });
+    await mkdirFusePath(fs, "/work/reference", { recursive: true });
+    if (entry.populated) await writeFuseFile(fs, "/work/reference/child", new TextEncoder().encode("child"));
+    if (entry.existing) await writeFuseFile(fs, "/work/target", new TextEncoder().encode("abcdef"), { mode: 0o640 });
+    const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const result = await shell.exec(`truncate ${entry.argv.map(argument => `'${argument.replaceAll("'", "'\\''")}'`).join(" ")}`);
       assert.deepEqual({
@@ -81,9 +83,9 @@ for (const entry of native.cases) {
         stderrBase64: Buffer.from(result.stderrBytes).toString("base64"),
         target: await targetEffect(fs)
       }, entry.expected);
-      assert.equal((await fs.stat("/work/reference")).type, "directory");
-      assert.deepEqual((await fs.readdir("/work/reference")).map(child => child.name), entry.populated ? ["child"] : []);
-      if (entry.populated) assert.deepEqual(await fs.readFile("/work/reference/child"), new TextEncoder().encode("child"));
+      assert.equal((await statFusePath(fs, "/work/reference")).type, "directory");
+      assert.deepEqual((await readFuseDirectory(fs, "/work/reference")).map(child => Buffer.from(child.name).toString("utf8")), entry.populated ? ["child"] : []);
+      if (entry.populated) assert.deepEqual(await readFuseFile(fs, "/work/reference/child"), new TextEncoder().encode("child"));
     } finally {
       await shell.dispose();
     }
@@ -92,14 +94,22 @@ for (const entry of native.cases) {
 
 for (const existing of [false, true]) for (const quota of ["file", "retained"] as const) {
   test(`truncate ext4 Memory quota safety (${quota}, existing=${existing}) preserves effects and recovers`, async () => {
-    const fs = createMemoryFileSystem({
+    const fs = createMemoryFuseFileSystem({
       maxFileBytes: quota === "file" ? 8 : 64,
       maxRetainedBytes: quota === "retained" ? 100 : 1024,
       maxMetadataUnits: 8
     });
-    await fs.mkdir("/work/reference", { recursive: true });
-    if (existing) await fs.writeFile("/work/target", new TextEncoder().encode("abcdef"), { mode: 0o640 });
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+    await mkdirFusePath(fs, "/work/reference", { recursive: true });
+    if (existing) {
+      // Seed exact retained bytes, without positioned-write growth capacity.
+      const work = await resolveFusePath(fs, "/work");
+      try {
+        const target = await fs.publish!(work.ino, new TextEncoder().encode("target"),
+          (async function* () { yield new TextEncoder().encode("abcdef"); })(), { expected: null, mode: 0o640 });
+        await fs.forget(target.ino, 1);
+      } finally { await work.forget(); }
+    }
+    const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
     try {
       const result = await shell.exec("truncate -r reference '-s<64' target");
       assert.deepEqual({
@@ -125,28 +135,28 @@ for (const existing of [false, true]) for (const quota of ["file", "retained"] a
 }
 
 test("truncate ext4 Shell cleanup releases actual retained handles on success and overflow", async () => {
-  const fs = createMemoryFileSystem({ maxFileBytes: 8, maxRetainedBytes: 100, maxMetadataUnits: 8 });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem({ maxFileBytes: 8, maxRetainedBytes: 100, maxMetadataUnits: 8 });
+  const shell = new Shell({ fs: fs, cwd: "/work", env: { LC_ALL: "C" } }).use(agentCommands());
   try {
     for (let attempt = 0; attempt < 12; attempt++) {
-      await fs.mkdir("/work/reference", { recursive: true });
-      await fs.writeFile("/work/target", new TextEncoder().encode("abcdef"));
+      await mkdirFusePath(fs, "/work/reference", { recursive: true });
+      await writeFuseFile(fs, "/work/target", new TextEncoder().encode("abcdef"));
       const success = await shell.exec("truncate -r reference '-s<1' target");
       assert.deepEqual([success.exitCode, success.stdoutBytes, success.stderrBytes], [0, new Uint8Array(), new Uint8Array()]);
       const overflow = await shell.exec("truncate -r reference -s+1 target");
       assert.deepEqual([overflow.exitCode, overflow.stdoutBytes, overflow.stderrBytes], [
         1, new Uint8Array(), new TextEncoder().encode("truncate: overflow extending size of file 'target'\n")
       ]);
-      assert.deepEqual(await fs.readFile("/work/target"), Uint8Array.of(97));
-      await fs.rm("/work", { recursive: true });
+      assert.deepEqual(await readFuseFile(fs, "/work/target"), Uint8Array.of(97));
+      await removeFusePath(fs, "/work", { recursive: true });
     }
   } finally {
     await shell.dispose();
   }
-  await fs.mkdir("/work/reference", { recursive: true });
-  await fs.writeFile("/work/target", new Uint8Array(8));
-  const reference = await fs.openReadFile("/work/reference", { allowDirectory: true });
-  await reference.close();
-  const target = await fs.openResizeFile("/work/target", { create: false });
-  await target.close();
+  await mkdirFusePath(fs, "/work/reference", { recursive: true });
+  await writeFuseFile(fs, "/work/target", new Uint8Array(8));
+  const reference = await openFuseFile(fs, "/work/reference", { flag: "r" });
+  await reference.release();
+  const target = await openFuseFile(fs, "/work/target", { flag: "r", access: "write" });
+  await target.release();
 });

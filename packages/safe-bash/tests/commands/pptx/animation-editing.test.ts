@@ -1,3 +1,5 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+
 import assert from "node:assert/strict";
 import test, { before, after, mock } from "node:test";
 import {
@@ -7,7 +9,7 @@ import {
   mutateAnimations
 } from "safe-bash-pptx-engine";
 import { pptxCommands } from "../../../src/commands/pptx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
 const context = {
@@ -33,9 +35,9 @@ before(() => {
 });
 after(() => mock.restoreAll());
 async function fixture(engineContext = context) {
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
-  const fs = { ...volume.fuse! };
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
+  const fs = { ...volume };
   const shell = new Shell({ fs, cwd: "/work" }).use(
     pptxCommands({
       engine: createPptxCommandEngine({
@@ -54,14 +56,14 @@ test("shape animation scripts publish SDK-equivalent edits and reject unsafe dep
   const input = await createPresentation({ slides: [{ shapes: [
     { name: "Badge", text: "Badge", x: 0, y: 0, width: 100, height: 100 }
   ] }] }, context);
-  await volume.writeFile("/work/input deck.pptx", Buffer.from(input));
+  await writeFuseFile(volume, "/work/input deck.pptx", Buffer.from(input));
   const target = { slide: { coordinateSystem: "one-based" as const, value: 1 }, shape: "Badge" };
-  await volume.writeFile("/work/animate.sh", Buffer.from("pptx animations add 'input deck.pptx' --kind fade-in --trigger on-click --target '" + JSON.stringify({ slide: 1, shape: "Badge" }) + "' --duration 751 --delay 17 --output 'animated deck.pptx' --json\n" +
+  await writeFuseFile(volume, "/work/animate.sh", Buffer.from("pptx animations add 'input deck.pptx' --kind fade-in --trigger on-click --target '" + JSON.stringify({ slide: 1, shape: "Badge" }) + "' --duration 751 --delay 17 --output 'animated deck.pptx' --json\n" +
     "pptx animations get 'animated deck.pptx' --slide 1 --json"));
   try {
     const output = await shell.exec("sh animate.sh");
     assert.equal(output.exitCode, 0, output.stderr);
-    const bytes = await volume.readFile("/work/animated deck.pptx");
+    const bytes = await readFuseFile(volume, "/work/animated deck.pptx");
     const sdk = await mutateAnimations(input, "add", { target, kind: "fade-in", trigger: "on-click", duration: 751, delay: 17 }, context);
     assert.deepEqual(bytes, sdk.bytes);
     const graph = await readAnimations(bytes, {}, context);
@@ -69,13 +71,13 @@ test("shape animation scripts publish SDK-equivalent edits and reject unsafe dep
     assert.deepEqual(graph[0]!.diagnostics, []);
     const invalid = await shell.exec("pptx animations set 'animated deck.pptx' --slide 1 --duration 1s --in-place --json");
     assert.equal(invalid.exitCode, 2);
-    assert.deepEqual(await volume.readFile("/work/animated deck.pptx"), bytes);
+    assert.deepEqual(await readFuseFile(volume, "/work/animated deck.pptx"), bytes);
     const removal = await shell.exec("pptx animations remove 'animated deck.pptx' --slide 1 --shape Badge --in-place --json");
     assert.equal(removal.exitCode, 0, removal.stderr);
-    const empty = await readAnimations(await volume.readFile("/work/animated deck.pptx"), {}, context);
+    const empty = await readAnimations(await readFuseFile(volume, "/work/animated deck.pptx"), {}, context);
     assert.deepEqual(empty[0]!.targetShapeIds, []);
     assert.equal(empty[0]!.nodes.some(node => node.effectType !== null), false);
-    await volume.writeFile("/work/operations.json", Buffer.from(JSON.stringify({ version: 1, operations: [
+    await writeFuseFile(volume, "/work/operations.json", Buffer.from(JSON.stringify({ version: 1, operations: [
       { operation: "animations.add", arguments: { kind: "pulse", trigger: "on-click", target: { slide: 1, shape: "Badge" } } },
       { operation: "animations.set", arguments: { delay: 21 }, options: { slide: 1, shape: "Badge" } }
     ] })));

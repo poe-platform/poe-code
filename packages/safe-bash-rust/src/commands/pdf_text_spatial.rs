@@ -12,6 +12,21 @@ fn union(a: Rect, b: Rect) -> Rect {
     ]
 }
 
+fn continues_flow(previous: Rect, previous_size: f64, next: Rect, next_size: f64, transform: [f64; 4]) -> bool {
+    let bounds = |[x0, y0, x1, y1]: Rect| {
+        let [a, b, c, d] = transform;
+        [(d * x0 - c * y0).min(d * x1 - c * y1),
+         (a * y0 - b * x0).min(a * y1 - b * x1),
+         (d * x0 - c * y0).max(d * x1 - c * y1),
+         (a * y0 - b * x0).max(a * y1 - b * x1)]
+    };
+    let before = bounds(previous);
+    let after = bounds(next);
+    next_size <= previous_size && after[3] < before[3]
+        && before[1] - after[3] <= 2.5 * previous_size
+        && after[0] <= before[2] && after[2] >= before[0]
+}
+
 pub(in crate::commands::archive) struct TextOptions {
     pub resolution: f64,
     pub crop: [Option<f64>; 4],
@@ -52,8 +67,147 @@ pub(in crate::commands::archive) struct TextPage {
     pub width: f64,
     pub height: f64,
     display_height: f64,
+    logical: bool,
+    transform: [f64; 4],
     blocks: Vec<Block>,
 }
+
+// Partition local whitespace before reading columns. A page midpoint cannot
+// distinguish a footer below columns from another paragraph in the left one.
+fn logical_lines(lines: Vec<Line>, mut work: usize) -> Option<Vec<Line>> {
+    let mut output = Vec::with_capacity(lines.len());
+    let mut pending = vec![lines];
+    while let Some(mut lines) = pending.pop() {
+        if lines.len() < 2 { output.extend(lines); continue; }
+        work = work.checked_sub(lines.len())?;
+        // Every suffix of overlapping consecutive extents is connected too.
+        // Ordinary prose therefore needs one pass, without peeling each row.
+        if lines.windows(2).all(|pair| pair[0].bounds[2].min(pair[1].bounds[2])
+            > pair[0].bounds[0].max(pair[1].bounds[0])) {
+            output.extend(lines); continue;
+        }
+        // Charge scans and sorting before partitioning. Pathological geometry
+        // uses the extraction limit to cap geometry work independently of storage.
+        work = work.checked_sub(lines.len().checked_mul(8 + lines.len().ilog2() as usize)?)?;
+        let mut bottom = lines[0].bounds[1];
+        let mut bottom_size = lines[0].size;
+        let mut band = None;
+        for (index, line) in lines.iter().enumerate().skip(1) {
+            if band.is_none() && line.bounds[3] < bottom - bottom_size * 2.5 {
+                band = Some((index, bottom, bottom_size));
+            }
+            if line.bounds[1] < bottom { bottom = line.bounds[1]; bottom_size = line.size; }
+        }
+        let mut extents: Vec<_> = lines.iter().map(|line| (line.bounds[0], line.bounds[2])).collect();
+        extents.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut edge = extents[0].1;
+        let mut gutter = (edge, edge);
+        for &(left, right) in &extents[1..] {
+            if left - edge > gutter.1 - gutter.0 { gutter = (edge, left); }
+            edge = edge.max(right);
+        }
+        if let Some((index, top, size)) = band {
+            let mut ends = [false; 2];
+            for line in &lines[..index] {
+                if line.bounds[1] <= top + size * 2.5 {
+                    ends[usize::from(line.bounds[0] >= gutter.1)] = true;
+                }
+            }
+            if gutter.0 == gutter.1 || ends == [true, true] {
+                let after = lines.split_off(index);
+                pending.push(after); pending.push(lines); continue;
+            }
+        }
+        let mut numbers = 0;
+        let mut numeric_lines = Vec::with_capacity(lines.len());
+        for line in &lines {
+            let mut numeric = true;
+            for word in &line.words {
+                work = work.checked_sub(word.text.len())?;
+                if !word.text.chars().all(|c| "0123456789.,%+-− \t".contains(c)) {
+                    numeric = false; break;
+                }
+            }
+            numbers += usize::from(numeric);
+            numeric_lines.push(numeric);
+        }
+        let table = numbers >= 2 && numbers * 3 >= lines.len();
+        if gutter.1 > gutter.0 && !table {
+            let mut connected = false;
+            'connection: for (index, line) in lines.iter().enumerate() {
+                for next in &lines[index + 1..] {
+                    work = work.checked_sub(1)?;
+                    if line.baseline - next.baseline > line.size * 1.5 { break; }
+                    if line.baseline - next.baseline > 4.
+                        && line.bounds[2].min(next.bounds[2]) > line.bounds[0].max(next.bounds[0]) {
+                        connected = true; break 'connection;
+                    }
+                }
+            }
+            let mut top = [f64::NEG_INFINITY; 2];
+            let mut bottom = [f64::INFINITY; 2];
+            for line in &lines {
+                let side = usize::from(line.bounds[0] >= gutter.1);
+                top[side] = top[side].max(line.baseline);
+                bottom[side] = bottom[side].min(line.baseline);
+            }
+            if connected && bottom[0].max(bottom[1]) <= top[0].min(top[1]) + 4. {
+                let (left, right) = lines.into_iter().partition(|line| line.bounds[0] < gutter.1);
+                pending.push(right); pending.push(left); continue;
+            }
+        }
+        if gutter.0 == gutter.1 && !table {
+            // Oversized lines can hide a later band; preserve row-by-row
+            // partitioning when lower bounds are not ordered down the page.
+            if lines.windows(2).any(|pair| pair[0].bounds[1] < pair[1].bounds[1]) {
+                if let Some(index) = lines.iter().position(|line| (lines[0].baseline - line.baseline).abs() > 4.) {
+                    let after = lines.split_off(index);
+                    output.extend(lines); pending.push(after); continue;
+                }
+            }
+            // Find the first row whose suffix exposes a gutter. Peeling every
+            // preceding row separately repeatedly sorts ordinary prose above
+            // a late inset or column, so collect suffix extents in one pass.
+            let mut row_starts = vec![false; lines.len()];
+            let mut baseline = lines[0].baseline;
+            for (index, line) in lines.iter().enumerate().skip(1) {
+                if (baseline - line.baseline).abs() > 4. {
+                    row_starts[index] = true;
+                    baseline = line.baseline;
+                }
+            }
+            let mut spans: Vec<(f64, f64)> = Vec::new();
+            let mut cut = None;
+            let mut suffix_numbers = 0;
+            for (index, line) in lines.iter().enumerate().rev() {
+                let (mut left, mut right) = (line.bounds[0], line.bounds[2]);
+                work = work.checked_sub(1 + (spans.len() + 1).ilog2() as usize)?;
+                let start = spans.partition_point(|span| span.1 < left);
+                work = work.checked_sub(spans.len() - start)?;
+                let mut end = start;
+                while end < spans.len() && spans[end].0 <= right {
+                    left = left.min(spans[end].0);
+                    right = right.max(spans[end].1);
+                    end += 1;
+                }
+                spans.splice(start..end, [(left, right)]);
+                suffix_numbers += usize::from(numeric_lines[index]);
+                if row_starts[index] {
+                    if spans.len() > 1 { cut = Some(index); }
+                    else if suffix_numbers >= 2 && suffix_numbers * 3 >= lines.len() - index { cut = None; }
+                }
+            }
+            if let Some(index) = cut {
+                let after = lines.split_off(index);
+                output.extend(lines);
+                pending.push(after); continue;
+            }
+        }
+        output.extend(lines);
+    }
+    Some(output)
+}
+
 impl PageSource<'_> {
     pub(in crate::commands::archive) fn spatial_text(
         &mut self,
@@ -278,7 +432,7 @@ impl PageSource<'_> {
                 if let Some(piece) = pieces.last_mut()
                     && (options.raw
                         || glyph.along - piece.last()?.along - piece.last()?.advance
-                            <= glyph.size.max(piece.last()?.size) * 4. * options.colspacing / 0.7)
+                            <= glyph.size.max(piece.last()?.size) * options.colspacing)
                 {
                     piece.push(glyph);
                 } else {
@@ -353,7 +507,9 @@ impl PageSource<'_> {
                 }
             }
         }
-        if !options.raw && !options.layout && lines.len() > 2 {
+        if !options.raw && !options.layout && !options.spatial {
+            lines = logical_lines(lines, options.limit)?;
+        } else if !options.raw && !options.layout && lines.len() > 2 {
             let mid = width * 0.5;
             let column = |line: &Line| {
                 if line.bounds[2] <= mid + 18. {
@@ -411,6 +567,8 @@ impl PageSource<'_> {
                     && gap > 0.
                     && gap <= last.size * 1.9
                     && (line.bounds[0] - last.bounds[0]).abs() < last.size * 5.
+                    && (page_transform[0] == 1. || continues_flow(last.bounds, last.size, line.bounds, line.size,
+                        [page_transform[0], page_transform[1], page_transform[2], page_transform[3]]))
                 {
                     block.bounds = union(block.bounds, line.bounds);
                     block.lines.push(line);
@@ -452,6 +610,8 @@ impl PageSource<'_> {
             width: reported_width,
             height: reported_height,
             display_height: height,
+            logical: !options.spatial && !options.raw && !options.layout,
+            transform: [page_transform[0], page_transform[1], page_transform[2], page_transform[3]],
             blocks,
         })
     }
@@ -638,7 +798,10 @@ impl TextPage {
         let mut out = String::new();
         for (b, block) in self.blocks.iter().enumerate() {
             if b > 0 {
-                out.push_str(if raw || layout { "\n" } else { "\n\n" });
+                let previous = self.blocks[b - 1].lines.last().unwrap();
+                let next = &block.lines[0];
+                let same_flow = self.logical && continues_flow(previous.bounds, previous.size, block.bounds, next.size, self.transform);
+                out.push_str(if raw || layout || same_flow { "\n" } else { "\n\n" });
             }
             for (l, line) in block.lines.iter().enumerate() {
                 if l > 0 {
@@ -701,6 +864,51 @@ mod tests {
         bytes.push_str(&format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));
         super::PageSource::open(bytes.as_bytes(), "", false).unwrap()
             .spatial_text(1, options).unwrap()
+    }
+
+    #[test]
+    fn logical_order_handles_long_prose_and_bounds_dense_geometry() {
+        let line = |index: usize, x: f64, y: f64| Line {
+            words: vec![Word { text: format!("line {index}"), bounds: [x, y, x + 20., y + 10.] }],
+            bounds: [x, y, x + 20., y + 10.], baseline: y, size: 12.,
+        };
+        let prose = (0..10_000).map(|index| line(index, 0., -(index as f64) * 15.)).collect();
+        let ordered = super::logical_lines(prose, 10_000).unwrap();
+        assert_eq!(ordered.len(), 10_000);
+        assert_eq!(ordered.last().unwrap().words[0].text, "line 9999");
+        let inset = (0..1_000).map(|index| {
+            let mut line = line(index, if index == 999 { 100. } else { 0. }, -(index as f64) * 15.);
+            if index < 998 { line.bounds[2] = 150.; }
+            line
+        }).collect();
+        let ordered = super::logical_lines(inset, 100_000).unwrap();
+        assert_eq!(ordered.len(), 1_000);
+        assert_eq!(ordered.last().unwrap().words[0].text, "line 999");
+        let mut table: Vec<_> = (0..7).map(|index| line(index, if index >= 3 && index % 2 == 0 { 100. } else { 0. },
+            if index < 3 { -(index as f64) * 15. } else { -45. - ((index - 3) / 2) as f64 * 15. })).collect();
+        for line in &mut table[..3] { line.bounds[2] = 150.; }
+        for line in &mut table[1..3] { line.words[0].text = "1234".into(); }
+        let ordered = super::logical_lines(table, 100_000).unwrap();
+        assert_eq!(ordered.iter().map(|line| line.words[0].text.as_str()).collect::<Vec<_>>(),
+            ["line 0", "1234", "1234", "line 3", "line 4", "line 5", "line 6"]);
+        let dense = (0..1_000).map(|index| line(index, (index % 2) as f64 * 100., 0.)).collect();
+        assert!(super::logical_lines(dense, 100_000).is_none());
+    }
+
+    #[test]
+    fn logical_columns_end_before_a_full_width_paragraph_band() {
+        let content = "BT /F1 12 Tf 1 0 0 1 400 140 Tm (column two) Tj 1 0 0 1 400 110 Tm (column two end) Tj 1 0 0 1 10 36 Tm (paragraph) Tj 1 0 0 1 10 124 Tm (word) Tj 1 0 0 1 10 140 Tm (multi-) Tj /F1 18 Tf 1 0 0 1 10 155 Tm (Heading) Tj /F1 12 Tf 1 0 0 1 110 110 Tm (other column) Tj 1 0 0 1 10 48 Tm (separate) Tj ET";
+        let mut options = options();
+        options.spatial = false;
+        let attributes = "/MediaBox [0 0 595.28 841.89]";
+        for colspacing in [0.7, 10.] {
+            options.colspacing = colspacing;
+            let page = extract(content, attributes, &options);
+            assert_eq!(page.plain(false, false, "all"), "Heading\nmultiword\n\nother column\n\ncolumn two\ncolumn two end\n\nseparate\nparagraph");
+            assert_eq!(page.plain(false, false, "none"), "Heading\nmulti-\nword\n\nother column\n\ncolumn two\ncolumn two end\n\nseparate\nparagraph");
+        }
+        options.raw = true;
+        assert_eq!(extract(content, attributes, &options).plain(true, false, "none"), "column two\ncolumn two end\nparagraph\nword\nmulti-\nHeading\nother column\nseparate");
     }
 
     #[test]
@@ -828,7 +1036,7 @@ mod tests {
                             first.lines.push(second);
                             vec![first]
                         };
-                        let page = TextPage { width: 100., height: 100., display_height: 100., blocks };
+                        let page = TextPage { width: 100., height: 100., display_height: 100., logical: false, transform: [1., 0., 0., 1.], blocks };
                         let joined = !separate_blocks && next == "ation" && (mode == "all" || (mode == "soft" && hyphen == "\u{ad}"));
                         let expected = if joined { "hyphenation".to_owned() }
                             else { format!("hyphen{hyphen}{}{next}", if separate_blocks { "\n\n" } else { "\n" }) };

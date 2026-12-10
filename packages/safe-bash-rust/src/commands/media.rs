@@ -10486,6 +10486,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     let mut htmlmeta = false;
     let mut rejoin = "all";
     let mut invalid_remove_hyphens = false;
+    let mut encoding = "UTF-8";
     let mut urls_mode = false;
     let mut layout = false;
     let mut raw = false;
@@ -10590,13 +10591,14 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 let enc = args.get(i + 1).map(|s| s.as_str()).unwrap_or("");
                 if !matches!(
                     enc,
-                    "ASCII7" | "Latin1" | "UTF-8" | "UCS-2" | "Symbol" | "ZapfDingbats"
+                    "ASCII7" | "Latin1" | "UTF-8" | "UTF-16" | "Symbol" | "ZapfDingbats"
                 ) {
                     return err_out(
                         &format!("Command Line Error: Unknown encoding '{enc}'\n"),
                         99,
                     );
                 }
+                encoding = enc;
                 i += 2;
             }
             "-eol" => {
@@ -10731,7 +10733,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     if listenc {
         return BuiltinOutcome {
             stdout:
-                "Available encodings are:\nASCII7\nLatin1\nUTF-8\nUCS-2\nSymbol\nZapfDingbats\n"
+                "Available encodings are:\nASCII7\nLatin1\nUTF-8\nUTF-16\nSymbol\nZapfDingbats\n"
                     .to_string(),
             stderr: warn_prefix.to_string(),
             exit_code: 0,
@@ -11043,16 +11045,24 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             ""
         }
     );
+    let output = if encoding == "UTF-16" {
+        if rendered.encode_utf16().count() > budget.limits.max_output_bytes / 2 {
+            return err_out("PDF text output limit exceeded\n", 1);
+        }
+        rendered.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<_>>()
+    } else {
+        rendered.into_bytes()
+    };
     if out_target == "-" {
         BuiltinOutcome {
-            stdout: rendered,
+            stdout: crate::vfs::bytes_to_stream_string(&output),
             stderr: diagnostics,
             exit_code: 0,
         }
     } else {
         let dst = crate::vfs::path::absolute_operand(cwd, &out_target);
         if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
-            || crate::commands::write_operand(fs, budget, &dst, rendered.as_bytes(), crate::vfs::fuse::FuseCreateFlag::Write).is_err()
+            || crate::commands::write_operand(fs, budget, &dst, &output, crate::vfs::fuse::FuseCreateFlag::Write).is_err()
         {
             return err_out(
                 if quiet {
@@ -24753,6 +24763,32 @@ mod media_unit_tests {
             objects.len() + 1
         ));
         pdf
+    }
+
+    #[test]
+    fn pdftotext_utf16_is_big_endian_for_stdout_and_files() {
+        let fs = MemoryVfs::new().fuse();
+        let text = "BT /F1 12 Tf 10 20 Td (caf\\351) Tj ET";
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 40 80] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            &format!("<< /Length {} >>\nstream\n{text}\nendstream", text.len()),
+        ], "");
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/input.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        let expected: Vec<_> = "café\n\n\u{c}".encode_utf16().flat_map(u16::to_be_bytes).collect();
+        for destination in ["-", "output"] {
+            let result = cmd_media_doc("pdftotext", &media_args(&["-enc", "UTF-16", "input.pdf", destination]),
+                "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            let bytes = if destination == "-" { crate::vfs::stream_string_to_bytes(&result.stdout) }
+                else { fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap() };
+            assert_eq!(bytes, expected);
+        }
+        let listing = cmd_media_doc("pdftotext", &media_args(&["-listenc"]), "", "/", &fs, &crate::ExecutionBudget::default());
+        assert!(listing.stdout.contains("\nUTF-16\n"));
+        assert!(!listing.stdout.contains("UCS-2"));
     }
 
     #[test]

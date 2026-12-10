@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 
-for(const mode of ['large','folders','prefixes','failure','early','non-files','stat-permission','index-permission','index-corrupt','index-cancel','stat-cancel','entry-limit','byte-limit'])test('removal listing compacts on caller storage and retires iterators: '+mode,()=>{
+for(const mode of ['large','folders','single-pass','record-failure','record-cancel','folder-permission','prefixes','failure','early','non-files','stat-permission','index-permission','index-corrupt','index-cancel','stat-cancel','entry-limit','byte-limit'])test('removal listing compacts on caller storage and retires iterators: '+mode,()=>{
  const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
 import ast,asyncio,contextlib,errno,json,os,stat,sys,types
 from unittest.mock import patch
@@ -16,20 +16,22 @@ class Name(str):
 class Path:
  def __init__(self,value):self.value=value
  def __str__(self):return Name(self.value)
-opened=[];checked=[];actual=skipped=None
-failures={'failure':PermissionError('walk denied'),'index-permission':PermissionError('index denied'),'index-corrupt':ValueError('Invalid package name entry'),'index-cancel':asyncio.CancelledError('index cancelled'),'stat-cancel':asyncio.CancelledError('stat cancelled'),'entry-limit':OSError(errno.ENOSPC,'entry limit'),'byte-limit':OSError(errno.ENOSPC,'byte limit')}
+opened=[];checked=[];closed_records=[];actual=skipped=None
+failures={'folder-permission':PermissionError('folder denied'),'record-failure':PermissionError('record denied'),'record-cancel':asyncio.CancelledError('record cancelled'),'failure':PermissionError('walk denied'),'index-permission':PermissionError('index denied'),'index-corrupt':ValueError('Invalid package name entry'),'index-cancel':asyncio.CancelledError('index cancelled'),'stat-cancel':asyncio.CancelledError('stat cancelled'),'entry-limit':OSError(errno.ENOSPC,'entry limit'),'byte-limit':OSError(errno.ENOSPC,'byte limit')}
 failure=failures.get(mode)
 class Names:
  def __init__(self,values=()):
-  self.values={};self.closed=False;opened.append(self)
+  self.values={};self.closed=False;self.iterations=0;opened.append(self)
   for value in values:self.add(value)
  def add(self,value):
+  if mode=='folder-permission' and value=='/site/a':raise failure
   if mode in ('entry-limit','byte-limit') and value=='/site/a/manual.txt':raise failure
   self.values[str(value)]=None
  def __contains__(self,value):
   if mode in ('index-permission','index-corrupt','index-cancel') and value=='/site/a/a.py':raise failure
   return value in self.values
  def __iter__(self):
+  self.iterations+=1
   for value in self.values:yield Name(value)
  def ordered(self,key=None):
   for value in sorted(self.values,key=key):
@@ -40,9 +42,12 @@ paths=['/site/a/__init__.py','/site/a/a.py','/site/a/cache.pyc','/site/a/sub/b.p
 if mode=='prefixes':paths=['/site/a/__init__.py','/site/a/!','/site/a/ ','/site/a/*','/site/a/sub/file.py','/site/ab/file.py','/site/ab/__init__.py','/site/deeper/branch/__init__.py','/site/deeper/branch/é','/site/deeper/branch/😀','/site/a*/literal.py']
 if mode=='large':paths=['/site/file-'+str(i).zfill(5) for i in range(1024)]
 def files(dist):
- for value in paths:
-  yield Path(value)
-  assert Name.live<=16,('retained distribution paths',Name.live)
+ try:
+  for index,value in enumerate(paths):
+   if mode in ('record-failure','record-cancel') and index==2:raise failure
+   yield Path(value)
+   assert Name.live<=16,('retained distribution paths',Name.live)
+ finally:closed_records.append(True)
 def walk(folder):
  if mode=='failure':raise failure
  if mode=='prefixes':
@@ -85,7 +90,9 @@ else:
  else:
   assert actual==(paths if mode=='large' else ['/site/a/*','/site/b.txt','/site/pkg.dist-info/*'])
   assert skipped==([] if mode in ('large','stat-permission') else ['/site/a/manual.txt'])
+ if mode=='single-pass':assert opened[0].iterations==0,('recorded files were re-read to collect folders',opened[0].iterations)
  if mode=='folders':assert checked==['/site/a/manual.txt'],('recorded files were statted again',checked)
+assert closed_records==[True],('distribution iterator was not closed',closed_records)
 assert opened and all(value.closed for value in opened)
 `],{input:JSON.stringify([readFileSync(new URL('./package-program.py',import.meta.url),'utf8'),mode]),encoding:'utf8',timeout:5000});
  assert.ifError(result.error);assert.equal(result.status,0,result.stdout+result.stderr);

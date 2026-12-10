@@ -12,6 +12,7 @@ function utf8ByteLength(value: string): number {
   return bytes;
 }
 import { compareKeys } from "./key-order.js";
+import { recordOwnedS3Head } from "./head-identity.js";
 import { collectBytes } from "../../contracts/io.js";
 import type { S3StreamGetInput, S3StreamGetOutput, S3StreamPutInput } from "./transport.js";
 import { S3ServiceError } from "./transport.js";
@@ -120,6 +121,7 @@ export class MockS3Client implements S3Transport {
   async headObject(input: S3ObjectInput, options?: S3RequestOptions): Promise<S3HeadOutput> {
     await this.begin("headObject", input, options);
     const output = this.head(this.object(input));
+    recordOwnedS3Head(output, input, this.bucket(input.Bucket));
     return output;
   }
 

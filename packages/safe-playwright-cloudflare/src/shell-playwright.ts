@@ -1,5 +1,5 @@
 import type { BrowserPrivateTransportOptions } from "./browser-private-transport.js";
-import type { FileSystem } from "@poe-code/safe-fs/core";
+import type { FuseFileSystem } from "@poe-code/safe-fs/core";
 import type {
 	Browser,
 	BrowserContext,
@@ -43,7 +43,7 @@ export function createCloudflarePlaywrightAdapter(
 		): Promise<BrowserStorageState | undefined>;
 	},
   runtime?: BrowserCodeRuntime,
-  limits: { transportLimits?: BrowserPrivateTransportOptions; resourceLimits?: BrowserResourceLimits; maxStorageBytes?: number; artifactFileSystem?: FileSystem; traceCapture?: "live" | "archive"; traceLimits?: TraceLimits } = {},
+  limits: { transportLimits?: BrowserPrivateTransportOptions; resourceLimits?: BrowserResourceLimits; maxStorageBytes?: number; artifactFileSystem?: FuseFileSystem; traceCapture?: "live" | "archive"; traceLimits?: TraceLimits } = {},
 ): PlaywrightAdapter {
   if (limits.maxStorageBytes !== undefined && limits.maxStorageBytes !== Infinity && (!Number.isSafeInteger(limits.maxStorageBytes) || limits.maxStorageBytes < 1)) throw new TypeError('Invalid Cloudflare storage byte limit');
 	const maxStorageBytes = limits.maxStorageBytes ?? Infinity;

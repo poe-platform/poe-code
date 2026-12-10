@@ -1,5 +1,6 @@
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { BrowserWorker, Page } from '@cloudflare/playwright';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { createPlaywrightController } from '@poe-platform/safe-bash/playwright';
 import { createCloudflarePlaywrightAdapter } from '../src/index.js';
 import { failureText } from './browser-native-failure.js';
@@ -14,14 +15,14 @@ export default { async fetch(_request: Request, env: { BROWSER: BrowserWorker })
     ['/virtual/binary-é.bin', Uint8Array.of(0, 128, 255, 10, 195, 169)],
     ['/virtual/empty.dat', new Uint8Array()],
   ]);
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/virtual', { recursive: true });
-  for (const [filename, bytes] of files) await fs.writeFile(filename, bytes);
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/virtual', { recursive: true });
+  for (const [filename, bytes] of files) await writeFuseFile(fs, filename, bytes);
   async function run(...args: string[]) {
     let output = '';
     await controller.run({ args, env: {}, signal: AbortSignal.timeout(10000),
       async readArtifact(filename, maxBytes) {
-        const bytes = await fs.readFile(filename);
+        const bytes = await readFuseFile(fs, filename);
         assert(bytes.byteLength <= maxBytes);
         return bytes;
       },

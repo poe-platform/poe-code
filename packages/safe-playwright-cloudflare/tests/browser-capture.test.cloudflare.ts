@@ -1,28 +1,31 @@
-import { expect, test } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs/core';
+import { mkdirFusePath, writeFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { expect, onTestFinished, test } from 'vitest';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
 import { captureBrowserArtifact } from '../src/browser-artifact';
 import { captureBrowserTrace } from '../src/browser-trace';
 
 test('Worker artifact capture uses supplied safe-fs with unlimited and finite budgets', async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/tmp');
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await mkdirFusePath(fs, '/tmp');
   const bytes = Uint8Array.of(1, 2, 3);
   let path = '';
-  const produce = async (file: string) => { path = file; await fs.writeFile(file, bytes); };
+  const produce = async (file: string) => { path = file; await writeFuseFile(fs, file, bytes); };
   const options = { signal: new AbortController().signal, maxBytes: Infinity, extension: 'bin' };
   expect(await captureBrowserArtifact(produce, options, fs)).toEqual(bytes);
-  await expect(fs.stat(path)).rejects.toThrow();
+  await expect(statFusePath(fs, path)).rejects.toThrow();
   await expect(captureBrowserArtifact(produce, { ...options, maxBytes: 2 }, fs)).rejects.toThrow('byte limit');
-  await expect(fs.stat(path)).rejects.toThrow();
+  await expect(statFusePath(fs, path)).rejects.toThrow();
 });
 
 test('Worker trace capture reads only provider-owned safe-fs paths', async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
   const root = '/tmp/playwright-artifacts-owned';
-  await fs.mkdir(`${root}/resources`, { recursive: true });
-  await fs.writeFile(`${root}/live.trace`, Uint8Array.of(1));
-  await fs.writeFile(`${root}/live.network`, Uint8Array.of(2));
-  await fs.writeFile(`${root}/resources/owned`, Uint8Array.of(3));
+  await mkdirFusePath(fs, `${root}/resources`, { recursive: true });
+  await writeFuseFile(fs, `${root}/live.trace`, Uint8Array.of(1));
+  await writeFuseFile(fs, `${root}/live.network`, Uint8Array.of(2));
+  await writeFuseFile(fs, `${root}/resources/owned`, Uint8Array.of(3));
   const native = {
     _state: { tracesDir: root, traceFile: `${root}/live.trace`, networkFile: `${root}/live.network`,
       resourcesDir: `${root}/resources`, traceSha1s: new Set(['owned']), networkSha1s: new Set<string>() },

@@ -39,12 +39,11 @@ beforeAll(async () => {
   const address = networkServer.address();
   if (!address || typeof address === 'string') throw new Error('Network fixture address missing');
   networkURL = `http://127.0.0.1:${address.port}/`;
-	const script = await buildNativeFixture(
+	const fixture = await buildNativeFixture(
 		new URL("./browser-run-code.test.worker.ts", import.meta.url),
 	);
 	worker = new Miniflare({
-		modules: true,
-		script,
+		...fixture,
 		compatibilityDate: "2026-07-08",
 		compatibilityFlags: ["nodejs_compat"],
 		browserRendering: { binding: "BROWSER" },

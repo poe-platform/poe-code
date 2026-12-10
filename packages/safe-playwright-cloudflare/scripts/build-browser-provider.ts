@@ -19,17 +19,16 @@ export async function buildBrowserProvider(): Promise<void> {
   const frames = join(dirname(provider), 'playwright-core/src/server/frames.js');
   const snapshotter = join(dirname(provider), 'playwright-core/src/server/trace/recorder/snapshotterInjected.js');
   const builtins = new Set(builtinModules.map(name => name.startsWith('node:') ? name.slice(5) : name));
-  // Select the host adapter at build time only. The plugin below replaces its
-  // native filesystem imports with the provider's private in-memory filesystem;
-  // the public safe-fs Node entrypoint stays unavailable to portable consumers.
+  const memfsMetadata = JSON.parse(await readFile(require.resolve("memfs/package.json"), "utf8"));
+  if (memfsMetadata.version !== "4.56.10") throw new Error("Qualify the pinned memfs inode provider before upgrading");
   const result = await build({
     stdin: {
       contents: `export { acquire, connect } from ${JSON.stringify(provider)};
         import { Buffer } from ${JSON.stringify(join(polyfills, 'buffer.js'))};
-        import { fs } from "memfs";
-        import { RealFileSystem } from ${JSON.stringify(fileURLToPath(import.meta.resolve("@poe-code/safe-fs/fs/real")))};
+        import { fs, vol } from "memfs";
+        import { createMemfsFuseFileSystem } from ${JSON.stringify(join(directory, "../src/memfs-fuse.ts"))};
         fs.mkdirSync("/tmp", { recursive: true });
-        export const artifactFileSystem = new RealFileSystem({ root: "/" });
+        export const artifactFileSystem = createMemfsFuseFileSystem(vol);
         export function prepareFileBytes(bytes) { return Buffer.from(bytes); }`,
       resolveDir: directory,
     },

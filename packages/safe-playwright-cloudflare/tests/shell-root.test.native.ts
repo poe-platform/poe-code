@@ -3,8 +3,8 @@ import { Miniflare } from 'miniflare';
 import { buildNativeFixture, disposeNativeFixture } from './browser-native-fixture.js';
 
 test.each(['devices', 'scoped'])('retained %s filesystem disposes after publication in a previous Worker request', async kind => {
-  const script = await buildNativeFixture(new URL('./shell-root.test.worker.ts', import.meta.url));
-  const worker = new Miniflare({ modules: true, script, compatibilityDate: '2026-07-08',
+  const fixture = await buildNativeFixture(new URL('./shell-root.test.worker.ts', import.meta.url));
+  const worker = new Miniflare({ ...fixture, compatibilityDate: '2026-07-08',
     compatibilityFlags: ['nodejs_compat'] });
   try {
     await worker.ready;
@@ -16,8 +16,8 @@ test.each(['devices', 'scoped'])('retained %s filesystem disposes after publicat
 });
 
 test('public root imports and retained shell cleanup work across Worker requests', async () => {
-  const script = await buildNativeFixture(new URL('./shell-root.test.worker.ts', import.meta.url));
-  const worker = new Miniflare({ modules: true, script, compatibilityDate: '2026-07-08',
+  const fixture = await buildNativeFixture(new URL('./shell-root.test.worker.ts', import.meta.url));
+  const worker = new Miniflare({ ...fixture, compatibilityDate: '2026-07-08',
     compatibilityFlags: ['nodejs_compat'] });
   async function request(route: string, expected: object) {
     const response = await worker.dispatchFetch('http://fixture' + route);
@@ -39,8 +39,8 @@ test('public root imports and retained shell cleanup work across Worker requests
 });
 
 test('retained regex workers dispose in a later Worker request after JSON output', async () => {
-  const script = await buildNativeFixture(new URL('./shell-root.test.worker.ts', import.meta.url));
-  const worker = new Miniflare({ modules: true, script, compatibilityDate: '2026-07-08',
+  const fixture = await buildNativeFixture(new URL('./shell-root.test.worker.ts', import.meta.url));
+  const worker = new Miniflare({ ...fixture, compatibilityDate: '2026-07-08',
     compatibilityFlags: ['nodejs_compat'] });
   async function request(route: string, expected: object) {
     const response = await worker.dispatchFetch('http://fixture' + route);

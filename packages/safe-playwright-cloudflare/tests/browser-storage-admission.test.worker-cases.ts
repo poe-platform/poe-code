@@ -1,5 +1,6 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import type { createMemoryFileSystem } from "@poe-platform/safe-bash";
+import type { FuseFileSystem } from "@poe-code/safe-fs/core";
 import type { createPersistentPlaywright } from "./persistent-playwright.fixture";
 import type { createBrowserProfileStore } from "./browser-profile-store.fixture";
 import { captureRunCodeTimeouts } from '../src/browser-run-code-native';
@@ -16,7 +17,7 @@ export interface Origins {
 export interface Fixture {
 	client: ReturnType<typeof createPersistentPlaywright>;
 	profiles: ReturnType<typeof createBrowserProfileStore>;
-	fs: ReturnType<typeof createMemoryFileSystem>;
+	fs: FuseFileSystem;
 	run(
 		args: string[],
 		signal?: AbortSignal,
@@ -75,10 +76,7 @@ export async function coldRestore(
 			const supplied = suppliedState(input.imported, "supplied", "supplied-db");
 			supplied.cookies[0]!.name = "supplied-cookie";
 			supplied.origins.push(...initial.origins);
-			await first.fs.writeFile(
-				"/supplied.json",
-				new TextEncoder().encode(JSON.stringify(supplied)),
-			);
+			await writeFuseFile(first.fs, "/supplied.json", new TextEncoder().encode(JSON.stringify(supplied)));
 			assert.equal(session.selectedPage.url(), 'about:blank');
 			await session.selectedPage.goto(input.origin);
 			const loaded = await first.run(["state-load", "supplied.json", "--json"]);
@@ -218,10 +216,7 @@ export async function twoReplacements(f: Fixture, input: Origins) {
 	for (const publicPage of pages)
 		publicPage.on?.("framenavigated", () => navigation.push(publicPage.url()));
 	const first = suppliedState(input.initial, "loaded-first", "loaded-db");
-	await f.fs.writeFile(
-		"/first.json",
-		new TextEncoder().encode(JSON.stringify(first)),
-	);
+	await writeFuseFile(f.fs, "/first.json", new TextEncoder().encode(JSON.stringify(first)));
 	const firstLoad = await f.run(["state-load", "first.json", "--json"]);
 	assert.equal(firstLoad.exitCode, 0, JSON.stringify(firstLoad));
 	const inspection = await session.context.newPage();
@@ -230,10 +225,7 @@ export async function twoReplacements(f: Fixture, input: Origins) {
 	await seed(inspection, "mutated", "loaded-db");
 	await inspection.close();
 	const second = suppliedState(input.origin, "loaded-second", "replacement-db");
-	await f.fs.writeFile(
-		"/second.json",
-		new TextEncoder().encode(JSON.stringify(second)),
-	);
+	await writeFuseFile(f.fs, "/second.json", new TextEncoder().encode(JSON.stringify(second)));
 	const secondLoad = await f.run(["state-load", "second.json", "--json"]);
 	assert.equal(secondLoad.exitCode, 0, JSON.stringify(secondLoad));
 	assert.equal(f.client.inspectSessions()[0]!.context, session.context);
@@ -363,8 +355,8 @@ export async function largeScriptRestore(f: Fixture, phase: 'save' | 'restore') 
   const script = `window.largeProfileScript = true; /*${'a'.repeat(70 * 1024)}*/`;
   try {
     if (phase === 'save') {
-      await f.fs.writeFile('/profile-init.js', new TextEncoder().encode(script));
-      await f.fs.writeFile('/cli.config.json', new TextEncoder().encode(JSON.stringify({ browser: { initScript: ['profile-init.js'] } })));
+      await writeFuseFile(f.fs, '/profile-init.js', new TextEncoder().encode(script));
+      await writeFuseFile(f.fs, '/cli.config.json', new TextEncoder().encode(JSON.stringify({ browser: { initScript: ['profile-init.js'] } })));
       const opened = await f.run(['open', 'about:blank', '--config=cli.config.json', '--json']);
       assert.equal(opened.exitCode, 0, JSON.stringify(opened));
     } else {

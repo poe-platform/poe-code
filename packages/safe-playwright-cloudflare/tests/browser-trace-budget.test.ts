@@ -1,14 +1,13 @@
 import type { TraceLimits } from "../src/browser-trace-budget.js";
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, onTestFinished, expect, test, vi } from "vitest";
 import { EventEmitter } from "node:events";
-import * as fsPromises from "node:fs/promises";
 import { vol } from "memfs";
 import { createPlaywrightAdapter } from "@poe-platform/safe-bash/playwright";
 import { createCloudflarePlaywrightAdapter } from "../src/index.js";
 import { NativeRecorder, progress, providerFixture } from "./browser-trace-budget.fixture.js";
 import { createZipCodec } from "@poe-code/office-package/zip";
 import { captureBrowserTrace } from "../src/browser-trace.js";
-import { RealFileSystem } from "@poe-code/safe-fs/fs/real";
+import { createMemfsFuseFileSystem } from "../src/memfs-fuse.js";
 
 vi.mock("node:fs", async () => (await import("memfs")).fs);
 vi.mock("node:fs/promises", async () => (await import("memfs")).fs.promises);
@@ -25,13 +24,15 @@ beforeEach(() => { vol.reset(); vol.mkdirSync("/tmp", { recursive: true }); });
 async function acquire(limits: TraceLimits = { maxBytes: 1024, maxFiles: 32, maxArchiveBytes: 1024 }) {
   const fixture = providerFixture();
   state.resource = fixture.resource;
+  const fs = createMemfsFuseFileSystem(vol);
+  onTestFinished(() => fs.destroy());
   createCloudflarePlaywrightAdapter({} as Parameters<typeof createCloudflarePlaywrightAdapter>[0], undefined, undefined,
-    { traceCapture: "archive", traceLimits: limits, artifactFileSystem: new RealFileSystem({ root: "/" }) } as Parameters<typeof createCloudflarePlaywrightAdapter>[3]);
+    { traceCapture: "archive", traceLimits: limits, artifactFileSystem: fs } as Parameters<typeof createCloudflarePlaywrightAdapter>[3]);
   const options = vi.mocked(createPlaywrightAdapter).mock.calls.at(-1)![0];
-  const resource = await options.chromium!.acquireBrowser!({ signal: new AbortController().signal });
+  const resource = await options.chromium!.acquireBrowser!({ acquisitionId: "trace-test", session: "trace", browser: "chromium", headless: true, signal: new AbortController().signal });
   await resource.browser.newContext();
   const check = () => (resource as typeof resource & { checkTrace(context: object, options: { signal: AbortSignal }): Promise<void> }).checkTrace(fixture.context, { signal: new AbortController().signal });
-  return { ...fixture, resource, check };
+  return { ...fixture, resource, check, fs };
 }
 
 test("rejects aggregate raw resources before the provider can retain a queue larger than the recording budget", async () => {
@@ -252,7 +253,7 @@ test("refuses ZIP framing overflow before publishing a file", async () => {
 
 test("preserves native live capture lookup and gives restart a new root and dedup set", async () => {
   const f = await acquire();
-  const fs = new RealFileSystem({ root: "/" });
+  const fs = createMemfsFuseFileSystem(vol);
   try {
     await f.context.tracing.start();
     const first = f.recorders.at(-1)!;
@@ -373,18 +374,13 @@ test("release during source stat preserves cancellation and drains export withou
   vol.writeFileSync(source, "export const answer = 42;");
   const entered = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
-  const open = fsPromises.open;
-  const openSpy = vi.spyOn(fsPromises, "open").mockImplementation(async (...args) => {
-    const file = await open(...args);
-    if (args[0] === source) {
-      const stat = file.stat.bind(file);
-      vi.spyOn(file, "stat").mockImplementationOnce(async () => {
-        entered.resolve();
-        await resume.promise;
-        return stat();
-      });
+  const lookup = f.fs.lookup.bind(f.fs);
+  const lookupSpy = vi.spyOn(f.fs, "lookup").mockImplementation(async (...args) => {
+    const entry = await lookup(...args);
+    if (new TextDecoder().decode(args[1]) === "source-stat.ts") {
+      entered.resolve(); await resume.promise;
     }
-    return file;
+    return entry;
   });
   let exporting: Promise<void> | undefined;
   let releasing: Promise<void> | undefined;
@@ -396,7 +392,7 @@ test("release during source stat preserves cancellation and drains export withou
     const { entries } = await f.native.stopChunk(undefined, { mode: "entries" });
     exporting = f.localUtils.zip({ entries: entries!, zipFile: output, stacksId: f.context.tracing._stacksId, mode: "write", includeSources: true }, progress);
     const outcome = exporting.catch(error => error);
-    await Promise.race([entered.promise, exporting]);
+    await Promise.race([entered.promise, exporting.then(() => { throw new Error("Export bypassed source acquisition"); })]);
     releasing = f.resource.release();
     resume.resolve();
     const error = await outcome;
@@ -411,7 +407,7 @@ test("release during source stat preserves cancellation and drains export withou
     resume.resolve();
     await exporting?.catch(() => {});
     try { await (releasing ?? f.resource.release()); }
-    finally { openSpy.mockRestore(); }
+    finally { lookupSpy.mockRestore(); }
   }
 });
 

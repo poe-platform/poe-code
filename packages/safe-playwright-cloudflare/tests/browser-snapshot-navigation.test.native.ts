@@ -7,8 +7,8 @@ let worker: Miniflare;
 let server: Awaited<ReturnType<typeof serveOrigin>>;
 beforeAll(async () => {
   server = await serveOrigin();
-  const script = await buildNativeFixture(new URL("./browser-snapshot-navigation.test.worker.ts", import.meta.url));
-  worker = new Miniflare({ modules: true, script, compatibilityDate: "2026-07-08",
+  const fixture = await buildNativeFixture(new URL("./browser-snapshot-navigation.test.worker.ts", import.meta.url));
+  worker = new Miniflare({ ...fixture, compatibilityDate: "2026-07-08",
     compatibilityFlags: ["nodejs_compat"], browserRendering: { binding: "BROWSER" } });
   await worker.ready;
 }, 30000);

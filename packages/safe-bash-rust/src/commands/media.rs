@@ -15926,9 +15926,13 @@ fn cmd_exiftool(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                     resolution.follow_final = false;
                     let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(&full), &resolution)?;
                     let expected = input.path.entry.stat.revision.clone().ok_or("ENOTSUP: conditional image publication unavailable")?;
-                    if target.entry.as_ref().and_then(|entry| entry.stat.revision.as_ref()) != Some(&expected) {
-                        return Err("EAGAIN: image changed during editing".into());
-                    }
+                    let current = target.entry.as_ref().ok_or("EAGAIN: image changed during editing")?;
+                    budget.tick_fs_op()?;
+                    fs.getattr(current.ino, None, &crate::vfs::fuse::FuseGetattrOptions {
+                        operation: resolution.operation.clone(), expected: Some(expected.clone()),
+                    }).map_err(|error| resolution.operation.check().err().unwrap_or_else(|| {
+                        if error.starts_with("EAGAIN:") { "EAGAIN: image changed during editing".into() } else { error }
+                    }))?;
                     let backup_path = format!("{full}_original");
                     let mut backup = if overwrite_orig { None } else {
                         let resolution = budget.fuse_path_options(&backup_path)?;

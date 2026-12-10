@@ -122,22 +122,22 @@ class _SafeValues(_SafeNames):
 
 class _SafeMetadataText:
  def __init__(self, lifetime):
-  self.blocks = _SafeValues()
-  lifetime.callback(self.blocks.close)
+  self.blocks = _SafeMetadataLines(lifetime)
+  self.chunks = iter(self.blocks)
   self.ordinal = 0
   self.pending = ''
  def __bool__(self):return bool(len(self.blocks))
  def read(self, size):
   if not size:return ''
   if not self.pending and self.ordinal < len(self.blocks):
-   self.pending = self.blocks.get(str(self.ordinal))
+   self.pending = next(self.chunks)
    self.ordinal += 1
   result, self.pending = self.pending[:size], self.pending[size:]
   return result
  def splitlines(self):
   tail = ''
-  for key in self.blocks:
-   lines = (tail + self.blocks.get(key)).splitlines(keepends=True)
+  for chunk in self.blocks:
+   lines = (tail + chunk).splitlines(keepends=True)
    tail = lines.pop() if lines else ''
    for line in lines:yield line.splitlines()[0]
   yield from tail.splitlines()
@@ -156,7 +156,7 @@ def _safe_read_metadata_text(distribution, filename, lifetime):
     failed = True
     break
    if not chunk:break
-   text.blocks.put(str(len(text.blocks)), chunk)
+   text.blocks.append(chunk)
  finally:
   try:source.close()
   except missing:failed = True
@@ -715,10 +715,9 @@ def _safe_distribution_files(distribution):
   return
  with ExitStack() as lifetime:
   def collect(values):
-   files = _SafeValues()
-   lifetime.callback(files.close)
-   for value in values:files.put(str(len(files)), str(value))
-   return (files.get(key) for key in files)
+   files = _SafeMetadataLines(lifetime)
+   for value in values:files.append(str(value))
+   return iter(files)
   view = _safe_metadata.PathDistribution(distribution._path)
   view.read_text = lambda filename: _safe_read_metadata_text(distribution, filename, lifetime)
   native = _safe_metadata.Distribution.files.fget
@@ -744,8 +743,7 @@ def _safe_walk_files(root):
    with ExitStack() as scan_storage:
     directories = _SafeValues()
     scan_storage.callback(directories.close)
-    files = _SafeNames()
-    scan_storage.callback(files.close)
+    files = _SafeMetadataLines(scan_storage)
     try:scan = os.scandir(directory)
     except OSError:continue
     failed = False
@@ -759,7 +757,7 @@ def _safe_walk_files(root):
       try:is_directory = entry.is_dir()
       except OSError:is_directory = False
       if is_directory:directories.put(str(len(directories)), entry.name)
-      else:files.add(entry.name)
+      else:files.append(entry.name)
     if failed:continue
     for name in files:yield os.path.join(directory, name)
     for ordinal in range(len(directories)-1, -1, -1):

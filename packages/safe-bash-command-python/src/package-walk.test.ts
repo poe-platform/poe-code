@@ -3,29 +3,34 @@ import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 
-for(const mode of ['large','nested','open-error','read-error','stat-error','early','storage-error','symlink-change'])test('removal discovery matches native walk with caller-backed entries: '+mode,()=>{
+for(const mode of ['large','nested','open-error','read-error','stat-error','early','storage-error','spool-read-error','symlink-change'])test('removal discovery matches native walk with caller-backed entries: '+mode,()=>{
  const result=spawnSync(process.env.LLM_TEST_PYTHON??'python3',['-B','-c',String.raw`
-import ast,json,os,sys,types
+import ast,io,json,os,sys,tempfile,types
 from unittest.mock import patch
 source,mode=json.load(sys.stdin)
-tracking=False;handles=0;peak=0;stores=[];changed=False
+tracking=False;handles=0;peak=0;stores=[];spools=[];changed=False
 class Name(str):
  live=0
  def __new__(cls,value):
   obj=super().__new__(cls,value);cls.live+=1;return obj
  def __del__(self):Name.live-=1
-class Names:
+class Values:
  def __init__(self):self.values={};self.closed=False;stores.append(self)
- def add(self,name):
-  if tracking and mode=='storage-error':raise PermissionError('storage denied')
-  self.values[str(name)]=None
- def __iter__(self):
-  for value in self.values:yield Name(value) if tracking else value
  def close(self):self.closed=True
-class Values(Names):
  def put(self,key,value):self.values[key]=str(value)
  def get(self,key):return self.values[key]
  def __len__(self):return len(self.values)
+class Spool(io.StringIO):
+ def readline(self,*args):
+  if tracking and mode=='spool-read-error':raise PermissionError('storage denied')
+  return super().readline(*args)
+ def write(self,value):
+  assert len(value)<=98307,('unbounded spool write',len(value))
+  if tracking and mode=='storage-error':raise PermissionError('storage denied')
+  return super().write(value)
+def spool(**kwargs):
+ assert kwargs['dir']=='/caller'
+ value=Spool();spools.append(value);return value
 class Entry:
  def __init__(self,name,directory=False):self.value=name;self.directory=directory
  @property
@@ -55,10 +60,10 @@ class Scan:
    if self.index>=len(entries):raise StopIteration
    entry=Entry(*entries[self.index])
   self.index+=1;return entry
-namespace={'_SafeNames':Names,'_SafeValues':Values}
-tree=ast.parse(source);nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='_safe_walk_files']
+namespace={'_SafeValues':Values,'_safe_installation_root':'/caller'}
+tree=ast.parse(source);nodes=[n for n in tree.body if isinstance(n,(ast.FunctionDef,ast.ClassDef)) and n.name in ('_safe_walk_files','_SafeMetadataLines')]
 exec(compile(ast.Module(body=nodes,type_ignores=[]),'<walk>','exec'),namespace)
-with patch('os.scandir',Scan),patch('os.path.islink',side_effect=lambda path:path=='/root/link' or mode=='symlink-change' and changed and path=='/root/sub2'):
+with patch.object(tempfile,'TemporaryFile',spool),patch('os.scandir',Scan),patch('os.path.islink',side_effect=lambda path:path=='/root/link' or mode=='symlink-change' and changed and path=='/root/sub2'):
  expected=[os.path.join(directory,name) for directory,_,names in os.walk('/root') for name in names]
  # The pinned Python 3.14 walk checks sibling symlinks when scheduling them.
  # Older host Pythons check only when entering each directory.
@@ -70,11 +75,13 @@ with patch('os.scandir',Scan),patch('os.path.islink',side_effect=lambda path:pat
   if mode=='early':assert next(walked)==expected[0]
   else:assert [str(path) for path in walked]==expected
  except PermissionError as error:
-  assert mode=='storage-error' and str(error)=='storage denied'
- else:assert mode!='storage-error'
+  assert mode in ('storage-error','spool-read-error') and str(error)=='storage denied'
+ else:assert mode not in ('storage-error','spool-read-error')
  finally:walked.close()
  assert handles==0 and peak==1
 assert stores and all(store.closed for store in stores)
+assert spools and all(value.closed for value in spools)
+if mode=='large':assert len(spools)==1,'one sequential directory scan must use one spool'
 `],{input:JSON.stringify([readFileSync(new URL('./package-program.py',import.meta.url),'utf8'),mode]),encoding:'utf8',timeout:5000});
  assert.ifError(result.error);assert.equal(result.status,0,result.stdout+result.stderr);
 });

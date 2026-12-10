@@ -4,7 +4,9 @@
     "scripts/guard-package-dist.mjs",
     "package.json",
     "tsconfig.json",
-    "tsconfig.build.json"
+    "tsconfig.build.json",
+    "scripts/*.mjs",
+    "packages/mcp-protocol-rust/scripts/{cargo,cargo-target,native-binding,run-native-tests}.mjs"
   ],
   "tasks": {
     "build": {
@@ -13,6 +15,20 @@
       ],
       "outputs": [
         "dist/**"
+      ],
+      "env": [
+        "POE_CI_RUNTIME",
+        "NODE_ENV",
+        "NODE_OPTIONS",
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "CARGO_BUILD_TARGET"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!**/*.spec.ts",
+        "!**/*.schema-test.ts"
       ]
     },
     "//#test:unit": {
@@ -745,39 +761,28 @@
       ],
       "inputs": [
         "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/diagram-renderer-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/diagram-renderer-rust/src/**",
-        "$TURBO_ROOT$/packages/config-mutations-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/config-mutations-rust/src/**",
-        "$TURBO_ROOT$/packages/document-ast-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/document-ast-rust/build.rs",
-        "$TURBO_ROOT$/packages/document-ast-rust/src/**",
-        "$TURBO_ROOT$/packages/document-ast-rust/assets/**",
-        "$TURBO_ROOT$/packages/docx-ast-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/docx-ast-rust/build.rs",
-        "$TURBO_ROOT$/packages/docx-ast-rust/src/**",
-        "$TURBO_ROOT$/packages/docx-ast-rust/assets/**",
-        "$TURBO_ROOT$/packages/pdf-ast-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/pdf-ast-rust/build.rs",
-        "$TURBO_ROOT$/packages/pdf-ast-rust/src/**",
-        "$TURBO_ROOT$/packages/pdf-ast-rust/assets/**",
-        "$TURBO_ROOT$/packages/office-package-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/office-package-rust/build.rs",
-        "$TURBO_ROOT$/packages/office-package-rust/src/**",
-        "$TURBO_ROOT$/packages/office-package-rust/assets/**",
-        "$TURBO_ROOT$/packages/mcp-protocol-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/mcp-protocol-rust/build.rs",
-        "$TURBO_ROOT$/packages/mcp-protocol-rust/src/**",
-        "$TURBO_ROOT$/packages/mcp-protocol-rust/assets/**",
-        "$TURBO_ROOT$/packages/terminal-png-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/terminal-png-rust/build.rs",
-        "$TURBO_ROOT$/packages/terminal-png-rust/src/**",
-        "$TURBO_ROOT$/packages/terminal-png-rust/assets/**",
-        "$TURBO_ROOT$/packages/terminal-png-rust/LICENSE.FONT",
-        "$TURBO_ROOT$/packages/poe-agent-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/poe-agent-rust/build.rs",
-        "$TURBO_ROOT$/packages/poe-agent-rust/src/**",
-        "$TURBO_ROOT$/packages/poe-agent-rust/assets/**"
+        "$TURBO_ROOT$/packages/diagram-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/diagram-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/document-ast-rust/**",
+        "!$TURBO_ROOT$/packages/document-ast-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/docx-ast-rust/**",
+        "!$TURBO_ROOT$/packages/docx-ast-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/pdf-ast-rust/**",
+        "!$TURBO_ROOT$/packages/pdf-ast-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/mcp-protocol-rust/**",
+        "!$TURBO_ROOT$/packages/mcp-protocol-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/**",
+        "!$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/poe-agent-rust/**",
+        "!$TURBO_ROOT$/packages/poe-agent-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/terminal-png-rust/**",
+        "!$TURBO_ROOT$/packages/terminal-png-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/office-package-rust/**",
+        "!$TURBO_ROOT$/packages/office-package-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/config-mutations-rust/**",
+        "!$TURBO_ROOT$/packages/config-mutations-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-checksum-engine/**",
+        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**"
       ],
       "outputs": [
         "dist/**"
@@ -834,26 +839,8 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/document-converter-rust/Cargo.toml",
         "$TURBO_ROOT$/packages/document-converter-rust/src/**",
-        "$TURBO_ROOT$/packages/diagram-renderer-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/diagram-renderer-rust/src/**",
         "$TURBO_ROOT$/packages/config-mutations-rust/Cargo.toml",
         "$TURBO_ROOT$/packages/config-mutations-rust/src/**",
-        "$TURBO_ROOT$/packages/document-ast-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/document-ast-rust/build.rs",
-        "$TURBO_ROOT$/packages/document-ast-rust/src/**",
-        "$TURBO_ROOT$/packages/document-ast-rust/assets/**",
-        "$TURBO_ROOT$/packages/docx-ast-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/docx-ast-rust/build.rs",
-        "$TURBO_ROOT$/packages/docx-ast-rust/src/**",
-        "$TURBO_ROOT$/packages/docx-ast-rust/assets/**",
-        "$TURBO_ROOT$/packages/pdf-ast-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/pdf-ast-rust/build.rs",
-        "$TURBO_ROOT$/packages/pdf-ast-rust/src/**",
-        "$TURBO_ROOT$/packages/pdf-ast-rust/assets/**",
-        "$TURBO_ROOT$/packages/office-package-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/office-package-rust/build.rs",
-        "$TURBO_ROOT$/packages/office-package-rust/src/**",
-        "$TURBO_ROOT$/packages/office-package-rust/assets/**",
         "$TURBO_ROOT$/packages/mcp-protocol-rust/Cargo.toml",
         "$TURBO_ROOT$/packages/mcp-protocol-rust/build.rs",
         "$TURBO_ROOT$/packages/mcp-protocol-rust/src/**",
@@ -863,10 +850,20 @@
         "$TURBO_ROOT$/packages/terminal-png-rust/src/**",
         "$TURBO_ROOT$/packages/terminal-png-rust/assets/**",
         "$TURBO_ROOT$/packages/terminal-png-rust/LICENSE.FONT",
-        "$TURBO_ROOT$/packages/poe-agent-rust/Cargo.toml",
-        "$TURBO_ROOT$/packages/poe-agent-rust/build.rs",
-        "$TURBO_ROOT$/packages/poe-agent-rust/src/**",
-        "$TURBO_ROOT$/packages/poe-agent-rust/assets/**"
+        "$TURBO_ROOT$/packages/diagram-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/diagram-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/poe-agent-rust/**",
+        "!$TURBO_ROOT$/packages/poe-agent-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/document-ast-rust/**",
+        "!$TURBO_ROOT$/packages/document-ast-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/docx-ast-rust/**",
+        "!$TURBO_ROOT$/packages/docx-ast-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/pdf-ast-rust/**",
+        "!$TURBO_ROOT$/packages/pdf-ast-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/office-package-rust/**",
+        "!$TURBO_ROOT$/packages/office-package-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/lua-rust/**",
+        "!$TURBO_ROOT$/packages/lua-rust/{dist,target,node_modules}/**"
       ],
       "cache": false
     },
@@ -921,6 +918,53 @@
       "cache": false,
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/safe-bash-rust/**",
+        "!$TURBO_ROOT$/packages/safe-bash-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-compression-engine/**",
+        "!$TURBO_ROOT$/packages/safe-bash-compression-engine/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-checksum-engine/**",
+        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/**",
+        "!$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/diagram-renderer-rust/**",
+        "!$TURBO_ROOT$/packages/diagram-renderer-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/document-converter-rust/**",
+        "!$TURBO_ROOT$/packages/document-converter-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/mcp-protocol-rust/**",
+        "!$TURBO_ROOT$/packages/mcp-protocol-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/poe-agent-rust/**",
+        "!$TURBO_ROOT$/packages/poe-agent-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/config-mutations-rust/**",
+        "!$TURBO_ROOT$/packages/config-mutations-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/terminal-png-rust/**",
+        "!$TURBO_ROOT$/packages/terminal-png-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/document-ast-rust/**",
+        "!$TURBO_ROOT$/packages/document-ast-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/docx-ast-rust/**",
+        "!$TURBO_ROOT$/packages/docx-ast-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/pdf-ast-rust/**",
+        "!$TURBO_ROOT$/packages/pdf-ast-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/office-package-rust/**",
+        "!$TURBO_ROOT$/packages/office-package-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/lua-rust/**",
+        "!$TURBO_ROOT$/packages/lua-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-trash/**",
+        "!$TURBO_ROOT$/packages/safe-bash-command-trash/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-openssl/**",
+        "!$TURBO_ROOT$/packages/safe-bash-command-openssl/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-gpg/**",
+        "!$TURBO_ROOT$/packages/safe-bash-command-gpg/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-awk/**",
+        "!$TURBO_ROOT$/packages/safe-bash-command-awk/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-numfmt/**",
+        "!$TURBO_ROOT$/packages/safe-bash-command-numfmt/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-truncate/**",
+        "!$TURBO_ROOT$/packages/safe-bash-command-truncate/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-printf/**",
+        "!$TURBO_ROOT$/packages/safe-bash-command-printf/{dist,target,node_modules}/**"
       ]
     },
     "safe-bash-checksum-engine#test:unit": {
@@ -1051,7 +1095,137 @@
         "^build"
       ],
       "env": [
-        "SAFE_FS_FUSE_HEADERS"
+        "SAFE_FS_FUSE_HEADERS",
+        "POE_CI_RUNTIME",
+        "NODE_ENV",
+        "NODE_OPTIONS",
+        "RUSTFLAGS",
+        "CARGO_ENCODED_RUSTFLAGS",
+        "CARGO_BUILD_TARGET"
+      ]
+    },
+    "terminal-pilot#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        "assets/**"
+      ]
+    },
+    "terminal-pilot-mcp#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        "assets/**"
+      ]
+    },
+    "safe-bash-command-git#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        "src/wasm.generated.ts"
+      ]
+    },
+    "@poe-code/safe-playwright-cloudflare#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "outputs": [
+        "dist/**",
+        "src/browser-run-code-guest.generated.js",
+        "src/browser-codegen.generated.js",
+        "src/browser-screenshot.generated.js",
+        "src/browser-provider.generated.js"
+      ]
+    },
+    "@poe-code/config-extends-rust#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/toolcraft-design-rust/**",
+        "!$TURBO_ROOT$/packages/toolcraft-design-rust/{dist,target,node_modules}/**"
+      ]
+    },
+    "@poe-code/git-rust#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/mcp-protocol-rust/**",
+        "!$TURBO_ROOT$/packages/mcp-protocol-rust/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-checksum-engine/**",
+        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/**",
+        "!$TURBO_ROOT$/packages/safe-bash-byte-codec-engine/{dist,target,node_modules}/**",
+        "$TURBO_ROOT$/packages/terminal-png-rust/**",
+        "!$TURBO_ROOT$/packages/terminal-png-rust/{dist,target,node_modules}/**"
+      ]
+    },
+    "terminal-png-mcp-rust#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/safe-bash-checksum-engine/**",
+        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**"
+      ]
+    },
+    "terminal-png-rust#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/safe-bash-checksum-engine/**",
+        "!$TURBO_ROOT$/packages/safe-bash-checksum-engine/{dist,target,node_modules}/**"
+      ]
+    },
+    "@poe-code/poe-code-config-rust#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/toolcraft-design-rust/**",
+        "!$TURBO_ROOT$/packages/toolcraft-design-rust/{dist,target,node_modules}/**"
+      ]
+    },
+    "tiny-http-mcp-oauth-test-server-rust#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/tiny-mcp-client-rust/**",
+        "!$TURBO_ROOT$/packages/tiny-mcp-client-rust/{dist,target,node_modules}/**"
+      ]
+    },
+    "tiny-http-mcp-server-rust#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/tiny-mcp-client-rust/**",
+        "!$TURBO_ROOT$/packages/tiny-mcp-client-rust/{dist,target,node_modules}/**"
+      ]
+    },
+    "@poe-code/agent-skill-config-rust#build": {
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/agent-skill-config/src/templates/**"
       ]
     }
   }

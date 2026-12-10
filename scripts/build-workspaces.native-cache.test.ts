@@ -7,7 +7,6 @@ vi.mock("node:child_process", async importOriginal => ({
   execFileSync: vi.fn(() => "GIT_DIR\nGIT_INDEX_FILE\n")
 }));
 import { buildWorkspaces, testWorkspaces } from "./build-workspaces.mjs";
-import { runCiBashShard } from "./run-ci-bash-shard.mjs";
 
 function fixture() {
   const files = {
@@ -134,22 +133,6 @@ describe("native Vitest workspace result cache", () => {
     }
   });
 
-  it("caches CI Bash shard execution per shard and oracle digest via runCiBashShard", () => {
-    const state = fixture();
-    const spawn = vi.fn(() => ({ status: 0 }));
-    const env = {
-      ...state.environment,
-      SAFE_BASH_TEST_SHARD: "2/4",
-      SAFE_BASH_TEST_CONCURRENCY: "2",
-      SAFE_BASH_TEST_BASH_SHA256: "abc123"
-    };
-    expect(runCiBashShard(process.cwd(), { environment: env, spawn, cacheStore: state.cacheStore })).toBe(0);
-    expect(spawn).toHaveBeenCalledTimes(1);
-    expect(runCiBashShard(process.cwd(), { environment: env, spawn, cacheStore: state.cacheStore })).toBe(0);
-    expect(spawn).toHaveBeenCalledTimes(1);
-    expect(runCiBashShard(process.cwd(), { environment: { ...env, SAFE_BASH_TEST_SHARD: "3/4" }, spawn, cacheStore: state.cacheStore })).toBe(0);
-    expect(spawn).toHaveBeenCalledTimes(2);
-  });
   it("admits repository builds and cache-enabled native unit stages while preserving fresh checks", async () => {
     const { createWorkspaceTestPlan } = await import("./build-workspaces.mjs");
     const { sharedVitestStages } = await import("./test-vitest-workspaces.mjs");

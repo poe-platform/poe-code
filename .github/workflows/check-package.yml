@@ -93,18 +93,18 @@ jobs:
         id: package-cache
         uses: actions/cache/restore@v6.1.0
         with:
-          path: .turbo/package-checks
-          key: ${{ runner.os }}-${{ runner.arch }}-package-v1-${{ inputs.workspace }}-node${{ inputs.node }}-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .turbo/ci-cache/checks-v1
+          key: ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ inputs.node }}-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-package-v1-${{ inputs.workspace }}-node${{ inputs.node }}-${{ hashFiles('package-lock.json') }}-
-            ${{ runner.os }}-${{ runner.arch }}-package-v1-${{ inputs.workspace }}-node${{ inputs.node }}-
+            ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ inputs.node }}-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-${{ runner.arch }}-package-v2-${{ inputs.workspace }}-node${{ inputs.node }}-
       - name: Install Linux FUSE build headers
         run: |
           sudo apt-get update
           sudo apt-get install --yes libfuse3-dev
       - name: Test selected package
         env:
-          POE_CHECK_CACHE_DIR: .turbo/package-checks
+          POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
           TURBO_FORCE: ${{ inputs.cold_cache && 'true' || 'false' }}
           WORKSPACE: ${{ inputs.workspace }}
         run: npm run test:workspaces -- --workspace="$WORKSPACE"
@@ -112,5 +112,5 @@ jobs:
         if: always() && steps.package-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
         with:
-          path: .turbo/package-checks
+          path: .turbo/ci-cache/checks-v1
           key: ${{ steps.package-cache.outputs.cache-primary-key }}

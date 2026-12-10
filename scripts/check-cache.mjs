@@ -80,6 +80,7 @@ export function createTaskFingerprints(plan, {
   const inputFiles = new Set();
   const ownerOf = file => owners.get(file.split("/").slice(0, 2).join("/") + "/");
   let turboTasks = null;
+  let globalDependencies = [];
   let cargoScriptDigest = null;
   const rustWorkspaces = new Set(plan.workspaces.filter(w => w.path.endsWith("-rust")).map(w => w.name));
   const read = file => {
@@ -200,6 +201,7 @@ export function createTaskFingerprints(plan, {
         const parsed = JSON.parse(fileSystem.readFileSync(path.join(plan.root, file), "utf8"));
         if (parsed && typeof parsed === "object" && parsed.tasks && typeof parsed.tasks === "object") {
           turboTasks = parsed.tasks;
+          globalDependencies = parsed.globalDependencies ?? [];
           common.update(createHash("sha256").update(JSON.stringify({
             $schema: parsed.$schema ?? null,
             globalDependencies: parsed.globalDependencies ?? null,
@@ -219,6 +221,10 @@ export function createTaskFingerprints(plan, {
       ? ["package.json", "package-lock.json", "tsconfig.json", "scripts/guard-package-dist.mjs", "scripts/build-workspaces.mjs", "scripts/set-bin-executable.mjs"]
       : ["package.json", "package-lock.json", "tsconfig.json", "vitest.config.ts", "tests/setup.ts", "tests/test-env.ts", "scripts/guard-package-dist.mjs", "scripts/build-workspaces.mjs", "scripts/test-vitest-workspaces.mjs", "scripts/workspace-test-ownership.mjs", "scripts/run-vitest-batch.mjs", "scripts/vitest-batch-worker.mjs", "scripts/vitest-immediate-reporter.mjs"]
     ).includes(file)) common.update(read(file));
+  }
+  if (globalDependencies.length && typeof path.matchesGlob !== "function") uncacheable.add("*");
+  else for (const file of inputFiles) {
+    if (globalDependencies.some(pattern => path.matchesGlob(file, pattern))) common.update(read(file));
   }
   const importedPackages = (file, visited = new Set(), rootInputs) => {
     if (visited.has(file)) return new Set();
@@ -360,6 +366,7 @@ function stageBuildOutputPatterns(stage, configuredOutputs = ["dist/**"]) {
     patterns.add("src/browser-run-code-guest.generated.js");
     patterns.add("src/browser-codegen.generated.js");
     patterns.add("src/browser-screenshot.generated.js");
+    patterns.add("src/browser-provider.generated.js");
   }
   if (buildScript.includes("scripts/build-wasm.mjs")) {
     patterns.add("src/wasm.generated.ts");
@@ -388,7 +395,8 @@ function normalizeCachedBuildOutputs(patterns, outputs) {
   for (const generatedName of [
     "browser-run-code-guest.generated.js",
     "browser-codegen.generated.js",
-    "browser-screenshot.generated.js"
+    "browser-screenshot.generated.js",
+    "browser-provider.generated.js"
   ]) {
     const srcPath = `src/${generatedName}`;
     const distPath = `dist/${generatedName}`;
@@ -435,7 +443,7 @@ export function prepareBuildCache(plan, stages, { cacheStore, cacheFiles, enviro
     "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.build.json",
     "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc",
     "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc -p tsconfig.json",
-    "node ../../scripts/guard-package-dist.mjs && node --import tsx scripts/build-browser-run-code-guest.ts && tsc -p tsconfig.json",
+    "node ../../scripts/guard-package-dist.mjs && node --import tsx scripts/build-browser-run-code-guest.ts && tsc -p tsconfig.json && cp src/browser-provider.generated.d.ts dist/browser-provider.generated.d.ts",
     "node ../../scripts/guard-package-dist.mjs && rm -rf dist && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --outfile=dist/index.js && esbuild src/portable.ts --bundle --platform=browser --format=esm --target=es2022 --outfile=dist/portable.js && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --outfile=dist/index.browser.js && tsc -p tsconfig.browser.json",
     "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.json && node scripts/native-assets.mjs",
     "node ../../scripts/guard-package-dist.mjs && tsc && node scripts/copy-templates.mjs",
@@ -510,7 +518,8 @@ export function prepareBuildCache(plan, stages, { cacheStore, cacheFiles, enviro
     const cacheable = settings.cache !== false && event === "build" && commands.has(scripts[event]) && hasDistOutput
       && !(stage.name === "@poe-code/safe-fs" && (environment ?? process.env).SAFE_FS_FUSE_HEADERS !== undefined)
       && !scripts["pre" + event] && (!scripts["post" + event] || knownPostbuildHooks.has(scripts["post" + event])) && settings.outputs?.length
-      && settings.outputs.every(pattern => pattern === "dist/**" || pattern === "src/intl-data/dist/**");
+      && settings.outputs.every(pattern => ["dist/**", "assets/**", "src/intl-data/dist/**", "src/wasm.generated.ts",
+        "src/browser-run-code-guest.generated.js", "src/browser-codegen.generated.js", "src/browser-screenshot.generated.js", "src/browser-provider.generated.js"].includes(pattern));
     if (cacheable) outputs.set(stage.name, stageBuildOutputPatterns(stage, settings.outputs));
     return cacheable;
   });

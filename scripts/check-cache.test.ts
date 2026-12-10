@@ -75,6 +75,23 @@ describe("content-addressed check cache", () => {
     expect(after.get("other")).toBe(before.get("other"));
   });
 
+  it.each(["build", "test:unit"])("invalidates %s when a declared global helper changes", event => {
+    const state = fixture();
+    state.fileSystem.mkdirSync("/repo/scripts");
+    state.fileSystem.writeFileSync("/repo/scripts/compiler.mjs", "first compiler");
+    state.fileSystem.writeFileSync("/repo/turbo.json", JSON.stringify({
+      globalDependencies: ["scripts/*.mjs"], tasks: { build: {} }
+    }));
+    const keys = () => createTaskFingerprints(state.plan, {
+      files: [...state.files, "turbo.json", "scripts/compiler.mjs"], fileSystem: state.fileSystem,
+      environment: {}, runtime: "node-test", event
+    });
+    const before = keys();
+    state.fileSystem.writeFileSync("/repo/scripts/compiler.mjs", "second compiler");
+    for (const [name, fingerprint] of keys()) expect(fingerprint).not.toBe(before.get(name));
+    expect(before.size).toBe(3);
+  });
+
   it.each(["build", "test:unit"])("includes declared build environment in %s dependency fingerprints", event => {
     const state = fixture();
     state.fileSystem.writeFileSync("/repo/turbo.json", JSON.stringify({ tasks: {

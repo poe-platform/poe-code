@@ -34,7 +34,7 @@ jobs:
           GIT_CONFIG_VALUE_0: main
       - uses: actions/setup-node@v7.0.0
         with:
-          node-version: 22
+          node-version: 24.22.3
           cache: npm
       - run: npm clean-install
       - name: Restore workspace build cache
@@ -47,18 +47,48 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-build-v1-${{ hashFiles('package-lock.json') }}-
             ${{ runner.os }}-${{ runner.arch }}-build-v1-
             ${{ runner.os }}-${{ runner.arch }}-unit-fresh-v1-${{ hashFiles('package-lock.json') }}-
+        if: "!inputs.cold_cache"
       - name: Install Rust WebAssembly target
         run: rustup target add wasm32-unknown-unknown
       - name: Install Linux FUSE build headers
         run: |
           sudo apt-get update
           sudo apt-get install --yes libfuse3-dev
+      - name: Identify build cache runtime
+        run: |
+          node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
+          echo "rust=$(rustc --version --verbose | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+        id: runtime
+      - name: Restore Cargo compiler cache
+        id: cargo-cache
+        if: "!inputs.cold_cache"
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            out/rust-mcp-target/release
+            out/rust-mcp-target/wasm32-unknown-unknown/release
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-v1-${{ steps.runtime.outputs.rust }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-cargo-v1-${{ steps.runtime.outputs.rust }}-
       - name: Build workspace and CLI outputs
         env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/out/rust-mcp-target
           POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
+          TURBO_FORCE: ${{ inputs.cold_cache && 'true' || 'false' }}
         run: npm run build
+      - name: Save Cargo compiler cache
+        if: always() && !inputs.cold_cache && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            out/rust-mcp-target/release
+            out/rust-mcp-target/wasm32-unknown-unknown/release
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
       - name: Save workspace build cache
-        if: always() && steps.build-cache.outputs.cache-hit != 'true'
+        if: always() && !inputs.cold_cache && steps.build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
         with:
           path: .turbo/ci-cache
@@ -67,7 +97,7 @@ jobs:
         id: archive
         run: |
           mkdir -p "$RUNNER_TEMP/poe-build"
-          extra=(); [ -f packages/safe-bash-command-git/src/wasm.generated.ts ] && extra+=(packages/safe-bash-command-git/src/wasm.generated.ts); [ -d .turbo/ci-cache/napi-artifacts-v1 ] && extra+=(.turbo/ci-cache/napi-artifacts-v1); tar -cf "$RUNNER_TEMP/poe-build/build.tar" dist packages/*/dist packages/safe-js/src/intl-data/dist packages/terminal-pilot/assets packages/terminal-pilot-mcp/assets "${extra[@]}"
+          extra=(); [ -f packages/safe-bash-command-git/src/wasm.generated.ts ] && extra+=(packages/safe-bash-command-git/src/wasm.generated.ts); [ -d .turbo/ci-cache/napi-artifacts-v2 ] && extra+=(.turbo/ci-cache/napi-artifacts-v2); tar -cf "$RUNNER_TEMP/poe-build/build.tar" dist packages/*/dist packages/safe-js/src/intl-data/dist packages/safe-playwright-cloudflare/src/browser-{run-code-guest,codegen,screenshot,provider}.generated.js packages/terminal-pilot/assets packages/terminal-pilot-mcp/assets "${extra[@]}"
           cp "$RUNNER_TEMP/poe-build/build.tar" "$RUNNER_TEMP/build.tar"
           echo "sha256=$(sha256sum "$RUNNER_TEMP/build.tar" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Cache fresh build archive
@@ -235,32 +265,14 @@ jobs:
         run: |
           printf '%s  %s\n' "$BUILD_SHA256" "$RUNNER_TEMP/poe-build/build.tar" | sha256sum --check --status
           tar -xf "$RUNNER_TEMP/poe-build/build.tar"
-          npm --workspace=safe-bash-contracts run build
           printf 'POE_SAFE_BASH_VERIFIED_BUILD_REUSE=%s:%s:%s\n' \
             "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" >> "$GITHUB_ENV"
       - uses: ./.github/actions/setup-bash-oracle
-      - name: Identify cache runtime
-        run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion}))' >> "$GITHUB_ENV"
-      - name: Restore Bash shard cache
-        id: bash-cache
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: .turbo/ci-cache
-          key: ${{ runner.os }}-${{ runner.arch }}-bash-shard-${{ matrix.shard }}-v1-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-bash-shard-${{ matrix.shard }}-v1-${{ hashFiles('package-lock.json') }}-
-            ${{ runner.os }}-${{ runner.arch }}-bash-shard-${{ matrix.shard }}-v1-
       - name: Run balanced Bash shard
         env:
           POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
           TURBO_FORCE: ${{ inputs.cold_cache && 'true' || 'false' }}
-        run: node scripts/run-ci-bash-shard.mjs
-      - name: Save Bash shard cache
-        if: always() && steps.bash-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: .turbo/ci-cache
-          key: ${{ steps.bash-cache.outputs.cache-primary-key }}
+        run: npm run test:unit --workspace=@poe-platform/safe-bash
   plan:
     if: ${{ !inputs.build_only }}
     runs-on: ubuntu-24.04

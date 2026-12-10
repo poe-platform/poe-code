@@ -29,6 +29,28 @@ function fixture() {
 }
 
 describe("workspace build caching", () => {
+  it("restores every generated Playwright source module from a warm build", async () => {
+    const state = fixture();
+    const manifestPath = "/repo/packages/alpha/package.json";
+    const manifest = JSON.parse(state.fileSystem.readFileSync(manifestPath, "utf8") as string);
+    manifest.scripts.build = JSON.parse(readFileSync(new URL("../packages/safe-playwright-cloudflare/package.json", import.meta.url), "utf8")).scripts.build;
+    state.fileSystem.writeFileSync(manifestPath, JSON.stringify(manifest));
+    const generated = ["run-code-guest", "codegen", "screenshot", "provider"].map(name => `src/browser-${name}.generated.js`);
+    const spawn = vi.fn((...args) => {
+      const child = state.spawn(...args);
+      if (args[1].includes("--workspace=packages/alpha")) {
+        for (const name of generated) state.fileSystem.writeFileSync("/repo/packages/alpha/" + name, "generated " + name);
+      }
+      return child;
+    });
+    await buildWorkspaces(state.root, { ...state, spawn });
+    for (const name of generated) state.fileSystem.rmSync("/repo/packages/alpha/" + name);
+    const result = await buildWorkspaces(state.root, { ...state, spawn });
+    expect(result).toMatchObject({ cacheHits: 2 });
+    expect(spawn).toHaveBeenCalledTimes(2);
+    for (const name of generated) expect(state.fileSystem.readFileSync("/repo/packages/alpha/" + name, "utf8")).toBe("generated " + name);
+  });
+
   it.each(["axial-shading.js", "axial-shading.pdf"])("restores pdftoppm testing artifacts and invalidates edits to %s", async changedFile => {
     const state = fixture();
     const source = new URL("../packages/safe-bash-command-pdftoppm/", import.meta.url);

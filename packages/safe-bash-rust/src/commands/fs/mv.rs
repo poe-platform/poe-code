@@ -1,7 +1,7 @@
 use super::*;
 
 use crate::vfs::fuse::{
-    FuseAncestorBinding, FuseAtomicCondition, FuseAtomicObservation, FuseInode, FuseMkdirOptions,
+    FuseAncestorBinding, FuseInode, FuseMkdirOptions,
 };
 
 struct MoveNode {
@@ -426,6 +426,10 @@ fn move_across_devices(
                 ),
             )?;
             tree[index].destination.as_mut().unwrap().stat = attr;
+        }
+        // EXDEV copies the selected tree, but a final dot or dot-dot cannot be removed.
+        if directory && matches!(src.trim_end_matches('/').rsplit('/').next(), Some("." | "..")) {
+            return Err(format!("refusing to remove '.' or '..' directory: skipping '{}'", src));
         }
         // Check the full source snapshot before any source binding is destroyed.
         for (index, node) in tree.iter().enumerate() {

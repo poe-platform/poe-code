@@ -1,28 +1,29 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { fs, vol } from "memfs";
-vi.mock("node:fs/promises", async () => (await import("memfs")).fs.promises);
+import { createMemoryFuseFileSystem, removeFusePath, symlinkFusePath } from "@poe-code/safe-fs/core";
+import { createFs } from "../../test/native-files.js";
 import { makeFsModule } from "./fs.js";
 
-beforeEach(() => {
-  vol.reset();
-  vol.fromJSON({ "/grant/input": "allowed", "/outside/input": "outside" });
+let adapter: ReturnType<typeof createMemoryFuseFileSystem>;
+beforeEach(async () => {
+  adapter = await createFs({ "/grant/input": "allowed", "/outside/input": "outside" });
 });
-afterEach(() => { vi.restoreAllMocks(); vol.reset(); });
+afterEach(async () => { vi.restoreAllMocks(); await adapter.destroy(); });
 
-it("control: rejects an escaping symlink present during root checks", async () => {
-  vol.unlinkSync("/grant/input");
-  vol.symlinkSync("/outside/input", "/grant/input");
-  await expect(makeFsModule({ root: "/grant" }).readFile("input", "utf8"))
+it("rejects an escaping symlink present during root checks", async () => {
+  await removeFusePath(adapter, "/grant/input");
+  await symlinkFusePath(adapter, "/outside/input", "/grant/input");
+  await expect(makeFsModule({ adapter, root: "/grant" }).readFile("input", "utf8"))
     .rejects.toMatchObject({ code: "EACCES" });
 });
 
-it("qualifies the documented race: a host swap after checks is outside root isolation", async () => {
-  const read = fs.promises.readFile.bind(fs.promises);
-  vi.spyOn(fs.promises, "readFile").mockImplementation(async (...args) => {
-    vol.unlinkSync("/grant/input");
-    vol.symlinkSync("/outside/input", "/grant/input");
+it("keeps the opened file identity when its path is replaced by an escaping symlink", async () => {
+  const read = adapter.read.bind(adapter);
+  vi.spyOn(adapter, "read").mockImplementationOnce(async (...args) => {
+    await removeFusePath(adapter, "/grant/input");
+    await symlinkFusePath(adapter, "/outside/input", "/grant/input");
     return read(...args);
   });
-  await expect(makeFsModule({ root: "/grant" }).readFile("input", "utf8"))
-    .resolves.toBe("outside");
+  const fs = makeFsModule({ adapter, root: "/grant" });
+  await expect(fs.readFile("input", "utf8")).resolves.toBe("allowed");
+  await expect(fs.readFile("input", "utf8")).rejects.toMatchObject({ code: "EACCES" });
 });

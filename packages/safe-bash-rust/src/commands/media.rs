@@ -631,6 +631,28 @@ fn exiftool_shift_error(key: &str, value: &str) -> Option<&'static str> {
     (!numeric).then_some("Shift value for XMP-xmp:Title is not a number")
 }
 
+fn media_path_error(error: String, operation: &str, path: &str) -> String {
+    // Cancellation and already-qualified source errors keep their original owner.
+    if error.starts_with("ECANCELED:") || error.starts_with("Execution aborted:") {
+        return error;
+    }
+    let (reason, cleanup) = error.split_once("; ").unwrap_or((&error, ""));
+    if reason.contains(", ") {
+        return error;
+    }
+    let reason = if reason.starts_with("ENOENT:") {
+        "ENOENT: no such file or directory"
+    } else {
+        reason
+    };
+    let mut message = format!("{reason}, {operation} '{path}'");
+    if !cleanup.is_empty() {
+        message.push_str("; ");
+        message.push_str(cleanup);
+    }
+    message
+}
+
 // Keep the input handle alive until dependent publication has completed.
 fn read_media_file<'a>(
     fs: &'a dyn crate::vfs::fuse::FuseFileSystem,
@@ -712,7 +734,8 @@ fn publish_magick_output(
 ) -> Result<(), String> {
     use crate::vfs::fuse_runtime::{FuseOutputStream, OpenFuseOutputOptions, resolve_fuse_publication_target, run_fuse_future};
     let mut resolution = budget.fuse_path_options(path)?;
-    let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &resolution)?;
+    let mut target = resolve_fuse_publication_target(fs, &crate::vfs::stream_string_to_bytes(path), &resolution)
+        .map_err(|error| media_path_error(error, "stat", &crate::vfs::dirname_posix_path(path)))?;
     let parent = fs.getattr(target.parent, None, &resolution.operation)?;
     if parent.metadata.mode & 0o300 != 0o300 {
         return Err(format!("EACCES: permission denied, writeFile '{path}'"));
@@ -29036,6 +29059,35 @@ mod media_unit_tests {
             dp_err.stderr,
             "diffpdf: /img/notpdf.txt: Invalid PDF header: missing %PDF- signature\n"
         );
+    }
+
+    #[test]
+    fn media_path_diagnostics_preserve_source_errors_and_cleanup() {
+        for error in [
+            "ECANCELED: source cancelled, original reason",
+            "Execution aborted: cancelled",
+            "ENOENT: no such file or directory, lstat '/source'",
+            "ENOENT: no such file or directory, stat '/source'",
+            "ENOENT: no such file or directory, realpath '/source'",
+        ] {
+            assert_eq!(media_path_error(error.into(), "readFile", "/input"), error);
+        }
+        assert_eq!(
+            media_path_error("ENOENT: missing entry; lookup cleanup failed".into(), "stat", "/missing"),
+            "ENOENT: no such file or directory, stat '/missing'; lookup cleanup failed"
+        );
+    }
+
+    #[test]
+    fn ffmpeg_missing_concat_input_preserves_existing_output() {
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/output.mp4", b"old", &Default::default())).unwrap();
+        let result = cmd_media_doc("ffmpeg", &media_args(&[
+            "-y", "-i", "concat:missing.mp4", "output.mp4",
+        ]), "", "/", &fs, &crate::ExecutionBudget::default());
+        assert_eq!(result.exit_code, 254);
+        assert_eq!(result.stderr, "ffmpeg: ENOENT: no such file or directory, readFile '/missing.mp4'\n");
+        assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.mp4", &Default::default())).unwrap(), b"old");
     }
 
     #[test]

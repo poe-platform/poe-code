@@ -669,8 +669,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
           try {
             if (current.canonical !== entry.inputCanonical || !unchanged(entry.inputStat!, current.stat)) fail(`source changed while reading: ${name}`);
             const revision = entry.inputStat!.attr.revision;
-            if (!revision) fail("ZIP source revision unavailable");
-            await scope.operation(() => context.fs.getattr(entry.inputStat!.ino, undefined, { signal: context.signal, expected: revision }));
+            if (revision) await scope.operation(() => context.fs.getattr(entry.inputStat!.ino, undefined, { signal: context.signal, expected: revision }));
           } catch (error) {
             context.signal.throwIfAborted();
             if (isFsError(error, "EAGAIN")) fail(`source changed while reading: ${name}`);
@@ -974,8 +973,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
               try {
                 if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
                 const revision = stat.attr.revision;
-                if (!revision) fail("ZIP source revision unavailable");
-                await scope.operation(() => context.fs.getattr(stat.ino, undefined, { signal: context.signal, expected: revision }));
+                if (revision) await scope.operation(() => context.fs.getattr(stat.ino, undefined, { signal: context.signal, expected: revision }));
               } catch (error) {
                 context.signal.throwIfAborted();
                 if (isFsError(error, "EAGAIN")) fail(`source changed while reading: ${source}`);
@@ -1002,8 +1000,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
               try {
                 if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
                 const revision = stat.attr.revision;
-                if (!revision) fail("ZIP source revision unavailable");
-                await scope.operation(() => context.fs.getattr(stat.ino, undefined, { signal: context.signal, expected: revision }));
+                if (revision) await scope.operation(() => context.fs.getattr(stat.ino, undefined, { signal: context.signal, expected: revision }));
               } catch (error) {
                 context.signal.throwIfAborted();
                 if (isFsError(error, "EAGAIN")) fail(`source changed while reading: ${source}`);
@@ -1036,8 +1033,7 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
           try {
             if (current.canonical !== canonical || !unchanged(stat, current.stat)) fail(`source changed while reading: ${source}`);
             const revision = stat.attr.revision;
-            if (!revision) fail("ZIP source revision unavailable");
-            await scope.operation(() => context.fs.getattr(stat.ino, undefined, { signal: context.signal, expected: revision }));
+            if (revision) await scope.operation(() => context.fs.getattr(stat.ino, undefined, { signal: context.signal, expected: revision }));
           } catch (error) {
             context.signal.throwIfAborted();
             if (isFsError(error, "EAGAIN")) fail(`source changed while reading: ${source}`);

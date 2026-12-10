@@ -28,6 +28,61 @@ test("zip reads WebDAV sources without retained identity", async () => {
   assert.ok(result.stdout.includes("hello"));
 });
 
+for (const scenario of ["unchanged", "source changes", "destination lacks receipt"] as const) test(`zip unversioned source preserves metadata and publication checks: ${scenario}`, async () => {
+  const memory = createMemoryFuseFileSystem(), bytes = new TextEncoder().encode("hello");
+  await writeFuseFile(memory, "/input", bytes);
+  const seeded = await run(createZipCommand(), ["-0", "/seed.zip", "/input"], "", memory);
+  assert.equal(seeded.exitCode, 0, seeded.stderr);
+  const input = await memory.lookup(memory.root, new TextEncoder().encode("input"));
+  if (scenario === "destination lacks receipt") await writeFuseFile(memory, "/archive.zip", new TextEncoder().encode("keep"));
+  const destination = scenario === "destination lacks receipt"
+    ? await memory.lookup(memory.root, new TextEncoder().encode("archive.zip")) : undefined;
+  let changed = false;
+  const fs: FuseFileSystem = {
+    ...memory,
+    async lookup(parent, name, options) {
+      const entry = await memory.lookup(parent, name, options), attr = { ...entry.attr };
+      if (entry.ino === input.ino || entry.ino === destination?.ino) delete attr.revision;
+      return { ...entry, attr };
+    },
+    async getattr(ino, fh, options) {
+      const attr = { ...await memory.getattr(ino, fh, options) };
+      if (ino === input.ino || ino === destination?.ino) {
+        assert.equal(options?.expected, undefined);
+        delete attr.revision;
+      }
+      return attr;
+    },
+    async read(ino, fh, offset, count, options) {
+      const chunk = await memory.read(ino, fh, offset, count, options);
+      if (ino === input.ino && scenario === "source changes" && !changed) {
+        changed = true;
+        await writeFuseFile(memory, "/input", new TextEncoder().encode("changed"));
+      }
+      return chunk;
+    },
+  };
+  try {
+    const result = await run(createZipCommand(), ["-0", "/seed.zip", "/input", "--out", "/archive.zip"], "", fs);
+    if (scenario === "unchanged") {
+      assert.equal(result.exitCode, 0, result.stderr);
+      const signal = new AbortController().signal, limits = settings({});
+      const archive = await readZipArchive(await readFuseFile(memory, "/archive.zip"), limits, signal);
+      assert.deepEqual(archive.entries.map(entry => entry.name), ["input"]);
+      assert.deepEqual(await collectBytes(decodeZipEntry(archive.entries[0]!, limits, signal), { signal }), bytes);
+    } else {
+      assert.notEqual(result.exitCode, 0);
+      assert.match(result.stderr, scenario === "source changes" ? /source changed/ : /publication requires a revision receipt/);
+      if (destination) assert.equal(new TextDecoder().decode(await readFuseFile(memory, "/archive.zip")), "keep");
+      else await assert.rejects(statFusePath(memory, "/archive.zip"), { code: "ENOENT" });
+    }
+  } finally {
+    await memory.forget(input.ino, 1);
+    if (destination) await memory.forget(destination.ino, 1);
+    await memory.destroy();
+  }
+});
+
 async function run(command: CommandDefinition, args: string[], input = "", fs: FuseFileSystem = createMemoryFuseFileSystem()) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";

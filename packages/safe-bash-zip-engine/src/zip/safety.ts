@@ -113,7 +113,6 @@ export class ZipScope {
     const entry = expected ?? await this.stat(path, true);
     if (!entry) fail(`ZIP missing input: ${path}`);
     const revision = expected?.attr.revision;
-    if (expected && !revision) fail("ZIP source revision unavailable");
     let fh: Awaited<ReturnType<typeof fs.open>> | undefined;
     let acquisition: Promise<void> | undefined;
     let reading: Promise<unknown> | undefined;

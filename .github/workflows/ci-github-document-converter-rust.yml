@@ -1,0 +1,31 @@
+name: CI document-converter-rust
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/document-converter-rust/**
+      - .github/workflows/ci-github-document-converter-rust.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  pull_request:
+    paths:
+      - packages/document-converter-rust/**
+      - .github/workflows/ci-github-document-converter-rust.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: ci-document-converter-rust-${{ github.ref }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  check:
+    uses: ./.github/workflows/package-github.yml
+    with:
+      package: document-converter-rust

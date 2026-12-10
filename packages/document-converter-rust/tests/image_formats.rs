@@ -23,15 +23,15 @@ fn request(route: &str, bytes: &[u8], limits: &str) -> Vec<u8> {
 const IMAGES: &[(&str, &[u8])] = &[
     (
         "GIF",
-        include_bytes!("../../safe-bash-rust/tests/fixtures/html-images/pixel.gif"),
+        include_bytes!("fixtures/html-images/pixel.gif"),
     ),
     (
         "BMP",
-        include_bytes!("../../safe-bash-rust/tests/fixtures/html-images/pixel.bmp"),
+        include_bytes!("fixtures/html-images/pixel.bmp"),
     ),
     (
         "TIFF",
-        include_bytes!("../../safe-bash-rust/tests/fixtures/html-images/pixel.tiff"),
+        include_bytes!("fixtures/html-images/pixel.tiff"),
     ),
 ];
 

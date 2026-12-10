@@ -1,30 +1,30 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const input = Array.from({ length: 16 }, (_, i) => (i + 1) * 1000);
 const smooth = "adynamicsmooth@sm=0:2";
 
 async function run(filter: string, graph = false, channels = [input]) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const pcm = Buffer.alloc(input.length * channels.length * 2);
   for (let i = 0; i < input.length; i++) {
     for (const [c, channel] of channels.entries()) pcm.writeInt16LE(channel[i]!, (i * channels.length + c) * 2);
   }
-  await fs.writeFile("/in.raw", pcm);
+  await writeFuseFile(fs, "/in.raw", pcm);
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-v", "error", "-f", "s16le", "-ar", "1000", "-ac", String(channels.length), "-i", "/in.raw",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-f", "s16le", "/out.raw"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });
   assert.equal(result.exitCode, 0, stderr);
   assert.equal(stderr, "");
-  const output = Buffer.from(await fs.readFile("/out.raw"));
+  const output = Buffer.from(await readFuseFile(fs, "/out.raw"));
   assert.equal(output.length, pcm.length);
   return Array.from({ length: output.length / 2 }, (_, i) => output.readInt16LE(i * 2));
 }

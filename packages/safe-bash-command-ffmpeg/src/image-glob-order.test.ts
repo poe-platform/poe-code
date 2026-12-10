@@ -37,7 +37,7 @@ it("rejects a non-UTF-8 glob sibling without opening a replacement filename", as
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
   } as never, volume, memory => {
-    const fs = memory.fuse!;
+    const fs = memory;
     return new Proxy(fs, { get(target, key) {
       if (key === "readdir") return async (...args: Parameters<typeof fs.readdir>) => {
         const page = await fs.readdir(...args);

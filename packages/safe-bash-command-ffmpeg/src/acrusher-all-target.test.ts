@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const input = Buffer.alloc(64 * 4);
@@ -11,8 +11,8 @@ for (let frame = 0; frame < 64; frame++) {
 }
 
 async function run(filter: string, complex: boolean) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.pcm", input);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.pcm", input);
   const chunks: Buffer[] = [];
   let stderr = "";
   const chain = `asetnsamples=n=4:p=0,${filter}`;
@@ -20,7 +20,7 @@ async function run(filter: string, complex: boolean) {
     args: ["-v", "error", "-f", "s16le", "-ar", "1000", "-ac", "2", "-i", "/in.pcm",
       ...(complex ? ["-filter_complex", `[0:a]${chain}[out]`, "-map", "[out]"] : ["-af", chain]),
       "-f", "s16le", "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(chunk) { chunks.push(Buffer.from(chunk)); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

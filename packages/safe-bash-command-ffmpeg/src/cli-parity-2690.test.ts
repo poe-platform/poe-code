@@ -1,5 +1,5 @@
 import { executeWithFiles } from "./test-filesystem.test.js";
-import type { FuseFileSystem, MemoryFileSystem } from "@poe-code/safe-fs";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
@@ -24,7 +24,7 @@ function createTestVfs(initialFiles: Record<string, Uint8Array | string> = {}) {
   for (const [path, data] of Object.entries(initialFiles)) {
     store.set(path, typeof data === "string" ? new TextEncoder().encode(data) : data);
   }
-  return { store, configure: undefined as ((memory: MemoryFileSystem) => FuseFileSystem) | undefined };
+  return { store, configure: undefined as ((memory: FuseFileSystem) => FuseFileSystem) | undefined };
 }
 
 async function runCmd(

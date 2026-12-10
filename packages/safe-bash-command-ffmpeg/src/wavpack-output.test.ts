@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { wavpackAst } from "@poe-code/mp4-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 // Native FFmpeg 7.0.2: 256 stereo s16le frames at 8000 Hz, encoded with -c:a wavpack.
@@ -11,19 +11,19 @@ const stereo = readFileSync(new URL("./fixtures/frame-checksum-wavpack-stereo.wv
 
 for (const pipe of [false, true]) {
   it(`copies WavPack packets to ${pipe ? "stdout" : "a .wv file"} without changing stereo PCM`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/in.wv", input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/in.wv", input);
     const chunks: Buffer[] = [];
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       args: ["-v", "error", "-i", "/in.wv", "-c:a", "copy", ...(pipe ? ["-f", "wv", "pipe:1"] : ["/out.wv"])],
-      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(),
       stdout: { async write(bytes) { chunks.push(Buffer.from(bytes)); } },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, stderr);
-    const output = pipe ? Buffer.concat(chunks) : await fs.readFile("/out.wv");
+    const output = pipe ? Buffer.concat(chunks) : await readFuseFile(fs, "/out.wv");
     const doc = wavpackAst().parse(output);
     assert.equal(doc.duration, 256);
     const pcm = doc.tracks[0]!.decodedAudio!;

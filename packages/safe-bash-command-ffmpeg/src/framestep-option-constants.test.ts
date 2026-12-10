@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 for (const [expression, indices, exitCode] of [
@@ -17,9 +17,9 @@ for (const [expression, indices, exitCode] of [
   for (const named of [false, true]) {
     for (const graph of [false, true]) {
       it(`framestep ${named ? "step=" : ""}${expression} (${graph ? "graph" : "simple"}) preserves bytes and PTS`, async () => {
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const input = Buffer.from(Array.from({ length: 16 }, (_, index) => 13 + 7 * index));
-        await fs.writeFile("/in.raw", input);
+        await writeFuseFile(fs, "/in.raw", input);
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const filter = `framestep=${named ? "step=" : ""}${expression},showinfo`;
@@ -28,7 +28,7 @@ for (const [expression, indices, exitCode] of [
             "-s", "2x2", "-r", "6", "-i", "in.raw",
             ...(graph ? ["-filter_complex", `[0:v]${filter}[v]`, "-map", "[v]"] : ["-vf", filter]),
             "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
-          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout.push(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -41,7 +41,7 @@ for (const [expression, indices, exitCode] of [
         } else {
           assert.ok(stderr.includes("framestep:"), stderr);
         }
-        assert.deepEqual(Buffer.from(await fs.readFile("/in.raw")), input);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.raw")), input);
       });
     }
   }

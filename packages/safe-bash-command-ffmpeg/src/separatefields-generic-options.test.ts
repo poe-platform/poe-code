@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 for (const [options, valid] of [
@@ -19,16 +19,16 @@ for (const [options, valid] of [
     .map(options => [options, false] as const)
 ] as const) {
   it(`separatefields=${options} preserves fields and timestamps or rejects invalid options`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = Buffer.from("0d141b22", "hex");
-    await fs.writeFile("/in.raw", input);
-    await fs.writeFile("/out.raw", Buffer.from("KEEP"));
+    await writeFuseFile(fs, "/in.raw", input);
+    await writeFuseFile(fs, "/out.raw", Buffer.from("KEEP"));
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       args: ["-hide_banner", "-loglevel", "info", "-y", "-f", "rawvideo", "-pix_fmt", "gray",
         "-s", "2x2", "-r", "2", "-i", "in.raw", "-vf", `separatefields=${options},showinfo`,
         "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "/out.raw"],
-      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
     });
@@ -40,12 +40,12 @@ for (const [options, valid] of [
         assert.ok(frame.includes("s:2x1"), stderr);
         assert.ok(frame.includes(`pts:${index} pts_time:${index / 4} `), stderr);
       }
-      assert.equal(Buffer.from(await fs.readFile("/out.raw")).toString("hex"), "1b220d14");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/out.raw")).toString("hex"), "1b220d14");
     } else {
       assert.notEqual(result.exitCode, 0);
       assert.ok(stderr.includes("separatefields:"), stderr);
-      assert.equal(Buffer.from(await fs.readFile("/out.raw")).toString(), "KEEP");
+      assert.equal(Buffer.from(await readFuseFile(fs, "/out.raw")).toString(), "KEEP");
     }
-    assert.deepEqual(Buffer.from(await fs.readFile("/in.raw")), input);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.raw")), input);
   });
 }

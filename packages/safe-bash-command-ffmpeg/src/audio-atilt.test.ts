@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { encodeWav } from "@poe-code/audio-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const rate = 96000;
@@ -10,20 +10,20 @@ const tones = Float64Array.from({ length: 38400 }, (_, i) =>
   Math.round(500 + frequencies.reduce((sum, f) => sum + 2000 * Math.sin(2 * Math.PI * f * i / rate), 0)) / 32768);
 
 async function run(filter: string, channels = [tones], complex = false, sampleRate = rate, pipe = false) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.wav", encodeWav({ sampleRate, channels }));
-  await fs.writeFile("/out.raw", new TextEncoder().encode("KEEP"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.wav", encodeWav({ sampleRate, channels }));
+  await writeFuseFile(fs, "/out.raw", new TextEncoder().encode("KEEP"));
   let stderr = "";
   const stdout: Buffer[] = [];
   const result = await createFfmpegCommand().execute({
     args: ["-y", "-v", "error", "-i", "/in.wav",
       ...(complex ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-f", "s16le", pipe ? "pipe:1" : "/out.raw"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(chunk) { stdout.push(Buffer.from(chunk)); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });
-  return { ...result, stderr, bytes: pipe ? Buffer.concat(stdout) : Buffer.from(await fs.readFile("/out.raw")) };
+  return { ...result, stderr, bytes: pipe ? Buffer.concat(stdout) : Buffer.from(await readFuseFile(fs, "/out.raw")) };
 }
 
 // Native FFmpeg 7.0.2 reference: projections over the final 19200 samples.

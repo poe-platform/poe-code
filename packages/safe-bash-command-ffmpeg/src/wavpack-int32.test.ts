@@ -3,20 +3,20 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { wavpackAst } from "@poe-code/mp4-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // Encoded and decoded independently with native FFmpeg 7.0.2, at 8000 Hz.
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/wavpack-${name}.wv`, import.meta.url));
 
 async function run(bytes: Uint8Array, args: string[]) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.wv", bytes);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.wv", bytes);
   const output: Buffer[] = [];
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-v", "error", "-i", "/in.wv", ...args, "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(bytes) { output.push(Buffer.from(bytes)); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { observeFiles } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -20,8 +20,8 @@ for (const probe of [false, true]) {
         files[path] = new Uint8Array(Buffer.concat([cipher.update(files[path]!), cipher.final()]));
       }
       files["/audio.m3u8"] = new TextEncoder().encode(new TextDecoder().decode(files["/audio.m3u8"]).replace("#EXTINF:", '#EXT-X-KEY:METHOD=AES-128,URI="k.key",IV=0x00000000000000000000000000000000\n#EXTINF:'));
-      const memory = createMemoryFileSystem();
-      for (const [path, bytes] of Object.entries(files)) await memory.writeFile(path, bytes);
+      const memory = createMemoryFuseFileSystem();
+      for (const [path, bytes] of Object.entries(files)) await writeFuseFile(memory, path, bytes);
       const reads: string[] = [];
       let errors = "";
       const options = extensions === undefined ? [] : ["-allowed_extensions", extensions];
@@ -39,7 +39,7 @@ for (const probe of [false, true]) {
       assert.equal(reads.includes("/k.key"), extensions !== undefined && extensions !== "");
       if (extensions === "" || extensions === undefined) { assert.deepEqual(reads, ["/audio.m3u8"]); return; }
       if (!probe) {
-        const packets = parseMp4(await memory.readFile("/output.mp4")).tracks[0]!.samples.map(sample => ({
+        const packets = parseMp4(await readFuseFile(memory, "/output.mp4")).tracks[0]!.samples.map(sample => ({
           pts: sample.pts, dts: sample.dts,
           data_hash: `SHA256:${createHash("sha256").update(sample.data).digest("hex")}`
         }));

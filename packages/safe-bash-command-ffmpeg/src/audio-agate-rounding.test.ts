@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { encodeWav } from "@poe-code/audio-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createFfmpegCommand } from "./index.js";
 
@@ -16,25 +16,25 @@ for (const [filter, format, hash] of [
   ["agate=knee=1", "f32le", "5298f60321120cb75094536ad56b1be53f893d0e1d2ba497a8391bc59a6c4be1"]
 ] as const) for (const graph of [false, true]) {
   it(`${filter} matches native ${format} rounding (${graph ? "graph" : "simple"})`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const channels = [
       Float64Array.from({ length: 6400 }, (_, i) => ((i * 131) % 4001 - 2000) * [1, 6, 2, 0][Math.floor(i / 512) % 4]! / 32768),
       Float64Array.from({ length: 6400 }, (_, i) => ((i * 47) % 1801 - 900) * [2, 1, 16, 0][Math.floor(i / 512) % 4]! / 32768)
     ];
-    await fs.writeFile("/in.wav", encodeWav({ sampleRate: 8000, channels }, { bitsPerSample: 16 }));
-    await fs.writeFile("/out.raw", Buffer.from("KEEP"));
+    await writeFuseFile(fs, "/in.wav", encodeWav({ sampleRate: 8000, channels }, { bitsPerSample: 16 }));
+    await writeFuseFile(fs, "/out.raw", Buffer.from("KEEP"));
     let stderr = "";
     const argumentValues = createCommandArguments(["-hide_banner", "-loglevel", "error", "-y", "-i", "/in.wav",
         ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
         "-f", format, "/out.raw"]);
     const result = await createFfmpegCommand().execute({
       command: "ffmpeg", args: argumentValues.args, argumentValues,
-      cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, stderr);
-    const output = await fs.readFile("/out.raw");
+    const output = await readFuseFile(fs, "/out.raw");
     assert.equal(output.length, 6400 * 2 * (format === "s16le" ? 2 : 4));
     assert.equal(createHash("sha256").update(output).digest("hex"), hash);
   });

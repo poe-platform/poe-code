@@ -1,23 +1,23 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { encodeWav } from "@poe-code/audio-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const samples = [1001, -1999, 3, 21, 5003, 0, 19, -7];
 
 async function run(filter: string, level = "error", count = 8, channels = 1, graph = false) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const pcm = Buffer.alloc(count * channels * 2);
   for (let i = 0; i < count * channels; i++) pcm.writeInt16LE(samples[i % samples.length]!, i * 2);
-  await fs.writeFile("/in.wav", encodeWav({ sampleRate: 8000,
+  await writeFuseFile(fs, "/in.wav", encodeWav({ sampleRate: 8000,
     channels: Array.from({ length: channels }, (_, channel) =>
       Float64Array.from({ length: count }, (_, i) => pcm.readInt16LE((i * channels + channel) * 2) / 32768))
   }, { bitsPerSample: 16 }));
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createFfmpegCommand().execute({
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     args: ["-hide_banner", "-nostats", "-loglevel", level, "-i", "/in.wav",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"],

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { encodeWav } from "@poe-code/audio-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const input = [
@@ -11,15 +11,15 @@ const input = [
 ];
 
 async function run(filter: string, graph: boolean, channels = input) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.wav", encodeWav({ sampleRate: 48000, channels }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.wav", encodeWav({ sampleRate: 48000, channels }));
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-v", "error", "-i", "/in.wav", ...(graph
       ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
     "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });

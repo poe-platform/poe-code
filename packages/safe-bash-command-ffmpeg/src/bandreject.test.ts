@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { encodeWav } from "@poe-code/audio-ast";
 import { MediaBudgetTracker } from "@poe-code/mp4-ast";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { passAudio } from "./audio-pass.js";
 import { createFfmpegCommand } from "./index.js";
 
@@ -37,7 +37,7 @@ for (const option of ["f=-1", "w=-1", "t=invalid", "p=1", "poles=2", "unknown=1"
     assert.notEqual(result.exitCode, 0);
     assert.ok(stderr.includes("bandreject"), stderr);
     assert.equal(output.length, 0);
-    assert.equal(new TextDecoder().decode(await fs.readFile("/out.raw")), "KEEP");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.raw")), "KEEP");
   });
 }
 
@@ -49,16 +49,16 @@ it("bounds bandreject memory and honors cancellation", async () => {
 });
 
 async function run(filter: string, graph = false, destination = "pipe:1") {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/in.wav", encodeWav({ sampleRate: 8000, channels: [Float64Array.from(samples, sample => sample / 32768)] }));
-  await fs.writeFile("/out.raw", new TextEncoder().encode("KEEP"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/in.wav", encodeWav({ sampleRate: 8000, channels: [Float64Array.from(samples, sample => sample / 32768)] }));
+  await writeFuseFile(fs, "/out.raw", new TextEncoder().encode("KEEP"));
   const chunks: Uint8Array[] = [];
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-hide_banner", "-loglevel", "error", "-y", "-i", "/in.wav", ...(graph
       ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
       "-c:a", "pcm_s16le", "-f", "s16le", destination],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(),
     stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }

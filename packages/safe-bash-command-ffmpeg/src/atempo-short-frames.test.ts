@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // Full PCM output hashes from native FFmpeg 7.0.2 for a deterministic PCM16 ramp.
@@ -20,8 +20,8 @@ for (const [rate, length, filter, samples, hash] of [
       it(`matches short-frame PCM: ${rate} Hz, ${length} samples, ${filter}, graph=${graph}, scheduled=${scheduled}`, async () => {
         const input = Buffer.alloc(length * 2);
         for (let i = 0; i < length; i++) input.writeInt16LE(i * 2903 % 40001 - 20000, i * 2);
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/in.raw", input);
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.raw", input);
         // A rejected command exercises scheduled processing without changing tempo or its origin.
         const filters = (scheduled ? "asendcmd=c='0 atempo tempo invalid'," : "") + filter;
         const output: Uint8Array[] = [];
@@ -30,7 +30,7 @@ for (const [rate, length, filter, samples, hash] of [
           args: ["-v", "error", "-f", "s16le", "-ar", String(rate), "-ac", "1", "-i", "/in.raw",
             ...(graph ? ["-filter_complex", `[0:a]${filters}[out]`, "-map", "[out]"] : ["-af", filters]),
             "-f", "s16le", "pipe:1"],
-          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { output.push(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

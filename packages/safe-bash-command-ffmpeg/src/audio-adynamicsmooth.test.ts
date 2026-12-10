@@ -1,30 +1,30 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { smoothAudio } from "./audio-adynamicsmooth.js";
 import { createFfmpegCommand } from "./index.js";
 
 async function run(filter: string, graph = false) {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = Buffer.alloc(128);
   for (let i = 0; i < 32; i++) {
     input.writeInt16LE((i * 1237) % 30001 - 15000, i * 4);
     input.writeInt16LE(10000 - (i * 937) % 20001, i * 4 + 2);
   }
-  await fs.writeFile("/in.raw", input);
-  await fs.writeFile("/out.raw", Buffer.from("KEEP"));
+  await writeFuseFile(fs, "/in.raw", input);
+  await writeFuseFile(fs, "/out.raw", Buffer.from("KEEP"));
   let stderr = "";
   const result = await createFfmpegCommand().execute({
     args: ["-v", "error", "-y", "-f", "s16le", "-ar", "48000", "-ac", "2", "-i", "/in.raw",
       ...(graph ? ["-filter_complex", `[0:a]${filter}[o]`, "-map", "[o]"] : ["-af", filter]),
       "-c:a", "pcm_s16le", "-f", "s16le", "/out.raw"],
-    command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
   });
-  return { result, stderr, output: Buffer.from(await fs.readFile("/out.raw")) };
+  return { result, stderr, output: Buffer.from(await readFuseFile(fs, "/out.raw")) };
 }
 
 // Native FFmpeg 7.0.2 stereo PCM16 reference hashes.

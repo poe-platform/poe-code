@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 const input = Buffer.alloc(32);
@@ -24,31 +24,31 @@ for (const [valid, options] of [
   for (const option of options) {
     for (const target of ["-", "/out.raw"]) {
       it(`showwavespic ${valid ? "preserves pixels" : "rejects invalid options"}: ${option || "defaults"} to ${target}`, async () => {
-        const fs = createMemoryFileSystem();
-        await fs.writeFile("/in.raw", input);
-        await fs.writeFile("/out.raw", Buffer.from("KEEP"));
+        const fs = createMemoryFuseFileSystem();
+        await writeFuseFile(fs, "/in.raw", input);
+        await writeFuseFile(fs, "/out.raw", Buffer.from("KEEP"));
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const result = await createFfmpegCommand().execute({
           args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "2", "-i", "/in.raw",
             "-filter_complex", `showwavespic=s=2x4${option}`, "-frames:v", "1",
             "-pix_fmt", "rgba", "-bitexact", "-f", "rawvideo", target],
-          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(bytes) { stdout.push(bytes); } },
           stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
         });
-        assert.deepEqual(Buffer.from(await fs.readFile("/in.raw")), input);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.raw")), input);
         if (valid) {
           assert.equal(result.exitCode, 0, stderr);
           assert.equal(stderr, "");
-          assert.deepEqual(target === "-" ? Buffer.concat(stdout) : Buffer.from(await fs.readFile(target)), picture);
+          assert.deepEqual(target === "-" ? Buffer.concat(stdout) : Buffer.from(await readFuseFile(fs, target)), picture);
         } else {
           assert.notEqual(result.exitCode, 0);
           assert.ok(stderr.includes("showwavespic:"), stderr);
           assert.equal(Buffer.concat(stdout).length, 0);
         }
-        if (!valid || target === "-") assert.equal(Buffer.from(await fs.readFile("/out.raw")).toString(), "KEEP");
+        if (!valid || target === "-") assert.equal(Buffer.from(await readFuseFile(fs, "/out.raw")).toString(), "KEEP");
       });
     }
   }

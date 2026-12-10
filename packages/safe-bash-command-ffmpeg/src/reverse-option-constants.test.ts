@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // FFmpeg 7.0.2 accepts AVOption bounds/defaults and mathematical constants.
@@ -17,9 +17,9 @@ for (const option of ["threads", "extra_hw_frames"]) {
   ] as const) {
     for (const graph of [false, true]) {
       it(`reverse ${option}=${expression} (${graph ? "graph" : "simple"})`, async () => {
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const input = Buffer.from("0d141b222930373e", "hex");
-        await fs.writeFile("/in.raw", input);
+        await writeFuseFile(fs, "/in.raw", input);
         const stdout: Uint8Array[] = [];
         let stderr = "";
         const filter = `reverse${graph ? "@rev" : ""}=${option}=${expression},showinfo`;
@@ -28,7 +28,7 @@ for (const option of ["threads", "extra_hw_frames"]) {
             "-s", "2x2", "-r", "2", "-i", "in.raw",
             ...(graph ? ["-filter_complex", `[0:v]${filter}[v]`, "-map", "[v]"] : ["-vf", filter]),
             "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"],
-          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(),
           stdout: { async write(chunk) { stdout.push(chunk); } },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -41,7 +41,7 @@ for (const option of ["threads", "extra_hw_frames"]) {
         } else {
           assert.ok(stderr.includes("reverse:"), stderr);
         }
-        assert.deepEqual(Buffer.from(await fs.readFile("/in.raw")), input);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.raw")), input);
       });
     }
   }

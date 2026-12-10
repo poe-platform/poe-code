@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // FFmpeg 7.0.2: 700 mono PCM16LE samples at 8 kHz, i * 701 % 30001 - 15000.
@@ -17,21 +17,21 @@ for (const [expression, samples, hash] of [
     `asendcmd=c='0 atempo@x tempo ${expression}',atempo@x=2`]) {
     for (const graph of [false, true]) {
       it(`${filter} matches native status and PCM (${graph ? "graph" : "simple"})`, async () => {
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const input = Buffer.alloc(700 * 2);
         for (let i = 0; i < 700; i++) input.writeInt16LE(i * 701 % 30001 - 15000, i * 2);
-        await fs.writeFile("/in.raw", input);
+        await writeFuseFile(fs, "/in.raw", input);
         let stderr = "";
         const result = await createFfmpegCommand().execute({
           args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
             ...(graph ? ["-filter_complex", `[0:a]${filter}[o]`, "-map", "[o]"] : ["-af", filter]),
             "-f", "s16le", "/out.raw"],
-          command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+          command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
           stdin: (async function* () {})(), stdout: { async write() {} },
           stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
         });
         assert.equal(result.exitCode, 0, stderr);
-        const output = await fs.readFile("/out.raw");
+        const output = await readFuseFile(fs, "/out.raw");
         // Changing tempo at time zero retains the initial output-frame buffering.
         const scheduledSlowdown = filter.startsWith("asendcmd=") && samples === 1213;
         assert.equal(output.length / 2, scheduledSlowdown ? 957 : samples);

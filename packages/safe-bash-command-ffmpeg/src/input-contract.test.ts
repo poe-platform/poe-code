@@ -1,4 +1,4 @@
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, statFusePath } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import type { CommandContext } from "safe-bash-contracts/command";
@@ -12,16 +12,16 @@ async function fixture(args: string[], files: Record<string, Uint8Array> = { "/i
   const errors: string[] = [];
   const controller = new AbortController();
   const totals: number[] = [];
-  const memory = createMemoryFileSystem();
+  const memory = createMemoryFuseFileSystem();
   for (const [path, bytes] of Object.entries(files)) {
-    await memory.mkdir(path.slice(0, path.lastIndexOf("/")) || "/", { recursive: true });
-    await memory.writeFile(path, bytes);
+    await mkdirFusePath(memory, path.slice(0, path.lastIndexOf("/")) || "/", { recursive: true });
+    await writeFuseFile(memory, path, bytes);
   }
   const context = {
     args, cwd: "/", env: {}, signal: controller.signal,
     inputBudget: { check(n: number) { totals.push(n); } },
     stdin: (async function* () { yield media.subarray(0, 10); yield media.subarray(10); })(),
-    fs: memory.fuse!,
+    fs: memory,
     stdout: { async write(bytes: Uint8Array) { output.push(bytes); } },
     stderr: { async write(bytes: Uint8Array) { errors.push(new TextDecoder().decode(bytes)); } }
   } as unknown as CommandContext;
@@ -83,7 +83,7 @@ for (const scenario of [
       }
       if (shellLimit) assert.equal(f.totals.at(-1), scenario.first);
       else assert.ok((f.totals.at(-1) ?? 0) < scenario.first, "oversized resources are rejected before reading");
-      await assert.rejects(f.memory.stat("/out.mp4"), { code: "ENOENT" });
+      await assert.rejects(statFusePath(f.memory, "/out.mp4"), { code: "ENOENT" });
     });
   }
 }

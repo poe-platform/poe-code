@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // Native Linux FFmpeg 7.0.2 references, including startup and unchanged controls.
@@ -18,10 +18,10 @@ for (const [chain, hash] of [
 ]) for (const graph of [false, true]) {
   it(`apsyclip matches native ${chain} (graph=${graph})`, async () => {
     for (let repeat = 0; repeat < 3; repeat++) {
-      const fs = createMemoryFileSystem();
+      const fs = createMemoryFuseFileSystem();
       const input = Buffer.alloc(1030);
       for (let i = 0; i < 515; i++) input.writeInt16LE((i * 557) % 14001 - 7000, i * 2);
-      await fs.writeFile("/in.raw", input);
+      await writeFuseFile(fs, "/in.raw", input);
       const chunks: Uint8Array[] = [];
       let stderr = "";
       const filter = `asetnsamples=n=64:p=0,${chain}`;
@@ -29,7 +29,7 @@ for (const [chain, hash] of [
         args: ["-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
           ...(graph ? ["-filter_complex", `[0:a]${filter}[out]`, "-map", "[out]"] : ["-af", filter]),
           "-f", "s16le", "pipe:1"],
-        command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write(chunk) { chunks.push(chunk); } },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });

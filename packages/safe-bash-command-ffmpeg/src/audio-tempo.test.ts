@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { it } from "node:test";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "./index.js";
 
 // FFmpeg 7.0.2 PCM16 references: mono at 8 kHz, -af atempo=1.
@@ -21,21 +21,21 @@ for (const [pattern, length, expectedLength, hash] of [
   ["ramp", 769, 769, "645d9a7b3c730567153efff2849f934f9ec6b19e8fce09aa1683becc2b3b1895"]
 ] as const) {
   it(`matches native unity-tempo tail for ${length} ${pattern} input samples`, async () => {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = Buffer.alloc(length * 2);
     for (let i = 0; i < length; i++) input.writeInt16LE(pattern === "flat" ? 16000 : (i % 32 - 16) * 1000, i * 2);
-    await fs.writeFile("/in.raw", input);
-    await fs.writeFile("/out.raw", Buffer.from("KEEP"));
+    await writeFuseFile(fs, "/in.raw", input);
+    await writeFuseFile(fs, "/out.raw", Buffer.from("KEEP"));
     let stderr = "";
     const result = await createFfmpegCommand().execute({
       args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in.raw",
         "-af", "atempo=1", "-f", "s16le", "/out.raw"],
-      command: "ffmpeg", cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+      command: "ffmpeg", cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
     });
     assert.equal(result.exitCode, 0, stderr);
-    const output = await fs.readFile("/out.raw");
+    const output = await readFuseFile(fs, "/out.raw");
     assert.equal(output.length / 2, expectedLength);
     assert.equal(createHash("sha256").update(output).digest("hex"), hash);
   });

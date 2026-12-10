@@ -468,7 +468,7 @@ impl FuseFileSystem for RacingRemoval {
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
-        options: &FuseOptions<'_>,
+        options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
         if self.missing_root {
             if let Some(cancel) = &self.cancel {

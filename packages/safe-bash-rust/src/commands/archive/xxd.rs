@@ -209,7 +209,7 @@ pub(crate) fn cmd_xxd(
         let opened = (|| {
             let options = OpenFuseOutputOptions {
                 resolution: budget.fuse_path_options(path)?,
-                mode,
+                mode: Some(mode),
                 write_operation: Some(FuseWriteOperation::Write),
                 ..Default::default()
             };
@@ -305,7 +305,7 @@ pub(crate) fn cmd_xxd(
                     let options = OpenFuseOutputOptions {
                         resolution: budget.fuse_path_options(path)?,
                         flag: FuseCreateFlag::Append,
-                        mode,
+                        mode: Some(mode),
                         write_operation: Some(FuseWriteOperation::Write),
                         ..Default::default()
                     };

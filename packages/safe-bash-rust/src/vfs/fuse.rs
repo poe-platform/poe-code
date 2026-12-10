@@ -123,6 +123,14 @@ impl FuseOptions<'_> {
     }
 }
 
+/// Guard metadata for the selected retained handle image, or the live inode
+/// when no handle is supplied. Unsupported exact checks reject ENOTSUP.
+#[derive(Clone, Default)]
+pub struct FuseGetattrOptions<'a> {
+    pub operation: FuseOptions<'a>,
+    pub expected: Option<FuseRevision>,
+}
+
 /// A backend-qualified comparison receipt, never inode or pathname authority.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FuseRevision {
@@ -276,7 +284,7 @@ pub struct FuseCreateOptions<'a> {
     pub expected: FuseExpected,
     pub flag: FuseCreateFlag,
     pub access: FuseAccess,
-    pub mode: u32,
+    pub mode: Option<u32>,
     /// Own the acquired entry even when it already existed. Removal or explicit
     /// destruction deletes it; use an exclusive flag or inspect creation when
     /// ownership should apply only to newly created files.
@@ -292,7 +300,7 @@ impl Default for FuseCreateOptions<'_> {
             expected: FuseExpected::Any,
             flag: FuseCreateFlag::Write,
             access: FuseAccess::Write,
-            mode: 0o666,
+            mode: None,
             own_cleanup: false,
         }
     }
@@ -657,7 +665,7 @@ pub trait FuseFileSystem: Send + Sync {
     }
     #[doc(hidden)]
     fn storage_identity(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Option<FuseStorageIdentity>, String> {
-        self.getattr(ino, None, options)?;
+        self.getattr(ino, None, &FuseGetattrOptions { operation: options.clone(), expected: None })?;
         Ok(None)
     }
     fn root(&self) -> FuseInode;
@@ -696,7 +704,7 @@ pub trait FuseFileSystem: Send + Sync {
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
-        options: &FuseOptions<'_>,
+        options: &FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String>;
     /// Observe the current absolute byte spelling of a retained directory.
     /// This is display metadata, never authority. Detached/outside-view

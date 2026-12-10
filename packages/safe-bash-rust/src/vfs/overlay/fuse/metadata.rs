@@ -49,7 +49,7 @@ impl OverlayFuse {
             let (layer, backing) = node.selected();
             let mut observations = options.mutation.observations.to_vec();
             let expected_backing = if let Some(expected) = &options.expected {
-                let before = self.shared.layers[layer].getattr(backing, None, &controls)?;
+                let before = self.shared.layers[layer].getattr(backing, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
                 if self.qualify(ino.id, layer, before.clone())?.revision.as_ref() != Some(expected) {
                     return Err("EAGAIN: overlay metadata changed".into());
                 }

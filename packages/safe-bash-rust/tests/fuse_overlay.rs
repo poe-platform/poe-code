@@ -460,7 +460,7 @@ impl FuseFileSystem for GatedFs {
         lookup(parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String>;
         forget(ino: FuseInode, count: u64) -> Result<(), String>;
         access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
-        getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String>;
+        getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>) -> Result<FuseStat, String>;
         file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
         seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
         probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
@@ -787,7 +787,7 @@ impl FuseFileSystem for CallbackFs {
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.inner.releasedir(ino, dh)
     }
-    fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String> {
+    fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>) -> Result<FuseStat, String> {
         self.inner.getattr(ino, fh, options).map(|stat| self.describe(stat))
     }
     fn rename<'a>(&'a self, parent: FuseInode, name: &'a [u8], destination: FuseInode, new_name: &'a [u8], options: &'a FuseRenameOptions<'a>) -> FuseFuture<'a, ()> {
@@ -1651,7 +1651,7 @@ fn overlay_create_returns_a_retained_writable_handle_and_invalidates_directories
     let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
     let dh = fs.opendir(fs.root(), &Default::default()).unwrap();
-    let created = block_on(fs.create(fs.root(), b"new", &FuseCreateOptions { access: FuseAccess::ReadWrite, flag: FuseCreateFlag::WriteExclusive, mode: 0o600, ..Default::default() })).unwrap();
+    let created = block_on(fs.create(fs.root(), b"new", &FuseCreateOptions { access: FuseAccess::ReadWrite, flag: FuseCreateFlag::WriteExclusive, mode: Some(0o600), ..Default::default() })).unwrap();
     assert_eq!(created.creation, FuseCreation::Created);
     assert_eq!(created.entry.stat.metadata.mode & 0o7777, 0o600);
     fs.forget(created.entry.ino, 1).unwrap();
@@ -2573,7 +2573,7 @@ impl FuseFileSystem for ImplicitFs {
     fn lookup(&self, parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String> {
         let mut entry = self.inner.lookup(parent, name, options)?; entry.stat = self.describe(entry.stat); Ok(entry)
     }
-    fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseOptions<'_>) -> Result<FuseStat, String> { self.inner.getattr(ino, fh, options).map(|stat| self.describe(stat)) }
+    fn getattr(&self, ino: FuseInode, fh: Option<FuseFileHandle>, options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>) -> Result<FuseStat, String> { self.inner.getattr(ino, fh, options).map(|stat| self.describe(stat)) }
     fn open<'a>(&'a self, ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseMutationOptions<'a>) -> FuseFuture<'a, FuseFileHandle> { self.inner.open(ino, open, options) }
     fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: Option<u32>, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
         Box::pin(async move {
@@ -3554,4 +3554,33 @@ fn overlay_confirms_followed_suffixes_and_keeps_raw_dangling_links() {
     assert!(missing.entry.is_none());
     assert_eq!(missing.canonical_path, b"/dir/new");
     missing.forget().unwrap();
+}
+
+
+#[test]
+fn guarded_getattr_preserves_lower_handle_after_copy_up_and_checks_merged_directory() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let upper = Arc::new(MemoryVfs::new().fuse());
+    seed(lower.as_ref(), b"/file", b"lower");
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    let mut input = block_on(open_fuse_file(&fs, b"/file", &Default::default(), &Default::default())).unwrap();
+    let ino = input.path.entry.ino;
+    let guard = FuseGetattrOptions {
+        expected: fs.getattr(ino, Some(input.fh), &Default::default()).unwrap().revision,
+        ..Default::default()
+    };
+    seed(&fs, b"/file", b"upper");
+    assert!(fs.getattr(ino, Some(input.fh), &guard).is_ok());
+    assert!(fs.getattr(ino, None, &guard).unwrap_err().starts_with("EAGAIN:"));
+    let root_guard = FuseGetattrOptions {
+        expected: fs.getattr(fs.root(), None, &Default::default()).unwrap().revision,
+        ..Default::default()
+    };
+    assert!(fs.getattr(fs.root(), None, &root_guard).is_ok());
+    seed(lower.as_ref(), b"/added", b"new");
+    assert!(fs.getattr(fs.root(), None, &root_guard).unwrap_err().starts_with("EAGAIN:"));
+    input.release(&Default::default()).unwrap();
+    block_on(fs.destroy()).unwrap();
+    block_on(lower.destroy()).unwrap();
+    block_on(upper.destroy()).unwrap();
 }

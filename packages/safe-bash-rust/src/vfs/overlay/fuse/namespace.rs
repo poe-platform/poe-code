@@ -377,7 +377,7 @@ impl OverlayFuse {
                         }
                         let guards = FuseMutationOptions { observations: &observed, ..guards };
                         let (upper, _) = self.copy_up(entry.ino.id, &controls, &guards).await?;
-                        let upper_stat = self.shared.layers[0].getattr(upper, None, &controls)?;
+                        let upper_stat = self.shared.layers[0].getattr(upper, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
                         if upper_stat.implicit_directory {
                             let (upper_parent, _) = self.copy_up(parent.id, &controls, &guards).await?;
                             let observations = self.observations(&guards)?;
@@ -396,7 +396,7 @@ impl OverlayFuse {
                             node.version = node.version.wrapping_add(1);
                             state.generation = state.generation.wrapping_add(1);
                         }
-                        entry.stat = self.qualify(entry.ino.id, 0, self.shared.layers[0].getattr(upper, None, &controls)?)?;
+                        entry.stat = self.qualify(entry.ino.id, 0, self.shared.layers[0].getattr(upper, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?)?;
                     }
                     // Transfer the retained lookup to the caller only on success.
                     std::mem::forget(retained);

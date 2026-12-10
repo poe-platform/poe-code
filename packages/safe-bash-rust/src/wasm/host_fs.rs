@@ -302,14 +302,15 @@ impl FuseFileSystem for HostFs {
         &self,
         i: FuseInode,
         h: Option<FuseFileHandle>,
-        o: &FuseOptions<'_>,
+        o: &crate::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
-        o.check()?;
+        o.operation.check()?;
         self.request(
             "getattr",
             |w| {
                 w.ino(i);
                 w.optional(h, Output::fh);
+                w.opt_host_rev(self.root.scope, o.expected.as_ref())?;
                 Ok(())
             },
             |r| r.host_stat(i),
@@ -789,7 +790,7 @@ impl FuseFileSystem for HostFs {
                     w.access(o.access);
                     w.sync(o.synchronization);
                     w.write_op(o.write_operation);
-                    w.u32(o.mode);
+                    w.optional(o.mode, Output::u32);
                     w.flag(o.own_cleanup);
                     w.expected(self.root.scope, &o.expected)?;
                     w.guards(self.root.scope, &o.mutation)

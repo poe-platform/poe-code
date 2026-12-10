@@ -1456,7 +1456,7 @@ fn write_op_output(
         } else {
             FuseCreateFlag::WriteExclusive
         },
-        mode: mode.unwrap_or(0o666),
+        mode: Some(mode.unwrap_or(0o666)),
         resolution: resolution.clone(),
         ..Default::default()
     };

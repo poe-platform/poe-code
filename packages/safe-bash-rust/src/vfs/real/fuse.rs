@@ -694,18 +694,23 @@ impl FuseFileSystem for RealFuse {
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
-        options: &FuseOptions<'_>,
+        options: &crate::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
         let mut state = self.admit()?;
-        options.check()?;
+        options.operation.check()?;
         let metadata = if let Some(fh) = fh {
             self.handle(&state, ino, fh)?.file.metadata()
         } else {
             self.node(&state, ino)?.file.metadata()
         }
         .map_err(error)?;
-        options.check()?;
-        self.snapshot(&mut state, ino.id, metadata)
+        options.operation.check()?;
+        let stat = self.snapshot(&mut state, ino.id, metadata)?;
+        if let Some(expected) = &options.expected {
+            let current = stat.revision.as_ref().ok_or("ENOTSUP: retained revision unavailable")?;
+            if current != expected { return Err("EAGAIN: retained revision changed".into()); }
+        }
+        Ok(stat)
     }
     fn access(&self, ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String> {
         let state = self.admit()?;
@@ -782,7 +787,7 @@ impl FuseFileSystem for RealFuse {
             if options.own_cleanup || !matches!(options.expected, FuseExpected::Any) {
                 return Err("ENOTSUP: guarded or owned real creation unavailable".into());
             }
-            if options.mode > 0o7777 {
+            if options.mode.is_some_and(|mode| mode > 0o7777) {
                 return Err("EINVAL: invalid creation mode".into());
             }
             let access = match options.access {
@@ -796,7 +801,7 @@ impl FuseFileSystem for RealFuse {
                     directory,
                     name.as_ptr(),
                     access | 0o100 | 0o200 | O_NOFOLLOW | 0o2000000,
-                    options.mode,
+                    options.mode.unwrap_or(0o666),
                 )
             });
             let (file, creation) = match opening {

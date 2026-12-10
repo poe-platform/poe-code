@@ -6,7 +6,7 @@ import { hostPublication } from "./fuse-sources.js";
 import { decodeRequest, encodeResult } from "./fuse-wire.js";
 
 const unchangedArgs = new Set(["forget", "releasedir", "release", "destroy"]);
-const wireOptions = new Set(["access", "open", "write", "append", "create", "mkdir", "setattr", "rename", "symlink", "link", "unlink", "rmdir",
+const wireOptions = new Set(["getattr", "access", "open", "write", "append", "create", "mkdir", "setattr", "rename", "symlink", "link", "unlink", "rmdir",
   "checkEntries", "publishSymlink", "removeRecursive", "removeTree", "prepareTreeCleanup"]);
 
 export function bindExternalFs(shell, backing, options, freeSlots, providedDevices, domains) {

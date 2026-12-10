@@ -403,7 +403,7 @@ impl FuseFileSystem for IoFs {
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
-        options: &FuseOptions<'_>,
+        options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
         if fh.is_some()
             && let Some(("getattr", token)) = &self.fail_admission
@@ -1543,4 +1543,61 @@ fn seekable_stream_byte_limit_applies_to_the_selected_extent() {
         .unwrap_err()
         .starts_with("EFBIG:")
     );
+}
+
+
+#[test]
+fn guarded_getattr_checks_selected_snapshot_and_unlinked_live_handle() {
+    let fs = MemoryVfs::new().fuse();
+    let created = run_fuse_future(fs.create(fs.root(), b"guarded", &FuseCreateOptions {
+        access: FuseAccess::ReadWrite, ..Default::default()
+    })).unwrap();
+    let ino = created.entry.ino;
+    fs.write(ino, created.fh, 0, b"before", &Default::default()).unwrap();
+    let snapshot = run_fuse_future(fs.open_snapshot(ino, &Default::default())).unwrap();
+    let before = fs.getattr(ino, Some(snapshot), &Default::default()).unwrap();
+    let guard = FuseGetattrOptions { expected: before.revision.clone(), ..Default::default() };
+    assert!(guard.expected.is_some());
+    fs.write(ino, created.fh, 0, b"after!", &Default::default()).unwrap();
+    assert!(fs.getattr(ino, Some(created.fh), &guard).unwrap_err().starts_with("EAGAIN:"));
+    assert!(fs.getattr(ino, None, &guard).unwrap_err().starts_with("EAGAIN:"));
+    assert_eq!(fs.getattr(ino, Some(snapshot), &guard).unwrap(), before);
+    let foreign = MemoryVfs::new().fuse();
+    let foreign_guard = FuseGetattrOptions {
+        expected: foreign.getattr(foreign.root(), None, &Default::default()).unwrap().revision,
+        ..Default::default()
+    };
+    assert!(fs.getattr(ino, Some(snapshot), &foreign_guard).unwrap_err().starts_with("EAGAIN:"));
+    run_fuse_future(fs.unlink(fs.root(), b"guarded", &Default::default())).unwrap();
+    let live_guard = FuseGetattrOptions {
+        expected: fs.getattr(ino, Some(created.fh), &Default::default()).unwrap().revision,
+        ..Default::default()
+    };
+    fs.forget(ino, 1).unwrap();
+    assert!(fs.getattr(ino, Some(created.fh), &live_guard).is_ok());
+    assert!(fs.getattr(ino, Some(snapshot), &guard).is_ok());
+    fs.release(ino, snapshot, &Default::default()).unwrap();
+    assert!(fs.getattr(ino, Some(snapshot), &guard).unwrap_err().starts_with("EBADF:"));
+    fs.release(ino, created.fh, &Default::default()).unwrap();
+    run_fuse_future(fs.destroy()).unwrap();
+    run_fuse_future(foreign.destroy()).unwrap();
+}
+
+
+#[test]
+fn guarded_getattr_accepts_anonymous_handle_after_lookup_retirement() {
+    let fs = MemoryVfs::new().fuse();
+    let file = run_fuse_future(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
+    fs.write(file.entry.ino, file.fh, 0, b"private", &Default::default()).unwrap();
+    let guard = FuseGetattrOptions {
+        expected: fs.getattr(file.entry.ino, Some(file.fh), &Default::default()).unwrap().revision,
+        ..Default::default()
+    };
+    assert!(guard.expected.is_some());
+    fs.forget(file.entry.ino, 1).unwrap();
+    assert!(fs.getattr(file.entry.ino, Some(file.fh), &guard).is_ok());
+    fs.write(file.entry.ino, file.fh, 0, b"changed", &Default::default()).unwrap();
+    assert!(fs.getattr(file.entry.ino, Some(file.fh), &guard).unwrap_err().starts_with("EAGAIN:"));
+    fs.release(file.entry.ino, file.fh, &Default::default()).unwrap();
+    run_fuse_future(fs.destroy()).unwrap();
 }

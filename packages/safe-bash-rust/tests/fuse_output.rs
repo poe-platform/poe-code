@@ -90,7 +90,7 @@ fn output_resolution_follows_missing_symlink_targets_and_keeps_opened_authority(
         b"/link",
         b"old",
         &OpenFuseOutputOptions {
-            mode: 0o600,
+            mode: Some(0o600),
             ..Default::default()
         },
     ))
@@ -351,6 +351,9 @@ fn refused_first_write_removes_only_new_empty_files_and_owned_success_survives_d
 }
 
 struct PartialFs {
+    permissions: bool,
+    creation_modes: std::sync::Mutex<Vec<Option<u32>>>,
+    directory_modes: std::sync::Mutex<Vec<Option<u32>>>,
     storage: MemoryVfs,
     inner: safe_bash_rust::vfs::memory::MemoryFuse,
     maximum: usize,
@@ -382,6 +385,9 @@ struct PartialFs {
 impl PartialFs {
     fn new(storage: &MemoryVfs) -> Self {
         Self {
+            permissions: true,
+            creation_modes: Default::default(),
+            directory_modes: Default::default(),
             storage: storage.clone(),
             inner: storage.fuse(),
             maximum: 257,
@@ -418,6 +424,16 @@ macro_rules! delegate {
     )*};
 }
 impl FuseFileSystem for PartialFs {
+    fn mkdir<'a>(
+        &'a self, parent: FuseInode, name: &'a [u8], mode: Option<u32>,
+        options: &'a FuseMkdirOptions<'a>,
+    ) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            self.directory_modes.lock().unwrap().push(mode);
+            if self.permissions { return Err("ENOTSUP: directory creation unavailable".into()); }
+            self.inner.mkdir(parent, name, mode, options).await
+        })
+    }
     fn unlink<'a>(
         &'a self,
         parent: FuseInode,
@@ -540,13 +556,14 @@ impl FuseFileSystem for PartialFs {
         let mut entry = self.inner.lookup(parent, name, options)?;
         entry.stat.atomic_publication = false;
         entry.stat.preserve_identity_publication = false;
+        entry.stat.permissions = self.permissions;
         Ok(entry)
     }
     fn getattr(
         &self,
         ino: FuseInode,
         fh: Option<FuseFileHandle>,
-        options: &FuseOptions<'_>,
+        options: &safe_bash_rust::vfs::fuse::FuseGetattrOptions<'_>,
     ) -> Result<FuseStat, String> {
         if let Some(("getattr", token)) = &self.cancel_mutation {
             token.cancel();
@@ -555,6 +572,7 @@ impl FuseFileSystem for PartialFs {
         let mut stat = self.inner.getattr(ino, fh, options)?;
         stat.atomic_publication = false;
         stat.preserve_identity_publication = false;
+        stat.permissions = self.permissions;
         Ok(stat)
     }
     fn create<'a>(
@@ -564,6 +582,7 @@ impl FuseFileSystem for PartialFs {
         options: &'a FuseCreateOptions<'a>,
     ) -> FuseFuture<'a, FuseCreatedEntry> {
         Box::pin(async move {
+            self.creation_modes.lock().unwrap().push(options.mode);
             if let Some(request) = options.synchronization {
                 self.synchronizations.lock().unwrap().push(request);
             }
@@ -613,7 +632,7 @@ impl FuseFileSystem for PartialFs {
             }
             if self.publication.is_some() && changes.size == Some(0) {
                 *self.pending_truncate.lock().unwrap() = Some((ino, fh.unwrap()));
-                let mut stat = self.inner.getattr(ino, fh, &options.mutation.operation)?;
+                let mut stat = self.inner.getattr(ino, fh, &safe_bash_rust::vfs::fuse::FuseGetattrOptions { operation: options.mutation.operation.clone(), expected: None })?;
                 stat.metadata.size = 0;
                 if let Some(cancel) = &self.cancel_after_truncate {
                     cancel.cancel();
@@ -2253,7 +2272,7 @@ fn apply_patch_ordinary_writes_preserve_aliases_modes_and_live_readers() {
         b"/file",
         b"old\n",
         &OpenFuseOutputOptions {
-            mode: 0o640,
+            mode: Some(0o640),
             ..Default::default()
         },
     ))
@@ -2576,4 +2595,49 @@ fn apply_patch_ordinary_output_budget_fails_before_truncation() {
         b"old\n"
     );
     assert!(fs.writes.lock().unwrap().is_empty());
+}
+
+
+#[test]
+fn creation_admission_omits_default_modes_and_refuses_private_effects() {
+    use safe_bash_rust::{BackendMode, Shell, ShellOptions};
+    use std::sync::Arc;
+    for script in [
+        "umask 077; : > /private",
+        "umask 077; : >> /private",
+        "mkdir -p -m 755 /private/nested",
+        "umask 077; mkdir /private",
+        "mktemp /denied.XXXXXX",
+        "mktemp -d /denied.XXXXXX",
+        "mktemp",
+        "ssh-keygen -t ed25519 -N '' -f /private/id",
+        "gpg --batch --passphrase '' --quick-generate-key alpha default default never",
+    ] {
+        let storage = MemoryVfs::new();
+        let mut provider = PartialFs::new(&storage);
+        provider.permissions = false;
+        let fs = Arc::new(provider);
+        let mut shell = Shell::new(fs.clone(), ShellOptions {
+            cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default()
+        });
+        let result = shell.exec(script).unwrap();
+        assert_ne!(result.exit_code, 0, "{script}: {result:?}");
+        assert!(result.stdout.is_empty(), "{script}: {result:?}");
+        assert!(fs.creation_modes.lock().unwrap().is_empty(), "{script}");
+        assert!(fs.directory_modes.lock().unwrap().is_empty(), "{script}");
+    }
+    let storage = MemoryVfs::new();
+    let mut provider = PartialFs::new(&storage);
+    provider.permissions = false;
+    let fs = Arc::new(provider);
+    let mut shell = Shell::new(fs.clone(), ShellOptions {
+        cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default()
+    });
+    let result = shell.exec("set -C; printf data > /new; : > /empty; mkdir -p /parent/child").unwrap();
+    assert_eq!(result.exit_code, 0, "{result:?}");
+    assert_eq!(*fs.creation_modes.lock().unwrap(), [None, None]);
+    assert_eq!(*fs.directory_modes.lock().unwrap(), [None, None]);
+    let result = shell.exec("printf replaced > /new").unwrap();
+    assert_ne!(result.exit_code, 0);
+    assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/new", &Default::default())).unwrap(), b"data");
 }

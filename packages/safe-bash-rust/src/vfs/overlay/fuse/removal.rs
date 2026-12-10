@@ -125,11 +125,11 @@ impl OverlayFuse {
             if directory {
                 if target.upper.is_some()
                     && let Some(upper) = owner.upper
-                    && self.shared.layers[0].getattr(upper, None, &controls)?.snapshot_rmdir
+                    && self.shared.layers[0].getattr(upper, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?.snapshot_rmdir
                 {
                     return Err("ENOTSUP: upper directory cannot enforce empty-only removal".into());
                 }
-                let lower_before = target.lower.map(|lower| self.shared.layers[1].getattr(lower, None, &controls).map(|stat| (lower, stat))).transpose()?;
+                let lower_before = target.lower.map(|lower| self.shared.layers[1].getattr(lower, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None }).map(|stat| (lower, stat))).transpose()?;
                 let dh = self.opendir(entry.ino, &controls)?;
                 let page = self.readdir(entry.ino, dh, 0, 1, &controls);
                 let cleanup = self.releasedir(entry.ino, dh);
@@ -170,7 +170,7 @@ impl OverlayFuse {
             } else {
                 observations.push(self.shared.layers[0].observe(FuseAtomicCondition::Entry(&FuseEntryBinding { parent: upper, name: name.to_vec(), expected: None }))?);
                 let parent_stat = if options.return_receipt {
-                    let stat = self.shared.layers[0].getattr(upper, None, &controls)?;
+                    let stat = self.shared.layers[0].getattr(upper, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
                     observations.push(self.shared.layers[0].observe(FuseAtomicCondition::Revision { ino: upper, expected: stat.revision.as_ref().ok_or("ENOTSUP: removal receipt requires parent revisions")? })?);
                     Some(stat)
                 } else { None };

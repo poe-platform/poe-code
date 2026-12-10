@@ -58,7 +58,7 @@ impl OverlayFuse {
                 if directory {
                     let lower = self.shared.state.lock().unwrap().nodes[&replaced.ino.id].lower;
                     if let Some(lower) = lower {
-                        let before = self.shared.layers[1].getattr(lower, None, &controls)?;
+                        let before = self.shared.layers[1].getattr(lower, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?;
                         directory_observed.push(self.shared.layers[1].observe(FuseAtomicCondition::Revision {
                             ino: lower, expected: before.revision.as_ref().ok_or("ENOTSUP: directory rename requires lower revisions")?,
                         })?);

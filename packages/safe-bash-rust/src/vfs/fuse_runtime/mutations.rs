@@ -109,7 +109,7 @@ pub async fn mkdir_fuse_path(
                                 let stat = if binding.ino == entry.entry.ino {
                                     entry.entry.stat.clone()
                                 } else {
-                                    fs.getattr(binding.ino, None, &resolution.operation)?
+                                    fs.getattr(binding.ino, None, &crate::vfs::fuse::FuseGetattrOptions { operation: resolution.operation.clone(), expected: None })?
                                 };
                                 if stat.metadata.kind != VfsEntryKind::Directory
                                     || !stat.implicit_directory

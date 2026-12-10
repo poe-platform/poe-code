@@ -1,7 +1,7 @@
 pub use super::file::ShellFile;
-use crate::vfs::fuse::{FuseAccess, FuseCreateFlag, FuseFileSystem, FuseMutationOptions, FuseOpenOptions, FuseOptions, FuseWriteOperation};
+use crate::vfs::fuse::{FuseAccess, FuseCreateFlag, FuseEntry, FuseFileSystem, FuseInode, FuseMutationOptions, FuseOpenOptions, FuseOptions, FuseWriteOperation};
 use crate::vfs::path::absolute_operand;
-use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, combine_cleanup, mkdir_fuse_path, write_fuse_file, OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_resolved, resolve_fuse_path, run_fuse_future};
+use crate::vfs::fuse_runtime::{FuseMkdirPathOptions, combine_cleanup, mkdir_fuse_path, write_fuse_file, OpenFuseOutputOptions, open_fuse_file, open_fuse_output, open_fuse_output_checked, open_resolved, resolve_fuse_path, run_fuse_future};
 use crate::backend::{
     BackendMode, CommandContext, CommandFailure, CommandResult, HybridBackend, RustCommand,
 };
@@ -11568,11 +11568,24 @@ impl<'a> EvalState<'a> {
         )
     }
 
-    fn redirect_create_mode(&self) -> u32 {
-        self.env
+    fn redirect_create_mode(
+        &self,
+        parent: FuseInode,
+        entry: Option<&FuseEntry>,
+        controls: &FuseOptions<'_>,
+    ) -> Result<Option<u32>, String> {
+        if entry.is_some() { return Ok(None); }
+        let mode = self.env
             .get("\0umask")
             .and_then(|s| u32::from_str_radix(s, 8).ok())
-            .map_or(0o644, |mask| 0o666 & !mask)
+            .map_or(0o644, |mask| 0o666 & !mask);
+        if self.fs.getattr(parent, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?.permissions {
+            Ok(Some(mode))
+        } else if mode == 0o644 {
+            Ok(None)
+        } else {
+            Err("ENOTSUP: creation permissions unavailable".into())
+        }
     }
 
     fn open_input_target(
@@ -11594,14 +11607,13 @@ impl<'a> EvalState<'a> {
         } else {
             let bytes = stream_string_to_bytes(&path);
             let opening = if writable {
-                run_fuse_future(open_fuse_output(self.fs.as_ref(), &bytes, &OpenFuseOutputOptions {
+                run_fuse_future(open_fuse_output_checked(self.fs.as_ref(), &bytes, &OpenFuseOutputOptions {
                     flag: FuseCreateFlag::Append,
                     access: FuseAccess::ReadWrite,
                     write_operation: Some(FuseWriteOperation::Write),
-                    mode: self.redirect_create_mode(),
                     resolution: resolution.clone(),
                     ..Default::default()
-                }))
+                }, |ino, entry| self.redirect_create_mode(ino, entry, &resolution.operation)))
             } else {
                 run_fuse_future(open_fuse_file(self.fs.as_ref(), &bytes, &FuseOpenOptions {
                     access: FuseAccess::Read, write_operation: None, special: None, synchronization: None,
@@ -11664,10 +11676,10 @@ impl<'a> EvalState<'a> {
             } else {
                 let flag = if exclusive { FuseCreateFlag::WriteExclusive }
                     else if append { FuseCreateFlag::Append } else { FuseCreateFlag::Write };
-                run_fuse_future(open_fuse_output(self.fs.as_ref(), &bytes, &OpenFuseOutputOptions {
-                    flag, write_operation, mode: self.redirect_create_mode(),
+                run_fuse_future(open_fuse_output_checked(self.fs.as_ref(), &bytes, &OpenFuseOutputOptions {
+                    flag, write_operation,
                     resolution: resolution.clone(), ..Default::default()
-                }))
+                }, |ino, entry| self.redirect_create_mode(ino, entry, &resolution.operation)))
             }.map_err(error)?;
             let file = Rc::new(ShellFile::acquire(self.fs, opened, &resolution.operation).map_err(error)?);
             outputs.push((self.stage_depth, file.clone()));
@@ -13718,7 +13730,7 @@ impl<'a> EvalState<'a> {
                     let path = format!("/tmp/.procsub_{}", self.procsub_seq);
                     let mut options = OpenFuseOutputOptions {
                         resolution: self.budget.fuse_path_options(&path).map_err(EvalError::Budget)?,
-                        flag: FuseCreateFlag::WriteExclusive, mode: 0o600,
+                        flag: FuseCreateFlag::WriteExclusive, mode: Some(0o600),
                         ..Default::default()
                     };
                     let result = if let Some(bytes) = &input {

@@ -310,7 +310,7 @@ fn walk_with_prefix<'a>(
     let root = options.root.unwrap_or_else(|| fs.root());
     let root_entry = FuseEntry {
         ino: root,
-        stat: match fs.getattr(root, None, controls) {
+        stat: match fs.getattr(root, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None }) {
             Ok(stat) => stat,
             Err(error) if mode == WalkMode::OptionalPath && error.starts_with("ENOENT:") => {
                 controls.check()?;

@@ -10,7 +10,7 @@ impl OverlayFuse {
         let result = async {
             validate_name(name)?;
             std::str::from_utf8(name).map_err(|_| "ENOTSUP: overlay names require UTF-8")?;
-            if options.mode > 0o7777 {
+            if options.mode.is_some_and(|mode| mode > 0o7777) {
                 return Err("EINVAL: invalid creation mode".into());
             }
             options.mutation.operation.check()?;
@@ -153,7 +153,7 @@ impl OverlayFuse {
             let _mutation = self.mutation(&controls).await?;
             let node = self.shared.state.lock().unwrap().nodes[&parent.id].clone();
             let (layer, backing) = node.selected();
-            if self.shared.layers[layer].getattr(backing, None, &controls)?.metadata.kind != VfsEntryKind::Directory {
+            if self.shared.layers[layer].getattr(backing, None, &crate::vfs::fuse::FuseGetattrOptions { operation: controls.clone(), expected: None })?.metadata.kind != VfsEntryKind::Directory {
                 return Err("ENOTDIR: anonymous file parent must be a directory".into());
             }
             self.check_access(parent.id, &node, 3, &FuseAccessOptions { operation: controls.clone(), ..Default::default() })?;

@@ -1274,7 +1274,7 @@ mod tests {
             b"/d/target",
             b"data",
             &OpenFuseOutputOptions {
-                mode: 0o644,
+                mode: Some(0o644),
                 ..Default::default()
             },
         ))
@@ -1580,7 +1580,7 @@ mod tests {
             b"/dir/log",
             b"first",
             &OpenFuseOutputOptions {
-                mode: 0o750,
+                mode: Some(0o750),
                 ..Default::default()
             },
         ))

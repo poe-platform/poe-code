@@ -5820,7 +5820,7 @@ fn cmd_yq(
                     .and_then(|()| {
                         let options = crate::vfs::fuse_runtime::OpenFuseOutputOptions {
                             resolution: budget.fuse_path_options(&target_path)?,
-                            mode: 0o644,
+                            mode: Some(0o644),
                             ..Default::default()
                         };
                         budget.add_output_bytes(doc_str.len())?;

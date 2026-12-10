@@ -213,6 +213,15 @@ const count = {
   },
 };
 
+const byteLimit = {
+  put(w, value) {
+    const bounded = value !== undefined && value !== Infinity;
+    w.bool(bounded);
+    if (bounded) count.put(w, value);
+  },
+  get(r) { return r.bool() ? count.get(r) : undefined; },
+};
+
 const unsignedStat = record([
   ["uid", optional(u32)], ["gid", optional(u32)], ["nlink", optional(u64)],
   ["allocatedBytes", optional(u64)], ["ioBlockSize", optional(u64)], ["preferredIoBlockSize", optional(u64)],
@@ -274,7 +283,7 @@ const receipt = optional(record([["entry", stat], ["parent", stat]]));
 const dirent = record([["name", bytes], ["type", kind], ["nextOffset", u64]]);
 const backup = optional(record([["parent", inode], ["name", bytes], ["expected", requiredEntry], ...guardFields, ["rename", bool, false]]));
 const publicationFields = record([
-  ["expected", requiredEntry], ["maxBytes", optional(count)], ["mode", optional(u32)],
+  ["expected", requiredEntry], ["maxBytes", byteLimit], ["mode", optional(u32)],
   ["atimeNs", optional(i128)], ["mtimeNs", optional(i128)], ["ownCleanup", bool, false],
   ["preserveIdentity", bool, false],
   ["backup", backup],
@@ -293,7 +302,7 @@ const publication = {
 const published = extendedEntry([["cleanup", optional(cleanup)]]);
 const batchFiles = array(record([
   ["parent", inode], ["name", bytes], ["source", u32], ["expected", requiredEntry],
-  ["maxBytes", optional(count)], ["mode", optional(u32)], ["atimeNs", optional(i128)], ["mtimeNs", optional(i128)],
+  ["maxBytes", byteLimit], ["mode", optional(u32)], ["atimeNs", optional(i128)], ["mtimeNs", optional(i128)],
 ]));
 const batchResult = array(entry);
 function publicationStatus(batch) {

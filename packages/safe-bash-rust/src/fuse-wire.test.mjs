@@ -79,6 +79,25 @@ test("guarded publication preserves byte names, absence, exact limits and timest
   assert.deepEqual(decodeResult("publishStep", encodeResult("publishStep", error, refs), refs), error);
 });
 
+test("publication byte limits encode Infinity as unbounded without admitting invalid lookup counts", () => {
+  const name = Uint8Array.of(255);
+  for (const operation of ["publish", "publishSymlink", "publishBatch", "publishBegin", "publishBatchBegin"]) {
+    const batch = operation.startsWith("publishBatch");
+    const args = maxBytes => batch
+      ? [[{ parent: handle, name, source: 1, expected: null, maxBytes }], {}]
+      : operation === "publishBegin" ? [handle, name, { expected: null, maxBytes }]
+      : [handle, name, operation === "publishSymlink" ? name : 1, { expected: null, maxBytes }];
+    for (const maxBytes of [undefined, Infinity, 0, Number.MAX_SAFE_INTEGER]) {
+      const decoded = decodeRequest(encodeRequest(operation, args(maxBytes), refs), refs).args;
+      assert.equal((batch ? decoded[0][0] : decoded.at(-1)).maxBytes, maxBytes === Infinity ? undefined : maxBytes);
+    }
+    for (const invalid of [-Infinity, -1, NaN, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+      assert.throws(() => encodeRequest(operation, args(invalid), refs));
+    }
+  }
+  assert.throws(() => encodeRequest("forget", [handle, Infinity], refs));
+});
+
 test("source admission does not acquire an iterator and close retires it exactly once", async () => {
   let opened = 0, closed = 0, pulls = 0;
   const source = { [Symbol.asyncIterator]() {

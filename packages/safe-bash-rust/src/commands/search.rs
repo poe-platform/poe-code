@@ -6160,7 +6160,10 @@ impl RgFiles {
                     return Some(Ok(SearchInput::Stdin));
                 }
                 let path = absolute_operand(cwd, &label);
-                let report = |e, op| {
+                let report = |e: String, op| {
+                    if explicit && e.starts_with("EACCES:") {
+                        return Some(Err(format!("rg: EACCES: permission denied, {op} '{path}'\n")));
+                    }
                     let message = format!(
                         "rg: {}\n",
                         super::coreutils::stream_file_error(e, op, &path)

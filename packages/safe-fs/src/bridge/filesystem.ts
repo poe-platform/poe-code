@@ -394,9 +394,12 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       let failed = false;
       try {
         if (input.attr.type !== 'file') throw new FsError(input.attr.type === 'directory' ? 'EISDIR' : 'EINVAL');
-        output = await openFuseFile(fs, resolved[1]!, { ...signal, flag: mode === 1 ? 'wx' : 'a', writeOperation: 'write', mode: (input.attr.mode ?? 0o666) & 0o7777 });
-        const same = await compareFuseInodes(fs, input.ino, fs, output.ino, signal);
-        if (same !== false) throw new FsError(same ? 'EINVAL' : 'ENOTSUP');
+        output = await openFuseFile(fs, resolved[1]!, { ...signal, flag: mode === 1 ? 'wx' : 'a', writeOperation: 'write',
+          ...(input.attr.permissions === false || input.attr.mode === undefined ? {} : { mode: input.attr.mode & 0o7777 }) });
+        if (output.creation !== 'created') {
+          const same = await compareFuseInodes(fs, input.ino, fs, output.ino, signal);
+          if (same !== false) throw new FsError(same ? 'EINVAL' : 'ENOTSUP');
+        }
         await fs.setattr(output.ino, { size: 0n }, output.fh, signal);
         let offset = 0n;
         for (;;) {

@@ -114,7 +114,9 @@ function directoryPage(result: NativeRealResult, maximum: number): FuseDirectory
  * entry with an independent cursor. Its ordinal cookies replay earlier positions
  * by scanning the retained stream. Directory visibility follows native POSIX
  * behavior under mutation; pages do not promise snapshots or sorted cookies.
- * No operation reopens the inode's original namespace pathname. */
+ * No operation reopens the inode's original namespace pathname. Native stat
+ * metadata can collide across content changes, including foreign writes, so
+ * matching revisions cannot certify an exact guarded getattr observation. */
 export async function openRealFuseFileSystem(rootPath: string, options: FsOptions = {}): Promise<FuseFileSystem> {
   const signal = options.signal;
   signal?.throwIfAborted();
@@ -475,7 +477,12 @@ export async function openRealFuseFileSystem(rootPath: string, options: FsOption
       const node = held?.node ?? inode(ino);
       return run(node, controls, async () => {
         const attr = snapshot(success(await binding.realGetattr(held?.fd ?? node.fd)).stat);
-        if (controls.expected !== undefined && controls.expected !== attr.revision) throw new FsError("EAGAIN");
+        if (controls.expected !== undefined) {
+          if (controls.expected !== attr.revision) throw new FsError("EAGAIN");
+          // Equal stat tuples cannot prove unchanged content, even after our own
+          // successful writes. The native ABI supplies no exact change counter.
+          throw new FsError("ENOTSUP", { message: "native filesystem cannot compare exact revisions" });
+        }
         return attr;
       }, undefined, held);
     },

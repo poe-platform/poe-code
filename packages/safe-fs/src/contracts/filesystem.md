@@ -172,7 +172,12 @@ enforcing their own policy. Quotas include retained unlinked bytes and pinned
 object generations until retirement.
 
 Host storage uses native descriptors and refuses conditional publication and
-atomic ancestry comparison it cannot enforce. Ordinary S3 and WebDAV retain
+atomic ancestry comparison it cannot enforce. Native stat tuples can remain
+unchanged across content writes, so guarded `getattr` rejects detected stale
+receipts with `EAGAIN` and otherwise rejects `ENOTSUP`; even a fresh matching
+receipt cannot certify an exact observation. This includes foreign writes and
+every native mutation path. Ordinary metadata observation remains available.
+Ordinary S3 and WebDAV retain
 remote transport limitations; non-atomic S3 rename is opt-in and reports partial
 progress. Immutable object stores must provide real version leases and atomic
 publication. None can gain stronger guarantees through a metadata flag, callback

@@ -104,6 +104,8 @@ Trusted adapters can register live ownership with `registerFuseIdentity(core, re
 
 Optional operations may reject with `ENOTSUP`. Admission fields on `FuseStat` and per-handle `fileInfo` describe the selected resource; a method alone does not promise every requested behavior. Readonly, quota, mount, and invocation policies remain enforced by their native views.
 
+Native host storage cannot certify unchanged content from stat timestamps. `getattr(ino, fh, { expected })` rejects a detected stale receipt with `EAGAIN` and an otherwise matching receipt with `ENOTSUP`, including fresh receipts, aliases, and retained unlinked handles. Ordinary `getattr` remains available. A matching native revision token is not proof that content stayed unchanged, including writes made outside the adapter.
+
 Reads use bounded windows and distinguish seekable files from sequential inputs. `readFuseFileStream` defaults to a 64 KiB window and releases the handle and lookup on EOF, failure, cancellation, or early return. Returning the iterator interrupts pending reads. Chunks are borrowed until the iterator advances. Whole-file reads of open-ended inputs require a finite `maxBytes`.
 
 `createDeviceFuseFileSystem(fs)` overlays `/dev/null`, `/dev/zero`, `/dev/random`, and `/dev/urandom`. Without a backing core it represents the device directory itself. Generated reads use bounded chunks and cooperative cancellation. Null and zero accept discarded writes; random devices reject writes. Device I/O does not publish ordinary backing files.

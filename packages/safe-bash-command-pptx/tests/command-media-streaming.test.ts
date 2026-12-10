@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs";
 import { createPptxCommandEngine } from "../src/command-engine.js";
 import { mediaFixture } from "../../safe-bash-presentation-engine/tests/fixtures/media.js";
 const encode = (value: string) => new TextEncoder().encode(value);
@@ -14,7 +14,7 @@ for (const operation of ["list", "get"])
     ])
       it(`streams media ${operation}, json=${json}, ${JSON.stringify(mode)}`, async () => {
         const bytes = mediaFixture(mode),
-          fs = createMemoryFileSystem(),
+          fs = createMemoryFuseFileSystem(),
           signal = new AbortController().signal,
           engine = createPptxCommandEngine();
         const args = ["media", operation, "/deck.pptx", ...(json ? ["--json"] : [])].map(encode),
@@ -29,7 +29,7 @@ for (const operation of ["list", "get"])
             throw new Error("buffered input forbidden");
           },
           streaming: {
-            workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
+            workingStorage: { fs, directory: "/", cacheBytes: 16384 },
             openInput: async () => ({
               size: bytes.length,
               async read(p, n) {
@@ -60,7 +60,7 @@ for (const operation of ["list", "get"])
         expect(Buffer.concat([...diagnostics, result.stderr])).toEqual(
           Buffer.from(expected.stderr)
         );
-        expect(await fs.readdir("/")).toEqual([]);
+        expect(await readFuseDirectory(fs, "/")).toEqual([]);
       });
 
 for (const mode of ["success", "limit", "sink", "cancel", "storage", "read", "close"] as const)
@@ -71,7 +71,7 @@ for (const mode of ["success", "limit", "sink", "cancel", "storage", "read", "cl
         "Long 😀 &quot; media text".repeat(4000) +
         "</m:data></m:media></p:ext></p:extLst></p:nvPr></p:nvPicPr></p:pic>"
     });
-    const fs = createMemoryFileSystem(), native = fs.fuse!, controller = new AbortController();
+    const fs = createMemoryFuseFileSystem(), native = fs, controller = new AbortController();
     let written = 0, outstanding = 0, peak = 0, handles = 0;
     const core = { ...native,
       async createAnonymous(...args: Parameters<NonNullable<typeof native.createAnonymous>>) {
@@ -159,19 +159,19 @@ for (const mode of ["success", "limit", "sink", "cancel", "storage", "read", "cl
       }
     }
     expect(handles).toBe(0);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   });
 
 for (const input of ["/deck.pptx", "-"])
   it(`routes media input ${input} through the default adapter and cleans caller scratch`, async () => {
     const { createPptxCommand } = await import("../src/index.js");
     const { createCommandArguments } = await import("safe-bash-contracts");
-    const owner = createMemoryFileSystem(),
+    const owner = createMemoryFuseFileSystem(),
       bytes = mediaFixture();
-    await owner.writeFile("/deck.pptx", bytes);
-    await owner.mkdir("/scratch");
+    await writeFuseFile(owner, "/deck.pptx", bytes);
+    await mkdirFusePath(owner, "/scratch");
     let retained = 0;
-    const native = owner.fuse!;
+    const native = owner;
     const fs = { ...native, async open(...args: Parameters<typeof native.open>) {
       retained++;
       return native.open(...args);
@@ -209,7 +209,7 @@ for (const input of ["/deck.pptx", "-"])
         playbackVerified: false
       }
     });
-    expect(await owner.readdir("/scratch")).toEqual([]);
+    expect(await readFuseDirectory(owner, "/scratch")).toEqual([]);
   });
 
 for (const shape of ["Clip 2", "missing", "duplicate"])
@@ -226,7 +226,7 @@ for (const shape of ["Clip 2", "missing", "duplicate"])
             ).join("")
           : "";
       const bytes = mediaFixture({ shapeExtra }),
-        fs = createMemoryFileSystem(),
+        fs = createMemoryFuseFileSystem(),
         signal = new AbortController().signal,
         engine = createPptxCommandEngine();
       const args = [
@@ -249,7 +249,7 @@ for (const shape of ["Clip 2", "missing", "duplicate"])
           throw Error("buffering forbidden");
         },
         streaming: {
-          workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
+          workingStorage: { fs, directory: "/", cacheBytes: 16384 },
           openInput: async () => ({
             size: bytes.length,
             async read(p, n) {
@@ -278,7 +278,7 @@ for (const shape of ["Clip 2", "missing", "duplicate"])
         expect(
           JSON.parse(Buffer.concat(chunks).toString()).errors[0].context.candidates
         ).toHaveLength(120);
-      expect(await fs.readdir("/")).toEqual([]);
+      expect(await readFuseDirectory(fs, "/")).toEqual([]);
     });
 
 for (const kind of ["slide", "part", "object"] as const)
@@ -294,7 +294,7 @@ for (const kind of ["slide", "part", "object"] as const)
     ).find((record) => record.part === "/slide.xml")!;
     const args = ["media", "list", "/deck.pptx", "--select", record.token, "--json"].map(encode),
       signal = new AbortController().signal,
-      fs = createMemoryFileSystem(),
+      fs = createMemoryFuseFileSystem(),
       engine = createPptxCommandEngine(),
       chunks: Uint8Array[] = [];
     const expected = await engine.execute({ args, signal, readInput: async () => bytes });
@@ -305,7 +305,7 @@ for (const kind of ["slide", "part", "object"] as const)
         throw Error("buffering forbidden");
       },
       streaming: {
-        workingStorage: { fs: fs.fuse!, directory: "/", cacheBytes: 16384 },
+        workingStorage: { fs, directory: "/", cacheBytes: 16384 },
         openInput: async () => ({
           size: bytes.length,
           async read(p, n) {
@@ -330,5 +330,5 @@ for (const kind of ["slide", "part", "object"] as const)
     expect(result.exitCode).toBe(expected.exitCode);
     expect(Buffer.concat([...chunks, result.stdout])).toEqual(Buffer.from(expected.stdout));
     expect(result.stderr).toEqual(expected.stderr);
-    expect(await fs.readdir("/")).toEqual([]);
+    expect(await readFuseDirectory(fs, "/")).toEqual([]);
   });

@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs";
 import { describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { compileJsonSchema } from "toolcraft-schema";
@@ -102,8 +103,8 @@ describe("public semantic validation command", () => {
 });
 
 it.each([false, true])('uses retained input and output sinks for shipped validation (invalid=%s)', async (invalid) => {
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs');
-  const fs = createMemoryFileSystem(), request = invocation(['validate', '/deck.pptx', '--json'], invalid);
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs');
+  const fs = createMemoryFuseFileSystem(), request = invocation(['validate', '/deck.pptx', '--json'], invalid);
   const bytes = await request.readInput('/deck.pptx'); request.readInput.mockClear();
   request.readInput.mockImplementation(async () => { throw new Error('buffered engine input forbidden'); });
   const chunks: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -112,7 +113,7 @@ it.each([false, true])('uses retained input and output sinks for shipped validat
     async *stream() { throw new Error('retained range source expected'); yield new Uint8Array(); }
   }));
   const output = await createPptxCommandEngine(options).execute({ ...request, streaming: {
-    workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput,
+    workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput,
     stdout: { async write(chunk) { await Promise.resolve(); chunks.push(chunk.slice()); } },
     stderr: { async write(chunk) { stderr.push(chunk.slice()); } }
   } });
@@ -120,20 +121,20 @@ it.each([false, true])('uses retained input and output sinks for shipped validat
   expect(request.readInput).not.toHaveBeenCalled(); expect(openInput).toHaveBeenCalledWith('/deck.pptx', 65536);
   expect(output.stdout.length + output.stderr.length).toBe(0); expect(stderr).toEqual([]);
   expect(JSON.parse(chunks.map(chunk => new TextDecoder().decode(chunk)).join(''))).toMatchObject({ operation: 'validate', ok: !invalid });
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 it.each(['/deck.pptx', '-'])('runs the default adapter through caller-backed storage for %s', async (path) => {
-  const { createMemoryFileSystem } = await import('@poe-code/safe-fs');
+  const { createMemoryFuseFileSystem } = await import('@poe-code/safe-fs');
   const { createCommandArguments } = await import('safe-bash-contracts');
   const { createPptxCommand } = await import('../src/index.js');
-  const fs = createMemoryFileSystem();
-  await fs.mkdir('/scratch');
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/scratch');
   const bytes = storedArchive(Object.entries({ ...files, 'opaque.bin': 'x'.repeat(1100000),
     '[Content_Types].xml': files['[Content_Types].xml'].replace('</Types>', '<Default Extension="bin" ContentType="application/octet-stream"/></Types>')
   }).map(([name, text]) => ({ name, bytes: encode(text) })));
-  await fs.writeFile('/deck.pptx', bytes);
-  const native = fs.fuse!, open = native.open.bind(native), createAnonymous = native.createAnonymous!.bind(native), read = native.read.bind(native), write = native.write!.bind(native), release = native.release.bind(native);
+  await writeFuseFile(fs, '/deck.pptx', bytes);
+  const native = fs, open = native.open.bind(native), createAnonymous = native.createAnonymous!.bind(native), read = native.read.bind(native), write = native.write!.bind(native), release = native.release.bind(native);
   const scratch = await native.lookup(native.root, encode('scratch'));
   let written = 0, outstanding = 0, peak = 0, handles = 0;
   native.open = async (...args) => { const handle = await open(...args); handles++; return handle; };
@@ -148,12 +149,12 @@ it.each(['/deck.pptx', '-'])('runs the default adapter through caller-backed sto
   };
   native.release = async (...args) => { handles--; await release(...args); };
   const args = createCommandArguments(['validate', path, '--json']), stdout: Uint8Array[] = [];
-  const result = await createPptxCommand().execute({ command: 'pptx', args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs: fs.fuse!,
+  const result = await createPptxCommand().execute({ command: 'pptx', args: args.args, argumentValues: args, cwd: '/', env: { TMPDIR: '/scratch' }, fs,
     signal: new AbortController().signal,
     stdin: (async function* () { const chunk = new Uint8Array(4096); for (let offset = 0; offset < bytes.length; offset += chunk.length) { const length = Math.min(chunk.length, bytes.length - offset); chunk.set(bytes.subarray(offset, offset + length)); yield chunk.subarray(0, length); chunk.fill(255); } })(),
     stdout: { async write(chunk) { await Promise.resolve(); stdout.push(chunk.slice()); } }, stderr: { async write() { throw new Error('unexpected stderr'); } }
   });
   expect(result.exitCode, stdout.map(chunk => new TextDecoder().decode(chunk)).join('')).toBe(0); expect(JSON.parse(stdout.map(chunk => new TextDecoder().decode(chunk)).join(''))).toMatchObject({ ok: true });
-  expect(written).toBeGreaterThan(1024 * 1024); expect(peak).toBeLessThanOrEqual(16384); expect(handles).toBe(0); expect(await fs.readdir('/scratch')).toEqual([]);
+  expect(written).toBeGreaterThan(1024 * 1024); expect(peak).toBeLessThanOrEqual(16384); expect(handles).toBe(0); expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);
   await native.forget(scratch.ino, 1);
 });

@@ -1,6 +1,6 @@
-import { FsError } from '@poe-code/safe-fs';
+import { FsError, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from '@poe-code/safe-fs';
 import { expect, it } from 'vitest';
-import { createMemoryFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { createPptxCommandEngine, type PptxStreamPublicationRequest, type PptxPublicationRequest } from '../src/command-engine.js';
 import { fixture, xml, tree } from '../../safe-bash-presentation-engine/tests/fixtures/validation.js';
 import { storedArchive } from '../../safe-bash-presentation-engine/tests/fixtures/archive.js';
@@ -8,7 +8,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 async function collect(source: AsyncIterable<Uint8Array>) { const chunks: Uint8Array[] = []; for await (const bytes of source) chunks.push(new Uint8Array(bytes)); return Buffer.concat(chunks); }
 for (const mode of ['success', 'atomic', 'partial', 'preflight', 'unsupported', 'limit', 'count'] as const) for (const json of [false, true]) it(`streams extraction publication and response: ${mode} json=${json}`, async () => {
   const bytes = storedArchive(Object.entries(fixture({ 'slide.xml': xml('sld', tree('2')) }).toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
-  const fs = createMemoryFileSystem(), engine = createPptxCommandEngine(), signal = new AbortController().signal;
+  const fs = createMemoryFuseFileSystem(), engine = createPptxCommandEngine(), signal = new AbortController().signal;
   const args = ['extract', '/deck.pptx', '--output-dir', '/out', ...(mode === 'atomic' || mode === 'unsupported' ? [] : ['--allow-partial-output']), ...(json ? ['--json'] : []), ...(mode === 'limit' ? ['--limit', 'maxOutputBytes=20'] : mode === 'count' ? ['--limit', 'maxOutputs=1'] : [])].map(encode);
   let baselineWrites = 0, baselinePreflights = 0, writes = 0, preflights = 0;
   const expectedFiles: { path: string; bytes: Uint8Array }[] = [], actualFiles: { path: string; bytes: Uint8Array }[] = [];
@@ -18,26 +18,26 @@ for (const mode of ['success', 'atomic', 'partial', 'preflight', 'unsupported', 
   });
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const actual = await engine.execute({ args, signal, readInput: async () => { throw new Error('buffered input forbidden'); },
-    streaming: { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }),
+    streaming: { workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }),
       stdout: { async write(bytes) { await Promise.resolve(); expect(bytes.length).toBeLessThanOrEqual(16384); stdout.push(new Uint8Array(bytes)); } }, stderr: { async write(bytes) { stderr.push(new Uint8Array(bytes)); } } },
     publishOutput: async (item: PptxPublicationRequest | PptxStreamPublicationRequest) => { if (item.dryRun) { preflights++; if (mode === 'preflight') throw new Error('failed preflight'); return; } expect(preflights).toBe(baselinePreflights); if (mode === 'partial' && writes++ === 1) throw new Error('failed write'); expect(item.bytes).not.toBeInstanceOf(Uint8Array); actualFiles.push({ path: item.outputPath, bytes: new Uint8Array(await collect(item.bytes as AsyncIterable<Uint8Array>)) }); },
     ...(mode === 'atomic' ? { preflightOutputStream: async (item: PptxStreamPublicationRequest) => { expect(item.dryRun).toBe(true); preflights++; }, publishOutputStreams: async (items: AsyncIterable<PptxStreamPublicationRequest>) => { for await (const item of items) actualFiles.push({ path: item.outputPath, bytes: new Uint8Array(await collect(item.bytes)) }); } } : {})
   });
   expect(actual.exitCode).toBe(expected.exitCode); expect(Buffer.concat([...stdout, actual.stdout])).toEqual(Buffer.from(expected.stdout)); expect(Buffer.concat([...stderr, actual.stderr])).toEqual(Buffer.from(expected.stderr));
-  expect(actualFiles).toEqual(expectedFiles); expect(await fs.readdir('/')).toEqual([]);
+  expect(actualFiles).toEqual(expectedFiles); expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });
 
 for (const mode of ['new', 'nested', 'exists', 'force', 'protected', 'partial', 'unsupported', 'unsupported-second', 'limit'] as const) it(`default adapter extracts through retained sources: ${mode}`, async () => {
   const { createPptxCommand } = await import('../src/index.js');
   const { createCommandArguments, toByteSource } = await import('safe-bash-contracts');
   const parts = Object.entries(fixture({ 'slide.xml': xml('sld', tree('2')) }).toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) }));
-  const bytes = storedArchive(parts), owner = createMemoryFileSystem(), directory = mode === 'nested' ? '/new/nested' : '/out';
-  await owner.mkdir('/out');
+  const bytes = storedArchive(parts), owner = createMemoryFuseFileSystem(), directory = mode === 'nested' ? '/new/nested' : '/out';
+  await mkdirFusePath(owner, '/out');
   const input = mode === 'protected' ? '/out/part-000001.xml' : '/input.pptx';
-  await owner.writeFile(input, bytes);
-  if (mode === 'exists' || mode === 'force') await owner.writeFile('/out/part-000002.xml', encode('keep'));
+  await writeFuseFile(owner, input, bytes);
+  if (mode === 'exists' || mode === 'force') await writeFuseFile(owner, '/out/part-000002.xml', encode('keep'));
   let publications = 0, outstanding = 0, peak = 0;
-  const native = owner.fuse!;
+  const native = owner;
   const fs = { ...native,
     async lookup(...args: Parameters<typeof native.lookup>) {
       if (mode === 'unsupported-second' && new TextDecoder().decode(args[1]) === 'part-000002.xml') throw new FsError('ENOTSUP');
@@ -63,24 +63,24 @@ for (const mode of ['new', 'nested', 'exists', 'force', 'protected', 'partial', 
   const result = await createPptxCommand().execute({ command: 'pptx', args: args.args, argumentValues: args, fs, cwd: '/', env: {}, signal: new AbortController().signal, stdin: toByteSource(''), stdout: { async write(chunk) { expect(chunk.length).toBeLessThanOrEqual(16384); chunks.push(new Uint8Array(chunk)); } }, stderr: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } } });
   const envelope = JSON.parse(Buffer.concat(chunks).toString());
   expect(result.exitCode).toBe(['new', 'nested', 'force'].includes(mode) ? 0 : mode === 'limit' ? 4 : 3);
-  expect(outstanding).toBe(0); expect(peak).toBeLessThanOrEqual(16384); expect(await owner.readFile(input)).toEqual(bytes);
+  expect(outstanding).toBe(0); expect(peak).toBeLessThanOrEqual(16384); expect(await readFuseFile(owner, input)).toEqual(bytes);
   if (result.exitCode === 0 || mode === 'partial') {
     expect(envelope.data.outputs).toHaveLength(mode === 'partial' ? 1 : parts.length);
-    for (const item of envelope.data.outputs) expect(await owner.readFile(item.path)).toEqual(parts.find(part => '/' + part.name === item.part)!.bytes);
-    expect((await owner.readdir(directory)).length).toBe(mode === 'partial' ? 1 : parts.length);
+    for (const item of envelope.data.outputs) expect(await readFuseFile(owner, item.path)).toEqual(parts.find(part => '/' + part.name === item.part)!.bytes);
+    expect((await readFuseDirectory(owner, directory)).length).toBe(mode === 'partial' ? 1 : parts.length);
   } else {
     expect(publications).toBe(0);
-    expect((await owner.readdir('/out')).length).toBe(mode === 'exists' || mode === 'protected' ? 1 : 0);
+    expect((await readFuseDirectory(owner, '/out')).length).toBe(mode === 'exists' || mode === 'protected' ? 1 : 0);
   }
-  expect((await owner.readdir('/')).every(entry => !entry.name.startsWith('.'))).toBe(true);
+  expect((await readFuseDirectory(owner, '/')).every(entry => entry.name[0] !== 46)).toBe(true);
 });
 
 for (const mode of ['cancel', 'sink', 'transaction-failure', 'manifest-limit'] as const) it(`preserves extraction failure reporting: ${mode}`, async () => {
   const bytes = storedArchive(Object.entries(fixture({ 'slide.xml': xml('sld', tree('2')) }).toJSON()).map(([path, text]) => ({ name: path.slice(6), bytes: encode(text!) })));
-  const fs = createMemoryFileSystem(), engine = createPptxCommandEngine(), controller = new AbortController(), stdout: Uint8Array[] = []; let published = 0;
+  const fs = createMemoryFuseFileSystem(), engine = createPptxCommandEngine(), controller = new AbortController(), stdout: Uint8Array[] = []; let published = 0;
   const args = ['extract', '/deck.pptx', '--output-dir', mode === 'manifest-limit' ? '/' + 'x'.repeat(10000) : '/out', '--json', '--allow-partial-output', ...(mode === 'manifest-limit' ? ['--limit', 'maxOutputBytes=5000'] : [])].map(encode);
   const execution = engine.execute({ args, signal: controller.signal, readInput: async () => { throw new Error('buffered read forbidden'); },
-    streaming: { workingStorage: { fs: fs.fuse!, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }), stdout: { async write(bytes) { if (mode === 'sink') throw new Error('sink failed'); stdout.push(new Uint8Array(bytes)); } }, stderr: { async write() { throw new Error('unexpected stderr'); } } },
+    streaming: { workingStorage: { fs, directory: '/', cacheBytes: 16384 }, openInput: async () => ({ size: bytes.length, async read(p, n) { return bytes.subarray(p, p + n); }, async *stream() { yield bytes; } }), stdout: { async write(bytes) { if (mode === 'sink') throw new Error('sink failed'); stdout.push(new Uint8Array(bytes)); } }, stderr: { async write() { throw new Error('unexpected stderr'); } } },
     publishOutput: async (item: PptxPublicationRequest | PptxStreamPublicationRequest) => { if (item.dryRun) return; if (mode === 'cancel' && published === 1) { controller.abort(); throw new Error('cancelled write'); } await collect(item.bytes as AsyncIterable<Uint8Array>); published++; },
     ...(mode === 'transaction-failure' ? { publishOutputStreams: async () => { throw new Error('transaction rejected'); } } : {})
   });
@@ -93,5 +93,5 @@ for (const mode of ['cancel', 'sink', 'transaction-failure', 'manifest-limit'] a
     if (mode === 'cancel') { expect(envelope.data.outputs).toHaveLength(1); expect(envelope.errors[0].code).toBe('cancelled'); }
     else expect(envelope.data).toBeNull();
   }
-  expect(await fs.readdir('/')).toEqual([]);
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

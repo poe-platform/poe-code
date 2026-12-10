@@ -1,16 +1,15 @@
-
-import type { FileSystem, FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { fileURLToPath } from "node:url";
-import { Shell, agentCommands, createMemoryFileSystem, type ByteSource, type CommandContext } from "../../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, type ByteSource, type CommandContext } from "../../../src/index.js";
 import { createTarCommand, type ArchiveCommandsOptions } from "../../../src/commands/archive/index.js";
 
 export const directory = fileURLToPath(new URL("./", import.meta.url));
 export const binary = Uint8Array.from({ length: 2051 }, (_, index) => index % 256);
 
-export async function fixture(options: Omit<ArchiveCommandsOptions, "replace"> = {}, fs: FileSystem = createMemoryFileSystem()) {
-  await fs.mkdir("/work", { recursive: true });
-  await fs.mkdir("/out", { recursive: true });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 16 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(agentCommands({ archive: options }));
+export async function fixture(options: Omit<ArchiveCommandsOptions, "replace"> = {}, fs: FuseFileSystem = createMemoryFuseFileSystem()) {
+  await mkdirFusePath(fs, "/work", { recursive: true });
+  await mkdirFusePath(fs, "/out", { recursive: true });
+  const shell = new Shell({ fs: fs, cwd: "/work", limits: { maxOutputBytes: 16 * 1024 * 1024, pipeHighWaterMark: 1024 } }).use(agentCommands({ archive: options }));
   return { fs, shell };
 }
 
@@ -20,11 +19,11 @@ export function source(bytes: Uint8Array, chunkSize = bytes.length || 1): ByteSo
   } };
 }
 
-export async function direct(args: readonly string[], fs: FileSystem, overrides: Partial<CommandContext> = {}, options: ArchiveCommandsOptions = {}) {
+export async function direct(args: readonly string[], fs: FuseFileSystem, overrides: Partial<CommandContext> = {}, options: ArchiveCommandsOptions = {}) {
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "tar", args, fs: fs.fuse!, cwd: "/work", env: {}, signal: new AbortController().signal,
+    command: "tar", args, fs: fs, cwd: "/work", env: {}, signal: new AbortController().signal,
     stdin: source(new Uint8Array()), stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, ...overrides,
   };
   const result = await createTarCommand(options).execute(context);
@@ -69,11 +68,6 @@ export function gate() {
   return { promise, resolve };
 }
 
-export function wrapped(fs: FileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FileSystem {
-  const core = { ...fs.fuse!, ...overrides };
-  return new Proxy(fs, { get(target, property) {
-    if (property === "fuse") return core;
-    const value: unknown = Reflect.get(target, property);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
+export function wrapped(fs: FuseFileSystem, overrides: { [Key in keyof FuseFileSystem]?: FuseFileSystem[Key] | undefined }): FuseFileSystem {
+  return { ...fs, ...overrides };
 }

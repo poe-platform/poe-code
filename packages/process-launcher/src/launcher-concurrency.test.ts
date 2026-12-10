@@ -131,20 +131,28 @@ describe("managed process lifecycle ownership", () => {
     });
     it("reserves the name before either simultaneous caller can inspect its state", async () => {
         const fixture = createFixture();
-        const first = fixture.start();
+        const first = fixture.start().then((record) => ({ record, error: null }), (error: unknown) => ({ record: null, error }));
         const second = fixture.start().then((record) => ({ record, error: null }), (error: unknown) => ({ record: null, error }));
         try {
             await fixture.entered.promise;
-            const outcome = await second;
+            const outcome = await Promise.race([first, second]);
             expect(outcome.error).toBeInstanceOf(Error);
             expect((outcome.error as Error).message).toContain("operation in progress");
+            expect(fixture.spawnDaemon).toHaveBeenCalledTimes(1);
+            fixture.release.resolve();
+            const outcomes = await Promise.all([first, second]);
+            expect(outcomes.filter(({ error }) => error === null)).toEqual([
+                { record: expect.objectContaining({ daemonPid: 101, state: expect.objectContaining({ pid: 1101, status: "running" }) }), error: null }
+            ]);
+            expect(outcomes.filter(({ error }) => error !== null)).toEqual([outcome]);
             expect(fixture.spawnDaemon).toHaveBeenCalledTimes(1);
         }
         finally {
             fixture.release.resolve();
-            await first.catch(() => undefined);
-            await second;
+            await Promise.all([first, second]);
+            await stopManagedProcess({ ...fixture.common, id: fixture.spec.id });
         }
+        expect(fixture.running.size).toBe(0);
     });
     it.each(["stop", "remove", "restart"] as const)("does not let %s overwrite an unfinished start", async (operation) => {
         const fixture = createFixture();

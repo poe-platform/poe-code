@@ -7,7 +7,7 @@ import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { diffPatchCommands } from "../../../../src/commands/diff-patch/index.js";
 import { repeatedMatchFixtures } from "./repeated-match-fixtures.js";
 
-interface Entry { readonly type: string; readonly mode: number; readonly nlink: number; readonly hex?: string }
+interface Entry { readonly type: string; readonly mode: number; readonly nlink: bigint; readonly hex?: string }
 interface NativeResult { readonly profile: string; readonly status: number; readonly stdout: string; readonly stderr: string; readonly after: Record<string, Entry> }
 const evidence = JSON.parse(readFileSync(new URL("../evidence/fullgate-51282a9-followup/before-expanded.json", import.meta.url), "utf8")) as {
   rows: { fixture: typeof repeatedMatchFixtures[number]; natives: NativeResult[] }[];
@@ -17,7 +17,7 @@ async function namespace(filesystem: ReturnType<typeof createMemoryFuseFileSyste
   const entries: Record<string, Entry> = {};
   async function walk(path: string): Promise<void> {
     const stat = await statFusePath(filesystem, path, {followFinal:false});
-    entries[path] = { type: stat.type, mode: stat.mode!, nlink: Number(stat.nlink!),
+    entries[path] = { type: stat.type, mode: stat.mode!, nlink: stat.nlink!,
       ...(stat.type === "file" ? { hex: Buffer.from(await readFuseFile(filesystem, path)).toString("hex") } : {}) };
     if (stat.type === "directory") for (const entry of await readFuseDirectory(filesystem, path)) await walk(`${path === "/" ? "" : path}/${Buffer.from(entry.name).toString()}`);
   }

@@ -697,7 +697,7 @@ fn anonymous_admission_and_failed_link_leave_namespace_and_eligibility_unchanged
 fn staged_symlink_times_survive_shared_status_storage() {
     let storage = MemoryVfs::new();
     let fs = storage.fuse();
-    let stage = run_fuse_future(fs.mkdir(fs.root(), b"stage", 0o700, &Default::default())).unwrap();
+    let stage = run_fuse_future(fs.mkdir(fs.root(), b"stage", Some(0o700), &Default::default())).unwrap();
     let staged = run_fuse_future(fs.publish_symlink(
         stage.entry.ino,
         b"link",

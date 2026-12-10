@@ -96,7 +96,7 @@ fn restoration_follows_its_inode_after_detachment_without_mutating_replacements(
         &storage.fuse(),
         b"/dir",
         &FuseMkdirPathOptions {
-            mode: 0o777,
+            mode: Some(0o777),
             ..Default::default()
         },
     ))

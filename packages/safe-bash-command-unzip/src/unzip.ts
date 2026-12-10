@@ -279,7 +279,8 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           let existing = await extraction.destination(path, archivePath, archiveStat);
           if (parsed.update && existing) {
             if (existing.attr.mtimeNs === undefined) fail("filesystem lacks modification time required for update");
-            const seconds = Number(existing.attr.mtimeNs / 1_000_000_000n);
+            const mtime = existing.attr.mtimeNs;
+            const seconds = Number(mtime / 1_000_000_000n) - (mtime % 1_000_000_000n < 0n ? 1 : 0);
             const modified = entry.extendedTimestamp ? seconds * 1000 : Math.ceil(seconds / 2) * 2000;
             if (modified >= entry.modified.getTime()) continue;
           }

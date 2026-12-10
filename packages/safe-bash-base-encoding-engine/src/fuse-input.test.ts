@@ -9,8 +9,10 @@ for (const maximum of [Infinity, 2]) test(`base64 reads a FUSE-only operand and 
   await writeFuseFile(backing, "/input", new TextEncoder().encode("hello"));
   let acquired = 0, released = 0;
   const core = backing;
+  const openSnapshot = core.openSnapshot;
+  assert.ok(openSnapshot);
   const fs = { ...core,
-    async open(...args: Parameters<typeof core.open>) { acquired++; return core.open(...args); },
+    async openSnapshot(...args: Parameters<typeof openSnapshot>) { acquired++; return openSnapshot(...args); },
     async release(...args: Parameters<typeof core.release>) { released++; return core.release(...args); },
   };
   let stdout = "", stderr = "";

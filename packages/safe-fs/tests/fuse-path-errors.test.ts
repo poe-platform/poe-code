@@ -66,3 +66,65 @@ for (const resolve of [resolveFusePath, resolveFusePublicationTarget])
             }
         } finally { await fs.destroy(); }
     });
+
+for (const resolve of [resolveFusePath, resolveFusePublicationTarget]) {
+    test(resolve.name + " preserves its failure precedence when traversal also cancels", async () => {
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/dir");
+        try {
+            for (const operation of ["getattr", "lookup"] as const) {
+                const controller = new AbortController();
+                const cancellation = new Error("caller cancelled");
+                const failure = new FsError("EACCES", { path: "/provider" });
+                let forgotten = 0;
+                const failing = { ...fs,
+                    async getattr(...args: Parameters<typeof fs.getattr>) {
+                        if (operation === "getattr") {
+                            controller.abort(cancellation);
+                            throw failure;
+                        }
+                        return fs.getattr(...args);
+                    },
+                    async lookup(...args: Parameters<typeof fs.lookup>) {
+                        if (args[0] !== fs.root) {
+                            controller.abort(cancellation);
+                            throw failure;
+                        }
+                        return fs.lookup(...args);
+                    },
+                    async forget(...args: Parameters<typeof fs.forget>) {
+                        forgotten += args[1];
+                        await fs.forget(...args);
+                        throw new Error("cleanup failure");
+                    },
+                };
+                const expected = resolve === resolveFusePublicationTarget ? failure : cancellation;
+                await assert.rejects(resolve(failing, "/dir/operand", { signal: controller.signal }), error => error === expected);
+                assert.equal(forgotten, operation === "lookup" ? 1 : 0);
+            }
+        } finally { await fs.destroy(); }
+    });
+
+    test(resolve.name + " cancels after a successful lookup and retires its reference", async () => {
+        const fs = createMemoryFuseFileSystem();
+        await mkdirFusePath(fs, "/dir");
+        const controller = new AbortController();
+        const cancellation = new Error("caller cancelled");
+        let forgotten = 0;
+        const cancelling = { ...fs,
+            async lookup(...args: Parameters<typeof fs.lookup>) {
+                const entry = await fs.lookup(...args);
+                controller.abort(cancellation);
+                return entry;
+            },
+            async forget(...args: Parameters<typeof fs.forget>) {
+                forgotten += args[1];
+                await fs.forget(...args);
+            },
+        };
+        try {
+            await assert.rejects(resolve(cancelling, "/dir", { signal: controller.signal }), error => error === cancellation);
+            assert.equal(forgotten, 1);
+        } finally { await fs.destroy(); }
+    });
+}

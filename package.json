@@ -1160,7 +1160,7 @@
     "semver": "^7.7.4",
     "shell-quote": "^1.11.0",
     "simple-git": "^3.36.0",
-    "smol-toml": "^1.6.0",
+    "smol-toml": "^1.7.1",
     "tiktoken": "^1.0.22",
     "tiny-stdio-mcp-server": "^0.1.0",
     "toolcraft": ">=0.0.51 <0.1.0",

@@ -1,10 +1,11 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utf8Codec, pythonCodecs } from 'safe-bash-command-csvkit';
 import reference from '../../../../docs/csvkit/in2csv-reference.json' with { type: 'json' };
 import userReference from '../../../../docs/csvkit/in2csv-user-edge-reference.json' with { type: 'json' };
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { csvkitCommands } from '../../src/commands/csvkit/index.js';
 import { FsError } from '../../src/contracts/index.js';
 
@@ -23,21 +24,21 @@ const observations = [
 ];
 for (const [index, item] of observations.entries()) {
   test(`in2csv user shell frozen observation ${index}: ${item.argv.join(' ')}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir('/work');
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, '/work');
     const originals = new Map<string, Uint8Array>();
     for (const [name, content] of Object.entries(item.files)) originals.set(name, new TextEncoder().encode(content));
     for (const [name, base64] of Object.entries(item.binaries)) originals.set(name, Uint8Array.from(Buffer.from(base64, 'base64')));
-    for (const [name, bytes] of originals) await fs.writeFile(`/work/${name}`, bytes);
-    const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(csvkitCommands(options));
+    for (const [name, bytes] of originals) await writeFuseFile(fs, `/work/${name}`, bytes);
+    const shell = new Shell({ fs: fs, cwd: '/work' }).use(csvkitCommands(options));
     try {
       const stdin = 'stdinBase64' in item && item.stdinBase64 ? Uint8Array.from(Buffer.from(item.stdinBase64, 'base64')) : item.stdin;
       const result = await shell.exec(['in2csv', ...item.argv.map(quote)].join(' '), { stdin });
       const effects: Record<string, string> = {};
-      for (const [name, bytes] of originals) assert.deepEqual(await fs.readFile(`/work/${name}`), bytes);
-      for (const entry of await fs.readdir('/work')) {
-        const bytes = await fs.readFile(`/work/${entry.name}`);
-        if (!originals.has(entry.name)) effects[entry.name] = Buffer.from(bytes).toString('base64');
+      for (const [name, bytes] of originals) assert.deepEqual(await readFuseFile(fs, `/work/${name}`), bytes);
+      for (const entry of await readFuseDirectory(fs, '/work')) {
+        const bytes = await readFuseFile(fs, `/work/${Buffer.from(entry.name).toString()}`);
+        if (!originals.has(Buffer.from(entry.name).toString())) effects[Buffer.from(entry.name).toString()] = Buffer.from(bytes).toString('base64');
       }
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode, effects },
         { stdout: item.stdout, stderr: item.stderr, status: item.status, effects: item.effects });
@@ -46,41 +47,41 @@ for (const [index, item] of observations.entries()) {
 }
 
 test('in2csv user workbook selector failure validates every sheet before truncating any side file', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/book.xlsx', workbook());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/book.xlsx', workbook());
   const previous = new TextEncoder().encode('previous contents');
-  await fs.writeFile('/book_0.csv', previous);
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await writeFuseFile(fs, '/book_0.csv', previous);
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv --write-sheets First,Missing /book.xlsx");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
       { stdout: 'n,text\n3,second\n', stderr: "KeyError: 'Worksheet Missing does not exist.'\n", status: 1 });
-    assert.deepEqual(await fs.readFile('/book_0.csv'), previous);
-    assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['book.xlsx', 'book_0.csv']);
+    assert.deepEqual(await readFuseFile(fs, '/book_0.csv'), previous);
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => Buffer.from(entry.name).toString()).sort(), ['book.xlsx', 'book_0.csv']);
   } finally { await shell.dispose(); }
 });
 
 test('in2csv user side-file directory collision preserves prior exports and existing directory', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/book.xlsx', workbook());
-  await fs.mkdir('/book_1.csv');
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/book.xlsx', workbook());
+  await mkdirFusePath(fs, '/book_1.csv');
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec('in2csv --write-sheets - /book.xlsx');
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
       { stdout: 'n,text\n3,second\n', stderr: "IsADirectoryError: [Errno 21] Is a directory: '/book_1.csv'\n", status: 1 });
-    assert.deepEqual(await fs.readFile('/book_0.csv'), new TextEncoder().encode('n,text\n2.5,é\n'));
-    assert.deepEqual(await fs.readdir('/book_1.csv'), []);
-    assert.deepEqual(await fs.readFile('/book.xlsx'), workbook());
+    assert.deepEqual(await readFuseFile(fs, '/book_0.csv'), new TextEncoder().encode('n,text\n2.5,é\n'));
+    assert.deepEqual(await readFuseDirectory(fs, '/book_1.csv'), []);
+    assert.deepEqual(await readFuseFile(fs, '/book.xlsx'), workbook());
   } finally { await shell.dispose(); }
 });
 
 test('in2csv user named workbook reopens after stdout and preserves files when reopening fails', async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile('/book.xlsx', workbook());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/book.xlsx', workbook());
   const previous = new TextEncoder().encode('existing export');
-  await fs.writeFile('/book_0.csv', previous);
-  const core = fs.fuse!;
+  await writeFuseFile(fs, '/book_0.csv', previous);
+  const core = fs;
   let opens = 0;
   const native = { ...core, async open(...args: Parameters<typeof core.open>) {
     if (args[1]?.access === 'read' && ++opens === 2) throw new FsError('EACCES', { syscall: 'open', path: '/book.xlsx' });
@@ -92,7 +93,7 @@ test('in2csv user named workbook reopens after stdout and preserves files when r
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
       { stdout: 'n,text\n3,second\n', stderr: "PermissionError: [Errno 13] Permission denied: '/book.xlsx'\n", status: 1 });
     assert.equal(opens, 2);
-    assert.deepEqual(await fs.readFile('/book_0.csv'), previous);
-    assert.deepEqual((await fs.readdir('/')).map(entry => entry.name).sort(), ['book.xlsx', 'book_0.csv']);
+    assert.deepEqual(await readFuseFile(fs, '/book_0.csv'), previous);
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => Buffer.from(entry.name).toString()).sort(), ['book.xlsx', 'book_0.csv']);
   } finally { await shell.dispose(); }
 });

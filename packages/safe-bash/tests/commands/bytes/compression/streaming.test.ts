@@ -1,10 +1,11 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { test } from "node:test";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { createBytePipe, type ByteSource } from "../../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { parseOptions } from "../../../../src/commands/bytes/compression/options.js";
 import { transform } from "../../../../src/commands/bytes/compression/stream.js";
 import { binary, chunks, deferred, discard, helloMember, run, wrap } from "./helpers.js";
@@ -211,8 +212,8 @@ test("already-aborted invocation never reads or writes", async () => {
 });
 
 test("file source cancellation cleans stage and retains input", { timeout: 3_000 }, async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", binary);
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", binary);
   const controller = new AbortController();
   const entered = deferred();
   const pendingRead = deferred<Uint8Array>();
@@ -229,15 +230,15 @@ test("file source cancellation cleans stage and retains input", { timeout: 3_000
   controller.abort(new Error("cancel file read"));
   await rejected;
   await delay(10);
-  assert.deepEqual((await memory.readdir("/")).map((entry) => entry.name), ["input"]);
-  assert.deepEqual(await memory.readFile("/input"), binary);
+  assert.deepEqual((await readFuseDirectory(memory, "/")).map((entry) => Buffer.from(entry.name).toString()), ["input"]);
+  assert.deepEqual(await readFuseFile(memory, "/input"), binary);
 });
 
 for (const failure of ["cancellation", "producer error"]) {
   test(`blocked VFS consumer settles before cleanup after ${failure}`, { timeout: 3_000 }, async () => {
-    const memory = createMemoryFileSystem();
+    const memory = createMemoryFuseFileSystem();
     const original = randomBytes(512 * 1024);
-    await memory.writeFile("/input", original);
+    await writeFuseFile(memory, "/input", original);
     const controller = new AbortController();
     const entered = deferred();
     const aborted = deferred();
@@ -250,7 +251,7 @@ for (const failure of ["cancellation", "producer error"]) {
     const fs = wrap(memory, {
       async read(...args) {
         sourceSignal = args[4]?.signal;
-        const chunk = await memory.fuse!.read(...args);
+        const chunk = await memory.read(...args);
         if (!chunk.length && failure === "producer error") { await entered.promise; throw reason; }
         return chunk;
       },
@@ -260,7 +261,7 @@ for (const failure of ["cancellation", "producer error"]) {
         signal.addEventListener("abort", () => aborted.resolve(), { once: true });
         active = true;
         try {
-          return await memory.fuse!.publish!(parent, name, { async *[Symbol.asyncIterator]() {
+          return await memory.publish!(parent, name, { async *[Symbol.asyncIterator]() {
             for await (const chunk of source) {
               entered.resolve();
               if (failure === "cancellation") await release.promise;
@@ -288,12 +289,12 @@ for (const failure of ["cancellation", "producer error"]) {
     assert.equal(sourceSignal?.aborted, true);
     assert.equal(active, true);
     assert.equal(settled, false);
-    assert.equal((await memory.readdir("/")).length, 1);
+    assert.equal((await readFuseDirectory(memory, "/")).length, 1);
     release.resolve();
     await checked;
     if (failure === "cancellation") assert.deepEqual(reported, []);
-    assert.deepEqual((await memory.readdir("/")).map((entry) => entry.name), ["input"]);
-    assert.ok(Buffer.from(await memory.readFile("/input")).equals(original));
+    assert.deepEqual((await readFuseDirectory(memory, "/")).map((entry) => Buffer.from(entry.name).toString()), ["input"]);
+    assert.ok(Buffer.from(await readFuseFile(memory, "/input")).equals(original));
   });
 }
 
@@ -306,13 +307,13 @@ test("bounded staging counts decompressed output and rejects expansion", async (
 });
 
 test("consumer returning early cannot finalize incomplete file output", async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", randomBytes(512 * 1024));
-  const fs = wrap(memory, { async publish() { return memory.fuse!.lookup(memory.fuse!.root, new TextEncoder().encode("input")); } });
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", randomBytes(512 * 1024));
+  const fs = wrap(memory, { async publish() { return memory.lookup(memory.root, new TextEncoder().encode("input")); } });
   const result = await run("gzip", ["input"], undefined, { fs });
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /complete stream/);
-  assert.deepEqual((await memory.readdir("/")).map((entry) => entry.name), ["input"]);
+  assert.deepEqual((await readFuseDirectory(memory, "/")).map((entry) => Buffer.from(entry.name).toString()), ["input"]);
 });
 
 test("genuine streaming emits output before input EOF", { timeout: 3_000 }, async () => {

@@ -1,6 +1,7 @@
+import { setattrFusePath, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+
 import { agentCommands } from "../../src/plugins/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { fixture, run } from "./helpers.js";
@@ -22,8 +23,8 @@ for (const [selector, expected] of [
   test(`ls ${selector} selects provider timestamps`, async context => {
     context.mock.method(Date, "now", () => 240000);
     const fs = await fixture({ alpha: "x", beta: "x", gamma: "x" });
-    const lookup = fs.fuse!.lookup;
-    context.mock.method(fs.fuse!, "lookup", async (...args: Parameters<FuseFileSystem["lookup"]>) => {
+    const lookup = fs.lookup;
+    context.mock.method(fs, "lookup", async (...args: Parameters<FuseFileSystem["lookup"]>) => {
       const entry = await lookup(...args);
       const time = times[new TextDecoder().decode(args[1]) as keyof typeof times];
       return time ? { ...entry, attr: { ...entry.attr, mtimeNs: BigInt(time.mtimeMs) * 1_000_000n, atimeNs: BigInt(time.atimeMs) * 1_000_000n, ctimeNs: BigInt(time.ctimeMs) * 1_000_000n } } : entry;
@@ -49,7 +50,7 @@ for (const [selector, expected] of [
 
 test("ls long dates preserve GNU date fields in shell pipelines", async context => {
   context.mock.method(Date, "now", () => Date.parse("2026-01-02T03:04:05Z"));
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   const result = await shell.exec("touch -d '2020-01-02 03:04' a; ls -l a | cut -d' ' -f6-; ls -l a | awk '{print NF}'");
   assert.equal(result.exitCode, 0);
@@ -73,7 +74,7 @@ for (const [timestamp, expected] of [
     context.mock.method(Date, "now", () => Date.parse("2026-01-02T03:04:05Z"));
     const fs = await fixture({ item: "" });
     const time = Date.parse(timestamp);
-    await fs.utimes("/work/item", time, time);
+    await setattrFusePath(fs, "/work/item", {atimeNs:BigInt(time)*1000000n,mtimeNs:BigInt(time)*1000000n});
     const result = await run("ls", ["-l", "item"], { fs });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
@@ -83,8 +84,8 @@ for (const [timestamp, expected] of [
 
 test("ls timestamp selectors obey order and stop at --", async () => {
   const fs = await fixture({ alpha: "x", beta: "x", "-u": "x" });
-  await fs.utimes("/work/alpha", 100, 300);
-  await fs.utimes("/work/beta", 300, 100);
+  await setattrFusePath(fs, "/work/alpha", {atimeNs:BigInt(100)*1000000n,mtimeNs:BigInt(300)*1000000n});
+  await setattrFusePath(fs, "/work/beta", {atimeNs:BigInt(300)*1000000n,mtimeNs:BigInt(100)*1000000n});
   assert.equal((await run("ls", ["-cu", "--time", "mtime", "-t", "alpha", "beta"], { fs })).stdout, "alpha\nbeta\n");
   assert.equal((await run("ls", ["--", "-u"], { fs })).stdout, "-u\n");
 });
@@ -92,7 +93,7 @@ test("ls timestamp selectors obey order and stop at --", async () => {
 for (const args of [["--time"], ["--time="], ["--time=invalid"]]) {
   test(`ls rejects invalid timestamp selection ${args.join(" ")}`, async context => {
     const fs = await fixture();
-    context.mock.method(fs, "lstat", async () => assert.fail("unexpected metadata access"));
+    context.mock.method(fs, "lookup", async () => assert.fail("unexpected metadata access"));
     const result = await run("ls", args, { fs });
     assert.equal(result.exitCode, 2);
     assert.equal(result.stdout, "");

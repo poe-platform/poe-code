@@ -1,3 +1,4 @@
+import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../src/contracts/index.js";
@@ -14,7 +15,7 @@ for (const [command, flags] of [
     for (const [link, target] of [
       ["relative", "missing"], ["absolute", "/work/missing"], ["chain", "relative"],
       ["nested", "dir/missing"], ["trailing", "missing/"], ["alias", "dir"],
-    ]) await fs.symlink(target!, `/work/${link}`);
+    ]) await symlinkFusePath(fs, target!, `/work/${link}`);
     const result = await run(command, [...flags, "relative", "absolute", "chain", "nested", "trailing", "alias/missing"], { fs });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
@@ -24,7 +25,7 @@ for (const [command, flags] of [
   test(`${command} ${flags.join(" ")} rejects absent ancestors, non-directories and link cycles`, async () => {
     const fs = await fixture({ file: "" });
     for (const [link, target] of [["bad", "absent/missing"], ["cycle", "cycle"], ["dangling", "missing"]]) {
-      await fs.symlink(target!, `/work/${link}`);
+      await symlinkFusePath(fs, target!, `/work/${link}`);
     }
     for (const operand of ["bad", "cycle", "dangling/child", "file/child", "file/", "absent/../file"]) {
       const result = await run(command, [...flags, operand], { fs });
@@ -52,9 +53,9 @@ for (const flags of [["-L"], ["--logical"], ["-Le"], ["-L", "-e"], ["-sL"]]) {
 
 test("canonicalization retains physical/logical selection, missing mode and shell output controls", async context => {
   const fs = await fixture({ "dir/deep/file": "", file: "" });
-  await fs.symlink("dir/deep", "/work/alias");
-  await fs.symlink("missing", "/work/dangling");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  await symlinkFusePath(fs, "dir/deep", "/work/alias");
+  await symlinkFusePath(fs, "missing", "/work/dangling");
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const [source, expected] of [
     ["readlink -fn dangling", "/work/missing"],
@@ -73,19 +74,14 @@ test("canonicalization retains physical/logical selection, missing mode and shel
 
 test("dangling canonicalization preserves capability errors and cancellation", async context => {
   const fs = await fixture();
-  await fs.symlink("missing", "/work/link");
-  const native = fs.fuse!;
+  await symlinkFusePath(fs, "missing", "/work/link");
+  const native = fs;
   const deniedNative = new Proxy(native, { get(target, property) {
     if (property === "readlink") return async () => { throw new FsError("ENOTSUP"); };
     const original: unknown = Reflect.get(target, property);
     return typeof original === "function" ? original.bind(target) : original;
   } });
-  const deniedFs = new Proxy(fs, { get(target, property) {
-    if (property === "fuse") return deniedNative;
-    const original: unknown = Reflect.get(target, property);
-    return typeof original === "function" ? original.bind(target) : original;
-  } });
-  const denied = await run("realpath", ["link"], { fs: deniedFs });
+  const denied = await run("realpath", ["link"], { fs: deniedNative });
   assert.equal(denied.exitCode, 1);
   assert.equal(denied.stdout, "");
   assert.ok(denied.stderr.includes("ENOTSUP"), denied.stderr);

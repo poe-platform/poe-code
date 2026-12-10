@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
 import { fixture, run } from "./helpers.js";
 import { createOdCommands } from "../../src/commands/od/index.js";
 
@@ -17,7 +17,7 @@ const cases = [
 
 for (const [script, stdout] of [...cases, [cases.map(([script]) => script).join("\n"), cases.map(([, stdout]) => stdout).join("")] as const]) {
   test(`GNU long-option abbreviations: ${script}`, async () => {
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
     try {
       const result = await shell.exec(script);
       assert.equal(result.stderr, "");

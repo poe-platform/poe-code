@@ -1,10 +1,11 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { DatabaseProvider } from "safe-bash-command-csvkit";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import urlReference from "../../../../docs/csvkit/sql-url-reference.json" with { type: "json" };
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 const bindings = {
@@ -40,7 +41,7 @@ function fixture(assertOptions?: (engine: Readonly<Record<string, unknown>>, exe
       };
     }
   };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   return { shell, effects };
 }
 
@@ -117,7 +118,7 @@ test("SQL cancellation while result acquisition is pending waits for owned late 
       };
     }
   };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   let settled = false;
   try {
     const execution = shell.exec("sql2csv --db bound://owned --query 'SELECT value'", { signal: caller.signal });
@@ -134,15 +135,15 @@ test("SQL cancellation while result acquisition is pending waits for owned late 
 
 for (const item of urlReference.cli) {
   test(`SQL provider unavailable-driver actual Shell frozen diagnostic ${item.raw}`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(bindings));
-    const before = await fs.readdir("/");
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(bindings));
+    const before = await readFuseDirectory(fs, "/");
     try {
       const result = await shell.exec(`sql2csv --db ${quote(item.raw)} --query 'SELECT 1'`);
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
         stdout: item.stdout, stderr: item.stderr, status: item.status
       });
-      assert.deepEqual(await fs.readdir("/"), before);
+      assert.deepEqual(await readFuseDirectory(fs, "/"), before);
     } finally { await shell.dispose(); }
   });
 }
@@ -192,7 +193,7 @@ test("SQL factory actual Shell rejects unmapped execution options before driver 
       };
     }
   });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [provider] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [provider] }));
   try {
     const result = await shell.exec("sql2csv --db owned://allowed/db --query 'SELECT value' --execution-option arbitrary_constructor True");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

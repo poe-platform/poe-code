@@ -1,14 +1,15 @@
+import { mkdirFusePath, readFuseFile, type FuseFileSystem, type FuseStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
-import { readFuseFile, type FuseStat, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
+
 import { run } from "./helpers.js";
 
 async function fixture(nanoseconds: bigint, missing?: keyof FuseStat): Promise<FuseFileSystem> {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/work");
-  await backing.writeFile("/work/file", Uint8Array.of(0, 255, 10));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work");
+  await writeFuseFile(backing, "/work/file", Uint8Array.of(0, 255, 10));
+  const core = backing;
   return { ...core, async lookup(...args) {
     const entry = await core.lookup(...args);
     if (entry.attr.type !== "file") return entry;

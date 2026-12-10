@@ -1,6 +1,7 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
 
 for (const [script, stdout, exitCode] of [
   ["zgrep hi a.gz; zgrep -c hi a.gz; zgrep -H hi a a.gz; zcmp a.gz a.gz; echo st=$?; zdiff a a.gz; echo st=$?", "hi\n1\na:hi\na.gz:hi\nst=0\nst=0\n", 0],
@@ -26,9 +27,9 @@ for (const [script, stdout, exitCode] of [
   ["zdiff a.gz", "", 0],
 ] as const) {
   test(script, async t => {
-    const fs = createMemoryFileSystem();
-    await fs.mkdir("/work");
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
+    const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
     t.after(() => shell.dispose());
     const result = await shell.exec(`echo hi > a; gzip -k a; ${script}`);
     assert.equal(result.stderr, "");
@@ -39,17 +40,17 @@ for (const [script, stdout, exitCode] of [
 
 for (const name of ["zgrep", "zegrep", "zfgrep", "zdiff", "zcmp", "zless", "zmore"]) {
   test(`${name} rejects corrupt gzip without modifying the input`, async t => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(agentCommands());
     t.after(() => shell.dispose());
     await shell.exec("echo hi > a; gzip -k a");
-    const compressed = await fs.readFile("/a.gz");
+    const compressed = await readFuseFile(fs, "/a.gz");
     const damaged = compressed.slice(0, -4);
-    await fs.writeFile("/broken.gz", damaged);
+    await writeFuseFile(fs, "/broken.gz", damaged);
     const args = name.includes("grep") ? "hi broken.gz" : name === "zcmp" || name === "zdiff" ? "a broken.gz" : "broken.gz";
     const result = await shell.exec(`${name} ${args}`);
     assert.notEqual(result.exitCode, 0);
     assert.ok(result.stderr.length > 0);
-    assert.deepEqual(await fs.readFile("/broken.gz"), damaged);
+    assert.deepEqual(await readFuseFile(fs, "/broken.gz"), damaged);
   });
 }

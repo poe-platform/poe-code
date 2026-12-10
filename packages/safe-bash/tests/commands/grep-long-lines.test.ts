@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, createBoundedRegexProvider } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, createBoundedRegexProvider } from "../../src/index.js";
 import { EreLedger } from "../../src/commands/regex-execution/ere/limits.js";
 import { createEreSpanMatcher, matchEre } from "../../src/commands/regex-execution/ere/matcher.js";
 import { compileEre } from "../../src/commands/regex-execution/ere/syntax.js";
@@ -23,7 +23,7 @@ for (const [name, input] of inputs) for (const bounded of [false, true]) {
     assert.equal(expected.signal, null);
     assert.equal(expected.status, name === "late mixed-case match" ? 0 : 1);
     assert.equal(expected.stderr, "");
-    const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands(bounded
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands(bounded
       ? { regexExecutor: createBoundedRegexProvider({ maxAllocationUnits: 1_000_000 }) }
       : {}));
     t.after(() => shell.dispose());
@@ -87,7 +87,7 @@ for (const [options, diagnostic] of [
   [{ maxAllocationUnits: 512 }, "allocationUnits (512)"],
   [{ maxWork: 512 }, "work (512)"],
 ] as const) test(`grep still enforces ${diagnostic} and recovers`, async t => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider(options) }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider(options) }));
   t.after(() => shell.dispose());
   const refused = await shell.exec(`grep -Ei '${pattern}'`, { stdin: `- generic: ${"x".repeat(65536)}\n` });
   assert.equal(refused.exitCode, 2);

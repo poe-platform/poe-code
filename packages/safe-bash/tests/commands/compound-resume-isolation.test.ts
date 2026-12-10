@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 const warmup = "true; ".repeat(40);
 const cases: { name: string; script: string; expected: string }[] = [];
@@ -39,7 +39,7 @@ cases.push(
   { name: "if substitution isolates expanded arithmetic", script: 'a=0; expr="a=99"; out=$(if true; then (( $expr )); echo "$a"; fi); echo "out=$out a=$a"', expected: "out=99 a=0\n" },
 );
 for (const entry of cases) test(entry.name, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) shell.commands.register(command);
   try {
     const result = await shell.exec(entry.script);

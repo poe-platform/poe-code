@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "poe-code/csvkit";
 
@@ -15,7 +16,7 @@ const options: CsvkitCommandsOptions = {
 // Independently captured from the frozen CPython 3.14.2 / csvkit 2.2.0 /
 // Agate 1.14.2 executable streams under LC_ALL=C LANG=C TZ=UTC.
 test("csvformat U2 respects Decimal NaN payload precision and signed zero scale", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const stdin = "a\nNaN123456789012345678901234567890123\nNaN10000000000000000000000000000\n-NaN12\n+NaN003\n--NaN123\n0E-20\n-0E+2\n0.00E+5\n";
     const result = await shell.exec("csvformat -U 2", { stdin });
@@ -26,9 +27,9 @@ test("csvformat U2 respects Decimal NaN payload precision and signed zero scale"
 });
 
 test("csvsort no-inference retains Text null matching and store-action operand consumption", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode("a\nwrong file\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("a\nwrong file\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     for (const [argv, stdin, stdout] of [
       ["--null-value foo --null-value bar", "a\nfoo\nbar\n", 'a\nfoo\n""\n'],
@@ -41,12 +42,12 @@ test("csvsort no-inference retains Text null matching and store-action operand c
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
         { stdout, stderr: "", status: 0 }, argv);
     }
-    assert.equal(new TextDecoder().decode(await fs.readFile("/input.csv")), "a\nwrong file\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input.csv")), "a\nwrong file\n");
   } finally { await shell.dispose(); }
 });
 
 test("csvformat U2 rejects later overlong rows without partial output", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvformat -U 2", { stdin: "a,b\n1\n2,3,4\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {

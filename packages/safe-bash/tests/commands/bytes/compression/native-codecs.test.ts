@@ -1,3 +1,4 @@
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import bz2 from '../../../../src/commands/bytes/compression/native/generated/bz2.mjs';
@@ -7,20 +8,20 @@ import { parseOptions } from '../../../../src/commands/bytes/compression/options
 import { Shell } from '../../../../src/shell/shell.js';
 import { CommandRegistry } from '../../../../src/contracts/index.js';
 import { createCompressionCommands } from '../../../../src/commands/bytes/compression/index.js';
-import { createMemoryFileSystem } from '../../../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../../../src/fs/memory/index.js';
 import { chunks, run } from './helpers.js';
 
 for (const flag of ['-10', '-11', '-19', '-19c', '-c11', '--fast', '--fast=2']) {
   test(`zstd ${flag} refuses an unsupported preset without changing files`, async () => {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile('/input', Buffer.from('abc\n'));
-    const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createCompressionCommands()) });
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, '/input', Buffer.from('abc\n'));
+    const shell = new Shell({ fs: fs, commands: new CommandRegistry(createCompressionCommands()) });
     const result = await shell.exec(`zstd ${flag} /input`);
     assert.equal(result.exitCode, 2, result.stderr);
     assert.ok(result.stderr.includes('unsupported compression level'), result.stderr);
     assert.equal(result.stdout, '');
-    assert.deepEqual(Buffer.from(await fs.readFile('/input')), Buffer.from('abc\n'));
-    await assert.rejects(fs.stat('/input.zst'), { code: 'ENOENT' });
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, '/input')), Buffer.from('abc\n'));
+    await assert.rejects(statFusePath(fs, '/input.zst'), { code: 'ENOENT' });
   });
 }
 

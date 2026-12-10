@@ -1,10 +1,11 @@
+import { createMountFuseFileSystem, readFuseFile, statFusePath, type FuseFileHandle, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agentCommands } from "../../src/index.js";
 import { FsError, type ByteSource } from "../../src/contracts/index.js";
-import { createMountFuseFileSystem, type FuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
-import { createReadOnlyFileSystem } from "../../src/fs/readonly/index.js";
+
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { createReadOnlyFuseFileSystem } from "../../src/fs/readonly/index.js";
 import { networkCommands } from "../../src/commands/network/index.js";
 import { Shell, ShellLimitError } from "../../src/shell/index.js";
 
@@ -26,8 +27,8 @@ function fixture(chunks: readonly Uint8Array[], options: {
   maxWallClockMs?: number;
   body?: (signal: AbortSignal) => ByteSource;
 } = {}) {
-  const backing = createMemoryFileSystem();
-  const native = options.readOnly ? createReadOnlyFileSystem(backing).fuse! : backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  const native = options.readOnly ? createReadOnlyFuseFileSystem(backing) : backing;
   const handles = new Set<FuseFileHandle>();
   const state = { opens: 0, writes: 0, appends: 0, produced: 0, disposed: 0 };
   const fs: FuseFileSystem = {
@@ -82,11 +83,11 @@ for (const route of routes) {
     ["empty", []],
   ] as const) test(`${route.name}: retained native stream ${name}`, async () => {
     const { backing, shell, handles, state } = fixture(chunks);
-    await backing.writeFile("/out", original);
+    await writeFuseFile(backing, "/out", original);
     try {
       const result = await shell.exec(route.command);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(await backing.readFile("/out"), new Uint8Array(Buffer.concat([...(route.append ? [original] : []), ...chunks])));
+      assert.deepEqual(await readFuseFile(backing, "/out"), new Uint8Array(Buffer.concat([...(route.append ? [original] : []), ...chunks])));
       assert.equal(state.opens, 1);
       assert.equal(handles.size, 0);
     } finally { await shell.dispose(); }
@@ -94,11 +95,11 @@ for (const route of routes) {
 
   for (const failWrite of ["ENOTSUP", "ENOSPC"] as const) test(`${route.name}: native ${failWrite} does not replay failed writes`, async () => {
     const { backing, shell, handles, state } = fixture([Uint8Array.of(1), Uint8Array.of(2)], { failWrite });
-    await backing.writeFile("/out", original);
+    await writeFuseFile(backing, "/out", original);
     try {
       const result = await shell.exec(route.command);
       assert.notEqual(result.exitCode, 0);
-      assert.deepEqual(await backing.readFile("/out"), route.append ? original : new Uint8Array());
+      assert.deepEqual(await readFuseFile(backing, "/out"), route.append ? original : new Uint8Array());
       assert.equal(state.writes + state.appends, 1);
       assert.equal(handles.size, 0);
     } finally { await shell.dispose(); }
@@ -106,15 +107,15 @@ for (const route of routes) {
 
   test(`${route.name}: terminal budget stops incremental writes and drains handles`, async () => {
     const { backing, shell, handles } = fixture([Uint8Array.of(1, 2), Uint8Array.of(3, 4)], { maxOutputBytes: 3 });
-    await backing.writeFile("/out", original);
+    await writeFuseFile(backing, "/out", original);
     try {
       if (route.name === "curl -o") {
         const result = await shell.exec(route.command);
         assert.equal(result.exitCode, 0, result.stderr);
-        assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(1, 2, 3, 4));
+        assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(1, 2, 3, 4));
       } else {
         await assert.rejects(shell.exec(route.command), error => error instanceof ShellLimitError && error.limit === "maxOutputBytes");
-        const bytes = (await backing.readFile("/out")).slice(route.append ? original.length : 0);
+        const bytes = (await readFuseFile(backing, "/out")).slice(route.append ? original.length : 0);
         assert.ok(bytes.length <= 2, "over-budget bytes must not reach the file");
         assert.deepEqual(bytes, Uint8Array.of(1, 2).slice(0, bytes.length));
       }
@@ -124,10 +125,10 @@ for (const route of routes) {
 
   test(`${route.name}: read-only admission preserves original`, async () => {
     const { backing, shell, handles, state } = fixture([Uint8Array.of(1)], { readOnly: true });
-    await backing.writeFile("/out", original);
+    await writeFuseFile(backing, "/out", original);
     try {
       assert.notEqual((await shell.exec(route.command)).exitCode, 0);
-      assert.deepEqual(await backing.readFile("/out"), original);
+      assert.deepEqual(await readFuseFile(backing, "/out"), original);
       assert.equal(state.writes + state.appends, 0);
       assert.equal(handles.size, 0);
     } finally { await shell.dispose(); }
@@ -140,13 +141,13 @@ for (const route of routes) {
       try { yield Uint8Array.of(1); controller.abort(reason); signal.throwIfAborted(); }
       finally { sourceClosed = true; }
     })() });
-    await backing.writeFile("/out", original);
+    await writeFuseFile(backing, "/out", original);
     try {
       await assert.rejects(shell.exec(route.command, { signal: controller.signal }), error => error === reason);
       assert.equal(sourceClosed, true);
       assert.equal(handles.size, 0);
       assert.equal(state.disposed, 1);
-      const result = await backing.readFile("/out");
+      const result = await readFuseFile(backing, "/out");
       const untouched = !route.append && state.writes === 0 && Buffer.from(result).equals(original);
       if (state.opens === 0) assert.deepEqual(result, original);
       const bytes = untouched ? new Uint8Array() : result.slice(route.append ? original.length : 0);
@@ -159,11 +160,11 @@ for (const route of routes) {
 for (const route of routes.filter(route => route.append)) for (const initial of [undefined, new Uint8Array(), original]) {
   for (const chunks of [[], [Uint8Array.of(195), Uint8Array.of(169)]] as const) test(`${route.name}: append-only native handle, initial ${initial?.length}, chunks ${chunks.length}`, async () => {
     const { backing, shell, handles, state } = fixture(chunks, { appendOnly: true });
-    if (initial) await backing.writeFile("/out", initial);
+    if (initial) await writeFuseFile(backing, "/out", initial);
     try {
       const result = await shell.exec(route.command);
       assert.equal(result.exitCode, 0, result.stderr);
-      assert.deepEqual(await backing.readFile("/out"), new Uint8Array(Buffer.concat([initial ?? new Uint8Array(), ...chunks])));
+      assert.deepEqual(await readFuseFile(backing, "/out"), new Uint8Array(Buffer.concat([initial ?? new Uint8Array(), ...chunks])));
       assert.equal(state.writes, 0);
       assert.equal(handles.size, 0);
     } finally { await shell.dispose(); }
@@ -172,20 +173,20 @@ for (const route of routes.filter(route => route.append)) for (const initial of 
 
 for (const route of routes.filter(route => route.append)) test(`${route.name}: unsupported native append preserves original`, async () => {
   const { backing, shell, handles } = fixture([Uint8Array.of(1)], { noAppend: true });
-  await backing.writeFile("/out", original);
+  await writeFuseFile(backing, "/out", original);
   try {
     assert.notEqual((await shell.exec(route.command)).exitCode, 0);
-    assert.deepEqual(await backing.readFile("/out"), original);
+    assert.deepEqual(await readFuseFile(backing, "/out"), original);
     assert.equal(handles.size, 0);
   } finally { await shell.dispose(); }
 });
 
 test("nonzero command still truncates native redirection", async () => {
   const { backing, shell, handles } = fixture([]);
-  await backing.writeFile("/out", original);
+  await writeFuseFile(backing, "/out", original);
   try {
     assert.equal((await shell.exec("false >/out")).exitCode, 1);
-    assert.deepEqual(await backing.readFile("/out"), new Uint8Array());
+    assert.deepEqual(await readFuseFile(backing, "/out"), new Uint8Array());
     assert.equal(handles.size, 0);
   } finally { await shell.dispose(); }
 });
@@ -195,7 +196,7 @@ test("duplicated descriptors share one native handle and cursor", async () => {
   try {
     const result = await shell.exec("{ printf a >&3; printf b >&4; printf c >&3; } 3>/out 4>&3");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/out")), "abc");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/out")), "abc");
     assert.equal(state.opens, 1);
     assert.equal(handles.size, 0);
   } finally { await shell.dispose(); }
@@ -203,11 +204,11 @@ test("duplicated descriptors share one native handle and cursor", async () => {
 
 test("concurrent native opens retain independent output handles", async () => {
   const { backing, shell, handles, state } = fixture([]);
-  await backing.writeFile("/out", original);
+  await writeFuseFile(backing, "/out", original);
   try {
     const result = await shell.exec("printf data >/out 2>/out");
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(new TextDecoder().decode(await backing.readFile("/out")), "data");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/out")), "data");
     assert.equal(state.opens, 2);
     assert.equal(handles.size, 0);
   } finally { await shell.dispose(); }
@@ -215,14 +216,14 @@ test("concurrent native opens retain independent output handles", async () => {
 
 test("ignored retained writer failures prevent successful shell completion", async () => {
   const { backing, shell, handles } = fixture([], { failWrite: "ENOSPC" });
-  await backing.writeFile("/out", original);
+  await writeFuseFile(backing, "/out", original);
   shell.commands.register({ name: "ignore-write", async execute(context) {
     await context.stdout.write(Uint8Array.of(1)).catch(() => {});
     return { exitCode: 0 };
   } });
   try {
     assert.notEqual((await shell.exec("ignore-write >/out")).exitCode, 0);
-    assert.deepEqual(await backing.readFile("/out"), new Uint8Array());
+    assert.deepEqual(await readFuseFile(backing, "/out"), new Uint8Array());
     assert.equal(handles.size, 0);
   } finally { await shell.dispose(); }
 });
@@ -240,10 +241,10 @@ test("early downstream closure stops producer and joins native writers", async (
 });
 
 test("writable native mount operates beneath a read-only root", async () => {
-  const backing = createMemoryFileSystem();
+  const backing = createMemoryFuseFileSystem();
   const fs = createMountFuseFileSystem([
-    { path: "/", core: createReadOnlyFileSystem(createMemoryFileSystem()).fuse!, readOnly: true },
-    { path: "/writable", core: backing.fuse!, readOnly: false },
+    { path: "/", core: createReadOnlyFuseFileSystem(createMemoryFuseFileSystem()), readOnly: true },
+    { path: "/writable", core: backing, readOnly: false },
   ]);
   const shell = new Shell({ fs }).use(agentCommands());
   try {
@@ -251,8 +252,8 @@ test("writable native mount operates beneath a read-only root", async () => {
       const result = await shell.exec(command);
       assert.equal(result.exitCode, 0, result.stderr);
     }
-    assert.equal(new TextDecoder().decode(await backing.readFile("/out")), "ab");
-    assert.equal(new TextDecoder().decode(await backing.readFile("/tee")), "c");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/out")), "ab");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/tee")), "c");
   } finally { await shell.dispose(); }
 });
 
@@ -262,7 +263,7 @@ test("curl headers use native output without consuming the terminal budget", asy
     const result = await shell.exec("curl -D /headers https://example.invalid/body");
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, "");
-    assert.equal(new TextDecoder().decode(await backing.readFile("/headers")), "HTTP/1.1 200 OK\r\n\r\n");
+    assert.equal(new TextDecoder().decode(await readFuseFile(backing, "/headers")), "HTTP/1.1 200 OK\r\n\r\n");
     assert.equal(state.opens, 1);
     assert.equal(handles.size, 0);
   } finally { await shell.dispose(); }
@@ -271,11 +272,11 @@ test("curl headers use native output without consuming the terminal budget", asy
 for (const command of ["printf x >/out", "printf x | tee /out", "curl -o /out https://example.invalid/body", "curl -D /out https://example.invalid/body", "printf x | sed 'w /out'"]) {
   for (const existing of [false, true]) test(`append-only core refuses overwrite before mutation: ${command}, existing ${existing}`, async () => {
     const { backing, shell, handles, state } = fixture([Uint8Array.of(1)], { appendOnly: true });
-    if (existing) await backing.writeFile("/out", original);
+    if (existing) await writeFuseFile(backing, "/out", original);
     try {
       assert.notEqual((await shell.exec(command)).exitCode, 0);
-      if (existing) assert.deepEqual(await backing.readFile("/out"), original);
-      else await assert.rejects(backing.stat("/out"), { code: "ENOENT" });
+      if (existing) assert.deepEqual(await readFuseFile(backing, "/out"), original);
+      else await assert.rejects(statFusePath(backing, "/out"), { code: "ENOENT" });
       assert.equal(state.opens, 0);
       assert.equal(state.writes + state.appends, 0);
       assert.equal(handles.size, 0);
@@ -324,11 +325,11 @@ test("a swallowed curl source failure still fails native shell redirection", asy
     yield Uint8Array.of(1);
     throw failure;
   })() });
-  await backing.writeFile("/out", original);
+  await writeFuseFile(backing, "/out", original);
   try {
     const result = await shell.exec("{ curl https://example.invalid/body; true; } >/out");
     assert.notEqual(result.exitCode, 0);
-    assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(1));
+    assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(1));
     assert.equal(handles.size, 0);
     assert.equal(state.disposed, 1);
   } finally { await shell.dispose(); }
@@ -347,9 +348,9 @@ test("tee preserves successful destinations when one native writer fails", async
     const result = await shell.exec("curl https://example.invalid/body | tee /out /bad /last");
     assert.equal(result.exitCode, 1);
     assert.deepEqual(result.stdoutBytes, Uint8Array.of(1, 2));
-    assert.deepEqual(await backing.readFile("/out"), Uint8Array.of(1, 2));
-    assert.deepEqual(await backing.readFile("/last"), Uint8Array.of(1, 2));
-    assert.deepEqual(await backing.readFile("/bad"), new Uint8Array());
+    assert.deepEqual(await readFuseFile(backing, "/out"), Uint8Array.of(1, 2));
+    assert.deepEqual(await readFuseFile(backing, "/last"), Uint8Array.of(1, 2));
+    assert.deepEqual(await readFuseFile(backing, "/bad"), new Uint8Array());
     assert.equal(handles.size, 0);
   } finally { await fs.forget(bad.ino, 1); await shell.dispose(); }
 });

@@ -1,3 +1,4 @@
+import { symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { collectBytes, createCommandArguments, getCommandArguments, toByteSource, type CommandContext, type CommandInvoker } from "../../src/contracts/index.js";
@@ -35,7 +36,7 @@ for (const entry of [
   };
   const errors: Uint8Array[] = [];
   const context: CommandContext = {
-    command: entry.command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture({ file: "data" })).fuse!,
+    command: entry.command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture({ file: "data" })),
     signal: new AbortController().signal, stdin: toByteSource(entry.stdin), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } },
   };
   const invoke: CommandInvoker = async (command, args, options = {}) => execute({ ...context, command, args, argumentValues: options.argumentValues! });
@@ -52,7 +53,7 @@ test("timeout legacy invocation forwards cancellation, omits carrier metadata an
   const stdout = { async write() {} };
   const stderr = { async write() {} };
   const context: CommandContext = {
-    command: "timeout", args, cwd: "/work", env: {}, fs: (await fixture()).fuse!,
+    command: "timeout", args, cwd: "/work", env: {}, fs: (await fixture()),
     signal: new AbortController().signal, stdin, stdout, stderr,
     async invoke(command, selected, options) {
       await Promise.resolve();
@@ -76,7 +77,7 @@ test("timeout rejects an explicitly stale carrier before child dispatch", async 
   const argumentValues = createCommandArguments(["0", "capture", shellValueFromBytes(Uint8Array.of(255))]);
   let calls = 0;
   const context: CommandContext = {
-    command: "timeout", args: [...argumentValues.args], argumentValues, cwd: "/work", env: {}, fs: (await fixture()).fuse!,
+    command: "timeout", args: [...argumentValues.args], argumentValues, cwd: "/work", env: {}, fs: (await fixture()),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write() {} }, stderr: { async write() {} },
     async invoke() { calls++; return { exitCode: 0 }; },
@@ -94,7 +95,7 @@ for (const entry of [
   const errors: Uint8Array[] = [];
   let invoked = false;
   const definition = createStandardCommands({ execute() { invoked = true; return { exitCode: 0 }; } }).find(command => command.name === "env")!;
-  const result = await definition.execute({ command: "env", args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
+  const result = await definition.execute({ command: "env", args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture()), signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
   assert.equal(result.exitCode, 125);
   assert.equal(invoked, false);
   assert.match(Buffer.concat(errors).toString(), entry.diagnostic);
@@ -210,7 +211,7 @@ for (const ending of ["\n", ""]) {
     assert.equal(evalSyncXargs(new TextEncoder().encode(stdin), args), expected);
   });
   test(`shell xargs replacement preserves file input at ${ending ? "newline" : "EOF"}`, async () => {
-    const shell = new Shell({ fs: (await fixture({ input: stdin })).fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: (await fixture({ input: stdin })) }).use(standardCommands());
     try {
       for (const command of [
         "xargs -I{} printf '<%s>\\n' '{}' < /work/input",
@@ -262,7 +263,7 @@ test("xargs replacement does not hide an invalid max-args value", async () => {
 });
 
 test("xargs maps shell exits 126 and 127 to invocation failure status 123", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("printf 'y\\n' | xargs sh -c 'exit 126'; echo $?; printf 'y\\n' | xargs sh -c 'exit 127'; echo $?");
     assert.equal(result.stdout, "123\n123\n");
@@ -285,7 +286,7 @@ for (const exitCode of [126, 127]) for (const parallel of [1, 2]) {
 
 test("xargs preserves actual command lookup and execution failures", async () => {
   assert.equal((await run("xargs", ["env", "missing-command"], { stdin: "y\n" })).exitCode, 123);
-  const shell = new Shell({ fs: (await fixture({ blocked: "exit 0\n", script: "exit 127\n" })).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture({ blocked: "exit 0\n", script: "exit 127\n" })), cwd: "/work" }).use(agentCommands());
   try {
     await shell.exec("chmod +x script");
     for (const [command, status] of [["missing-command", 127], ["./missing", 127], ["./blocked", 126], ["./script", 123], ["sh -c missing-command", 123], ["env missing-command", 123]] as const) {
@@ -318,13 +319,13 @@ test("find executes semicolon and plus forms with literal argv and detects symli
   const fs = await fixture({ "a;literal": "A", "b file": "B" });
   assert.equal((await run("find", [".", "-type", "f", "-exec", "printf", "<%s>\n", "{}", ";"], { fs })).stdout, "<./a;literal>\n<./b file>\n");
   assert.equal((await run("find", [".", "-type", "f", "-exec", "printf", "<%s>\n", "{}", "+"], { fs })).stdout, "<./a;literal>\n<./b file>\n");
-  await fs.symlink(".", "/work/loop");
+  await symlinkFusePath(fs, ".", "/work/loop");
   assert.equal((await run("find", [".", "-type", "l"], { fs })).stdout, "./loop\n");
   assert.equal((await run("find", ["-L", "."], { fs })).exitCode, 1);
 });
 
 test("find execdir runs a nested shell and pwd from the normalized match directory", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(`mkdir d; touch d/a; find . -name a -execdir sh -c 'echo "$PWD $0"' {} \\;; echo "st=$?"; find . -name a -execdir pwd \\;`);
     assert.equal(result.stdout, "/work/d ./a\nst=0\n/work/d\n");
@@ -336,7 +337,7 @@ test("find execdir runs a nested shell and pwd from the normalized match directo
 
 test("find execdir batches nested shell arguments separately for each match directory", async () => {
   const fs = await fixture({ "d/a": "", "d/b file": "", "e/a": "" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(`find . -type f -execdir sh -c 'pwd; printf "<%s>\\n" "$@"' sh {} +`);
     assert.equal(result.stdout, "/work/d\n<./a>\n<./b file>\n/work/e\n<./a>\n");
@@ -412,7 +413,7 @@ test("xargs respects -d and -0 option ordering", async () => {
 });
 
 for (const status of [126, 127]) test(`xargs aggregates child exit ${status} and continues admission`, async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(standardCommands());
   try {
     const result = await shell.exec(`printf 'y\\n' | xargs sh -c 'exit ${status}'; echo $?`);
     assert.equal(result.stdout, "123\n");
@@ -431,7 +432,7 @@ for (const status of [126, 127]) test(`xargs aggregates child exit ${status} and
 });
 
 test("xargs preserves launch failure statuses", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(standardCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(standardCommands());
   try {
     assert.equal((await shell.exec("echo y | xargs missing-command")).exitCode, 127);
     assert.equal((await shell.exec("echo y | xargs /work")).exitCode, 126);
@@ -442,7 +443,7 @@ test("xargs preserves launch failure statuses", async () => {
 });
 
 test("agent commands expose xargs child failure statuses to shell callers", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (await fixture()), cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec("printf 'y\\n' | xargs sh -c 'exit 126'; echo $?; printf 'y\\n' | xargs sh -c 'exit 127'; echo $?");
     assert.equal(result.stdout, "123\n123\n");

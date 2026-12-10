@@ -1,9 +1,10 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { snapshotFiles } from "./docx/filesystem.js";
 import { createDocumentArchive, writeDocumentArchive, createDocxInspectionCommandEngine } from "../../../safe-bash-command-docx/src/sdk.js";
 import { docxCommands } from "../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 const limits = { maxArchiveBytes: 65536, maxEntryBytes: 16384, maxTotalBytes: 65536, maxMembers: 32, maxPathBytes: 256, maxDepth: 16, maxExtraBytes: 1024, maxCommentBytes: 1024, maxRetainedBytes: 32000000, chunkSize: 1024 };
@@ -13,12 +14,12 @@ test("docx Shell applies trusted profiles and cannot raise them with command fla
   const chunks: Uint8Array[] = [];
   await writeDocumentArchive(archive, { async write(bytes) { chunks.push(bytes); } }, { order: "name", compression: "store" }, { limits, signal });
   for (const nodes of [1, 10000]) {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/input.docx", Buffer.concat(chunks));
-    await fs.writeFile("/sentinel", Buffer.from("Keep original"));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.docx", Buffer.concat(chunks));
+    await writeFuseFile(fs, "/sentinel", Buffer.from("Keep original"));
     const before = await snapshotFiles(fs, "/");
-    const shell = new Shell({ fs: fs.fuse! }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits, documentLimits: { xmlNodes: nodes } }) }));
-    const input = { stdin: await fs.readFile("/input.docx") };
+    const shell = new Shell({ fs: fs }).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits, documentLimits: { xmlNodes: nodes } }) }));
+    const input = { stdin: await readFuseFile(fs, "/input.docx") };
     try {
       const result = await shell.exec("docx text replace - --find Coastal --with Harbor --first --dry-run --json", input);
       assert.equal(result.exitCode, nodes === 1 ? 4 : 0, result.stderr);

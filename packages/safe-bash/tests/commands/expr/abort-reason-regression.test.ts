@@ -7,7 +7,7 @@ import threads, { type Transferable, type WorkerOptions } from "node:worker_thre
 import { RegexExecutor, withRegexSession, type RegexSession } from "../../../src/commands/regex-execution/client.js";
 import { exprMatchCeilings, type ExprMatchDescriptor, type GrepDescriptor } from "../../../src/commands/regex-execution/protocol.js";
 import type { CommandContext, InvocationCleanup } from "../../../src/contracts/command.js";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 
 class StructuralAbortSignal extends EventTarget implements AbortSignal {
   private cancelled = false;
@@ -219,7 +219,7 @@ for (const operation of operations) {
     let cleanup: InvocationCleanup | undefined;
     const context: CommandContext = {
       command: operation === "run" ? "grep" : "expr", args: [], cwd: "/", env: {},
-      fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+      fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
       registerCleanup(callback) { assert.equal(workers.length, from); cleanup = callback; },
     };

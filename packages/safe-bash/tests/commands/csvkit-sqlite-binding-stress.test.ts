@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -6,7 +7,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { createSqliteDatabaseProvider, createMemorySqliteFileSystem, utf8Codec } from "safe-bash-command-csvkit";
 import { FsError } from "../../src/contracts/errors.js";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, createCsvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 // The test loader reads the existing pinned WASM infrastructure asset. Product
@@ -33,7 +34,7 @@ const cases = [
 ];
 for (const item of cases) test(`bound SQLite actual Shell ${item.name}`, async () => {
   const database = provider();
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     const result = await shell.exec(`sql2csv --query ${quote(item.sql)}`);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: item.stdout, stderr: "", status: 0 });
@@ -42,7 +43,7 @@ for (const item of cases) test(`bound SQLite actual Shell ${item.name}`, async (
 
 test("bound SQLite csvsql imports and executes the same actual engine", async () => {
   const database = provider();
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     const sql = "WITH selected AS (SELECT a FROM stdin WHERE a IN (SELECT a FROM stdin WHERE a <> 'z')) SELECT count(*) AS n FROM selected";
     const result = await shell.exec(`csvsql -I -y 0 --query ${quote(sql)}`, { stdin: "a\nx\ny\n" });
@@ -57,17 +58,17 @@ for (const item of [
   { name: "PRAGMA encoding omitted by engine (parity blocker)", argv: `--query ${quote("PRAGMA encoding")}` },
   { name: "file URL", argv: `--db sqlite:////outside.db --query ${quote("SELECT 1")}` }
 ]) test(`bound SQLite refuses unbound ${item.name} without VFS effects`, async () => {
-  const fs = new MemoryFileSystem();
-  const before = await fs.readdir("/");
+  const fs = createMemoryFuseFileSystem();
+  const before = await readFuseDirectory(fs, "/");
   const database = provider();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     const result = await shell.exec(`sql2csv ${item.argv}`);
     assert.equal(result.exitCode, 78, result.stderr);
     assert.equal(result.stdout, "");
     assert.match(result.stderr, /csvkit: unsupported or unqualified:/);
     if (item.name.startsWith("PRAGMA encoding")) assert.match(result.stderr, /SQLite host divergence:.*encoding/);
-    assert.deepEqual(await fs.readdir("/"), before);
+    assert.deepEqual(await readFuseDirectory(fs, "/"), before);
   } finally { await shell.dispose(); await database.dispose(); }
 });
 
@@ -88,7 +89,7 @@ test("bound SQLite actual Shell cancellation drains an acquired real session onc
       async close() { effects.push("close"); await session.close(); }
     };
   } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [binding] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, databases: [binding] }));
   let settled = false;
   const reason = new Error("cancel acquired SQLite session");
   try {
@@ -131,7 +132,7 @@ test("bound SQLite output consumer closure finalizes real statement and session 
     writes.push(new TextDecoder().decode(bytes));
   };
   const execution = Promise.resolve(definition.execute({ command: "sql2csv", args: ["--query", "WITH t(x) AS (VALUES(1),(2),(3)) SELECT x FROM t"],
-    cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, signal: caller.signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("explicit SQL must not acquire stdin"); yield new Uint8Array(); } },
     stdout: { write, ownedOutput: { consumerClosed: consumer.signal, write } },
     stderr: { async write() { assert.fail("output cancellation must not emit diagnostics"); } },
@@ -150,11 +151,11 @@ test("bound SQLite output consumer closure finalizes real statement and session 
 test("bound SQLite actual Shell relative URL follows invocation cwd and persists committed rows", async () => {
   const volume = new Volume();
   volume.mkdirSync("/authorized/sub", { recursive: true });
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/authorized"); await fs.mkdir("/authorized/sub");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/authorized"); await mkdirFusePath(fs, "/authorized/sub");
   const vfs = createMemorySqliteFileSystem(volume, { authorize: path => path.startsWith("/authorized/sub/"), maxBytes: 1_000_000 });
   const database = createSqliteDatabaseProvider({ sqlite, vfs, cwd: "/", clock: { now: () => 0 }, random: bytes => { bytes.fill(7); } });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/authorized/sub" }).use(csvkitCommands({ ...options, databases: [database] }));
+  const shell = new Shell({ fs: fs, cwd: "/authorized/sub" }).use(csvkitCommands({ ...options, databases: [database] }));
   try {
     const inserted = await shell.exec("csvsql --db sqlite:///rows.db --insert --tables owned -I -y 0", { stdin: "a\nx\ny\n" });
     assert.deepEqual({ stdout: inserted.stdout, stderr: inserted.stderr, status: inserted.exitCode }, { stdout: "", stderr: "", status: 0 });

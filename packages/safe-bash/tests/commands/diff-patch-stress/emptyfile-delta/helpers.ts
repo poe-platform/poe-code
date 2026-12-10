@@ -1,49 +1,50 @@
-import type { FileSystem } from "@poe-code/safe-fs";
-import { MemoryFileSystem, Shell, diffPatchCommands, type FuseFileSystem, type FuseInode } from "../../../../src/index.js";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, Shell, diffPatchCommands, type FuseInode } from "../../../../src/index.js";
 import { decoys, type Vector } from "./vectors.js";
 
 export const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
-export async function setup(vector?: Vector): Promise<MemoryFileSystem> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
-  await fs.mkdir("/authorized");
-  for (const [path, content] of Object.entries(decoys)) await fs.writeFile(`/work/${path}`, Buffer.from(content));
-  if (vector && vector.initial !== null) await fs.writeFile(target(vector), Buffer.from(vector.initial));
+export async function setup(vector?: Vector): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
+  await mkdirFusePath(fs, "/authorized");
+  for (const [path, content] of Object.entries(decoys)) await writeFuseFile(fs, `/work/${path}`, Buffer.from(content));
+  if (vector && vector.initial !== null) await writeFuseFile(fs, target(vector), Buffer.from(vector.initial));
   return fs;
 }
 
 export const target = (vector: Vector): string => vector.args.includes("/authorized/target") ? "/authorized/target" : "/work/target";
 
-export async function snapshot(fs: MemoryFileSystem): Promise<Record<string, unknown>> {
+export async function snapshot(fs: ReturnType<typeof createMemoryFuseFileSystem>): Promise<Record<string, unknown>> {
   const result: Record<string, unknown> = {};
   async function visit(path: string): Promise<void> {
-    const stat = await fs.lstat(path);
-    result[path] = { type: stat.type, mode: stat.mode, nlink: stat.nlink,
-      ...(stat.type === "file" ? { bytes: Buffer.from(await fs.readFile(path)).toString("base64") }
-        : stat.type === "symlink" ? { link: await fs.readlink(path) } : {}) };
-    if (stat.type === "directory") for (const entry of await fs.readdir(path)) await visit(`${path === "/" ? "" : path}/${entry.name}`);
+    const stat = await statFusePath(fs, path, {followFinal:false});
+    result[path] = { type: stat.type, mode: stat.mode!, nlink: stat.nlink,
+      ...(stat.type === "file" ? { bytes: Buffer.from(await readFuseFile(fs, path)).toString("base64") }
+        : stat.type === "symlink" ? { link: await readlinkFusePath(fs, path) } : {}) };
+    if (stat.type === "directory") for (const entry of await readFuseDirectory(fs, path)) await visit(`${path === "/" ? "" : path}/${Buffer.from(entry.name).toString()}`);
   }
   await visit("/");
   return result;
 }
 
-export async function contents(fs: MemoryFileSystem, path: string): Promise<string | null> {
-  try { return Buffer.from(await fs.readFile(path)).toString("utf8"); }
+export async function contents(fs: ReturnType<typeof createMemoryFuseFileSystem>, path: string): Promise<string | null> {
+  try { return Buffer.from(await readFuseFile(fs, path)).toString("utf8"); }
   catch (error) { if ((error as { code?: string }).code === "ENOENT") return null; throw error; }
 }
 
-export function execute(fs: FileSystem, args: readonly string[], input: string, signal?: AbortSignal) {
-  return new Shell({ fs: fs.fuse!, cwd: "/work", limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands())
+export function execute(fs: FuseFileSystem, args: readonly string[], input: string, signal?: AbortSignal) {
+  return new Shell({ fs: fs, cwd: "/work", limits: { maxOutputBytes: 65_536 } }).use(diffPatchCommands())
     .exec(["patch", ...args].map(quote).join(" "), { stdin: input, ...(signal ? { signal } : {}) });
 }
 
 export interface Mutation { method: "publish" | "unlink" | "rmdir"; path: string; signal: AbortSignal | undefined; aborted: boolean | undefined }
 
-export function observe(fs: MemoryFileSystem, fault?: { method: Mutation["method"]; path: string; after: boolean; error: Error }) {
+export function observe(fs: ReturnType<typeof createMemoryFuseFileSystem>, fault?: { method: Mutation["method"]; path: string; after: boolean; error: Error }) {
   const calls: string[] = [];
   const mutations: Mutation[] = [];
-  const core = fs.fuse!;
+  const core = { ...fs };
   const paths = new Map<FuseInode, string>([[core.root, "/"]]);
   const childPath = (parent: FuseInode, name: Uint8Array) => `${paths.get(parent) === "/" ? "" : paths.get(parent)}/${new TextDecoder("utf-8", { ignoreBOM: true }).decode(name)}`;
   for (const method of Object.keys(core) as (keyof FuseFileSystem)[]) {
@@ -63,5 +64,5 @@ export function observe(fs: MemoryFileSystem, fault?: { method: Mutation["method
       return result;
     });
   }
-  return { fs, calls, mutations };
+  return { fs: core, calls, mutations };
 }

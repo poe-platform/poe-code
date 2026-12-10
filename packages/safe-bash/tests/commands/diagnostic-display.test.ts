@@ -1,8 +1,9 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { agentCommands } from "../../src/plugins/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import type { CommandDefinition } from "../../src/contracts/index.js";
 import { createYqCommand } from "safe-bash-command-yq/query";
 import { createYqCommand as createFullYqCommand } from "../../src/commands/yq/index.js";
@@ -20,10 +21,10 @@ const escaped = "bad\\033[31m";
 const quote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
 async function run(source: string, stdin?: string, additional?: CommandDefinition) {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/names");
-  await fs.writeFile(`/names/${marker}`, Buffer.from("payload"));
-  const shell = new Shell({ fs: fs.fuse!, env: { LC_ALL: "C" } }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/names");
+  await writeFuseFile(fs, `/names/${marker}`, Buffer.from("payload"));
+  const shell = new Shell({ fs: fs, env: { LC_ALL: "C" } }).use(agentCommands());
   if (additional) shell.register(additional, { replace: true });
   try { return await shell.exec(source, stdin === undefined ? {} : { stdin }); }
   finally { await shell.dispose(); }

@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 const bindings = {
@@ -17,13 +18,13 @@ for (const [command, input, output] of [
   ["csvjson -I -y 0 /owned.csv", "a,b\n😀,é\n", '[{"a": "😀", "b": "é"}]'],
   ["in2csv -f json /owned.csv", '[{"a":"😀","b":"é"}]', "a,b\n😀,é\n"]
 ] as const) test(`${command} owns retained bytes from reused Buffer views through producer finalization`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const original = new TextEncoder().encode(input);
   const storage = Buffer.alloc(3, 0xa5);
   const view = storage.subarray(1, 2);
   let finalized = 0;
-  await fs.writeFile("/owned.csv", original);
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/owned.csv", original);
+  const core = fs;
   const native = {
     ...core,
     async read(_ino: unknown, _handle: unknown, offset: bigint) {

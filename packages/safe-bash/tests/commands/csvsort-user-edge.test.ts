@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import reference from "../../../../docs/csvkit/csvsort-reference.json" with { type: "json" };
@@ -15,7 +15,7 @@ const options: CsvkitCommandsOptions = {
 };
 
 async function check(command: string, stdin: string, stdout: string, stderr = "", status = 0): Promise<void> {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout, stderr, status });
@@ -23,7 +23,7 @@ async function check(command: string, stdin: string, stdout: string, stderr = ""
 }
 
 test("csvsort user edge: every frozen differential is preserved through actual shell literal argv", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [index, item] of reference.cases.entries()) {
       const command = ["csvsort", ...item.argv.map(value => "'" + value.replaceAll("'", "'\\''") + "'")].join(" ");

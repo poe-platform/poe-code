@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "poe-code/csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 // Independently measured frozen csvkit 2.2.0, CPython 3.14.2, Unicode16,
@@ -108,10 +109,10 @@ const cases = [
 
 for (const expected of cases) {
   test(`csvkit temporal user edge: ${expected.name}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(expected.input);
-    await fs.writeFile("/source.csv", bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
+    await writeFuseFile(fs, "/source.csv", bytes);
+    const shell = new Shell({ fs: fs }).use(csvkitCommands({
       codecs: [utf8Codec],
       locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unexpected numeric formatting"); } },
       clock: { now: () => 0 },
@@ -122,14 +123,14 @@ for (const expected of cases) {
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
         stdout: expected.stdout, stderr: expected.stderr, status: expected.status
       });
-      assert.deepEqual(await fs.readFile("/source.csv"), bytes);
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["source.csv"]);
+      assert.deepEqual(await readFuseFile(fs, "/source.csv"), bytes);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()), ["source.csv"]);
     } finally { await shell.dispose(); }
   });
 }
 
 test("csvkit temporal user edge: borrowed-input long-s duration preserves hypothesis diagnostics", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({
     codecs: [utf8Codec],
     locale: { profile: "C", timezone: "UTC", formatNumber: () => { throw new Error("unexpected numeric formatting"); } },
     clock: { now: () => 0 },

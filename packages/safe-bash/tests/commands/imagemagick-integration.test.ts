@@ -1,13 +1,14 @@
+import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sharp } from "@poe-code/image-ast";
-import { Shell, agentCommands, createMemoryFileSystem } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { imagemagickCommands } from "../../src/commands/imagemagick/index.js";
 
 describe("safe-bash imagemagick integration", () => {
   it("runs magick, convert, mogrify, composite, montage, and binary pipes inside virtual Shell", async () => {
-    const fs = createMemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! })
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs })
       .use(agentCommands())
       .use(imagemagickCommands({ replace: true }));
 
@@ -15,7 +16,7 @@ describe("safe-bash imagemagick integration", () => {
       "magick -size 80x40 xc:#2563eb -fill '#ffffff' -draw 'rectangle 10,10 70,30' png:- | magick - -resize 50% /piped.png"
     );
     assert.equal(pipeRes.exitCode, 0, pipeRes.stderr);
-    const pipedMeta = await sharp(await fs.readFile("/piped.png")).metadata();
+    const pipedMeta = await sharp(await readFuseFile(fs, "/piped.png")).metadata();
     assert.equal(pipedMeta.width, 40);
     assert.equal(pipedMeta.height, 20);
 
@@ -47,7 +48,7 @@ describe("safe-bash imagemagick integration", () => {
     assert.equal(parityRes.exitCode, 0, parityRes.stderr);
     assert.equal(parityRes.stdout, "");
     assert.equal(parityRes.stderr, "0 (0)");
-    const frame01Meta = await sharp(await fs.readFile("/anim-01.png")).metadata();
+    const frame01Meta = await sharp(await readFuseFile(fs, "/anim-01.png")).metadata();
     assert.ok(frame01Meta.width > 0);
 
     const stressRes = await shell.exec(

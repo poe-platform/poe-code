@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem, Shell, standardCommands } from "../../../src/index.js";
+import { createMemoryFuseFileSystem, Shell, standardCommands } from "../../../src/index.js";
 import type { ByteSource } from "../../../src/contracts/index.js";
 import { run } from "../helpers.js";
 
@@ -53,10 +54,10 @@ test("sort owns borrowed stdin when input exceeds the indexed fast-path size", a
 
 for (const delimiter of [10, 0]) {
   test(`public sort owns named VFS Buffer fragments before advancing the source, delimiter=${delimiter}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const input = Buffer.from([98, 49, delimiter, 97, 49, delimiter]);
-    await fs.writeFile("/input", input);
-    const core = fs.fuse!;
+    await writeFuseFile(fs, "/input", input);
+    const core = fs;
     const entry = await core.lookup(core.root, Buffer.from("input"));
     const original = core.read;
     const allocation = Buffer.alloc(12, 255);
@@ -70,12 +71,12 @@ for (const delimiter of [10, 0]) {
       view.set(chunk);
       return view.subarray(0, chunk.length);
     };
-    const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+    const shell = new Shell({ fs: fs }).use(standardCommands());
     try {
       const result = await shell.exec(delimiter === 0 ? "sort -z /input" : "sort /input");
       assert.equal(result.exitCode, 0); assert.equal(result.stderr, "");
       assert.deepEqual(Buffer.from(result.stdoutBytes), Buffer.from([97, 49, delimiter, 98, 49, delimiter]));
-      assert.deepEqual(Buffer.from(await fs.readFile("/input")), input);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), input);
       assert.ok(reads >= 3);
       assert.ok(allocation.every(byte => byte === 0));
     } finally { await core.forget(entry.ino, 1); await shell.dispose(); }

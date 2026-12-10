@@ -1,10 +1,11 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec, pythonCodecs, createGzipCompressionProvider } from "safe-bash-command-csvkit";
 import { createCompressionCodec } from "@poe-code/office-package/compression";
 import reference from "../../../../docs/csvkit/in2csv-fixed-reference.json" with { type: "json" };
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, createCsvkitCommands } from "../../src/commands/csvkit/index.js";
 
 const options = {
@@ -17,24 +18,24 @@ const options = {
 
 // Independent released reference bytes; public shell invocation must preserve them.
 for (const [index, item] of reference.cases.entries()) test(`in2csv fixed user reference ${index}: ${item.argv.join(" ")}`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const files = new Map<string, Uint8Array>();
   for (const [path, contents] of Object.entries(item.files)) files.set("/" + path, new TextEncoder().encode(contents));
   if ("binaries" in item) for (const [path, contents] of Object.entries(item.binaries!)) files.set("/" + path, Uint8Array.from(Buffer.from(contents, "base64")));
-  for (const [path, contents] of files) await fs.writeFile(path, contents);
-  const shell = new Shell({ fs: fs.fuse!, env: { PYTHONIOENCODING: "utf-8" } }).use(csvkitCommands(options));
+  for (const [path, contents] of files) await writeFuseFile(fs, path, contents);
+  const shell = new Shell({ fs: fs, env: { PYTHONIOENCODING: "utf-8" } }).use(csvkitCommands(options));
   try {
     const command = "in2csv " + item.argv.map(arg => "'" + arg.replaceAll("'", "'\\''") + "'").join(" ");
     const result = await shell.exec(command, { stdin: "stdinBase64" in item ? Buffer.from(item.stdinBase64!, "base64") : item.stdin });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: item.stdout, stderr: item.stderr, status: item.status });
-    for (const [path, contents] of files) assert.deepEqual(await fs.readFile(path), contents);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), [...files.keys()].map(path => path.slice(1)).sort());
+    for (const [path, contents] of files) assert.deepEqual(await readFuseFile(fs, path), contents);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()).sort(), [...files.keys()].map(path => path.slice(1)).sort());
   } finally { await shell.dispose(); }
 });
 
 test("in2csv fixed user closing header output releases schema without acquiring borrowed data", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/schema.csv", new TextEncoder().encode("column,start,length\na,0,1\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/schema.csv", new TextEncoder().encode("column,start,length\na,0,1\n"));
   const command = createCsvkitCommands(options).find(item => item.name === "in2csv")!;
   const consumer = new AbortController(); const caller = new AbortController();
   const reason = new Error("fixed header consumer closed");
@@ -42,7 +43,7 @@ test("in2csv fixed user closing header output releases schema without acquiring 
   const writes: string[] = [];
   const write = async (bytes: Uint8Array) => { writes.push(new TextDecoder().decode(bytes)); consumer.abort(reason); };
   await assert.rejects(Promise.resolve(command.execute({
-    command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs: fs.fuse!, signal: caller.signal,
+    command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs: fs, signal: caller.signal,
     stdin: { [Symbol.asyncIterator]() { assert.fail("header cancellation must not acquire borrowed input"); } },
     stdout: { write, ownedOutput: { write, consumerClosed: consumer.signal } },
     stderr: { async write() { assert.fail("consumer closure must not print a diagnostic"); } },
@@ -51,18 +52,18 @@ test("in2csv fixed user closing header output releases schema without acquiring 
   await Promise.all(cleanups.map(cleanup => cleanup()));
   assert.deepEqual(writes, ["a\n"]);
   assert.equal(caller.signal.aborted, false);
-  assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["schema.csv"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()), ["schema.csv"]);
 });
 
 test("in2csv fixed user owns bytes when borrowed producer reuses its buffer", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/schema.csv", new TextEncoder().encode("column,start,length\na,0,1\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/schema.csv", new TextEncoder().encode("column,start,length\na,0,1\n"));
   const command = createCsvkitCommands(options).find(item => item.name === "in2csv")!;
   const bytes = new TextEncoder().encode("x\n".repeat(4096));
   let index = 0; let returns = 0;
   const writes: string[] = []; const cleanups: (() => void | Promise<void>)[] = [];
   const result = await command.execute({
-    command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs: fs.fuse!, signal: new AbortController().signal,
+    command: "in2csv", args: ["-f", "fixed", "-s", "/schema.csv"], cwd: "/", env: {}, fs: fs, signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { return {
       async next() {
         if (index++ === 0) return { done: false as const, value: bytes };

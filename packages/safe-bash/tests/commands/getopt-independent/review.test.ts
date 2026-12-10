@@ -1,3 +1,4 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -5,7 +6,7 @@ import { createGetoptCommand, createGetoptCommands, getoptCommands } from "../..
 import { createCommandArguments, toByteSource, type ByteSink, type CommandContext } from "../../../src/contracts/index.js";
 import { shellValueFromBytes } from "../../../src/contracts/value.js";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { printfCommand } from "../../../src/commands/basic.js";
 import { deferred, run } from "./support.js";
 
@@ -27,7 +28,7 @@ for (const raw of [false, true]) {
 test("buffer and byte caps refuse string arguments before UTF-8 copying", async () => {
   const context: CommandContext = {
     command: "getopt", args: ["-o", "", "--", "éé"], cwd: "/", env: {},
-    fs: new MemoryFileSystem().fuse!, stdin: toByteSource(""), signal: new AbortController().signal,
+    fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write() { assert.fail("normal output before refusal"); } }, stderr: { async write() {} },
   };
   const original = TextEncoder.prototype.encode;
@@ -115,7 +116,7 @@ for (const create of [createGetoptCommand, () => createGetoptCommands()[0]!]) {
         } });
         const context: CommandContext = {
           command: "getopt", args: phase === "stderr accessor" ? ["--bad"] : ["-o", ""],
-          cwd: "/", env: {}, fs: new MemoryFileSystem().fuse!, stdin: toByteSource(""), signal: caller.signal,
+          cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), stdin: toByteSource(""), signal: caller.signal,
           registerCleanup() { registered++; }, stdout: sink,
           get stderr() {
             if (phase === "stderr accessor") caller.abort(reason);
@@ -172,7 +173,7 @@ for (const reason of [false, 0, "", null]) {
 }
 
 test("saved VFS eval roundtrip preserves raw bytes, empty values and inert metacharacters", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const raw = Buffer.from([128, 255, 39, 92, 10, 88]);
   const argumentsBytes = [Buffer.from("-a"), raw, Buffer.from("-b"), Buffer.from("--alpha="), Buffer.from(""), Buffer.from("$(missing-command); `missing-command`")];
   const quoted = argumentsBytes.map((value, index) => index === 1 ? Buffer.from('"$raw"') : Buffer.concat([
@@ -184,8 +185,8 @@ test("saved VFS eval roundtrip preserves raw bytes, empty values and inert metac
     ...quoted.flatMap(value => [value, Buffer.from(" ")]),
     Buffer.from(")\neval \"set -- $parsed\"\nprintf '%s\\000' \"$@\"\n"),
   ]);
-  await fs.writeFile("/review.sh", script);
-  const shell = new Shell({ fs: fs.fuse! }).use(getoptCommands());
+  await writeFuseFile(fs, "/review.sh", script);
+  const shell = new Shell({ fs: fs }).use(getoptCommands());
   shell.commands.register(printfCommand);
   try {
     const result = await shell.exec("sh /review.sh");
@@ -193,15 +194,15 @@ test("saved VFS eval roundtrip preserves raw bytes, empty values and inert metac
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderrBytes.length, 0);
     assert.deepEqual(Buffer.from(result.stdoutBytes), Buffer.concat(expected.flatMap(value => [value, Buffer.from([0])])));
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["review.sh"]);
-    assert.deepEqual(Buffer.from(await fs.readFile("/review.sh")), script);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()), ["review.sh"]);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/review.sh")), script);
   } finally { await shell.dispose(); }
 });
 
 test("non-UTF-8 saved source is refused rather than mistaken for a getopt failure", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/raw-source.sh", Buffer.concat([Buffer.from("getopt -o '' -- '"), Uint8Array.of(255), Buffer.from("'\n")]));
-  const shell = new Shell({ fs: fs.fuse! }).use(getoptCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/raw-source.sh", Buffer.concat([Buffer.from("getopt -o '' -- '"), Uint8Array.of(255), Buffer.from("'\n")]));
+  const shell = new Shell({ fs: fs }).use(getoptCommands());
   try {
     const result = await shell.exec("sh /raw-source.sh");
     assert.equal(result.exitCode, 126);
@@ -215,9 +216,9 @@ for (const [name, script, expectedHex] of [
   ["eval without getopt retains raw bytes", "raw=$(printf '%b' '\\0200\\0377X')\neval \"set -- '$raw'\"\nprintf '%s' \"$1\"\n", "80ff58"],
 ] as const) {
   test(`native saved-script control: ${name}`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.writeFile("/control.sh", Buffer.from(script));
-    const shell = new Shell({ fs: fs.fuse! }).use(getoptCommands());
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/control.sh", Buffer.from(script));
+    const shell = new Shell({ fs: fs }).use(getoptCommands());
     shell.commands.register(printfCommand);
     try {
       const result = await shell.exec("sh /control.sh");

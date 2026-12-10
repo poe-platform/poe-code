@@ -1,6 +1,7 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem, Shell, standardCommands } from "../../../src/index.js";
+import { createMemoryFuseFileSystem, Shell, standardCommands } from "../../../src/index.js";
 import { createStandardCommands } from "../../../src/commands/index.js";
 import { FsError, toByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { chunks, fixture, run } from "../helpers.js";
@@ -26,7 +27,7 @@ for (const [flags, expected] of [
   ["-nu", "-1\n1 z\n2\n"],
   ["-nru", "2\n1 z\n-1\n"],
 ] as const) test(`public sort ${flags} preserves numeric tie handling`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${flags}`, { stdin: "1 z\n2\n01 a\n-1\n1 a\n" });
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, expected);
@@ -69,10 +70,10 @@ test("paged numeric records preserve exact ordering", async () => {
 });
 
 for (const delimiter of [10, 0]) test(`numeric cache owns reused Buffer input, delimiter=${delimiter}`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = Buffer.from([50, 255, delimiter, 49, 128, delimiter]);
-  await fs.writeFile("/input", bytes);
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/input", bytes);
+  const core = fs;
   const entry = await core.lookup(core.root, Buffer.from("input"));
   const original = core.read;
   const allocation = Buffer.alloc(12, 255);
@@ -86,12 +87,12 @@ for (const delimiter of [10, 0]) test(`numeric cache owns reused Buffer input, d
     view.set(chunk);
     return view.subarray(0, chunk.length);
   };
-  const shell = new Shell({ fs: fs.fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: fs }).use(standardCommands());
   try {
     const result = await shell.exec(`sort ${delimiter === 0 ? "-nz" : "-n"} -o /output /input`);
     assert.equal(result.exitCode, 0); assert.equal(result.stderr, ""); assert.equal(result.stdout, "");
-    assert.deepEqual(Buffer.from(await fs.readFile("/output")), Buffer.from([49, 128, delimiter, 50, 255, delimiter]));
-    assert.deepEqual(Buffer.from(await fs.readFile("/input")), bytes);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output")), Buffer.from([49, 128, delimiter, 50, 255, delimiter]));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), bytes);
     assert.ok(reads >= 3);
     assert.ok(allocation.every(byte => byte === 0));
   } finally { await core.forget(entry.ino, 1); await shell.dispose(); }
@@ -102,12 +103,12 @@ test("numeric sort input failures preserve destination and exact status", async 
   const result = await run("sort", ["-n", "-o", "kept", "missing"], { fs });
   assert.equal(result.exitCode, 2); assert.equal(result.stdout, "");
   assert.equal(result.stderr, "sort: ENOENT: no such file or directory, lookup '/work/missing'\n");
-  assert.equal(Buffer.from(await fs.readFile("/work/kept")).toString(), "unchanged");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
   const failed = await run("sort", ["-n", "-o", "kept"], { fs, stdin: (async function* () {
     yield Buffer.from("2\n1\n"); throw new FsError("EIO", { message: "source failed" });
   })() });
   assert.equal(failed.exitCode, 2); assert.equal(failed.stdout, ""); assert.equal(failed.stderr, "sort: EIO: source failed\n");
-  assert.equal(Buffer.from(await fs.readFile("/work/kept")).toString(), "unchanged");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/kept")).toString(), "unchanged");
 });
 
 test("numeric sort respects cancellation during backpressured output", async () => {
@@ -116,7 +117,7 @@ test("numeric sort respects cancellation during backpressured output", async () 
   let first!: () => void;
   const started = new Promise<void>(resolve => { first = resolve; });
   const context: CommandContext = {
-    command: "sort", args: ["-n"], cwd: "/work", env: {}, fs: (await fixture()).fuse!, signal: controller.signal,
+    command: "sort", args: ["-n"], cwd: "/work", env: {}, fs: (await fixture()), signal: controller.signal,
     stdin: toByteSource("2\n1\n"), stderr: { async write() {} },
     stdout: { async write() { writes++; first(); await new Promise<void>(() => {}); } },
   };
@@ -128,7 +129,7 @@ test("numeric sort respects cancellation during backpressured output", async () 
 });
 
 test("numeric cache has no cross-invocation values", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(standardCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   try {
     for (const stdin of ["2\n1\n", "4\n3\n", "2\n1\n"]) {
       const result = await shell.exec("sort -n", { stdin });

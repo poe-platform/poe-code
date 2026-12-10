@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Budget, JqError, JqLimitError, object, objectKeys, put, resolveJqLimits, type JqLimits, type Json } from "../../src/commands/structured/limits.js";
@@ -8,7 +9,7 @@ import { Interpreter } from "../../src/commands/structured/interpreter.js";
 import { parse } from "../../src/commands/structured/parser.js";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 import { toByteSource, type CommandContext } from "../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { jqCommand } from "../../src/commands/structured/jq.js";
 
 function evaluation(source: string, input: Json = null, limits: Partial<JqLimits> = {}, signal = new AbortController().signal) {
@@ -62,12 +63,12 @@ for (const source of [
 });
 
 test("single-file input resumes after a cooperative yield", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.json", Buffer.from("42\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.json", Buffer.from("42\n"));
   const signal = new AbortController().signal;
   let checkpoints = 0;
   registerYieldCheckpoint(signal, () => { checkpoints++; });
-  const result = await run(["-c", " ".repeat(1601) + ".", "/input.json"], "", {}, { fs: fs.fuse!, signal });
+  const result = await run(["-c", " ".repeat(1601) + ".", "/input.json"], "", {}, { fs: fs, signal });
   assert.equal(checkpoints, 1);
   assert.equal(result.exitCode, 0);
   assert.equal(result.stdout, "42\n");
@@ -76,14 +77,14 @@ test("single-file input resumes after a cooperative yield", async () => {
 
 test("single-file input observes yielding cancellation without an unhandled rejection", async () => {
   const reason = Object.freeze({ cancelled: true });
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/input.json", Buffer.from("42\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.json", Buffer.from("42\n"));
   const controller = new AbortController();
   let checkpoints = 0;
   let writes = 0;
   registerYieldCheckpoint(controller.signal, () => { checkpoints++; controller.abort(reason); });
   await assert.rejects(run(["-c", " ".repeat(1600) + ".", "/input.json"], "", {}, {
-    fs: fs.fuse!, signal: controller.signal,
+    fs: fs, signal: controller.signal,
     stdout: { async write() { writes++; } },
     stderr: { async write() { writes++; } },
   }), error => error === reason);
@@ -95,15 +96,15 @@ test("single-file input observes yielding cancellation without an unhandled reje
 
 for (const reason of [false, null]) test(`cold flat-file parsing retains cooperative cancellation: ${reason}`, async context => {
   context.mock.method(performance, "now", () => 0);
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/flat.json", Buffer.from('{"enabled":true,"name":"kept"}\n'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/flat.json", Buffer.from('{"enabled":true,"name":"kept"}\n'));
   const controller = new AbortController();
   let checkpoints = 0;
   let writes = 0;
   registerYieldCheckpoint(controller.signal, () => { checkpoints++; controller.abort(reason); });
   const commandContext = {
     command: "jq", args: ["-c", " ".repeat(reason === false ? 1703 : 1704) + "select(.enabled) | {name}", "/flat.json"],
-    stdin: toByteSource(""), cwd: "/", env: {}, fs: fs.fuse!,
+    stdin: toByteSource(""), cwd: "/", env: {}, fs: fs,
     signal: controller.signal,
     stdout: { writeSync() { writes++; return true; }, async write() { writes++; } },
     stderr: { async write() { writes++; } },
@@ -115,10 +116,10 @@ for (const reason of [false, null]) test(`cold flat-file parsing retains coopera
 });
 
 test("cold flat select/project uses native bounded reads", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/flat.json", Buffer.from('{"enabled":true,"name":"kept"}\n{"enabled":false,"name":"omitted"}\n'));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/flat.json", Buffer.from('{"enabled":true,"name":"kept"}\n{"enabled":false,"name":"omitted"}\n'));
   const bytes: Uint8Array[] = [];
-  const native = fs.fuse!;
+  const native = fs;
   let chargedReads = 0;
   const commandContext = {
     command: "jq", args: ["-c", "select(.enabled == true) | {label: .name}", "/flat.json"],
@@ -182,7 +183,7 @@ for (const source of [
     stdin: (async function* () { try { yield Buffer.from("[1,2]\n"); } finally { inputRetired = true; } })(),
     stdout: { async write() { writes++; entered(); await pendingWrite; } },
     stderr: { async write() { assert.fail("sink failure must not become jq diagnostics"); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
   };
   const execution = Promise.resolve(jqCommand().execute(commandContext));
   await enteredWrite;
@@ -205,7 +206,7 @@ for (const [source, limits, name] of [
   const result = await jqCommand({ limits }).execute({
     command: "jq", args: ["-c", source], stdin: toByteSource("[1,2]\n"),
     stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },
-    cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!, signal: new AbortController().signal,
+    cwd: "/", env: {}, fs: createMemoryFuseFileSystem(), signal: new AbortController().signal,
   });
   assert.equal(result.exitCode, 5);
   assert.equal(Buffer.concat(stderr).toString(), `jq: ${name} limit exceeded\n`);

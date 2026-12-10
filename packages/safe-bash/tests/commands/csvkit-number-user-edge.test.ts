@@ -1,8 +1,9 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "poe-code/csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -13,7 +14,7 @@ const options: CsvkitCommandsOptions = {
 };
 
 test("csvformat strips default-locale adornments without losing Decimal precision or signed zero", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvformat -U2", { stdin:
       'n\n"$9,007,199,254,740,993.00"\n-£0.0000\n25.50%\n+2.3400E+3\n' });
@@ -24,21 +25,21 @@ test("csvformat strips default-locale adornments without losing Decimal precisio
 });
 
 test("csvsort pipeline preserves stable decimal ties, reverses null placement and leaves source bytes intact", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = new TextEncoder().encode("n,row\n9007199254740993.00,20\n9007199254740993,30\n9007199254740992,10\nNA,40\n");
-  await fs.writeFile("/numbers.csv", input);
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await writeFuseFile(fs, "/numbers.csv", input);
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvsort -y0 -c n --reverse numbers.csv | csvcut -c row");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
       stdout: "row\n40\n20\n30\n10\n", stderr: "", status: 0
     });
-    assert.deepEqual(await fs.readFile("/numbers.csv"), input);
+    assert.deepEqual(await readFuseFile(fs, "/numbers.csv"), input);
   } finally { await shell.dispose(); }
 });
 
 test("csvformat admits finite exponent boundaries and refuses larger magnitudes before any output", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     limits: { maxDecimalDigits: 4, maxDecimalExponent: 4 } }));
   try {
     for (const [input, expected] of [

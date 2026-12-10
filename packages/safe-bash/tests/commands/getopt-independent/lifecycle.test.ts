@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { Shell } from "../../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { getoptCommands } from "../../../src/commands/getopt/index.js";
 import type { ByteSink } from "../../../src/contracts/index.js";
 import { deferred } from "./support.js";
@@ -33,7 +33,7 @@ for (const destination of ["stdout", "stderr"] as const) {
           },
         },
       };
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(getoptCommands());
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(getoptCommands());
       shell.use(async (context, next) => { commandSignal = context.signal; return next(); });
       const execution = shell.exec(destination === "stdout" ? "getopt -o a -- -a tail" : "getopt -o '' -- --bad --worse", {
         signal: caller.signal, [destination]: sink,
@@ -62,7 +62,7 @@ for (const destination of ["stdout", "stderr"] as const) {
 for (const reason of [false, 0, "", null]) {
   test(`actual Shell non-abort sink rejection retains falsey identity ${JSON.stringify(reason)}`, async () => {
     const errors: unknown[] = [];
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, onInternalError(error) { errors.push(error); } }).use(getoptCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()), onInternalError(error) { errors.push(error); } }).use(getoptCommands());
     let writes = 0;
     try {
       const result = await shell.exec("getopt -o a -- -a", {

@@ -1,10 +1,11 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utf8Codec, pythonCodecs } from 'safe-bash-command-csvkit';
 import reference from '../../../../docs/csvkit/json-input-operation-reference.json' with { type: 'json' };
 import nativeReference from '../../../../docs/csvkit/in2csv-json-native-reference.json' with { type: 'json' };
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { csvkitCommands } from '../../src/commands/csvkit/index.js';
 
 const options = {
@@ -25,10 +26,10 @@ const observations = [
 ];
 for (const { label, item } of observations) {
   test(`in2csv JSON independent shell differential ${label}, reused byte chunks and preserved named input`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(item.stdin);
-    await fs.writeFile('/input.json', bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    await writeFuseFile(fs, '/input.json', bytes);
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     const expected = { stdout: item.stdout, stderr: item.stderr, status: item.status };
     try {
       const command = ['in2csv', ...item.argv.map(quote)].join(' ');
@@ -42,8 +43,8 @@ for (const { label, item } of observations) {
       assert.deepEqual({ stdout: streamed.stdout, stderr: streamed.stderr, status: streamed.exitCode }, expected);
       const named = await shell.exec(command + ' -- /input.json');
       assert.deepEqual({ stdout: named.stdout, stderr: named.stderr, status: named.exitCode }, expected);
-      assert.deepEqual(await fs.readFile('/input.json'), bytes);
-      assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['input.json']);
+      assert.deepEqual(await readFuseFile(fs, '/input.json'), bytes);
+      assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => Buffer.from(entry.name).toString()), ['input.json']);
     } finally { await shell.dispose(); }
   });
 }
@@ -53,10 +54,10 @@ test('in2csv JSON original empty-object rows retain the injected Agate Table war
   const fromObjectPath = item.stderr.slice(0, item.stderr.indexOf(':93:'));
   assert.ok(fromObjectPath.endsWith('/agate/table/from_object.py'));
   const utilsPath = fromObjectPath.slice(0, fromObjectPath.lastIndexOf('/table/')) + '/utils.py';
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const bytes = new TextEncoder().encode(item.stdin);
-  await fs.writeFile('/empty.json', bytes);
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, columnWarnings: { utilsPath } }));
+  await writeFuseFile(fs, '/empty.json', bytes);
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, columnWarnings: { utilsPath } }));
   try {
     const command = ['in2csv', ...item.argv.map(quote)].join(' ');
     for (const named of [false, true]) {
@@ -65,8 +66,8 @@ test('in2csv JSON original empty-object rows retain the injected Agate Table war
         stdout: item.stdout, stderr: item.stderr, status: item.status
       });
     }
-    assert.deepEqual(await fs.readFile('/empty.json'), bytes);
-    assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['empty.json']);
+    assert.deepEqual(await readFuseFile(fs, '/empty.json'), bytes);
+    assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => Buffer.from(entry.name).toString()), ['empty.json']);
   } finally { await shell.dispose(); }
 });
 
@@ -75,10 +76,10 @@ for (const [separator, diagnostic] of [
   ['\r\n', 'Expecting value: line 2 column 1 (char 2)'],
   ['\r', 'Extra data: line 1 column 16 (char 15)']
 ]) test(`in2csv NDJSON borrowed-stdin physical lines ${JSON.stringify(separator)} fail before publishing a typed table`, async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = '{"a":"first"}' + separator + separator + '{"a":"last"}';
-  await fs.writeFile('/input.ndjson', new TextEncoder().encode(input));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await writeFuseFile(fs, '/input.ndjson', new TextEncoder().encode(input));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec('in2csv -f ndjson', { stdin: input });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -88,12 +89,12 @@ for (const [separator, diagnostic] of [
     assert.deepEqual({ stdout: named.stdout, stderr: named.stderr, status: named.exitCode }, {
       stdout: '', stderr: 'JSONDecodeError: Expecting value: line 2 column 1 (char 1)\n', status: 1
     });
-    assert.deepEqual(await fs.readFile('/input.ndjson'), new TextEncoder().encode(input));
+    assert.deepEqual(await readFuseFile(fs, '/input.ndjson'), new TextEncoder().encode(input));
   } finally { await shell.dispose(); }
 });
 
 test('in2csv JSON BOM rejection retains the CPython JSON decoder diagnostic', async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const format of ['json', 'ndjson']) {
       const result = await shell.exec(`in2csv -f ${format} -e utf-8`, { stdin: '\uFEFF[{"a":"value"}]' });

@@ -1,8 +1,9 @@
+import { type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError, type ByteSource, type InvocationCleanup } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/index.js";
 import { columnCommands } from "../../../src/commands/column/index.js";
 import { Inputs } from "../../../src/commands/table-text/internal.js";
@@ -29,10 +30,10 @@ test("retained Buffer fragments survive reuse and producer finalization mutation
 });
 
 test("cleanup registered synchronously before FS admission", async () => {
-  const base = createMemoryFileSystem();
-  await base.writeFile("/input", Buffer.from("a b\n"));
+  const base = createMemoryFuseFileSystem();
+  await writeFuseFile(base, "/input", Buffer.from("a b\n"));
   let cleanup: InvocationCleanup | undefined;
-  const fs: FuseFileSystem = new Proxy(base.fuse!, { get(target, key) {
+  const fs: FuseFileSystem = new Proxy(base, { get(target, key) {
     if (key === "lookup") return (...args: Parameters<FuseFileSystem["lookup"]>) => { assert.ok(cleanup); return target.lookup(...args); };
     const value: unknown = Reflect.get(target, key, target);
     return typeof value === "function" ? value.bind(target) : value;
@@ -82,10 +83,10 @@ for (const useHook of [false, true]) test(`pending source cancellation waits coo
 });
 
 test("cleanup closes admission and waits for pending native lookup settlement", async () => {
-  const base = createMemoryFileSystem(), lookupStarted = deferred();
+  const base = createMemoryFuseFileSystem(), lookupStarted = deferred();
   const lateLookup = deferred<Awaited<ReturnType<FuseFileSystem["lookup"]>>>();
   let cleanup: InvocationCleanup | undefined, opens = 0;
-  const fs: FuseFileSystem = new Proxy(base.fuse!, { get(target, key) {
+  const fs: FuseFileSystem = new Proxy(base, { get(target, key) {
     if (key === "lookup") return () => { lookupStarted.resolve(); return lateLookup.promise; };
     if (key === "open") return () => { opens++; throw new Error("must not admit file"); };
     const value: unknown = Reflect.get(target, key, target);
@@ -283,9 +284,9 @@ test("column late cancellation wins after awaited exactly-once cleanup", async c
 test("actual Shell exec/dispose await column-owned native file cleanup", async () => {
   const entered = deferred(), closing = deferred(), release = deferred();
   let returns = 0;
-  const base = createMemoryFileSystem();
-  await base.writeFile("/input", Buffer.from("placeholder"));
-  const fs: FuseFileSystem = new Proxy(base.fuse!, { get(target, key) {
+  const base = createMemoryFuseFileSystem();
+  await writeFuseFile(base, "/input", Buffer.from("placeholder"));
+  const fs: FuseFileSystem = new Proxy(base, { get(target, key) {
     if (key === "read") return (...args: Parameters<typeof target.read>) => {
       const signal = args[4]?.signal; assert.ok(signal);
       entered.resolve();

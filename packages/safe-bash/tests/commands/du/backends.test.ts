@@ -1,41 +1,41 @@
+import { mkdirFusePath, readFuseDirectory, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { FsError } from "../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { openRealFuseFileSystem } from "@poe-code/safe-fs";
-import { createRealFileSystem } from "../../../src/fs/real/index.js";
-import { createReadOnlyFileSystem } from "../../../src/fs/readonly/index.js";
-import { createMountFileSystem } from "../../../src/fs/mount/index.js";
-import { createOverlayFileSystem } from "../../../src/fs/overlay/index.js";
-import { S3FileSystem, MockS3Client } from "../../../src/fs/s3/index.js";
-import { WebDavFileSystem } from "../../../src/fs/webdav/index.js";
+import { createReadOnlyFuseFileSystem } from "../../../src/fs/readonly/index.js";
+import { createMountFuseFileSystem } from "../../../src/fs/mount/index.js";
+import { createOverlayFuseFileSystem } from "../../../src/fs/overlay/index.js";
+import { createS3FuseFileSystem, MockS3Client } from "../../../src/fs/s3/index.js";
+import { createWebDavFuseFileSystem } from "../../../src/fs/webdav/index.js";
 import { MockDav } from "../../fs/webdav/mock.js";
-import { seed, shellRun, trace, wrapped } from "./helpers.js";
+import { seed, shellRun, trace } from "./helpers.js";
 
 for (const backend of ["memory", "real", "readonly", "mount", "overlay", "s3-mock", "dav-mock"] as const) {
   test(`actual Shell ${backend}: apparent positive flow and allocation qualification`, async context => {
-    let fs: FileSystem = createMemoryFileSystem();
+    let fs: FuseFileSystem = createMemoryFuseFileSystem();
     let s3: MockS3Client | undefined, dav: MockDav | undefined;
     if (backend === "real") {
       const root = await mkdtemp(fileURLToPath(new URL(".native-real-", import.meta.url)));
       context.after(() => rm(root, { recursive: true, force: true }));
-      fs = await createRealFileSystem({ root });
-      Object.defineProperty(fs, "fuse", { value: await openRealFuseFileSystem(root) });
+      fs = await openRealFuseFileSystem(root);
+      const real = fs;
+      context.after(() => real.destroy());
     }
     if (backend === "s3-mock") {
       s3 = new MockS3Client({ buckets: ["du"], pageSize: 1 });
-      fs = new S3FileSystem({ transport: s3, bucket: "du", pageSize: 1 });
+      fs = createS3FuseFileSystem({ transport: s3, bucket: "du", pageSize: 1 });
     }
     if (backend === "dav-mock") {
-      dav = new MockDav(); fs = new WebDavFileSystem({ baseUrl: "https://example.test/dav/", fetch: dav.fetch });
+      dav = new MockDav(); fs = createWebDavFuseFileSystem({ baseUrl: "https://example.test/dav/", fetch: dav.fetch });
     }
     await seed(fs);
-    if (backend === "readonly") fs = createReadOnlyFileSystem(fs);
-    if (backend === "mount") fs = createMountFileSystem({ root: fs, mounts: { "/alias": fs } });
-    if (backend === "overlay") fs = createOverlayFileSystem({ lower: fs, upper: createMemoryFileSystem() });
+    if (backend === "readonly") fs = createReadOnlyFuseFileSystem(fs);
+    if (backend === "mount") fs = createMountFuseFileSystem([{path:'/',core:fs,readOnly:false},{path:"/alias",core:fs,readOnly:false}]);
+    if (backend === "overlay") fs = createOverlayFuseFileSystem({ lower: fs, upper: createMemoryFuseFileSystem() });
     const startS3 = s3?.requests.length ?? 0, startDav = dav?.requests.length ?? 0;
     const checked = trace(fs);
     const apparent = await shellRun(checked.fs, ["-bac", "tree"]);
@@ -59,10 +59,11 @@ for (const backend of ["memory", "real", "readonly", "mount", "overlay", "s3-moc
 test("real allocation survives readonly/mount/overlay selected-entry wrappers", async context => {
   const root = await mkdtemp(fileURLToPath(new URL(".native-wrapper-", import.meta.url)));
   context.after(() => rm(root, { recursive: true, force: true }));
-  const real = await createRealFileSystem({ root }); await seed(real);
-  Object.defineProperty(real, "fuse", { value: await openRealFuseFileSystem(root) });
+  const real = await openRealFuseFileSystem(root);
+  context.after(() => real.destroy());
+  await seed(real);
   const expected = await shellRun(real, ["-sB1", "tree"]);
-  for (const fs of [createReadOnlyFileSystem(real), createMountFileSystem({ root: real }), createOverlayFileSystem({ lower: real, upper: createMemoryFileSystem() })]) {
+  for (const fs of [createReadOnlyFuseFileSystem(real), createMountFuseFileSystem([{path:'/',core:real,readOnly:false}]), createOverlayFuseFileSystem({ lower: real, upper: createMemoryFuseFileSystem() })]) {
     const checked = trace(fs); const result = await shellRun(checked.fs, ["-sB1", "tree"]);
     assert.equal(result.exitCode, expected.exitCode); assert.equal(result.stdout, expected.stdout);
     assert.ok(checked.operations.every(method => ["access", "lookup", "getattr", "getpath", "forget", "opendir", "readdir", "releasedir", "sameInode", "destroy"].includes(method)));
@@ -70,10 +71,10 @@ test("real allocation survives readonly/mount/overlay selected-entry wrappers", 
 });
 
 test("mount aliases sharing directory identity deduplicate unless count-links is set", async () => {
-  const shared = createMemoryFileSystem(); await shared.mkdir("/dir");
-  const extra = createMemoryFileSystem(); await extra.writeFile("/new", new Uint8Array(7));
-  const view = createMountFileSystem({ root: shared, mounts: { "/dir/injected": extra } });
-  const fs = createMountFileSystem({ root: createMemoryFileSystem(), mounts: { "/first": shared, "/second": view } });
+  const shared = createMemoryFuseFileSystem(); await mkdirFusePath(shared, "/dir");
+  const extra = createMemoryFuseFileSystem(); await writeFuseFile(extra, "/new", new Uint8Array(7));
+  const view = createMountFuseFileSystem([{path:'/',core:shared,readOnly:false},{path:"/dir/injected",core:extra,readOnly:false}]);
+  const fs = createMountFuseFileSystem([{path:'/',core:createMemoryFuseFileSystem(),readOnly:false},{path:"/first",core:shared,readOnly:false},{path:"/second",core:view,readOnly:false}]);
   const result = await shellRun(fs, ["-bsc", "/first/dir", "/second/dir"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "0\t/first/dir\n0\ttotal\n");
@@ -82,18 +83,22 @@ test("mount aliases sharing directory identity deduplicate unless count-links is
   assert.equal(independent.stdout, "0\t/first/dir\n7\t/second/dir\n7\ttotal\n");
 });
 
-test("explicit Overlay cleanup retries pending garbage deletion after metadata-only DU", async () => {
-  const upper = createMemoryFileSystem(); let denyCleanup = true; const mutations: string[] = [];
-  const observedUpper = wrapped(upper, { async rm(path, options) {
-    mutations.push(path);
-    if (denyCleanup) throw new FsError("EACCES");
-    return upper.rm(path, options);
-  } });
-  const overlay = createOverlayFileSystem({ upper: observedUpper, lower: createMemoryFileSystem() });
-  await overlay.mkdir("/tree");
-  const before = await upper.readdir("/");
-  assert.ok(before.some(entry => entry.name.startsWith(".virtual-bash-overlay-")));
-  mutations.length = 0; denyCleanup = false;
+test("native Overlay metadata-only DU and destruction leave no staging entries", async () => {
+  const upper = createMemoryFuseFileSystem();
+  const mutations: string[] = [];
+  for (const key of ["write", "append", "create", "createAnonymous", "mkdir", "unlink", "rmdir", "removeRecursive", "removeTree", "rename", "symlink", "link", "setattr", "publish", "publishBatch", "publishSymlink"]) {
+    const operation: unknown = Reflect.get(upper, key);
+    if (typeof operation !== "function") continue;
+    Reflect.set(upper, key, (...args: unknown[]) => {
+      mutations.push(key);
+      return Reflect.apply(operation, upper, args);
+    });
+  }
+  const overlay = createOverlayFuseFileSystem({ upper, lower: createMemoryFuseFileSystem() });
+  await mkdirFusePath(overlay, "/tree");
+  const before = await readFuseDirectory(upper, "/");
+  assert.deepEqual(before.map(entry => Buffer.from(entry.name).toString()), ["tree"]);
+  mutations.length = 0;
   const checked = trace(overlay); const result = await shellRun(checked.fs, ["-bs", "tree"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(checked.calls.map(({ method, path }) => ({ method, path })), [
@@ -103,8 +108,8 @@ test("explicit Overlay cleanup retries pending garbage deletion after metadata-o
   ]);
   assert.ok(checked.calls.every(call => call.signal instanceof AbortSignal));
   assert.deepEqual(mutations, []);
-  assert.deepEqual(await upper.readdir("/"), before);
-  await overlay.cleanup();
-  assert.ok(mutations.length > 0, "explicit cleanup must retry pending garbage deletion");
-  assert.ok(!(await upper.readdir("/")).some(entry => entry.name.startsWith(".virtual-bash-overlay-")));
+  assert.deepEqual(await readFuseDirectory(upper, "/"), before);
+  await overlay.destroy();
+  assert.equal(mutations.length, 0, "native teardown must not mutate the namespace");
+  assert.deepEqual((await readFuseDirectory(upper, "/")).map(entry => Buffer.from(entry.name).toString()), ["tree"]);
 });

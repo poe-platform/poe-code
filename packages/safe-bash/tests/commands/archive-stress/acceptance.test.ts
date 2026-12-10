@@ -1,3 +1,4 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { gzipSync, gunzipSync } from "node:zlib";
@@ -11,21 +12,21 @@ import { absent, archiveCommands, deadline, fixture, gate, source, success, tar 
 test("A01 named create is a snapshot; selected extraction truncates only its destination", { timeout: 8000 }, async () => {
   const fs = await fixture();
   const original = pattern(1037);
-  await fs.writeFile("/input/selected", original);
-  await fs.writeFile("/input/unselected", pattern(19));
+  await writeFuseFile(fs, "/input/selected", original);
+  await writeFuseFile(fs, "/input/unselected", pattern(19));
   success(await tar(fs, ["-cf", "snapshot.tar", "unselected", "selected"]));
-  await fs.writeFile("/input/selected", pattern(53, 99));
-  await fs.writeFile("/output/selected", pattern(4097));
-  await fs.writeFile("/output/keep", pattern(23));
+  await writeFuseFile(fs, "/input/selected", pattern(53, 99));
+  await writeFuseFile(fs, "/output/selected", pattern(4097));
+  await writeFuseFile(fs, "/output/keep", pattern(23));
   const listed = await tar(fs, ["-tf", "snapshot.tar"]);
   success(listed);
   assert.equal(listed.stdout.toString(), "unselected\nselected\n");
   success(await tar(fs, ["-xf", "snapshot.tar", "-C", "/output", "selected"]));
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/selected")), original);
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/keep")), pattern(23));
-  assert.deepEqual(Buffer.from(await fs.readFile("/input/selected")), pattern(53, 99));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/selected")), original);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/keep")), pattern(23));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input/selected")), pattern(53, 99));
   await absent(fs, "/output/unselected");
-  assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name).sort(), ["keep", "selected"]);
+  assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => Buffer.from(entry.name).toString()).sort(), ["keep", "selected"]);
 });
 
 test("A02 strict USTAR output independently validates prefix, checksum, padding and payload", { timeout: 8000 }, async () => {
@@ -33,8 +34,8 @@ test("A02 strict USTAR output independently validates prefix, checksum, padding 
   const prefix = "folder".repeat(20);
   const leaf = "leaf".repeat(21);
   const payload = pattern(1029, 41);
-  await fs.mkdir(`/input/${prefix}`);
-  await fs.writeFile(`/input/${prefix}/${leaf}`, payload);
+  await mkdirFusePath(fs, `/input/${prefix}`);
+  await writeFuseFile(fs, `/input/${prefix}/${leaf}`, payload);
   const result = await tar(fs, ["--format=ustar", "-cf", "-", `${prefix}/${leaf}`]);
   success(result);
   const bytes = result.stdout;
@@ -63,11 +64,11 @@ test("A03 excluding a locally overridden member consumes its PAX state before gl
   );
   success(await tar(fs, ["-xf", "-", "-C", "/output", "--exclude=first"], { stdin: source(bytes, 73) }));
   for (const [name, mtime, size] of [["second", 1700123400000, 9], ["third", 1700123402000, 11]] as const) {
-    assert.equal((await fs.stat(`/output/${name}`)).mtimeMs, mtime);
-    assert.deepEqual(Buffer.from(await fs.readFile(`/output/${name}`)), pattern(size));
+    assert.equal((await statFusePath(fs, `/output/${name}`)).mtimeNs, BigInt(Math.round((mtime) * 1_000_000)));
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, `/output/${name}`)), pattern(size));
   }
   await absent(fs, "/output/first");
-  assert.equal((await fs.readdir("/output")).length, 2);
+  assert.equal((await readFuseDirectory(fs, "/output")).length, 2);
 });
 
 test("A04 repeated PAX path keys use the last UTF-8 value only for the next member", async () => {
@@ -81,8 +82,8 @@ test("A04 repeated PAX path keys use the last UTF-8 value only for the next memb
   success(result);
   assert.equal(result.stdout.toString(), `${longName}\nnext\n`);
   success(await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(bytes, 41) }));
-  assert.deepEqual(Buffer.from(await fs.readFile(`/output/${longName}`)), pattern(67));
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/next")), pattern(29));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, `/output/${longName}`)), pattern(67));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/next")), pattern(29));
   await absent(fs, "/output/raw");
   await absent(fs, "/output/discarded");
 });
@@ -95,10 +96,10 @@ test("A05 selecting a PAX long path before stripping preserves unselected existi
     member({ name: "short", data: pattern(733) }),
     member({ name: "bundle/ignored", data: pattern(13) }),
   );
-  await fs.writeFile("/output/ignored", pattern(31));
+  await writeFuseFile(fs, "/output/ignored", pattern(31));
   success(await tar(fs, ["-xf", "-", "-C", "/output", "--strip-components=2", original], { stdin: source(bytes, 509) }));
-  assert.deepEqual(Buffer.from(await fs.readFile(`/output/${longName}`)), pattern(733));
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/ignored")), pattern(31));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, `/output/${longName}`)), pattern(733));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/ignored")), pattern(31));
   await absent(fs, "/output/short");
   await absent(fs, "/output/bundle");
 });
@@ -112,8 +113,8 @@ test("A06 a traversal hidden in PAX path cannot be laundered by exclude plus str
   const result = await tar(fs, ["-xf", "-", "-C", "/output", "--exclude=*", "--strip-components=2"], { stdin: source(bytes) });
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stderr, /path|travers|\.\./iu);
-  assert.equal(Buffer.from(await fs.readFile("/outside/sentinel")).toString(), "must remain unchanged");
-  assert.deepEqual(await fs.readdir("/output"), []);
+  assert.equal(Buffer.from(await readFuseFile(fs, "/outside/sentinel")).toString(), "must remain unchanged");
+  assert.deepEqual(await readFuseDirectory(fs, "/output"), []);
 });
 
 test("A07 escaping PAX linkpath overrides a harmless raw symlink target and must fail", async () => {
@@ -126,7 +127,7 @@ test("A07 escaping PAX linkpath overrides a harmless raw symlink target and must
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stderr, /link|escap|outside|root/iu);
   await absent(fs, "/output/symbol");
-  assert.equal(Buffer.from(await fs.readFile("/outside/sentinel")).toString(), "must remain unchanged");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/outside/sentinel")).toString(), "must remain unchanged");
 });
 
 test("A08 safe forward long PAX link resolves only when its later file is published", async () => {
@@ -138,22 +139,22 @@ test("A08 safe forward long PAX link resolves only when its later file is publis
     member({ name: "wrong-raw-name", data: pattern(817) }),
   );
   success(await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(bytes, 89) }));
-  assert.equal((await fs.lstat("/output/symbol")).type, "symlink");
-  assert.equal(await fs.readlink!("/output/symbol"), longName);
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/symbol")), pattern(817));
+  assert.equal((await statFusePath(fs, "/output/symbol", {followFinal:false})).type, "symlink");
+  assert.equal(await readlinkFusePath(fs, "/output/symbol"), longName);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/symbol")), pattern(817));
   await absent(fs, "/output/wrong-raw-name");
   await absent(fs, "/output/wrong-raw-target");
 });
 
 test("A09 corrupt PAX extension checksum cannot rename or replace an existing destination", async () => {
   const fs = await fixture();
-  await fs.writeFile("/output/protected", pattern(47));
+  await writeFuseFile(fs, "/output/protected", pattern(47));
   const extension = member({ name: "extension", type: "x", data: pax(["path", "protected"]) });
   extension[100] = extension[100]! ^ 1;
   const result = await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(archive(extension, member({ name: "raw", data: pattern(93) })), 151) });
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stderr, /checksum/iu);
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/protected")), pattern(47));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/protected")), pattern(47));
   await absent(fs, "/output/raw");
 });
 
@@ -162,12 +163,12 @@ test("A10 truncation inside PAX UTF-8 records and extension padding has no file 
   const extension = member({ name: "extension", type: "x", data });
   for (const cut of [512 + data.indexOf(Buffer.from("雪")) + 1, 512 + data.length - 1, extension.length - 1]) {
     const fs = await fixture();
-    await fs.writeFile("/output/protected", pattern(47));
+    await writeFuseFile(fs, "/output/protected", pattern(47));
     const result = await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(extension.subarray(0, cut), 97) });
     assert.notEqual(result.exitCode, 0, `cut ${cut}`);
     assert.match(result.stderr, /truncat/iu);
-    assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name), ["protected"]);
-    assert.deepEqual(Buffer.from(await fs.readFile("/output/protected")), pattern(47));
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => Buffer.from(entry.name).toString()), ["protected"]);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/protected")), pattern(47));
   }
 });
 
@@ -176,28 +177,28 @@ test("A11 concatenated gzip members split inside a PAX header decode as one virt
   const bytes = paxSample();
   const compressed = Buffer.concat([gzipSync(bytes.subarray(0, 731)), gzipSync(bytes.subarray(731, 1741)), gzipSync(bytes.subarray(1741))]);
   success(await tar(fs, ["-xzf", "-", "-C", "/output"], { stdin: source(compressed, 23) }));
-  assert.deepEqual(Buffer.from(await fs.readFile(`/output/${longName}`)), pattern(1031));
-  assert.deepEqual(Buffer.from(await fs.readFile("/output/following")), pattern(17, 7));
-  assert.equal((await fs.stat(`/output/${longName}`)).mtimeMs, 1700123401125);
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, `/output/${longName}`)), pattern(1031));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, "/output/following")), pattern(17, 7));
+  assert.equal((await statFusePath(fs, `/output/${longName}`)).mtimeNs, 1700123401125000000n);
 });
 
 test("A12 virtual recompression pipeline preserves several deterministic files under tiny pipes", { timeout: 10000 }, async () => {
   const fs = await fixture();
-  for (const [name, size] of [["alpha", 131101], ["beta", 37], ["empty", 0]] as const) await fs.writeFile(`/input/${name}`, pattern(size));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/input", limits: { pipeHighWaterMark: 31, maxOutputBytes: 1024 * 1024 } }).use(byteCommands()).use(archiveCommands({ limits: { chunkSize: 512 } }));
+  for (const [name, size] of [["alpha", 131101], ["beta", 37], ["empty", 0]] as const) await writeFuseFile(fs, `/input/${name}`, pattern(size));
+  const shell = new Shell({ fs: fs, cwd: "/input", limits: { pipeHighWaterMark: 31, maxOutputBytes: 1024 * 1024 } }).use(byteCommands()).use(archiveCommands({ limits: { chunkSize: 512 } }));
   try {
     const result = await deadline(shell.exec("tar -czf - alpha beta empty | gunzip | gzip | tar -xzf - -C /output", { signal: AbortSignal.timeout(5000) }), 6500);
     success(result);
     assert.equal(result.stdoutBytes.length, 0);
-    for (const [name, size] of [["alpha", 131101], ["beta", 37], ["empty", 0]] as const) assert.deepEqual(Buffer.from(await fs.readFile(`/output/${name}`)), pattern(size));
-    assert.deepEqual((await fs.readdir("/output")).map(entry => entry.name).sort(), ["alpha", "beta", "empty"]);
+    for (const [name, size] of [["alpha", 131101], ["beta", 37], ["empty", 0]] as const) assert.deepEqual(Buffer.from(await readFuseFile(fs, `/output/${name}`)), pattern(size));
+    assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => Buffer.from(entry.name).toString()).sort(), ["alpha", "beta", "empty"]);
   } finally { await shell.dispose(); }
 });
 
 test("A13 blocked gzip output resumes losslessly without overlapping sink writes", { timeout: 10000 }, async () => {
   const fs = await fixture();
   const payload = pattern(196631, 987);
-  await fs.writeFile("/input/data", payload);
+  await writeFuseFile(fs, "/input/data", payload);
   const entered = gate();
   const resume = gate();
   const controller = new AbortController();
@@ -228,7 +229,7 @@ test("A13 blocked gzip output resumes losslessly without overlapping sink writes
     const decoded = gunzipSync(Buffer.concat(chunks), { maxOutputLength: 1024 * 1024 });
     assert.deepEqual(decoded.subarray(512, 512 + payload.length), payload);
     success(await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(decoded) }));
-    assert.equal(digest(await fs.readFile("/output/data")), digest(payload));
+    assert.equal(digest(await readFuseFile(fs, "/output/data")), digest(payload));
   } finally {
     resume.resolve();
     controller.abort(new Error("acceptance cleanup"));
@@ -238,7 +239,7 @@ test("A13 blocked gzip output resumes losslessly without overlapping sink writes
 
 test("A14 cancellation settles both composed gzip commands while listing output is blocked", { timeout: 10000 }, async () => {
   const fs = await fixture();
-  await fs.writeFile("/input/data", pattern(262177, 444));
+  await writeFuseFile(fs, "/input/data", pattern(262177, 444));
   const controller = new AbortController();
   const pipe = createBytePipe({ highWaterMark: 17, signal: controller.signal });
   const entered = gate();
@@ -255,8 +256,8 @@ test("A14 cancellation settles both composed gzip commands while listing output 
       assert.equal(result.status, "rejected");
       if (result.status === "rejected") assert.equal(result.reason, reason);
     }
-    assert.deepEqual(await fs.readdir("/output"), []);
-    assert.deepEqual(Buffer.from(await fs.readFile("/input/data")), pattern(262177, 444));
+    assert.deepEqual(await readFuseDirectory(fs, "/output"), []);
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input/data")), pattern(262177, 444));
   } finally {
     release.resolve();
     controller.abort(reason);
@@ -267,7 +268,7 @@ test("A14 cancellation settles both composed gzip commands while listing output 
 
 test("A15 PAX-renamed member cannot write through an existing VFS symlink ancestor", async () => {
   const fs = await fixture();
-  await fs.symlink!("../outside", "/output/pivot");
+  await symlinkFusePath(fs, "../outside", "/output/pivot");
   const bytes = archive(
     member({ name: "extension", type: "x", data: pax(["path", "pivot/sentinel"]) }),
     member({ name: "innocent", data: pattern(93) }),
@@ -275,7 +276,7 @@ test("A15 PAX-renamed member cannot write through an existing VFS symlink ancest
   const result = await tar(fs, ["-xf", "-", "-C", "/output"], { stdin: source(bytes, 83) });
   assert.notEqual(result.exitCode, 0);
   assert.match(result.stderr, /symlink|symbolic/iu);
-  assert.equal(await fs.readlink!("/output/pivot"), "../outside");
-  assert.equal(Buffer.from(await fs.readFile("/outside/sentinel")).toString(), "must remain unchanged");
+  assert.equal(await readlinkFusePath(fs, "/output/pivot"), "../outside");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/outside/sentinel")).toString(), "must remain unchanged");
   await absent(fs, "/output/innocent");
 });

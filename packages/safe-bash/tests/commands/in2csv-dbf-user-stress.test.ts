@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { utf8Codec, pythonCodecs } from 'safe-bash-command-csvkit';
 import { Shell } from '../../src/shell/index.js';
-import { MemoryFileSystem } from '../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../src/fs/memory/index.js';
 import { csvkitCommands } from '../../src/commands/csvkit/index.js';
 
 function dbf(type: string, value: Uint8Array): Uint8Array {
@@ -29,15 +30,15 @@ const cases = [
 ];
 for (const item of cases) {
   test(`in2csv DBF user scalar reference: ${item.name}`, async () => {
-    const fs = new MemoryFileSystem(); const input = dbf(item.type, Uint8Array.from(item.value));
+    const fs = createMemoryFuseFileSystem(); const input = dbf(item.type, Uint8Array.from(item.value));
     const memo = new Uint8Array(518); memo.set(new TextEncoder().encode('hello\x1a'), 512);
-    await fs.writeFile('/input.dbf', input); await fs.writeFile('/input.dbt', memo);
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    await writeFuseFile(fs, '/input.dbf', input); await writeFuseFile(fs, '/input.dbt', memo);
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     try {
       const result = await shell.exec('in2csv -f dbf /input.dbf');
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: item.stdout, stderr: item.stderr, status: item.status });
-      assert.deepEqual(await fs.readFile('/input.dbf'), input); assert.deepEqual(await fs.readFile('/input.dbt'), memo);
-      assert.deepEqual((await fs.readdir('/')).map(entry => entry.name), ['input.dbf', 'input.dbt']);
+      assert.deepEqual(await readFuseFile(fs, '/input.dbf'), input); assert.deepEqual(await readFuseFile(fs, '/input.dbt'), memo);
+      assert.deepEqual((await readFuseDirectory(fs, '/')).map(entry => Buffer.from(entry.name).toString()), ['input.dbf', 'input.dbt']);
     } finally { await shell.dispose(); }
   });
 }

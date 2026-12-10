@@ -1,16 +1,17 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { spawn } from "node:child_process";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { createCmpCommand, type CmpCommandsOptions } from "../../../src/commands/cmp/index.js";
 
 export async function run(args: readonly string[], left: Uint8Array = Buffer.from("abc\n"), right: Uint8Array = left,
   overrides: Partial<CommandContext> = {}, options: CmpCommandsOptions = {}) {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", left);
-  await fs.writeFile("/right", right);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", left);
+  await writeFuseFile(fs, "/right", right);
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "cmp", args, cwd: "/", env: { LC_ALL: "C" }, fs: fs.fuse!,
+    command: "cmp", args, cwd: "/", env: { LC_ALL: "C" }, fs: fs,
     stdin: toByteSource(right), signal: new AbortController().signal,
     stdout: { async write(chunk) { stdout.push(new Uint8Array(chunk)); } },
     stderr: { async write(chunk) { stderr.push(new Uint8Array(chunk)); } },

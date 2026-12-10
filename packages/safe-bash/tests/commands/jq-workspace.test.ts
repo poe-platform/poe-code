@@ -7,7 +7,7 @@ import { createStructuredCommands, structuredCommands } from "../../src/commands
 import { builtInDirectContextExecutors } from "safe-bash-io-engine/internal";
 import { spawnSync } from "node:child_process";
 import { agentCommands } from "../../src/plugins/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
 test("jq public and legacy facades share the workspace command owner", () => {
@@ -41,7 +41,7 @@ for (const [input, filter] of [
   const native = spawnSync("jq", ["-c", filter], { input: `${input}\n`, encoding: "utf8" });
   assert.ifError(native.error);
   assert.equal(native.signal, null);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()), cwd: "/work" }).use(agentCommands());
   try {
     const result = await shell.exec(`echo '${input}' | jq -c '${filter}'`);
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode }, {

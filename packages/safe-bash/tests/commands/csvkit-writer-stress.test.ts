@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "poe-code/csvkit";
 
@@ -19,7 +20,7 @@ const exact = (result: { stdout: string; stderr: string; exitCode: number }, std
 };
 
 test("csvgrep physical line_numbers survive filtering before csvcut emitted line_number ordinals", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const input = 'a,b\nignore,q\n"keep\nsecond",x\nignore,z\nkeep,y\n';
   try {
     exact(await shell.exec("csvgrep -l -c a -m keep", { stdin: input }),
@@ -30,7 +31,7 @@ test("csvgrep physical line_numbers survive filtering before csvcut emitted line
 });
 
 test("csvformat invocation dialect cannot leak to csvcut or later csvformat", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const input = 'a,b\n"x,y","z""q"\n';
   try {
     exact(await shell.exec("csvformat -D ';' -U 1 -Q '\"'", { stdin: input }),
@@ -41,7 +42,7 @@ test("csvformat invocation dialect cannot leak to csvcut or later csvformat", as
 });
 
 test("csvformat newer output quote modes quote supported string inputs", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const quoting of [4, 5]) {
       exact(await shell.exec(`csvformat -U ${quoting}`, { stdin: 'a,b\n,""\n' }),
@@ -51,19 +52,19 @@ test("csvformat newer output quote modes quote supported string inputs", async (
 });
 
 test("csvkit universal input normalization and LF output bytes remain intact through VFS redirection", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = bytes('a,b\r\n"x\r\ny",z\r\n');
-  await fs.writeFile("/input.csv", input);
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await writeFuseFile(fs, "/input.csv", input);
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     exact(await shell.exec("csvcut /input.csv > /output.csv"), "");
-    assert.deepEqual(await fs.readFile("/output.csv"), bytes('a,b\n"x\ny",z\n'));
-    assert.deepEqual(await fs.readFile("/input.csv"), input);
+    assert.deepEqual(await readFuseFile(fs, "/output.csv"), bytes('a,b\n"x\ny",z\n'));
+    assert.deepEqual(await readFuseFile(fs, "/input.csv"), input);
   } finally { await shell.dispose(); }
 });
 
 test("csvformat preserves empty fields from input quoting modes 2/4/5", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     exact(await shell.exec("csvformat -u2", { stdin: '"a","b"\n,""\n' }), "a,b\n,\n");
     for (const quoting of [4, 5]) {
@@ -74,7 +75,7 @@ test("csvformat preserves empty fields from input quoting modes 2/4/5", async ()
 });
 
 test("csvkit writer stress checks quote modes and embedded newline bytes through registered tools", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const encoder = new TextEncoder();
   try {
     for (const [command, stdin, stdout, stderr, status] of [
@@ -98,7 +99,7 @@ test("csvkit writer stress checks quote modes and embedded newline bytes through
 });
 
 test("csvkit writer stress distinguishes physical reader numbering from filtered writer ordinals", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const stdin = 'name,value\r\n"drop\r\nfirst",x\r\n"keep\r\nsecond",y\r\nkeep,z\r\n';
   try {
     const physical = await shell.exec("csvgrep -l -c name -m keep", { stdin });
@@ -115,20 +116,20 @@ test("csvkit writer stress distinguishes physical reader numbering from filtered
 });
 
 test("csvkit writer stress invocation dialects and failed rows do not leak into the next command", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   const encoder = new TextEncoder();
   try {
-    await fs.writeFile("/input.csv", encoder.encode('a,b\n"x,y",z\n'));
+    await writeFuseFile(fs, "/input.csv", encoder.encode('a,b\n"x,y",z\n'));
     const custom = await shell.exec("csvformat -l -D ';' -U 1 -M END /input.csv > /custom.csv");
     assert.equal(custom.exitCode, 0, custom.stderr);
-    assert.deepEqual(await fs.readFile("/custom.csv"), encoder.encode('"line_number";"a";"b"END"1";"x,y";"z"END'));
+    assert.deepEqual(await readFuseFile(fs, "/custom.csv"), encoder.encode('"line_number";"a";"b"END"1";"x,y";"z"END'));
     const failed = await shell.exec("csvformat -l -U 3 /input.csv");
     assert.equal(failed.exitCode, 1);
     assert.deepEqual(failed.stdoutBytes, encoder.encode("line_number,a,b\n"));
     const next = await shell.exec("csvcut -l /input.csv");
     assert.equal(next.exitCode, 0, next.stderr);
     assert.deepEqual(next.stdoutBytes, encoder.encode('line_number,a,b\n1,"x,y",z\n'));
-    assert.deepEqual(await fs.readFile("/input.csv"), encoder.encode('a,b\n"x,y",z\n'));
+    assert.deepEqual(await readFuseFile(fs, "/input.csv"), encoder.encode('a,b\n"x,y",z\n'));
   } finally { await shell.dispose(); }
 });

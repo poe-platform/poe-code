@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { agentCommands } from "../../src/plugins/index.js";
-import { createMemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 import { Budget, JqLimitError, resolveJqLimits } from "../../src/commands/structured/limits.js";
 import { splitRegex } from "../../src/commands/structured/splits.js";
@@ -50,7 +50,7 @@ for (const [filter, input] of cases) test(`jq native splits parity: ${filter} on
   assert.ifError(native.error);
   assert.equal(native.signal, null);
   assert.notEqual(native.status, null);
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(`jq -c '${filter}'`, { stdin });
     assert.deepEqual({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -78,7 +78,7 @@ test("streamed fields share the jq work budget", async () => {
 });
 
 test("regex search shares the noncatchable jq work budget", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ structured: { limits: { maxSteps: 1000 } } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ structured: { limits: { maxSteps: 1000 } } }));
   try {
     const result = await shell.exec(`jq -c 'try [splits("(a+)+$")] catch "caught"'`, { stdin: `${JSON.stringify("a".repeat(20) + "!")}\n` });
     assert.equal(result.exitCode, 5);

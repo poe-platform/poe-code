@@ -1,14 +1,15 @@
+import { linkFusePath, mkdirFusePath, resolveFusePath, symlinkFusePath, type FuseStat, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
-import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseStat } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { metadata, seed, shellRun, trace, wrapped } from "./helpers.js";
 
 test("SI output uses decimal units and respects option order", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/file", new Uint8Array(1000));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/file", new Uint8Array(1000));
   for (const [args, expected] of [
     [["--apparent-size", "--si"], "1.0k"],
     [["-h", "--si", "--apparent-size"], "1.0k"],
@@ -22,7 +23,7 @@ test("SI output uses decimal units and respects option order", async () => {
 });
 
 test("threshold accepts zero with units but rejects negative zero", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
   for (const value of ["0", "00", "0K", "00KiB", "0MB", "0Q"]) {
     for (const option of [["-t", value], [`--threshold=${value}`]]) {
       const result = await shellRun(fs, ["-ba", ...option, "tree"]);
@@ -40,8 +41,8 @@ test("threshold accepts zero with units but rejects negative zero", async () => 
 });
 
 test("exclusions match every component suffix, including patterns from files", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
-  await fs.writeFile("/exclude", new TextEncoder().encode("tree/sub\n"));
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
+  await writeFuseFile(fs, "/exclude", new TextEncoder().encode("tree/sub\n"));
   for (const args of [["--exclude=tree/sub"], ["-X", "/exclude"]]) {
     const result = await shellRun(fs, ["-b", ...args, "/tree"]);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -51,8 +52,8 @@ test("exclusions match every component suffix, including patterns from files", a
 });
 
 test("exclusion brackets support POSIX classes, mixtures and negation", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/dir");
-  for (const name of ["1", "a", "A", " ", "!", "z"]) await fs.writeFile(`/dir/${name}`, new Uint8Array(1));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/dir");
+  for (const name of ["1", "a", "A", " ", "!", "z"]) await writeFuseFile(fs, `/dir/${name}`, new Uint8Array(1));
   for (const [pattern, remaining] of [["[[:digit:]]", 5], ["[[:alpha:]]", 3], ["[[:digit:]a-z]", 3], ["[![:alpha:]]", 3], ["[[:space:][:punct:]]", 4]] as const) {
     const result = await shellRun(fs, ["-bs", `--exclude=${pattern}`, "/dir"]);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -61,9 +62,9 @@ test("exclusion brackets support POSIX classes, mixtures and negation", async ()
 });
 
 test("separate directories preserve complete own rows after subdirectory failure", async () => {
-  const base = createMemoryFileSystem(); await seed(base);
+  const base = createMemoryFuseFileSystem(); await seed(base);
   for (const failed of ["/tree/sub", "/tree"]) {
-    const core = base.fuse!;
+    const core = base;
     const node = await resolveFusePath(core, failed);
     const fs = wrapped(core, { async opendir(ino, options) {
       if (ino === node.ino) throw new FsError("EACCES", { path: failed });
@@ -78,7 +79,7 @@ test("separate directories preserve complete own rows after subdirectory failure
 });
 
 test("inode counts include directories and deduplicate hardlinks without allocation metadata", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs); await fs.link!("/tree/a", "/tree/alias");
+  const fs = createMemoryFuseFileSystem(); await seed(fs); await linkFusePath(fs, "/tree/a", "/tree/alias");
   const result = await shellRun(fs, ["--inodes", "-ac", "tree"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, "1\ttree/a\n1\ttree/sub/b\n2\ttree/sub\n4\ttree\n4\ttotal\n");
@@ -86,8 +87,8 @@ test("inode counts include directories and deduplicate hardlinks without allocat
 });
 
 test("exclusions prune files, directories and explicit operands before metadata lookup", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
-  await fs.writeFile("/tree/b.skip", new Uint8Array(10));
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
+  await writeFuseFile(fs, "/tree/b.skip", new Uint8Array(10));
   for (const args of [["-b", "--exclude=*.skip", "tree"], ["-b", "--exclude", "*.skip", "tree"]]) {
     const result = await shellRun(fs, args);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -106,8 +107,8 @@ test("exclusions prune files, directories and explicit operands before metadata 
 });
 
 test("exclusion files, separate directories and signed thresholds", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
-  await fs.writeFile("/exclude", new TextEncoder().encode("a\n"));
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
+  await writeFuseFile(fs, "/exclude", new TextEncoder().encode("a\n"));
   assert.equal((await shellRun(fs, ["-b", "-X", "exclude", "tree"])).stdout, "5\ttree/sub\n5\ttree\n");
   assert.equal((await shellRun(fs, ["-bSc", "tree"])).stdout, "5\ttree/sub\n3\ttree\n8\ttotal\n");
   assert.equal((await shellRun(fs, ["-ba", "-t5", "tree"])).stdout, "5\ttree/sub/b\n5\ttree/sub\n8\ttree\n");
@@ -115,9 +116,9 @@ test("exclusion files, separate directories and signed thresholds", async () => 
 });
 
 test("exclusion wildcards preserve escapes and bracket ranges within the work budget", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dir");
-  for (const name of ["a.skip", "b.skip", "c.keep", "*.literal", "x.literal"]) await fs.writeFile(`/dir/${name}`, new Uint8Array(1));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  for (const name of ["a.skip", "b.skip", "c.keep", "*.literal", "x.literal"]) await writeFuseFile(fs, `/dir/${name}`, new Uint8Array(1));
   const result = await shellRun(fs, ["-bs", "--exclude=[ab].skip", "--exclude=\\*.literal", "dir"]);
   assert.equal(result.exitCode, 0, result.stderr); assert.equal(result.stdout, "2\tdir\n");
   assert.equal((await shellRun(fs, ["-bs", "--exclude=dir/?.skip", "dir"])).stdout, "3\tdir\n");
@@ -127,20 +128,20 @@ test("exclusion wildcards preserve escapes and bracket ranges within the work bu
 });
 
 test("dereference aliases follow operand or descendant links according to the selected mode", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
-  await fs.symlink!("tree", "/link"); await fs.symlink!("a", "/tree/sym");
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
+  await symlinkFusePath(fs, "tree", "/link"); await symlinkFusePath(fs, "a", "/tree/sym");
   for (const flag of ["-D", "-H", "--dereference-args"]) {
     assert.equal((await shellRun(fs, ["-bs", flag, "link"])).stdout, "9\tlink\n");
   }
   assert.equal((await shellRun(fs, ["-bsL", "link"])).stdout, "8\tlink\n");
   assert.equal((await shellRun(fs, ["-bsLP", "link"])).stdout, "4\tlink\n");
-  await fs.symlink!("..", "/tree/sub/cycle");
+  await symlinkFusePath(fs, "..", "/tree/sub/cycle");
   const cycle = await shellRun(fs, ["-bL", "tree"]);
   assert.equal(cycle.exitCode, 1); assert.match(cycle.stderr, /cycle/u);
 });
 
 test("one filesystem skips foreign directories and refuses unknown device metadata", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
   const foreign = metadata(fs, (stat, path) => ({ ...stat, dev: path.startsWith("/tree/sub") ? 2n : 1n }));
   assert.equal((await shellRun(foreign, ["-bx", "tree"])).stdout, "3\ttree\n");
   const unknown = metadata(fs, stat => {
@@ -155,8 +156,8 @@ test("one filesystem skips foreign directories and refuses unknown device metada
 });
 
 test("bracket exclusions preserve escaped closing brackets and hyphens", async () => {
-  const fs = createMemoryFileSystem(); await fs.mkdir("/dir");
-  for (const name of ["]", "-", "b"]) await fs.writeFile(`/dir/${name}`, new Uint8Array(1));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/dir");
+  for (const name of ["]", "-", "b"]) await writeFuseFile(fs, `/dir/${name}`, new Uint8Array(1));
   for (const pattern of ["[\\]]", "[a\\-c]"]) {
     assert.equal((await shellRun(fs, ["-bs", `--exclude=${pattern}`, "dir"])).stdout, "2\tdir\n");
   }
@@ -172,7 +173,7 @@ for (const [args, stdout] of [
   [["--bytes", "--all", "--null", "tree"], ["3\ttree/a", "5\ttree/sub/b", "5\ttree/sub", "8\ttree", ""].join("\0")],
 ] as const) {
   test(`actual Shell reporting ${args.join(" ")}`, async () => {
-    const fs = createMemoryFileSystem(); await seed(fs);
+    const fs = createMemoryFuseFileSystem(); await seed(fs);
     const result = await shellRun(fs, args);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stdout, stdout);
@@ -181,7 +182,7 @@ for (const [args, stdout] of [
 }
 
 test("known zero, unknown, and invalid allocation never fall back to logical size", async () => {
-  const base = createMemoryFileSystem(); await seed(base);
+  const base = createMemoryFuseFileSystem(); await seed(base);
   for (const value of [undefined, -1, NaN, Infinity, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
     const fs = metadata(base, (stat, path) => path === "/tree/a" ? { ...stat, ...(value === undefined ? {} : { allocatedBytes: value }) } as unknown as FuseStat : { ...stat, allocatedBytes: 0n });
     const result = await shellRun(fs, ["-ac", "tree"]);
@@ -195,7 +196,7 @@ test("known zero, unknown, and invalid allocation never fall back to logical siz
 });
 
 test("unknown directory allocation preserves known descendants but suppresses ancestors", async () => {
-  const base = createMemoryFileSystem(); await seed(base);
+  const base = createMemoryFuseFileSystem(); await seed(base);
   const fs = metadata(base, (stat, path) => path === "/tree" ? stat : { ...stat, allocatedBytes: 1024n });
   const result = await shellRun(fs, ["-ac", "tree"]);
   assert.equal(result.stdout, "1\ttree/a\n1\ttree/sub/b\n2\ttree/sub\n");
@@ -204,8 +205,8 @@ test("unknown directory allocation preserves known descendants but suppresses an
 });
 
 test("apparent directories contribute zero, final symlinks contribute their own length", async () => {
-  const base = createMemoryFileSystem(); await seed(base);
-  await base.symlink!("tree", "/link"); await base.symlink!("absent", "/broken");
+  const base = createMemoryFuseFileSystem(); await seed(base);
+  await symlinkFusePath(base, "tree", "/link"); await symlinkFusePath(base, "absent", "/broken");
   const checked = trace(metadata(base, stat => stat.type === "directory" ? { ...stat, size: -1n } : stat));
   const result = await shellRun(checked.fs, ["-bc", "tree", "link", "broken"]);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -215,7 +216,7 @@ test("apparent directories contribute zero, final symlinks contribute their own 
 });
 
 test("invocation-wide hardlink dedup uses complete scoped identity; count-links overrides", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs); await fs.link!("/tree/a", "/alias");
+  const fs = createMemoryFuseFileSystem(); await seed(fs); await linkFusePath(fs, "/tree/a", "/alias");
   assert.equal((await shellRun(fs, ["-bc", "tree/a", "alias"])).stdout, "3\ttree/a\n3\ttotal\n");
   assert.equal((await shellRun(fs, ["-blc", "tree/a", "alias"])).stdout, "3\ttree/a\n3\talias\n6\ttotal\n");
   for (const fields of [{ identityDomain: undefined }, { dev: -1n }, { ino: -1n }]) {
@@ -229,13 +230,13 @@ test("invocation-wide hardlink dedup uses complete scoped identity; count-links 
 });
 
 test("repeated directories are deduplicated by identity", async () => {
-  const fs = createMemoryFileSystem(); await seed(fs);
+  const fs = createMemoryFuseFileSystem(); await seed(fs);
   const result = await shellRun(fs, ["-bc", "tree", "tree"]);
   assert.equal(result.stdout, "5\ttree/sub\n8\ttree\n8\ttotal\n");
 });
 
 test("known identity never hides an unknown allocation observation on a later alias", async () => {
-  const base = createMemoryFileSystem(); await seed(base); await base.link!("/tree/a", "/alias");
+  const base = createMemoryFuseFileSystem(); await seed(base); await linkFusePath(base, "/tree/a", "/alias");
   const fs = metadata(base, (stat, path) => path === "/alias" ? stat : { ...stat, allocatedBytes: 512n });
   const result = await shellRun(fs, ["-cB1", "tree/a", "alias"]);
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "512\ttree/a\n");
@@ -243,8 +244,8 @@ test("known identity never hides an unknown allocation observation on a later al
 });
 
 test("literal names, --, stable sort, missing and empty operands preserve useful output", async () => {
-  const fs = createMemoryFileSystem();
-  for (const name of ["z", "a", "-", "-h", "line\nfeed", "tab\tname"]) await fs.writeFile(`/${name}`, new Uint8Array(1));
+  const fs = createMemoryFuseFileSystem();
+  for (const name of ["z", "a", "-", "-h", "line\nfeed", "tab\tname"]) await writeFuseFile(fs, `/${name}`, new Uint8Array(1));
   assert.equal((await shellRun(fs, ["-b", "--", "-h", "-"])).stdout, "1\t-h\n1\t-\n");
   assert.equal((await shellRun(fs, ["-b0", "line\nfeed", "tab\tname"])).stdout, "1\tline\nfeed\0" + "1\ttab\tname\0");
   const result = await shellRun(fs, ["-bc", "missing", "", "./a"]);
@@ -257,7 +258,7 @@ test("literal names, --, stable sort, missing and empty operands preserve useful
 });
 
 test("bigint aggregation remains exact and invalid logical sizes suppress totals", async () => {
-  const base = createMemoryFileSystem(); await seed(base);
+  const base = createMemoryFuseFileSystem(); await seed(base);
   const fs = metadata(base, stat => ({ ...stat, size: BigInt(Number.MAX_SAFE_INTEGER) }));
   const result = await shellRun(fs, ["-bac", "tree"]);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -270,8 +271,8 @@ test("bigint aggregation remains exact and invalid logical sizes suppress totals
 });
 
 test("typed listing errors propagate meaning and preserve known unrelated operands", async () => {
-  const base = createMemoryFileSystem(); await seed(base);
-  const fs = wrapped(base.fuse!, { async opendir() { throw new FsError("EACCES", { path: "/tree", syscall: "opendir" }); } });
+  const base = createMemoryFuseFileSystem(); await seed(base);
+  const fs = wrapped(base, { async opendir() { throw new FsError("EACCES", { path: "/tree", syscall: "opendir" }); } });
   const result = await shellRun(fs, ["-bc", "tree", "tree/a"]);
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "3\ttree/a\n");
@@ -279,11 +280,11 @@ test("typed listing errors propagate meaning and preserve known unrelated operan
 });
 
 test("accepts +SIZE thresholds and rejects double signs", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.mkdir("/dir");
-  await fs.mkdir("/dir/sub");
-  await fs.writeFile("/dir/sub/f", new TextEncoder().encode("hello"));
-  await fs.writeFile("/dir/empty", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/dir");
+  await mkdirFusePath(fs, "/dir/sub");
+  await writeFuseFile(fs, "/dir/sub/f", new TextEncoder().encode("hello"));
+  await writeFuseFile(fs, "/dir/empty", new Uint8Array());
 
   const plusThreshold = await shellRun(fs, ["-b", "-a", "-t", "+5", "/dir"]);
   assert.equal(plusThreshold.exitCode, 0, plusThreshold.stderr);

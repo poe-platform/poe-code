@@ -1,15 +1,16 @@
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MemoryFileSystem, Shell, agentCommands } from '../../src/index.js';
+import { createMemoryFuseFileSystem, Shell, agentCommands } from '../../src/index.js';
 
-async function fixture(files: Record<string, string>, run: (shell: Shell, fs: MemoryFileSystem) => Promise<void>): Promise<void> {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir('/work', { recursive: true });
+async function fixture(files: Record<string, string>, run: (shell: Shell, fs: ReturnType<typeof createMemoryFuseFileSystem>) => Promise<void>): Promise<void> {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work', { recursive: true });
   for (const [path, text] of Object.entries(files)) {
-    await fs.mkdir('/work/' + path.split('/').slice(0, -1).join('/'), { recursive: true });
-    await fs.writeFile('/work/' + path, new TextEncoder().encode(text));
+    await mkdirFusePath(fs, '/work/' + path.split('/').slice(0, -1).join('/'), { recursive: true });
+    await writeFuseFile(fs, '/work/' + path, new TextEncoder().encode(text));
   }
-  const shell = new Shell({ fs: fs.fuse!, cwd: '/work' }).use(agentCommands({ muscleMemory: true }));
+  const shell = new Shell({ fs: fs, cwd: '/work' }).use(agentCommands({ muscleMemory: true }));
   try { await run(shell, fs); } finally { await shell.dispose(); }
 }
 
@@ -43,7 +44,7 @@ test('fd review: parent ignores can be disabled separately', async () => {
 
 test('fd review: following a cycle keeps searching unrelated siblings', async () => {
   await fixture({ 'z-visible.txt': '' }, async (shell, fs) => {
-    await fs.symlink('.', '/work/a-loop');
+    await symlinkFusePath(fs, '.', '/work/a-loop');
     const result = await shell.exec('fd -L -t f');
     assert.equal(result.stdout, 'z-visible.txt\n');
     assert.equal(result.exitCode, 0, result.stderr);
@@ -52,7 +53,7 @@ test('fd review: following a cycle keeps searching unrelated siblings', async ()
 
 test('fd review: following a dangling link keeps searching unrelated siblings', async () => {
   await fixture({ 'z-visible.txt': '' }, async (shell, fs) => {
-    await fs.symlink('missing', '/work/a-dangling');
+    await symlinkFusePath(fs, 'missing', '/work/a-dangling');
     const result = await shell.exec('fd -L -t f');
     assert.equal(result.stdout, 'z-visible.txt\n');
     assert.equal((await shell.exec('fd -L -t l')).stdout, 'a-dangling\n');

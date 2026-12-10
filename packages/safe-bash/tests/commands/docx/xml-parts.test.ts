@@ -1,10 +1,11 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { snapshotFiles } from "./filesystem.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDocumentArchive, readDocumentArchive, writeArchive } from "../../../../safe-bash-docx-engine/src/index.js";
 import { createDocxInspectionCommandEngine } from "../../../../safe-bash-command-docx/src/inspection-command.js";
 import { docxCommands } from "../../../src/commands/docx/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { agentCommands } from "../../../src/plugins/index.js";
 import { Shell } from "../../../src/shell/index.js";
 
@@ -20,10 +21,10 @@ async function fixture(utf16 = false, binary = false) {
   const archive = await createDocumentArchive({}, context);
   const xml = utf16 ? new Uint8Array(Buffer.concat([Buffer.from([255, 254]), Buffer.from(`<?xml version="1.0" encoding="UTF-16"?>${new TextDecoder().decode(replacement)}`, "utf16le")]))
     : encoder.encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:r><w:t>Harbor draft</w:t></w:r></w:p></w:body></w:document>`);
-  const volume = new MemoryFileSystem();
-  await volume.mkdir("/work");
+  const volume = createMemoryFuseFileSystem();
+  await mkdirFusePath(volume, "/work");
   for (const [path, content] of Object.entries({ "/work/source.docx": "", "/work/change.xml": Buffer.from(replacement), "/work/existing.docx": "Keep this destination" })) {
-    await volume.writeFile(path, typeof content === "string" ? new TextEncoder().encode(content) : content);
+    await writeFuseFile(volume, path, typeof content === "string" ? new TextEncoder().encode(content) : content);
   }
   const members = archive.members.map(member => member.name === "word/document.xml" ? { ...member, bytes: xml } : member);
   if (binary) {
@@ -32,8 +33,8 @@ async function fixture(utf16 = false, binary = false) {
     members.push({ ...members[0]!, name: "word/payload.bin", bytes: new Uint8Array([0, 255, 128, 13, 10]) });
   }
   await writeArchive({ ...archive, members },
-    { async write(bytes) { await volume.appendFile("/work/source.docx", Buffer.from(bytes)); } }, { order: "input", compression: "store" }, context);
-  const fs = volume.fuse!;
+    { async write(bytes) { await writeFuseFile(volume, "/work/source.docx", Buffer.from(bytes), {flag:'a'}); } }, { order: "input", compression: "store" }, context);
+  const fs = volume;
   const shell = new Shell({ fs, cwd: "/work" }).use(agentCommands()).use(docxCommands({ engine: createDocxInspectionCommandEngine({ limits }) }));
   return { shell, volume, xml, fs };
 }
@@ -47,7 +48,7 @@ test("docx XML raw bytes survive UTF-16 Shell pipes and redirection", async () =
     assert.equal(direct.stderr, "");
     const piped = await shell.exec("docx xml get source.docx --part /word/document.xml --raw | cat > raw.xml");
     assert.equal(piped.exitCode, 0, piped.stderr);
-    assert.deepEqual(await volume.readFile("/work/raw.xml"), xml);
+    assert.deepEqual(await readFuseFile(volume, "/work/raw.xml"), xml);
     const pretty = await shell.exec("docx xml get source.docx --part /word/document.xml --pretty");
     assert.equal(pretty.exitCode, 0, pretty.stderr);
     assert.ok(pretty.stdout.includes("  Bay café 日本語  "));
@@ -56,7 +57,7 @@ test("docx XML raw bytes survive UTF-16 Shell pipes and redirection", async () =
 
 test("docx XML replacement stdin publishes pure package stdout and retains unrelated parts", async () => {
   const { shell, volume } = await fixture();
-  const before = await volume.readFile("/work/source.docx");
+  const before = await readFuseFile(volume, "/work/source.docx");
   try {
     const result = await shell.exec("cat change.xml | docx xml set source.docx --part /word/document.xml --file - --output -");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -67,7 +68,7 @@ test("docx XML replacement stdin publishes pure package stdout and retains unrel
       assert.deepEqual(output.members.find(candidate => candidate.name === member.name)?.bytes,
         member.name === "word/document.xml" ? replacement : member.bytes, member.name);
     }
-    assert.deepEqual(await volume.readFile("/work/source.docx"), before);
+    assert.deepEqual(await readFuseFile(volume, "/work/source.docx"), before);
   } finally { await shell.dispose(); }
 });
 
@@ -131,45 +132,45 @@ test("docx XML rejects binary part reads and replacements without publication", 
 
 test("docx XML file publication honors explicit output force alias and in-place intent", async () => {
   const { shell, volume } = await fixture();
-  const before = await volume.readFile("/work/source.docx");
+  const before = await readFuseFile(volume, "/work/source.docx");
   const base = "docx xml set source.docx --part /word/document.xml --file change.xml";
   try {
     const dryRun = await shell.exec(`${base} --output reviewed.docx --dry-run --json`);
     assert.equal(dryRun.exitCode, 0, dryRun.stderr);
-    assert.equal((await volume.readdir("/work")).some(entry => entry.name === "/work/reviewed.docx".slice("/work/".length)), false);
+    assert.equal((await readFuseDirectory(volume, "/work")).some(entry => Buffer.from(entry.name).toString() === "/work/reviewed.docx".slice("/work/".length)), false);
     const created = await shell.exec(`${base} --output reviewed.docx --json`);
     assert.equal(created.exitCode, 0, created.stderr);
     const envelope = JSON.parse(created.stdout) as { ok: boolean; affected: number; data: { output: { path: string } } };
     assert.equal(envelope.ok, true);
     assert.equal(envelope.affected, 1);
     assert.equal(envelope.data.output.path, "/work/reviewed.docx");
-    const output = await readDocumentArchive(await volume.readFile("/work/reviewed.docx"), context);
+    const output = await readDocumentArchive(await readFuseFile(volume, "/work/reviewed.docx"), context);
     assert.deepEqual(output.members.find(member => member.name === "word/document.xml")?.bytes, replacement);
-    assert.deepEqual(await volume.readFile("/work/source.docx"), before);
+    assert.deepEqual(await readFuseFile(volume, "/work/source.docx"), before);
     const conflict = await shell.exec(`${base} --output existing.docx --json`);
     assert.equal(conflict.exitCode, 1, conflict.stderr);
     assert.equal(JSON.parse(conflict.stdout).errors[0].code, "conflict");
-    assert.equal(Buffer.from(await volume.readFile("/work/existing.docx")).toString("utf8"), "Keep this destination");
+    assert.equal(Buffer.from(await readFuseFile(volume, "/work/existing.docx")).toString("utf8"), "Keep this destination");
     const forced = await shell.exec(`${base} --output existing.docx --force --json`);
     assert.equal(forced.exitCode, 0, forced.stderr);
-    assert.deepEqual(await volume.readFile("/work/existing.docx"), await volume.readFile("/work/reviewed.docx"));
-    await volume.link("/work/source.docx", "/work/alias.docx");
+    assert.deepEqual(await readFuseFile(volume, "/work/existing.docx"), await readFuseFile(volume, "/work/reviewed.docx"));
+    await linkFusePath(volume, "/work/source.docx", "/work/alias.docx");
     const alias = await shell.exec(`${base} --output alias.docx --force --json`);
     assert.equal(alias.exitCode, 1, alias.stderr);
     assert.equal(JSON.parse(alias.stdout).errors[0].code, "conflict");
-    assert.deepEqual(await volume.readFile("/work/source.docx"), before);
+    assert.deepEqual(await readFuseFile(volume, "/work/source.docx"), before);
     const inPlace = await shell.exec(`${base} --in-place --json`);
     assert.equal(inPlace.exitCode, 0, inPlace.stderr);
-    const changed = await readDocumentArchive(await volume.readFile("/work/source.docx"), context);
+    const changed = await readDocumentArchive(await readFuseFile(volume, "/work/source.docx"), context);
     assert.deepEqual(changed.members.find(member => member.name === "word/document.xml")?.bytes, replacement);
-    assert.equal((await volume.readdir("/work")).map(entry => entry.name).some(name => String(name).startsWith(".docx-stage-")), false);
+    assert.equal((await readFuseDirectory(volume, "/work")).map(entry => Buffer.from(entry.name).toString()).some(name => String(name).startsWith(".docx-stage-")), false);
   } finally { await shell.dispose(); }
 });
 
 test("docx XML engine bounds publication metadata before creating a long output destination", async () => {
   const { shell, volume, fs } = await fixture();
   const directory = "/work/" + Array.from({ length: 35 }, () => "coastal".repeat(28)).join("/");
-  await volume.mkdir(directory, { recursive: true });
+  await mkdirFusePath(volume, directory, { recursive: true });
   try {
     const result = await createDocxInspectionCommandEngine({ limits }).execute({
       args: ["xml", "set", "source.docx", "--part", "/word/document.xml", "--file", "change.xml", "--output", `${directory}/review.docx`, "--json", "--limit", "serializedOutput=6000"].map(value => encoder.encode(value)),
@@ -177,6 +178,6 @@ test("docx XML engine bounds publication metadata before creating a long output 
       stdin: { async *[Symbol.asyncIterator]() {} }, stdout: { async write() {} }, stderr: { async write() {} },
     });
     assert.equal(result.exitCode, 4);
-    assert.deepEqual(await volume.readdir(directory), []);
+    assert.deepEqual(await readFuseDirectory(volume, directory), []);
   } finally { await shell.dispose(); }
 });

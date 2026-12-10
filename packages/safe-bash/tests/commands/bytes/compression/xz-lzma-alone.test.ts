@@ -1,10 +1,11 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Shell } from '../../../../src/shell/shell.js';
 import { CommandRegistry } from '../../../../src/contracts/index.js';
 import { createCompressionCommands } from '../../../../src/commands/bytes/compression/index.js';
 import { createStandardCommands } from '../../../../src/commands/index.js';
-import { createMemoryFileSystem } from '../../../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../../../src/fs/memory/index.js';
 import { chunks, run } from './helpers.js';
 
 // Native xz --format=lzma -0 fixtures, including non-UTF-8 and NUL bytes.
@@ -18,15 +19,15 @@ for (const [command, flags] of [['xz', '-dc'], ['unxz', '-c'], ['xzcat', '-c']] 
   test(`${command} auto-decodes LZMA-alone files and pipes without changing input`, async () => {
     for (const [encoded, plain] of fixtures) {
       for (const pipe of [false, true]) {
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const input = Buffer.from(encoded, 'base64');
-        await fs.writeFile('/input.lzma', input);
-        const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry([...createCompressionCommands(), ...createStandardCommands().filter(entry => entry.name === 'cat')]) });
+        await writeFuseFile(fs, '/input.lzma', input);
+        const shell = new Shell({ fs: fs, commands: new CommandRegistry([...createCompressionCommands(), ...createStandardCommands().filter(entry => entry.name === 'cat')]) });
         const result = await shell.exec(`${pipe ? 'cat /input.lzma | ' : ''}${command} ${flags} ${pipe ? '-' : '/input.lzma'} > /restored`);
         assert.equal(result.exitCode, 0, result.stderr);
         assert.equal(result.stderr, '');
-        assert.deepEqual(Buffer.from(await fs.readFile('/restored')), Buffer.from(plain, 'base64'));
-        assert.deepEqual(Buffer.from(await fs.readFile('/input.lzma')), input);
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, '/restored')), Buffer.from(plain, 'base64'));
+        assert.deepEqual(Buffer.from(await readFuseFile(fs, '/input.lzma')), input);
       }
     }
   });

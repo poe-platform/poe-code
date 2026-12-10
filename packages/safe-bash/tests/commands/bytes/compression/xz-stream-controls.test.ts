@@ -1,10 +1,11 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chunks, run } from './helpers.js';
 import { Shell } from '../../../../src/shell/shell.js';
 import { CommandRegistry } from '../../../../src/contracts/index.js';
 import { createCompressionCommands } from '../../../../src/commands/bytes/compression/index.js';
-import { createMemoryFileSystem } from '../../../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../../../src/fs/memory/index.js';
 
 // Native XZ fixtures preserved in issue 234 comment 5767 (liblzma 5.4.5).
 const first = Buffer.from('/Td6WFoAAATm1rRGAgAhAQwAAACPmEGcAQANQ2hhbmdlZEZpcnN0/QoAAAC2zsf1f77UeQABJg4IG+AEH7bzfQEAAAAABFla', 'base64');
@@ -63,13 +64,13 @@ for (const command of ['xz', 'unxz', 'xzcat']) {
 }
 
 test('XZ single-stream applies to virtual file output and test mode', async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/input.xz', Buffer.concat([first, second]));
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createCompressionCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input.xz', Buffer.concat([first, second]));
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createCompressionCommands()) });
   const result = await shell.exec('unxz --single-stream -k /input.xz');
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(Buffer.from(await fs.readFile('/input')), payload);
-  await fs.writeFile('/tail.xz', Buffer.concat([first, Buffer.from('garbage')]));
+  assert.deepEqual(Buffer.from(await readFuseFile(fs, '/input')), payload);
+  await writeFuseFile(fs, '/tail.xz', Buffer.concat([first, Buffer.from('garbage')]));
   const tested = await shell.exec('xz --single-stream -t /tail.xz');
   assert.equal(tested.exitCode, 0, tested.stderr);
   assert.equal(tested.stdout, '');

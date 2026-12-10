@@ -1,9 +1,10 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import reference from "../../../../docs/csvkit/csvstat-reference.json" with { type: "json" };
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const freshFormats: Record<string, string> = { '["%.3f","1",true]': "1.000" };
@@ -40,34 +41,34 @@ const argumentCases = [
 // registered command, independently of the domain engine's unit invocation.
 for (const [index, item] of [...reference.cases, ...argumentCases].entries()) {
   test(`csvstat user frozen shell differential ${index}: ${item.argv.join(" ")}`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     try {
       const command = ["csvstat", ...item.argv].map(value => "'" + value.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await shell.exec(command, { stdin: item.stdin });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
         { stdout: item.stdout, stderr: item.stderr, status: item.status });
-      assert.deepEqual(await fs.readdir("/"), [], "stdin statistics must not create VFS files");
+      assert.deepEqual(await readFuseDirectory(fs, "/"), [], "stdin statistics must not create VFS files");
     } finally { await shell.dispose(); }
   });
 }
 
 test("csvstat user reordered zero-based selection preserves one-based output IDs and source bytes", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const input = new TextEncoder().encode("left,right\r\nalpha,beta\r\ngamma,delta\r\n");
-  await fs.writeFile("/input.csv", input);
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  await writeFuseFile(fs, "/input.csv", input);
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y0 --zero -c 1,0 --type /input.csv > /types.txt");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "", stderr: "", status: 0 });
-    assert.deepEqual(await fs.readFile("/types.txt"), new TextEncoder().encode("  2. right: Text\n  1. left: Text\n"));
-    assert.deepEqual(await fs.readFile("/input.csv"), input);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name).sort(), ["input.csv", "types.txt"]);
+    assert.deepEqual(await readFuseFile(fs, "/types.txt"), new TextEncoder().encode("  2. right: Text\n  1. left: Text\n"));
+    assert.deepEqual(await readFuseFile(fs, "/input.csv"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()).sort(), ["input.csv", "types.txt"]);
   } finally { await shell.dispose(); }
 });
 
 test("csvstat user serializer pipelines retain Unicode names and omit unavailable metrics", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvstat -y0 --csv --json -c café | csvcut -c column_name,type,min,len,freq", {
       stdin: "café,other\néclair,x\néclair,y\n"

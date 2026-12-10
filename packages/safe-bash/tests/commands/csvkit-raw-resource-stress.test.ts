@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "poe-code/csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 const bindings = {
@@ -16,8 +17,8 @@ for (const [limits, argumentsText, diagnostic] of [
   [{ maxArguments: 0 }, " /owned.csv", "argv count limit exceeded"],
   [{ maxArgumentBytes: 1 }, " /owned.csv", "argv byte limit exceeded"]
 ] as const) test(`csvkit host ${diagnostic} remains a named divergence without acquiring input`, async () => {
-  const fs = new MemoryFileSystem();
-  const native = { ...fs.fuse!, open() { assert.fail("argv denial must precede named input acquisition"); } };
+  const fs = createMemoryFuseFileSystem();
+  const native = { ...fs, open() { assert.fail("argv denial must precede named input acquisition"); } };
   const shell = new Shell({ fs: native }).use(csvkitCommands({ ...bindings, limits }));
   try {
     const result = await shell.exec(`csvcut${argumentsText}`, {
@@ -31,13 +32,13 @@ for (const [limits, argumentsText, diagnostic] of [
 
 for (const command of ["csvcut", "csvgrep -c a -m x", "csvformat", "csvclean --length-mismatch"])
   test(`${command} input budget failure waits for named source cleanup and preserves a later invocation`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     let release!: () => void, announce!: () => void;
     const closing = new Promise<void>(resolve => { release = resolve; });
     const admitted = new Promise<void>(resolve => { announce = resolve; });
     let returned = 0, acquired = 0;
-    await fs.writeFile("/owned.csv", new Uint8Array());
-    const core = fs.fuse!;
+    await writeFuseFile(fs, "/owned.csv", new Uint8Array());
+    const core = fs;
     const native = {
       ...core,
       async open(...args: Parameters<typeof core.open>) { acquired++; return core.open(...args); },
@@ -71,12 +72,12 @@ for (const command of ["csvcut", "csvgrep -c a -m x", "csvformat", "csvclean --l
 
 for (const command of ["csvcut", "csvgrep -c 1 -m x", "csvformat", "csvclean --length-mismatch"])
   test(`${command} keeps source advancement behind the awaited first output write`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const effects: string[] = [];
     // The frozen CPython decode profile permits one 8192-byte window of lookahead.
     const header = `a${" ".repeat(8190)}\n`;
-    await fs.writeFile("/owned.csv", new Uint8Array());
-    const core = fs.fuse!;
+    await writeFuseFile(fs, "/owned.csv", new Uint8Array());
+    const core = fs;
     const native = {
       ...core,
       async read(...args: Parameters<typeof core.read>) {

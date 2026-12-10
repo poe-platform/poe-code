@@ -1,7 +1,8 @@
+import { setattrFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  Shell, ShellLimitError, agentCommands, createMemoryFileSystem, FsError,
+  Shell, ShellLimitError, agentCommands, createMemoryFuseFileSystem, FsError,
   type ByteSource, type FuseFileSystem, type FuseInode,
 } from "../../src/index.js";
 import { cmpCommand } from "../../src/commands/cmp.js";
@@ -56,10 +57,10 @@ function producer(chunks: readonly Uint8Array[], close?: () => Promise<void>) {
 }
 
 async function fixture(overrides: Partial<FuseFileSystem> | ((core: FuseFileSystem) => Partial<FuseFileSystem>) = {}) {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/left", Uint8Array.of(0x80, 0, 0xff, 10, 1, 2));
-  await memory.writeFile("/right", Uint8Array.of(0x80, 0, 0xff, 10, 1, 2));
-  const core = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/left", Uint8Array.of(0x80, 0, 0xff, 10, 1, 2));
+  await writeFuseFile(memory, "/right", Uint8Array.of(0x80, 0, 0xff, 10, 1, 2));
+  const core = memory;
   const fs = { ...core, ...(typeof overrides === "function" ? overrides(core) : overrides) };
   const shell = new Shell({ fs }).use(agentCommands());
   return { shell, memory, fs };
@@ -453,13 +454,13 @@ test("cmp does not read same-name admitted files", async () => {
 });
 
 for (const limit of ["1", "18446744073709551615"]) test(`cmp requests bounded stdin reads for -n${limit} without retiring borrowed input`, async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/right", Uint8Array.of(1, 2));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/right", Uint8Array.of(1, 2));
   let position = 0;
   const requests: number[] = [];
   const output: Uint8Array[] = [];
   const context: CommandContext = {
-    command: "cmp", args: [`-n${limit}`, "-", "/right"], cwd: "/", env: { LC_ALL: "C" }, fs: memory.fuse!,
+    command: "cmp", args: [`-n${limit}`, "-", "/right"], cwd: "/", env: { LC_ALL: "C" }, fs: memory,
     signal: new AbortController().signal,
     stdin: { [Symbol.asyncIterator]() { assert.fail("cmp bypassed bounded stdin input"); } },
     stdinInput: {
@@ -537,15 +538,15 @@ test("cmp rejects a retained handle's oversized response and closes both admitte
 
 test("cmp -s admits and closes huge unequal regular files without reading their contents", async () => {
   const size = 17 * 1024 * 1024;
-  const memory = createMemoryFileSystem({ maxFileBytes: size + 1, maxRetainedBytes: 40 * 1024 * 1024 });
-  await memory.writeFile("/left", new Uint8Array());
-  await memory.writeFile("/right", new Uint8Array());
-  await memory.truncate("/left", size);
-  await memory.truncate("/right", size + 1);
+  const memory = createMemoryFuseFileSystem({ maxFileBytes: size + 1, maxRetainedBytes: 40 * 1024 * 1024 });
+  await writeFuseFile(memory, "/left", new Uint8Array());
+  await writeFuseFile(memory, "/right", new Uint8Array());
+  await setattrFusePath(memory, "/left", { size: BigInt(size) });
+  await setattrFusePath(memory, "/right", { size: BigInt(size + 1) });
   let opened = 0;
   let closed = 0;
   let contentReads = 0;
-  const core = memory.fuse!;
+  const core = memory;
   const fs = { ...core,
     async open(...args: Parameters<typeof core.open>) { const fh = await core.open(...args); opened++; return fh; },
     async read(...args: Parameters<typeof core.read>) { contentReads++; return core.read(...args); },
@@ -558,7 +559,7 @@ test("cmp -s admits and closes huge unequal regular files without reading their 
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [1, "", ""]);
     }
     assert.deepEqual([opened, closed, contentReads], [6, 6, 0]);
-    await memory.chmod("/left", 0);
+    await setattrFusePath(memory, "/left", {mode:0});
     const denied = await shell.exec("cmp -s /left /right");
     assert.deepEqual([denied.exitCode, denied.stdout, denied.stderr], [2, "", ""]);
     assert.deepEqual([opened, closed, contentReads], [6, 6, 0]);
@@ -575,8 +576,8 @@ for (const mode of ["limit boundary", "equal remaining sizes", "character metada
       },
       async read() { reads++; throw new FsError("EIO"); },
     }));
-    await memory.writeFile("/left", new Uint8Array(2));
-    await memory.writeFile("/right", new Uint8Array(3));
+    await writeFuseFile(memory, "/left", new Uint8Array(2));
+    await writeFuseFile(memory, "/right", new Uint8Array(3));
     try {
       const flags = mode === "limit boundary" ? "-n2" : mode === "equal remaining sizes" ? "-i1:2" : "";
       const result = await shell.exec(`cmp -s ${flags} /left /right`);
@@ -605,10 +606,10 @@ for (const phase of ["stat", "read"] as const) {
   for (const reason of [undefined, false, 0, "", null]) {
     for (const mode of reason === undefined ? ["failure", "close failure"] as const : ["failure", "abort", "close failure"] as const) {
       test(`cmp direct retained ${phase} ${mode} ${String(reason)} drains work before close and preserves the primary outcome`, async () => {
-        const memory = createMemoryFileSystem();
-        await memory.writeFile("/left", Uint8Array.of(1));
-        await memory.writeFile("/right", Uint8Array.of(1));
-        const core = memory.fuse!;
+        const memory = createMemoryFuseFileSystem();
+        await writeFuseFile(memory, "/left", Uint8Array.of(1));
+        await writeFuseFile(memory, "/right", Uint8Array.of(1));
+        const core = memory;
         const leftEntry = await core.lookup(core.root, new TextEncoder().encode("left"));
         const controller = new AbortController();
         const entered = deferred();

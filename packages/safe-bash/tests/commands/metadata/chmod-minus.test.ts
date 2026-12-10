@@ -1,6 +1,7 @@
+import { mkdirFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { runMetadata } from "./helpers.js";
 
 for (const [mode, initial, expected] of [
@@ -10,15 +11,15 @@ for (const [mode, initial, expected] of [
   ["-rwx", 0o755, 0], ["-755", 0o777, 0o022],
 ] as const) {
   test(`chmod ${mode} updates every operand without an option terminator`, async () => {
-    const fs = new MemoryFileSystem();
-    await fs.mkdir("/work");
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/work");
     for (const path of ["first", "second"]) {
-      await fs.writeFile(`/work/${path}`, new Uint8Array(), { mode: initial });
+      await writeFuseFile(fs, `/work/${path}`, new Uint8Array(), { mode: initial });
     }
     const result = await runMetadata("chmod", ["-v", mode, "first", "second"], fs, { umask: 0o022 });
     assert.equal(result.exitCode, 0, result.stderr);
     for (const path of ["first", "second"]) {
-      assert.equal((await fs.stat(`/work/${path}`)).mode & 0o7777, expected);
+      assert.equal((await statFusePath(fs, `/work/${path}`)).mode! & 0o7777, expected);
     }
   });
 }

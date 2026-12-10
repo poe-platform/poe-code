@@ -131,7 +131,7 @@ for (const input of [bytes("other\n"), bytes("bad\0text\n"), new Uint8Array([0xf
         assert.match(result.stderr, /hunk.*(failed|match)/iu);
         assert.deepEqual(observed.mutations(), []);
         assert.deepEqual(await snapshot(backing), before);
-        const shell = new Shell({ fs: observed.fs.fuse!, cwd }).use(diffPatchCommands());
+        const shell = new Shell({ fs: observed.fs, cwd }).use(diffPatchCommands());
         try {
           const integrated = await shell.exec("patch --atomic -b < change");
           assert.equal(integrated.exitCode, 1, integrated.stderr);

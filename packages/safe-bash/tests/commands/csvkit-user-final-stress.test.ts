@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "poe-code/csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 const bindings = {
@@ -13,8 +14,8 @@ const bindings = {
 };
 
 test("all fourteen version commands leave borrowed input unread and named files untouched", async () => {
-  const fs = new MemoryFileSystem();
-  const native = { ...fs.fuse!,
+  const fs = createMemoryFuseFileSystem();
+  const native = { ...fs,
     async read() { assert.fail("version must not read named input"); },
     async open() { assert.fail("version must not probe named input"); }
   };
@@ -47,7 +48,7 @@ test("csvcut accepts empty chunks between split UTF-8 bytes without requiring an
       return { done: false, value: step % 2 === 0 ? new Uint8Array() : bytes.slice(Math.floor(step / 2), Math.floor(step / 2) + 1) };
     } };
   } };
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("csvcut", { stdin: source });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -58,15 +59,15 @@ test("csvcut accepts empty chunks between split UTF-8 bytes without requiring an
 });
 
 test("csvcut cancellation rejects late named bytes and releases the admitted handle exactly once", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   let announce!: () => void, release!: () => void;
   const admitted = new Promise<void>(resolve => { announce = resolve; });
   const next = new Promise<Uint8Array>(resolve => {
     release = () => resolve(new TextEncoder().encode("a\nlate\n"));
   });
   let returns = 0, written = "";
-  await fs.writeFile("/late.csv", new Uint8Array());
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/late.csv", new Uint8Array());
+  const core = fs;
   const native = {
     ...core,
     async read(...args: Parameters<typeof core.read>) {

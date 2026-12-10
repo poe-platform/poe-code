@@ -1,3 +1,4 @@
+import { mkdirFusePath, setattrFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { agentCommands } from "../../src/index.js";
@@ -30,9 +31,9 @@ for (const [style, expected] of [
   for (const args of [[`--indicator-style=${style}`], ["--indicator-style", style]]) {
     test(`ls ${args.join(" ")} renders VFS entry indicators`, async () => {
       const fs = await fixture({ exe: "a", file: "a" });
-      await fs.chmod("/work/exe", 0o755);
-      await fs.mkdir("/work/sub");
-      await fs.symlink("file", "/work/link");
+      await setattrFusePath(fs, "/work/exe", {mode:0o755});
+      await mkdirFusePath(fs, "/work/sub");
+      await symlinkFusePath(fs, "file", "/work/link");
       const result = await run("ls", [...args, "-1"], { fs });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
@@ -43,7 +44,7 @@ for (const [style, expected] of [
 
 test("ls reproduces quoted files and slash directory indicators through Shell and agentCommands", async context => {
   const fs = await fixture({ input: "a" });
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(agentCommands());
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(agentCommands());
   context.after(() => shell.dispose());
   for (const [source, expected] of [
     ["ls --quote-name -1 input", '"input"\n'],
@@ -66,7 +67,7 @@ for (const [args, suffix] of [
 ] as const) {
   test(`ls indicator precedence: ${args.join(" ")}`, async () => {
     const fs = await fixture();
-    await fs.mkdir("/work/sub");
+    await mkdirFusePath(fs, "/work/sub");
     const result = await run("ls", [...args, "-Qd", "sub"], { fs });
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, `"sub"${suffix}\n`);
@@ -75,7 +76,7 @@ for (const [args, suffix] of [
 
 test("ls quotes long symlink targets and recursive directory headers", async () => {
   const fs = await fixture({ 'dir name/a"b': "a" });
-  await fs.symlink('a"b', "/work/dir name/link");
+  await symlinkFusePath(fs, 'a"b', "/work/dir name/link");
   const link = await run("ls", ["--quote-name", "-l", "dir name/link"], { fs });
   assert.equal(link.exitCode, 0);
   assert.ok(link.stdout.endsWith(' "dir name/link" -> "a\\"b"\n'));
@@ -112,10 +113,10 @@ for (const [style, directorySuffix, executableSuffix] of [
 ] as const) {
   test(`ls --indicator-style=${style} preserves operand symlink and long target semantics`, async () => {
     const fs = await fixture({ "sub/child": "a", exe: "a" });
-    await fs.chmod("/work/exe", 0o755);
-    await fs.symlink("sub", "/work/linkdir");
-    await fs.symlink("exe", "/work/linkexe");
-    await fs.symlink("missing", "/work/dangling");
+    await setattrFusePath(fs, "/work/exe", {mode:0o755});
+    await symlinkFusePath(fs, "sub", "/work/linkdir");
+    await symlinkFusePath(fs, "exe", "/work/linkexe");
+    await symlinkFusePath(fs, "missing", "/work/dangling");
     const operand = await run("ls", [`--indicator-style=${style}`, "linkdir"], { fs });
     assert.equal(operand.exitCode, 0);
     assert.equal(operand.stdout, style === "classify" ? "linkdir@\n" : "child\n");

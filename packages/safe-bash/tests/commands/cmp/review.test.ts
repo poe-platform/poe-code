@@ -1,7 +1,8 @@
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { agentCommands, createMemoryFileSystem, Shell } from "../../../src/index.js";
+import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../../src/index.js";
 import { cmpCommands } from "../../../src/commands/cmp/index.js";
 import { FsError, type ByteSource } from "../../../src/contracts/index.js";
 import { native, run } from "./helpers.js";
@@ -41,12 +42,12 @@ test("independent exact native status and byte output across full and partial bl
     for (const position of [0, length - 1]) {
       const left = Buffer.alloc(length, 97), right = Buffer.from(left);
       right[position] = 255;
-      const fs = createMemoryFileSystem();
-      await fs.mkdir("/dev/fd", { recursive: true });
-      await fs.writeFile("/dev/fd/3", left);
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/dev/fd", { recursive: true });
+      await writeFuseFile(fs, "/dev/fd/3", left);
       for (const mode of ["-l", "-b", "-s"]) {
         const args = [mode, `-n${length}`, "/dev/fd/3", "-"];
-        assert.deepEqual(await run(args, left, right, { fs: fs.fuse! }), await native(args, left, right), JSON.stringify({ length, position, mode }));
+        assert.deepEqual(await run(args, left, right, { fs: fs }), await native(args, left, right), JSON.stringify({ length, position, mode }));
       }
     }
   }
@@ -57,12 +58,12 @@ test("independent block profile is distinct from producer fragment boundaries", 
     const length = blockBytes * 2 + 1;
     for (const position of [0, blockBytes - 1, blockBytes, length - 1]) {
       for (const fragmentBytes of [1, 2, 5]) {
-        const fs = createMemoryFileSystem();
+        const fs = createMemoryFuseFileSystem();
         const left = Buffer.alloc(length, 97), right = Buffer.from(left);
         right[position] = 98;
-        await fs.writeFile("/left", left);
-        await fs.writeFile("/right", right);
-        const core = fs.fuse!, read = core.read;
+        await writeFuseFile(fs, "/left", left);
+        await writeFuseFile(fs, "/right", right);
+        const core = fs, read = core.read;
         const reusable = Buffer.alloc(fragmentBytes);
         core.read = async (ino, fh, offset, size, options) => {
           const bytes = await read(ino, fh, offset, Math.min(size, fragmentBytes), options);
@@ -70,7 +71,7 @@ test("independent block profile is distinct from producer fragment boundaries", 
           reusable.set(bytes);
           return reusable.subarray(0, bytes.length);
         };
-        const result = await run(["-l", "left", "right"], left, right, { fs: fs.fuse! }, { comparisonBlockBytes: blockBytes });
+        const result = await run(["-l", "left", "right"], left, right, { fs: fs }, { comparisonBlockBytes: blockBytes });
         assert.deepEqual(result, {
           exitCode: position === length - 1 ? 1 : 0,
           stdout: `${String(position + 1).padStart(String(length).length)} 141 142\n`, stderr: "",
@@ -82,32 +83,32 @@ test("independent block profile is distinct from producer fragment boundaries", 
 
 test("independent default block selection uses first-input canonical metadata, preserving GNU 3.12 selection", async () => {
   for (const [firstBlock, secondBlock, expectedStatus] of [[16384, 65536, 0], [65536, 16384, 1], [16384, 24576, 0]]) {
-    const fs = createMemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const left = Buffer.alloc(32769, 97), right = Buffer.from(left);
     right[0] = 98;
-    await fs.writeFile("/left", left);
-    await fs.writeFile("/right", right);
-    const core = fs.fuse!, getattr = core.getattr;
+    await writeFuseFile(fs, "/left", left);
+    await writeFuseFile(fs, "/right", right);
+    const core = fs, getattr = core.getattr;
     const leftEntry = await core.lookup(core.root, new TextEncoder().encode("left"));
     core.getattr = async (...args) => ({ ...await getattr(...args), ioBlockSize: BigInt(args[0] === leftEntry.ino ? firstBlock! : secondBlock!) });
-    const result = await run(["-ln32769", "left", "right"], left, right, { fs: fs.fuse! });
+    const result = await run(["-ln32769", "left", "right"], left, right, { fs: fs });
     assert.deepEqual(result, { exitCode: expectedStatus, stdout: "    1 141 142\n", stderr: "" }, JSON.stringify({ firstBlock, secondBlock }));
     await core.forget(leftEntry.ino, 1);
   }
 });
 
 test("independent explicit comparison profile overrides canonical metadata without changing it", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const left = Buffer.alloc(32769, 97), right = Buffer.from(left);
   right[0] = 98;
-  await fs.writeFile("/left", left);
-  await fs.writeFile("/right", right);
-  const core = fs.fuse!, getattr = core.getattr;
+  await writeFuseFile(fs, "/left", left);
+  await writeFuseFile(fs, "/right", right);
+  const core = fs, getattr = core.getattr;
   core.getattr = async (...args) => ({ ...await getattr(...args), ioBlockSize: 65536n });
   const leftEntry = await core.lookup(core.root, new TextEncoder().encode("left"));
   const before = await core.getattr(leftEntry.ino);
   assert.equal(before.ioBlockSize, 65536n);
-  const result = await run(["-ln32769", "left", "right"], left, right, { fs: fs.fuse! }, { comparisonBlockBytes: 16384 });
+  const result = await run(["-ln32769", "left", "right"], left, right, { fs: fs }, { comparisonBlockBytes: 16384 });
   assert.deepEqual(result, { exitCode: 0, stdout: "    1 141 142\n", stderr: "" });
   assert.equal((await core.getattr(leftEntry.ino)).ioBlockSize, before.ioBlockSize);
   await core.forget(leftEntry.ino, 1);
@@ -115,14 +116,14 @@ test("independent explicit comparison profile overrides canonical metadata witho
 
 test("independent malformed canonical block metadata fails before content reads", async () => {
   for (const ioBlockSize of [NaN, 0, -1, 0.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/left", Buffer.from("a"));
-    await fs.writeFile("/right", Buffer.from("b"));
-    const core = fs.fuse!, getattr = core.getattr;
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/left", Buffer.from("a"));
+    await writeFuseFile(fs, "/right", Buffer.from("b"));
+    const core = fs, getattr = core.getattr;
     core.getattr = async (...args) => ({ ...await getattr(...args), ioBlockSize: (Number.isInteger(ioBlockSize) ? BigInt(ioBlockSize) : ioBlockSize) as bigint });
     let acquisitions = 0;
     core.read = async () => { acquisitions++; throw new Error("malformed metadata read source"); };
-    assert.deepEqual(await run(["left", "right"], undefined, undefined, { fs: fs.fuse! }), {
+    assert.deepEqual(await run(["left", "right"], undefined, undefined, { fs: fs }), {
       exitCode: 2, stdout: "", stderr: "cmp: left: invalid preferred I/O block size\n",
     });
     assert.equal(acquisitions, 0);
@@ -130,12 +131,12 @@ test("independent malformed canonical block metadata fails before content reads"
 });
 
 test("independent unknown first-input metadata keeps the explicit 64-KiB fallback policy", async () => {
-  const fs = createMemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const left = Buffer.alloc(32769, 97), right = Buffer.from(left);
   right[0] = 98;
-  await fs.writeFile("/left", left);
-  await fs.writeFile("/right", right);
-  const core = fs.fuse!, getattr = core.getattr;
+  await writeFuseFile(fs, "/left", left);
+  await writeFuseFile(fs, "/right", right);
+  const core = fs, getattr = core.getattr;
   const leftEntry = await core.lookup(core.root, new TextEncoder().encode("left"));
   core.getattr = async (...args) => {
     const result = { ...await getattr(...args) };
@@ -143,7 +144,7 @@ test("independent unknown first-input metadata keeps the explicit 64-KiB fallbac
     else result.ioBlockSize = 16384n;
     return result;
   };
-  assert.deepEqual(await run(["-ln32769", "left", "right"], left, right, { fs: fs.fuse! }), {
+  assert.deepEqual(await run(["-ln32769", "left", "right"], left, right, { fs: fs }), {
     exitCode: 1, stdout: "    1 141 142\n", stderr: "",
   });
   await core.forget(leftEntry.ino, 1);
@@ -151,11 +152,11 @@ test("independent unknown first-input metadata keeps the explicit 64-KiB fallbac
 
 test("independent backpressure stops reads and cancellation closes both acquired sources", async () => {
   for (const reason of [null, false, 0, "", new FsError("EPIPE")]) {
-    const fs = createMemoryFileSystem();
-    await fs.writeFile("/left", Buffer.alloc(12, 97));
-    await fs.writeFile("/right", Buffer.alloc(12, 98));
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/left", Buffer.alloc(12, 97));
+    await writeFuseFile(fs, "/right", Buffer.alloc(12, 98));
     let reads = 0, closes = 0, writes = 0;
-    const core = fs.fuse!, read = core.read, releaseHandle = core.release;
+    const core = fs, read = core.read, releaseHandle = core.release;
     core.read = async (...args) => { reads++; return read(args[0], args[1], args[2], Math.min(args[3], 4), args[4]); };
     core.release = async (...args) => { closes++; return releaseHandle(...args); };
     const controller = new AbortController();
@@ -164,7 +165,7 @@ test("independent backpressure stops reads and cancellation closes both acquired
     let release!: () => void;
     const blocked = new Promise<void>(resolve => { release = resolve; });
     const operation = run(["-l", "left", "right"], undefined, undefined, {
-      fs: fs.fuse!, signal: controller.signal, stdout: { async write() { writes++; entered(); await blocked; } },
+      fs: fs, signal: controller.signal, stdout: { async write() { writes++; entered(); await blocked; } },
     }, { comparisonBlockBytes: 4 });
     const rejection = assert.rejects(operation, error => error === reason);
     try {
@@ -181,22 +182,22 @@ test("independent backpressure stops reads and cancellation closes both acquired
 });
 
 test("independent zero count admits paths without acquiring input producers", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("a"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("a"));
   let acquisitions = 0;
   const source: ByteSource = { [Symbol.asyncIterator]() { acquisitions++; throw new Error("zero count acquired source"); } };
-  fs.fuse!.read = async () => { acquisitions++; throw new Error("zero count read file"); };
-  assert.deepEqual(await run(["-n0", "left", "-"], undefined, undefined, { fs: fs.fuse!, stdin: source }), { exitCode: 0, stdout: "", stderr: "" });
+  fs.read = async () => { acquisitions++; throw new Error("zero count read file"); };
+  assert.deepEqual(await run(["-n0", "left", "-"], undefined, undefined, { fs: fs, stdin: source }), { exitCode: 0, stdout: "", stderr: "" });
   assert.equal(acquisitions, 0);
-  assert.equal((await run(["-n0", "missing", "-"], undefined, undefined, { fs: fs.fuse!, stdin: source })).exitCode, 2);
+  assert.equal((await run(["-n0", "missing", "-"], undefined, undefined, { fs: fs, stdin: source })).exitCode, 2);
   assert.equal(acquisitions, 0);
 });
 
 test("independent short-consumer pipelines match native stdout stderr and PIPESTATUS", { skip: nativePrerequisite }, async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.alloc(131072, 97));
-  await fs.writeFile("/right", Buffer.alloc(131072, 98));
-  const shell = new Shell({ fs: fs.fuse!, limits: { maxWallClockMs: 2000 } }).use(agentCommands()).use(cmpCommands({ replace: true }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.alloc(131072, 97));
+  await writeFuseFile(fs, "/right", Buffer.alloc(131072, 98));
+  const shell = new Shell({ fs: fs, limits: { maxWallClockMs: 2000 } }).use(agentCommands()).use(cmpCommands({ replace: true }));
   try {
     for (const lines of [1, 3]) {
       const status = "; printf 'status:%s\\n' \"${PIPESTATUS[*]}\"";
@@ -215,11 +216,11 @@ test("independent short-consumer pipelines match native stdout stderr and PIPEST
 });
 
 test("independent cmp VFS script workflow preserves status and output redirection", async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile("/left", Buffer.from("a"));
-  await fs.writeFile("/right", Buffer.from("b"));
-  await fs.writeFile("/job.sh", Buffer.from("cmp -s /left /right\nprintf 'different:%s\\n' \"$?\"\ncmp -n0 /left /right\nprintf 'zero:%s\\n' \"$?\"\ncmp -b /left /right >/difference\ncat /difference\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left", Buffer.from("a"));
+  await writeFuseFile(fs, "/right", Buffer.from("b"));
+  await writeFuseFile(fs, "/job.sh", Buffer.from("cmp -s /left /right\nprintf 'different:%s\\n' \"$?\"\ncmp -n0 /left /right\nprintf 'zero:%s\\n' \"$?\"\ncmp -b /left /right >/difference\ncat /difference\n"));
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   try {
     assert.equal((await shell.exec("command -v cmp")).stdout, "cmp\n");
     assert.throws(() => cmpCommands().setup(shell), { message: "Command already registered: cmp" });

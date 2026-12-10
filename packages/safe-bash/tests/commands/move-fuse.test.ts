@@ -1,6 +1,7 @@
+import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MemoryFileSystem } from "../../../safe-fs/src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { FsError, toByteSource, type CommandContext } from "../../src/contracts/index.js";
 import { MoveBudget, moveAcrossDevices } from "../../src/commands/move.js";
 
@@ -10,11 +11,11 @@ function context(fs: CommandContext["fs"]): CommandContext {
 }
 
 test("cross-device recursive move rejects unsupported atomic publication before destination effects", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/source/sub", { recursive: true });
-  await backing.writeFile("/source/sub/file", Uint8Array.of(1, 2));
-  await backing.mkdir("/destination");
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/source/sub", { recursive: true });
+  await writeFuseFile(backing, "/source/sub/file", Uint8Array.of(1, 2));
+  await mkdirFusePath(backing, "/destination");
+  const core = backing;
   let mutations = 0;
   const fs = { ...core,
     async lookup(...args: Parameters<typeof core.lookup>) {
@@ -34,29 +35,29 @@ test("cross-device recursive move rejects unsupported atomic publication before 
   };
   const command = context(fs);
   await assert.rejects(moveAcrossDevices(command, "/source", "/destination/new", false, new MoveBudget(command.signal)), { code: "ENOTSUP" });
-  assert.deepEqual(await backing.readdir("/destination"), []);
-  assert.deepEqual(await backing.readFile("/source/sub/file"), Uint8Array.of(1, 2));
+  assert.deepEqual(await readFuseDirectory(backing, "/destination"), []);
+  assert.deepEqual(await readFuseFile(backing, "/source/sub/file"), Uint8Array.of(1, 2));
   assert.equal(mutations, 0);
   await core.destroy();
 });
 
 test("cross-device symlink replacement keeps the destination when atomic publication fails", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.symlink("/new", "/source");
-  await backing.symlink("/old", "/target");
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await symlinkFusePath(backing, "/new", "/source");
+  await symlinkFusePath(backing, "/old", "/target");
+  const core = backing;
   const failure = new FsError("EACCES");
   const command = context({ ...core, async publishSymlink() { throw failure; } });
   await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), error => error === failure);
-  assert.equal(await backing.readlink("/source"), "/new");
-  assert.equal(await backing.readlink("/target"), "/old");
+  assert.equal(await readlinkFusePath(backing, "/source"), "/new");
+  assert.equal(await readlinkFusePath(backing, "/target"), "/old");
   await core.destroy();
 });
 
 for (const treeRemoval of [false, undefined]) test(`cross-device file move uses guarded entry removal without recursive tree removal: ${treeRemoval}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/source", Uint8Array.of(1));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/source", Uint8Array.of(1));
+  const core = backing;
   const fs = { ...core, async getattr(...args: Parameters<typeof core.getattr>) {
     const attr = { ...await core.getattr(...args) };
     if (treeRemoval === undefined) delete attr.treeRemoval;
@@ -66,66 +67,66 @@ for (const treeRemoval of [false, undefined]) test(`cross-device file move uses 
   delete fs.removeTree;
   const command = context(fs);
   assert.equal(await moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), true);
-  assert.deepEqual(await backing.readFile("/target"), Uint8Array.of(1));
-  await assert.rejects(backing.lstat("/source"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(backing, "/target"), Uint8Array.of(1));
+  await assert.rejects(statFusePath(backing, "/source", {followFinal:false}), { code: "ENOENT" });
   await core.destroy();
 });
 
 for (const existing of [true, false]) test(`cross-device symlink move publishes the link target atomically: existing=${existing}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.symlink("../new", "/source");
-  if (existing) await backing.symlink("/old", "/target");
-  const command = context(backing.fuse!);
+  const backing = createMemoryFuseFileSystem();
+  await symlinkFusePath(backing, "../new", "/source");
+  if (existing) await symlinkFusePath(backing, "/old", "/target");
+  const command = context(backing);
   assert.equal(await moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), true);
-  assert.equal(await backing.readlink("/target"), "../new");
-  await assert.rejects(backing.lstat("/source"), { code: "ENOENT" });
+  assert.equal(await readlinkFusePath(backing, "/target"), "../new");
+  await assert.rejects(statFusePath(backing, "/source", {followFinal:false}), { code: "ENOENT" });
   await command.fs.destroy();
 });
 
 test("cross-device recursive symlink move refuses absent atomic publication before creating directories", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/source/sub", { recursive: true });
-  await backing.symlink("/value", "/source/sub/link");
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/source/sub", { recursive: true });
+  await symlinkFusePath(backing, "/value", "/source/sub/link");
+  const core = backing;
   const fs = { ...core };
   delete fs.publishSymlink;
   const command = context(fs);
   await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), { code: "ENOTSUP" });
-  assert.equal(await backing.readlink("/source/sub/link"), "/value");
-  await assert.rejects(backing.lstat("/target"), { code: "ENOENT" });
+  assert.equal(await readlinkFusePath(backing, "/source/sub/link"), "/value");
+  await assert.rejects(statFusePath(backing, "/target", {followFinal:false}), { code: "ENOENT" });
   await core.destroy();
 });
 
 test("cross-device recursive move refuses non-UTF8 child names before destination effects", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/source");
-  await backing.writeFile("/source/file", Uint8Array.of(1));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/source");
+  await writeFuseFile(backing, "/source/file", Uint8Array.of(1));
+  const core = backing;
   const command = context({ ...core, async readdir(...args: Parameters<typeof core.readdir>) {
     const page = await core.readdir(...args);
     return { ...page, entries: page.entries.map(entry => ({ ...entry, name: Uint8Array.of(255) })) };
   } });
   await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), { code: "ENOTSUP" });
-  await assert.rejects(backing.lstat("/target"), { code: "ENOENT" });
-  assert.deepEqual(await backing.readFile("/source/file"), Uint8Array.of(1));
+  await assert.rejects(statFusePath(backing, "/target", {followFinal:false}), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(backing, "/source/file"), Uint8Array.of(1));
   await core.destroy();
 });
 
 test("cross-device recursive move preserves a BOM-prefixed child name", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/source");
-  await backing.writeFile("/source/\ufefffile", Uint8Array.of(1));
-  const command = context(backing.fuse!);
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/source");
+  await writeFuseFile(backing, "/source/\ufefffile", Uint8Array.of(1));
+  const command = context(backing);
   assert.equal(await moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), true);
-  assert.deepEqual(await backing.readFile("/target/\ufefffile"), Uint8Array.of(1));
-  await assert.rejects(backing.lstat("/target/file"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(backing, "/target/\ufefffile"), Uint8Array.of(1));
+  await assert.rejects(statFusePath(backing, "/target/file", {followFinal:false}), { code: "ENOENT" });
   await command.fs.destroy();
 });
 
 for (const primaryFails of [true, false]) test(`cross-device move reader cleanup preserves primary failure: ${primaryFails}`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/source", Uint8Array.of(1));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/source", Uint8Array.of(1));
+  const core = backing;
   const primary = new FsError("EACCES"), cleanup = new Error("release failed");
   let released = 0;
   const command = context({ ...core,
@@ -138,86 +139,86 @@ for (const primaryFails of [true, false]) test(`cross-device move reader cleanup
   await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)),
     error => error === (primaryFails ? primary : cleanup));
   assert.equal(released, 1);
-  assert.deepEqual(await backing.readFile("/source"), Uint8Array.of(1));
+  assert.deepEqual(await readFuseFile(backing, "/source"), Uint8Array.of(1));
   await core.destroy();
 });
 
 test("cross-device move publishes atomically and retains the old destination handle", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/source", Uint8Array.of(1, 2));
-  await backing.writeFile("/target", Uint8Array.of(9));
-  const fs = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/source", Uint8Array.of(1, 2));
+  await writeFuseFile(backing, "/target", Uint8Array.of(9));
+  const fs = backing;
   const prior = await fs.lookup(fs.root, new TextEncoder().encode("target"));
   const handle = await fs.open(prior.ino, { access: "read" });
   const command = context(fs);
   assert.equal(await moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), true);
-  assert.deepEqual(await backing.readFile("/target"), Uint8Array.of(1, 2));
+  assert.deepEqual(await readFuseFile(backing, "/target"), Uint8Array.of(1, 2));
   assert.deepEqual(await fs.read(prior.ino, handle, 0n, 10), Uint8Array.of(9));
-  await assert.rejects(backing.stat("/source"), { code: "ENOENT" });
+  await assert.rejects(statFusePath(backing, "/source"), { code: "ENOENT" });
   await fs.release(prior.ino, handle);
   await fs.forget(prior.ino, 1);
   await fs.destroy();
 });
 
 test("cross-device recursive move removes source aliases using atomic unlink receipts", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/source/sub", { recursive: true });
-  await backing.writeFile("/source/one", Uint8Array.of(1, 2));
-  await backing.link("/source/one", "/source/sub/two");
-  const command = context(backing.fuse!);
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/source/sub", { recursive: true });
+  await writeFuseFile(backing, "/source/one", Uint8Array.of(1, 2));
+  await linkFusePath(backing, "/source/one", "/source/sub/two");
+  const command = context(backing);
   assert.equal(await moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), true);
-  assert.deepEqual(await backing.readFile("/target/one"), Uint8Array.of(1, 2));
-  assert.deepEqual(await backing.readFile("/target/sub/two"), Uint8Array.of(1, 2));
-  await assert.rejects(backing.stat("/source"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(backing, "/target/one"), Uint8Array.of(1, 2));
+  assert.deepEqual(await readFuseFile(backing, "/target/sub/two"), Uint8Array.of(1, 2));
+  await assert.rejects(statFusePath(backing, "/source"), { code: "ENOENT" });
   await command.fs.destroy();
 });
 
 test("cross-device move preserves a concurrently changed source alias", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/source");
-  await backing.writeFile("/source/one", Uint8Array.of(1));
-  await backing.link("/source/one", "/source/two");
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/source");
+  await writeFuseFile(backing, "/source/one", Uint8Array.of(1));
+  await linkFusePath(backing, "/source/one", "/source/two");
+  const core = backing;
   let removed = false;
   const fs = { ...core, async unlink(...args: Parameters<NonNullable<typeof core.unlink>>) {
     const result = await core.unlink!(...args);
     if (!removed) {
       removed = true;
       const remaining = new TextDecoder().decode(args[1]) === "one" ? "/source/two" : "/source/one";
-      await backing.writeFile(remaining, Uint8Array.of(7));
+      await writeFuseFile(backing, remaining, Uint8Array.of(7));
     }
     return result;
   } };
   const command = context(fs);
   await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), { code: "EBUSY" });
-  const remaining = await backing.readdir("/source");
+  const remaining = await readFuseDirectory(backing, "/source");
   assert.equal(remaining.length, 1);
-  assert.deepEqual(await backing.readFile(`/source/${remaining[0]!.name}`), Uint8Array.of(7));
+  assert.deepEqual(await readFuseFile(backing, `/source/${remaining[0]!.name}`), Uint8Array.of(7));
   await core.destroy();
 });
 
 for (const race of ["source", "destination"] as const) test(`cross-device move rejects ${race} changes during publication without deleting source`, async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/source", Uint8Array.of(1));
-  await backing.writeFile("/target", Uint8Array.of(9));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/source", Uint8Array.of(1));
+  await writeFuseFile(backing, "/target", Uint8Array.of(9));
+  const core = backing;
   const fs = { ...core, async publish(...args: Parameters<NonNullable<typeof core.publish>>) {
-    await backing.writeFile(race === "source" ? "/source" : "/target", Uint8Array.of(8));
+    await writeFuseFile(backing, race === "source" ? "/source" : "/target", Uint8Array.of(8));
     return core.publish!(...args);
   } };
   const command = context(fs);
   await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)),
     error => error instanceof Error && ["EBUSY", "EAGAIN"].includes((error as { code?: string }).code ?? ""));
-  assert.deepEqual(await backing.readFile("/source"), Uint8Array.of(race === "source" ? 8 : 1));
-  assert.deepEqual(await backing.readFile("/target"), Uint8Array.of(race === "source" ? 9 : 8));
+  assert.deepEqual(await readFuseFile(backing, "/source"), Uint8Array.of(race === "source" ? 8 : 1));
+  assert.deepEqual(await readFuseFile(backing, "/target"), Uint8Array.of(race === "source" ? 9 : 8));
   await core.destroy();
 });
 
 test("cross-device move releases the retained reader after falsey cancellation", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.writeFile("/source", Uint8Array.of(1));
-  await backing.writeFile("/target", Uint8Array.of(9));
-  const core = backing.fuse!;
+  const backing = createMemoryFuseFileSystem();
+  await writeFuseFile(backing, "/source", Uint8Array.of(1));
+  await writeFuseFile(backing, "/target", Uint8Array.of(9));
+  const core = backing;
   const controller = new AbortController();
   let opened = 0, released = 0;
   const fs = { ...core,
@@ -233,7 +234,7 @@ test("cross-device move releases the retained reader after falsey cancellation",
   await assert.rejects(moveAcrossDevices(command, "/source", "/target", false, new MoveBudget(command.signal)), reason => reason === false);
   assert.equal(opened, 1);
   assert.equal(released, 1);
-  assert.deepEqual(await backing.readFile("/source"), Uint8Array.of(1));
-  assert.deepEqual(await backing.readFile("/target"), Uint8Array.of(9));
+  assert.deepEqual(await readFuseFile(backing, "/source"), Uint8Array.of(1));
+  assert.deepEqual(await readFuseFile(backing, "/target"), Uint8Array.of(9));
   await core.destroy();
 });

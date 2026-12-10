@@ -1,8 +1,9 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 
 // Independent native measurements: locked CPython3.14.2/csvkit2.2.0/Agate1.14.2,
@@ -1024,8 +1025,8 @@ const reference = {
 
 for (const [index, item] of reference.cases.entries()) {
   test(`csvstat final edge differential ${index}: ${item.argv.join(" ")}`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(csvkitCommands({
       codecs: [utf8Codec],
       locale: { profile: "C", timezone: "UTC", formatNumber(value, profile, format, grouping) {
         assert.equal(profile, "C");
@@ -1042,7 +1043,7 @@ for (const [index, item] of reference.cases.entries()) {
       const result = await shell.exec(command, { stdin: item.stdin });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
         { stdout: item.stdout, stderr: item.stderr, status: item.status });
-      assert.deepEqual(await fs.readdir("/"), [], "statistics must not create VFS effects");
+      assert.deepEqual(await readFuseDirectory(fs, "/"), [], "statistics must not create VFS effects");
     } finally { await shell.dispose(); }
   });
 }

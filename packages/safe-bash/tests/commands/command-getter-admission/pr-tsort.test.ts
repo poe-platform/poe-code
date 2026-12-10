@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createPrCommand } from "../../../src/commands/pr/index.js";
 import { createTsortCommand } from "../../../src/commands/tsort/index.js";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { toByteSource, type ByteSource, type ByteSink, type CommandContext } from "../../../src/contracts/index.js";
 
 for (const [name, create, args] of [["pr", createPrCommand, ["-t"]], ["tsort", createTsortCommand, []]] as const) {
   const execute = async (overrides: Partial<CommandContext>) => create().execute({
-    command: name, args, cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: new MemoryFileSystem().fuse!,
+    command: name, args, cwd: "/", env: { LC_ALL: "C", TZ: "UTC" }, fs: createMemoryFuseFileSystem(),
     signal: new AbortController().signal, stdin: toByteSource("12 "),
     stdout: { async write() { assert.fail("unexpected stdout"); } },
     stderr: { async write() { assert.fail("unexpected stderr"); } }, ...overrides,

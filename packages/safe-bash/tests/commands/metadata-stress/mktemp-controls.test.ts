@@ -1,15 +1,16 @@
+import { mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
 import { FsError } from "../../../src/contracts/index.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { run, snapshot } from "./helpers.js";
 
 test("mktemp template grammar and quiet diagnostics: 24 controls", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const templates = ["X", "XX", "XXX", "XXXX", "start.XXXX", "start.XXX.ext", "prefixXXXmoreXXXtail", "XXXX.XX", "XXX/foo", "folder/file.XXX", "./file.XXX", "--suffix=X"];
   for (const template of templates) for (const quiet of [false, true]) {
     const args = [...quiet ? ["-q"] : [], "-u", "--", template];
@@ -22,12 +23,12 @@ test("mktemp template grammar and quiet diagnostics: 24 controls", async () => {
       assert.ok(actual.stdout.length > 3);
     }
   }
-  assert.deepEqual(await fs.readdir("/work"), []);
+  assert.deepEqual(await readFuseDirectory(fs, "/work"), []);
 });
 
 test("mktemp 64 concurrent creations reserve distinct names with virtual umasks", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const results = await Promise.all(Array.from({ length: 64 }, async (_unused, index) => {
     const directory = index % 2 === 0;
     const umask = index % 4 === 0 ? 0o200 : 0o022;
@@ -35,15 +36,15 @@ test("mktemp 64 concurrent creations reserve distinct names with virtual umasks"
     assert.equal(result.exitCode, 0, result.stderr);
     const name = result.stdout.toString().trimEnd();
     assert.match(name, /^slot\.[a-zA-Z0-9]{6}\.data$/u);
-    const stat = await fs.stat(`/work/${name}`);
-    assert.equal(stat.mode & 0o777, (directory ? 0o700 : 0o600) & ~umask);
+    const stat = await statFusePath(fs, `/work/${name}`);
+    assert.equal(stat.mode! & 0o777, (directory ? 0o700 : 0o600) & ~umask);
     assert.equal(stat.type, directory ? "directory" : "file");
-    if (directory) assert.deepEqual(await fs.readdir(`/work/${name}`), []);
-    else assert.deepEqual(await fs.readFile(`/work/${name}`), new Uint8Array());
+    if (directory) assert.deepEqual(await readFuseDirectory(fs, `/work/${name}`), []);
+    else assert.deepEqual(await readFuseFile(fs, `/work/${name}`), new Uint8Array());
     return name;
   }));
   assert.equal(new Set(results).size, 64);
-  assert.deepEqual((await fs.readdir("/work")).map(entry => entry.name).sort(), results.sort());
+  assert.deepEqual((await readFuseDirectory(fs, "/work")).map(entry => Buffer.from(entry.name).toString()).sort(), results.sort());
 });
 
 test("mktemp uses unbiased Web Crypto with no native/host filesystem fallback", async context => {
@@ -86,29 +87,29 @@ test("mktemp uses unbiased Web Crypto with no native/host filesystem fallback", 
     return bytes;
   });
   context.mock.method(Math, "random", () => assert.fail("insecure entropy fallback"));
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const result = await run("mktemp", ["private.XXXXXX"], fs);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
   assert.equal(result.stdout.toString(), "private.azAZ09\n");
   assert.equal(samples.length, 0);
-  assert.equal((await fs.stat("/work/private.azAZ09")).mode & 0o777, 0o600);
-  assert.deepEqual(await fs.readFile("/work/private.azAZ09"), new Uint8Array());
+  assert.equal((await statFusePath(fs, "/work/private.azAZ09")).mode! & 0o777, 0o600);
+  assert.deepEqual(await readFuseFile(fs, "/work/private.azAZ09"), new Uint8Array());
 });
 
 test("mktemp directory collision retries never delete competing entries", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/work");
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work");
   const paths: string[] = [];
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "mkdir") return async (...args: Parameters<NonNullable<FuseFileSystem["mkdir"]>>) => {
       const path = `${new TextDecoder().decode((await target.getpath!(args[0])).bytes()).replace(/\/$/u, "")}/${new TextDecoder().decode(args[1])}`;
       assert.equal(args[2], 0o700);
       paths.push(path);
       if (paths.length < 3) {
-        await backing.mkdir(path);
-        await backing.writeFile(`${path}/competitor`, Uint8Array.of(paths.length));
+        await mkdirFusePath(backing, path);
+        await writeFuseFile(backing, `${path}/competitor`, Uint8Array.of(paths.length));
         throw new FsError("EEXIST", { path });
       }
       return target.mkdir!(...args);
@@ -119,19 +120,19 @@ test("mktemp directory collision retries never delete competing entries", async 
   const result = await run("mktemp", ["-d", "private.XXXXXX"], fs, { limits: { maxAttempts: 3 } });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(paths.length, 3);
-  for (const [index, path] of paths.slice(0, 2).entries()) assert.deepEqual(await backing.readFile(`${path}/competitor`), Uint8Array.of(index + 1));
-  assert.deepEqual(await backing.readdir(paths[2]!), []);
-  assert.equal((await backing.stat(paths[2]!)).mode & 0o777, 0o700);
-  assert.equal((await backing.readdir("/work")).length, 3);
+  for (const [index, path] of paths.slice(0, 2).entries()) assert.deepEqual(await readFuseFile(backing, `${path}/competitor`), Uint8Array.of(index + 1));
+  assert.deepEqual(await readFuseDirectory(backing, paths[2]!), []);
+  assert.equal((await statFusePath(backing, paths[2]!)).mode! & 0o777, 0o700);
+  assert.equal((await readFuseDirectory(backing, "/work")).length, 3);
 });
 
 test("mktemp post-create cancellation leaves one entry, never unsafe cleanup or retries", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/work");
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work");
   const controller = new AbortController();
   const reason = new FsError("ENOENT", { message: "caller cancelled after creation" });
   let writes = 0;
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
       const options = args[2];
       assert.equal(options?.signal, controller.signal);
@@ -145,26 +146,26 @@ test("mktemp post-create cancellation leaves one entry, never unsafe cleanup or 
   } });
   await assert.rejects(run("mktemp", ["-q", "private.XXXXXX"], fs, {}, { signal: controller.signal }), error => error === reason);
   assert.equal(writes, 1);
-  const entries = await backing.readdir("/work");
+  const entries = await readFuseDirectory(backing, "/work");
   assert.equal(entries.length, 1);
   const path = `/work/${entries[0]!.name}`;
-  assert.equal((await backing.stat(path)).mode & 0o777, 0o600);
-  assert.deepEqual(await backing.readFile(path), new Uint8Array());
+  assert.equal((await statFusePath(backing, path)).mode! & 0o777, 0o600);
+  assert.deepEqual(await readFuseFile(backing, path), new Uint8Array());
 });
 
 test("mktemp exclusive file creation cannot follow a competing symlink", async () => {
-  const backing = new MemoryFileSystem();
-  await backing.mkdir("/work");
-  await backing.writeFile("/work/sentinel", Uint8Array.of(0, 255, 77), { mode: 0o640 });
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/work");
+  await writeFuseFile(backing, "/work/sentinel", Uint8Array.of(0, 255, 77), { mode: 0o640 });
   let competitor: string | undefined;
-  const fs: FuseFileSystem = new Proxy(backing.fuse!, { get(target, property) {
+  const fs: FuseFileSystem = new Proxy(backing, { get(target, property) {
     if (property === "create") return async (...args: Parameters<NonNullable<FuseFileSystem["create"]>>) => {
       const path = `${new TextDecoder().decode((await target.getpath!(args[0])).bytes()).replace(/\/$/u, "")}/${new TextDecoder().decode(args[1])}`;
       const options = args[2];
       assert.equal(options?.flag, "wx");
       if (competitor === undefined) {
         competitor = path;
-        await backing.symlink("sentinel", path);
+        await symlinkFusePath(backing, "sentinel", path);
       }
       return target.create!(...args);
     };
@@ -174,24 +175,24 @@ test("mktemp exclusive file creation cannot follow a competing symlink", async (
   const result = await run("mktemp", ["private.XXXXXX"], fs, { limits: { maxAttempts: 2 } });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.ok(competitor);
-  assert.equal(await backing.readlink(competitor), "sentinel");
-  assert.deepEqual(await backing.readFile("/work/sentinel"), Uint8Array.of(0, 255, 77));
-  assert.equal((await backing.stat("/work/sentinel")).mode & 0o777, 0o640);
+  assert.equal(await readlinkFusePath(backing, competitor), "sentinel");
+  assert.deepEqual(await readFuseFile(backing, "/work/sentinel"), Uint8Array.of(0, 255, 77));
+  assert.equal((await statFusePath(backing, "/work/sentinel")).mode! & 0o777, 0o640);
   const created = `/work/${result.stdout.toString().trimEnd()}`;
   assert.notEqual(created, competitor);
-  assert.deepEqual(await backing.readFile(created), new Uint8Array());
-  assert.equal((await backing.readdir("/work")).length, 3);
+  assert.deepEqual(await readFuseFile(backing, created), new Uint8Array());
+  assert.equal((await readFuseDirectory(backing, "/work")).length, 3);
 });
 
 test("mktemp byte-length and absent VFS TMPDIR failures leave the namespace untouched", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.mkdir("/work");
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/work");
   const before = await snapshot(fs);
   for (const args of [[`${"é".repeat(127)}XXX`], ["--suffix=/bad", "file.XXXX"], ["-p", "/absent", "file.XXXX"], []]) {
     const result = await run("mktemp", args, fs, {}, { env: { TMPDIR: "/not-a-host-directory" } });
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout.length, 0);
     assert.deepEqual(await snapshot(fs), before);
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["work"]);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()), ["work"]);
   }
 });

@@ -4,7 +4,7 @@ import "../../src/shell/sync-extra-evaluators.js";
 import { standardCommands } from "../../src/commands/index.js";
 import { envsubstCommands } from "../../src/commands/envsubst/index.js";
 import { Shell } from "../../src/shell/shell.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
 // GNU gettext-runtime 0.21, Linux, LC_ALL=C: status and output selection.
 // Help/version branding and invalid-option wording differ from this command.
@@ -29,7 +29,7 @@ for (const [args, status, output] of [
 ] as const) {
   for (const capture of [false, true]) {
     test(`envsubst information options ${args}, capture=${capture}`, async t => {
-      const shell = new Shell({ fs: (new MemoryFileSystem()).fuse!, env: { LC_ALL: "C" } })
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { LC_ALL: "C" } })
         .use(standardCommands()).use(envsubstCommands());
       t.after(() => shell.dispose());
       const command = `envsubst ${args}`;

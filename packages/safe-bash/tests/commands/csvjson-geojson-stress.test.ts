@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "safe-bash-command-csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createCsvkitCommands, csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import bboxReference from "../../../../docs/csvkit/geojson-user-edge-reference.json" with { type: "json" };
 
@@ -15,14 +16,14 @@ const options: CsvkitCommandsOptions = {
 };
 
 async function check(command: string, stdin: string, stdout: string, stderr = "", status = 0): Promise<void> {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/sentinel", new TextEncoder().encode("unchanged"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/sentinel", new TextEncoder().encode("unchanged"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec(command, { stdin });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, { status, stdout, stderr });
-    assert.equal(new TextDecoder().decode(await fs.readFile("/sentinel")), "unchanged");
-    assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["sentinel"]);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/sentinel")), "unchanged");
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()), ["sentinel"]);
   } finally { await shell.dispose(); }
 }
 
@@ -118,7 +119,7 @@ test("csvjson GeoJSON stress: geometry and type exclusions override a matching f
 });
 
 test("csvjson GeoJSON stress: reusable input views survive GeoJSON sink backpressure", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let entered!: () => void;
   const writing = new Promise<void>(resolve => { entered = resolve; });
   let release!: () => void;
@@ -174,7 +175,7 @@ for (const cancellation of ["consumer", "caller"]) test(`csvjson GeoJSON stress:
   const write = async (bytes: Uint8Array) => { writes.push(new TextDecoder().decode(bytes)); };
   const execution = Promise.resolve(definition.execute({
     command: "csvjson", args: ["--stream", "-I", "-y0", "--lat", "lat", "--lon", "lon", "--type", "fill"], cwd: "/", env: {},
-    fs: new MemoryFileSystem().fuse!, signal: caller.signal,
+    fs: createMemoryFuseFileSystem(), signal: caller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({
       async next() {
         assert.ok(cleanups.length > 0, "cleanup must precede input acquisition");

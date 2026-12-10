@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell, agentCommands, createMemoryFileSystem, createBoundedRegexProvider } from "../../src/index.js";
+import { Shell, agentCommands, createMemoryFuseFileSystem, createBoundedRegexProvider } from "../../src/index.js";
 import { toByteSource, type CommandContext } from "../../src/contracts/index.js";
 
 const cases: readonly [string, string, string, number][] = [
@@ -26,7 +26,7 @@ const cases: readonly [string, string, string, number][] = [
   ["rg -Fi a", "é A\n", "é A\n", 0],
 ];
 for (const [source, input, output, status] of cases) test(`search ASCII folding: ${source}`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec(source, { stdin: input });
     assert.equal(result.exitCode, status, result.stderr);
@@ -36,7 +36,7 @@ for (const [source, input, output, status] of cases) test(`search ASCII folding:
 });
 
 test("case-insensitive regex supports UTF-8 case pairs", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   try {
     const result = await shell.exec("grep -i é", { stdin: "é A\nÉ A\n" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -46,7 +46,7 @@ test("case-insensitive regex supports UTF-8 case pairs", async () => {
 });
 
 for (const flags of ["-i", "-Fi", "-Eio"]) test(`ASCII folding ${flags} retains request match limits`, async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands({ regexExecutor: createBoundedRegexProvider({ maxMatchesPerLine: 1 }) }));
   try {
     const selected = await shell.exec(`grep ${flags} a`, { stdin: "A\n" });
     assert.equal(selected.exitCode, 0, selected.stderr);
@@ -58,12 +58,12 @@ for (const flags of ["-i", "-Fi", "-Eio"]) test(`ASCII folding ${flags} retains 
 });
 
 for (const reason of [false, Object.freeze({ abort: "folded output" })]) test(`ASCII folding preserves ${typeof reason} cancellation`, async () => {
-  const fs = createMemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(agentCommands());
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(agentCommands());
   const controller = new AbortController();
   let writes = 0;
   const context: CommandContext = {
-    command: "grep", args: ["-Fio", "a"], stdin: toByteSource("Aa\n"), cwd: "/", env: {}, fs: fs.fuse!, signal: controller.signal,
+    command: "grep", args: ["-Fio", "a"], stdin: toByteSource("Aa\n"), cwd: "/", env: {}, fs: fs, signal: controller.signal,
     stdout: { async write(bytes) { if (bytes.length) { assert.deepEqual(bytes, Uint8Array.of(65)); writes++; controller.abort(reason); } } },
     stderr: { async write() { throw new Error("unexpected cancellation diagnostic"); } },
   };
@@ -75,7 +75,7 @@ for (const reason of [false, Object.freeze({ abort: "folded output" })]) test(`A
 });
 
 test("ASCII folding preserves the shell output byte bound", async () => {
-  const shell = new Shell({ fs: (createMemoryFileSystem()).fuse! }).use(agentCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   let bytes = 0;
   try {
     await assert.rejects(shell.exec("grep -Fio a", {

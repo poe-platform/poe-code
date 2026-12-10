@@ -1,22 +1,22 @@
-import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, scopeFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { run, wrap, deferred } from "./helpers.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { CommandRegistry } from "../../../../src/contracts/index.js";
 import { createCompressionCommands } from "../../../../src/commands/bytes/compression/index.js";
 
 for (const host of ["Shell", "direct"] as const) test(`${host} retires a native handle returned after cancellation`, { timeout: 3000 }, async () => {
-  const memory = createMemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("hello\n"));
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("hello\n"));
   const controller = new AbortController(), retiring = deferred(), release = deferred();
   let opens = 0, reads = 0, closes = 0, settled = false, disposed = false;
   const fs = wrap(memory, {
-    async open(...args) { const fh = await memory.fuse!.open(...args); opens++; controller.abort(false); return fh; },
-    async read(...args) { reads++; return memory.fuse!.read(...args); },
-    async release(...args) { closes++; retiring.resolve(); await release.promise; await memory.fuse!.release(...args); },
+    async open(...args) { const fh = await memory.open(...args); opens++; controller.abort(false); return fh; },
+    async read(...args) { reads++; return memory.read(...args); },
+    async release(...args) { closes++; retiring.resolve(); await release.promise; await memory.release(...args); },
   });
   const shell = host === "Shell" ? new Shell({ fs: scopeFuseFileSystem(fs, () => {}, new AbortController().signal), commands: new CommandRegistry(createCompressionCommands()) }) : undefined;
   const executing = (shell ? shell.exec("bzip2 -k input", { signal: controller.signal })
@@ -32,6 +32,6 @@ for (const host of ["Shell", "direct"] as const) test(`${host} retires a native 
     release.resolve();
     assert.deepEqual(await executing, { reason: false });
     await disposing;
-    assert.deepEqual((await memory.readdir("/")).map(entry => entry.name), ["input"]);
+    assert.deepEqual((await readFuseDirectory(memory, "/")).map(entry => Buffer.from(entry.name).toString()), ["input"]);
   } finally { release.resolve(); await executing; await (disposing ?? shell?.dispose()); }
 });

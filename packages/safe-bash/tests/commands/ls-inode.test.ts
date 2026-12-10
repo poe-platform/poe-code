@@ -1,3 +1,4 @@
+import { linkFusePath, statFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
 import test from "node:test";
@@ -22,10 +23,10 @@ for (const option of ["-1i", "-1 --inode"]) {
 
 test("ls inode output preserves link identity and dereference selection", async () => {
   const fs = await fixture({ file: "value" });
-  await fs.link("/work/file", "/work/hard");
-  await fs.symlink("file", "/work/soft");
-  const inode = (await fs.stat("/work/file")).ino;
-  const linkInode = (await fs.lstat("/work/soft")).ino;
+  await linkFusePath(fs, "/work/file", "/work/hard");
+  await symlinkFusePath(fs, "file", "/work/soft");
+  const inode = (await statFusePath(fs, "/work/file")).ino;
+  const linkInode = (await statFusePath(fs, "/work/soft", {followFinal:false})).ino;
   const result = await run("ls", ["-i", "file", "hard", "soft"], { fs });
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, `${inode} file\n${inode} hard\n${linkInode} soft\n`);
@@ -37,8 +38,8 @@ test("ls inode output preserves link identity and dereference selection", async 
 
 test("ls inode listing leaves missing provider metadata unknown", async () => {
   const fs = await fixture({ "owned/first": "one", "owned/second": "two" });
-  const lookup = fs.fuse!.lookup;
-  fs.fuse!.lookup = async (...args) => {
+  const lookup = fs.lookup;
+  fs.lookup = async (...args) => {
     const entry = await lookup(...args);
     const { ino: ignoredIno, identityDomain: ignoredDomain, ...metadata } = entry.attr;
     return { ...entry, attr: metadata };

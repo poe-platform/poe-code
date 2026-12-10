@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as scheduling from "../../../../src/contracts/yield.js";
 import { CommandRegistry } from "../../../../src/contracts/index.js";
-import { createMemoryFileSystem } from "../../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { Shell } from "../../../../src/shell/shell.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
 import { createCompressionCommands } from "../../../../src/commands/bytes/compression/index.js";
@@ -64,7 +64,7 @@ for (const reason of [false, 0, "", null, undefined]) {
   test(`actual Shell preserves a non-aborting owned hook's ${String(reason)} diagnostic identity`, async () => {
     const observed: unknown[] = [];
     const shell = new Shell({
-      fs: (createMemoryFileSystem()).fuse!,
+      fs: (createMemoryFuseFileSystem()),
       commands: new CommandRegistry(createCompressionCommands()),
       onInternalError: error => { observed.push(error); },
     });
@@ -99,7 +99,7 @@ for (const format of ["bzip2", "xz", "zstd"] as const) {
   for (const reason of format === "bzip2" ? [false, 0, "", null, undefined] : [false, undefined]) {
     test(`${format} actual Shell preserves owned-hook caller cancellation ${String(reason)}`, async context => {
       const caller = new AbortController();
-      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createCompressionCommands()) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createCompressionCommands()) });
       let calls = 0;
       let returned = false;
       shell.use(async (command, next) => {
@@ -133,7 +133,7 @@ for (const format of ["bzip2", "xz", "zstd"] as const) {
     test(`${format} actual Shell ${exceeded ? "enforces" : "retains below-limit"} maxCpuMs after codec output`, async context => {
       let now = 0;
       context.mock.method(performance, "now", () => now);
-      const shell = new Shell({ fs: (createMemoryFileSystem()).fuse!, commands: new CommandRegistry(createCompressionCommands()) });
+      const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createCompressionCommands()) });
       const plain = new Uint8Array(262144);
       let seed = 123456789;
       for (let index = 0; index < plain.length; index++) {

@@ -1,7 +1,8 @@
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, createCsvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { createCommandArguments } from "../../src/contracts/command.js";
 import { FsError } from "../../src/contracts/index.js";
@@ -18,7 +19,7 @@ const options = {
 } satisfies CsvkitCommandsOptions;
 
 test("csvkit shell exports preserve the complete PYTHONIOENCODING input codec name", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const inherited = await shell.exec("export PYTHONIOENCODING=utf-8:replace; csvcut", { stdin: "a\nx\n" });
     assert.deepEqual({ status: inherited.exitCode, stdout: inherited.stdout, stderr: inherited.stderr }, {
@@ -36,7 +37,7 @@ test("csvkit shell exports preserve the complete PYTHONIOENCODING input codec na
 });
 
 test("csvkit common BOM boundary preserves raw bytes for names, empty output and delayed errors", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [command, input, expectedText, status, stderr] of [
       ["csvcut --add-bom -n", "a,b\nx,y\n", "  1: a\n  2: b\n", 0, ""],
@@ -54,7 +55,7 @@ test("csvkit common BOM boundary preserves raw bytes for names, empty output and
 });
 
 test("csvkit cancellation during awaited BOM write never acquires stdin", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -76,7 +77,7 @@ test("csvkit cancellation during awaited BOM write never acquires stdin", async 
 });
 
 test("csvkit Python UTF-8 read-ahead distinguishes invalid bytes from final truncation", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [lastByte, stdout] of [[0xff, ""], [0xc3, "a\nx\n"]] as const) {
       for (const fragmented of [false, true]) {
@@ -96,7 +97,7 @@ test("csvkit Python UTF-8 read-ahead distinguishes invalid bytes from final trun
 });
 
 test("csvkit decoding errors retain the caller's Python encoding alias spelling", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut -e UTF_8", { stdin: Uint8Array.of(0xff) });
     assert.deepEqual({ status: result.exitCode, stdout: result.stdout, stderr: result.stderr }, {
@@ -107,7 +108,7 @@ test("csvkit decoding errors retain the caller's Python encoding alias spelling"
 });
 
 test("csvkit named pending reads reach cooperative return during caller cancellation", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -116,8 +117,8 @@ test("csvkit named pending reads reach cooperative return during caller cancella
     release = () => { resolve(new Uint8Array()); };
   });
   let returned = 0;
-  await fs.writeFile("/pending.csv", new Uint8Array());
-  const core = fs.fuse!;
+  await writeFuseFile(fs, "/pending.csv", new Uint8Array());
+  const core = fs;
   const native = {
     ...core,
     async read(...args: Parameters<typeof core.read>) {
@@ -154,7 +155,7 @@ test("csvkit named pending reads reach cooperative return during caller cancella
 test("csvkit preclosed stdout preserves stderr-only argparse diagnostics", async () => {
   const consumer = new AbortController();
   consumer.abort(new FsError("EPIPE"));
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const write = async () => { assert.fail("parser errors must not write stdout"); };
   try {
     const result = await shell.exec("csvcut -K invalid", { stdout: { write, ownedOutput: { consumerClosed: consumer.signal, write } },
@@ -170,7 +171,7 @@ test("csvkit preclosed stdout preserves stderr-only argparse diagnostics", async
 test("csvkit preclosed stdout preserves delayed named-file application diagnostics", async () => {
   const consumer = new AbortController();
   consumer.abort(new FsError("EPIPE"));
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const write = async () => { assert.fail("missing named input must not write stdout"); };
   try {
     const result = await shell.exec("csvcut missing.csv", { stdout: { write, ownedOutput: { consumerClosed: consumer.signal, write } },
@@ -195,7 +196,7 @@ test("csvkit enrolled stdout closure returns a pending stdin iterator before any
   const definition = createCsvkitCommands(options).find(command => command.name === "csvcut")!;
   const write = async () => { assert.fail("closed output must not write"); };
   const execution = Promise.resolve(definition.execute({
-    command: "csvcut", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: caller.signal,
+    command: "csvcut", args: [], cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), signal: caller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({ next: () => { started(); return pending; }, return: async () => {
       returned++; release(); return { done: true, value: undefined };
     } }) },
@@ -215,7 +216,7 @@ test("csvkit enrolled stdout closure returns a pending stdin iterator before any
 
 test("csvkit delayed input errors retain argv paths while eager match-file opens use argparse status", async () => {
   const effects: string[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     async openMatchFile(path) { effects.push(path); throw new Error("[Errno 2] No such file or directory: 'matches'"); }
   }));
   const stdin = { async *[Symbol.asyncIterator]() { assert.fail("named-input failures must not acquire stdin"); yield new Uint8Array(); } };
@@ -238,7 +239,7 @@ test("csvkit delayed input errors retain argv paths while eager match-file opens
 
 test("csvkit enrolled stdout consumer closure maps to SIGPIPE status without Python diagnostics", async () => {
   const consumer = new AbortController();
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let writes = 0;
   const write = async () => {
     writes++;
@@ -262,7 +263,7 @@ test("csvgrep cancellation during eager open preserves errno-shaped reasons with
   const reason = new FsError("ENOENT", { path: "/cancelled" });
   let opens = 0;
   let diagnosticWrites = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     async openMatchFile() { opens++; controller.abort(reason); throw reason; }
   }));
   try {
@@ -277,7 +278,7 @@ test("csvgrep cancellation during eager open preserves errno-shaped reasons with
 });
 
 test("csvkit actual Shell defers unknown short-cluster tails until later actions complete", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const usage = parserContract.profiles.find(profile => profile.runtime.startsWith("3.14.2"))!.commands.find(command => command.name === "csvclean")!.usage;
   const stdin = { async *[Symbol.asyncIterator]() { assert.fail("parser exits must not read CSV input"); yield new Uint8Array(); } };
   try {
@@ -301,7 +302,7 @@ test("csvkit actual Shell defers unknown short-cluster tails until later actions
 });
 
 test("csvcut actual Shell reports a terminator left after an already consumed positional group", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const usage = parserContract.profiles.find(profile => profile.runtime.startsWith("3.14.2"))!.commands.find(command => command.name === "csvcut")!.usage;
   try {
     for (const [argv, extras] of [["a -t -- b", "-- b"], ["a -- b", "b"]]) {
@@ -316,7 +317,7 @@ test("csvcut actual Shell reports a terminator left after an already consumed po
 });
 
 test("csvsql actual Shell fixed nargs consumes help and integer flags as pair values", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const usage = parserContract.profiles.find(profile => profile.runtime.startsWith("3.14.2"))!.commands.find(command => command.name === "csvsql")!.usage;
   try {
     const result = await shell.exec("csvsql --engine-option --help -K --unknown", { stdin: {
@@ -330,7 +331,7 @@ test("csvsql actual Shell fixed nargs consumes help and integer flags as pair va
 
 test("csvgrep overwritten FileType handles close once after a later parser failure", async () => {
   const effects: string[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     async openMatchFile(path) {
       effects.push(`open:${path}`);
       return { async *lines() { assert.fail("parser failure must not read match lines"); yield ""; },
@@ -358,7 +359,7 @@ test("csvgrep actual Shell cancellation drains an admitted pending FileType open
   let release!: () => void;
   const barrier = new Promise<void>(resolve => { release = resolve; });
   let closed = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     async openMatchFile(_path, context) {
       assert.equal(context.signal.aborted, false);
       started(); await barrier;
@@ -386,7 +387,7 @@ test("csvgrep actual Shell cancellation drains an admitted pending FileType open
 
 test("csvkit Shell choices preserve CPython 3.14 rejected-value repr and allowed-value str", async () => {
   const reference = parserContract.profiles.find(profile => profile.runtime.startsWith("3.14.2"))!;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [command, argv, message] of [
       ["in2csv", "-f=x", "argument -f/--format: invalid choice: 'x' (choose from csv, dbf, fixed, geojson, json, ndjson, xls, xlsx)"],
@@ -404,7 +405,7 @@ test("csvkit Shell choices preserve CPython 3.14 rejected-value repr and allowed
 
 test("csvgrep Shell missing match file fails without acquiring CSV input", async () => {
   const reference = parserContract.profiles.find(profile => profile.runtime.startsWith("3.14.2"))!;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvgrep -f matches --help", { stdin: {
       async *[Symbol.asyncIterator]() { assert.fail("missing match file must not acquire CSV input"); yield new Uint8Array(); }
@@ -422,7 +423,7 @@ test("csvgrep Shell missing match file fails without acquiring CSV input", async
 
 test("csvgrep Shell FileType opens and closes eagerly before help without reading lines", async () => {
   const effects: string[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     async openMatchFile(path, context) {
       effects.push(`open:${path}:${context.cwd}`);
       return { async *lines() { assert.fail("help must not read match-file lines"); yield ""; }, async close() { effects.push(`close:${path}`); } };
@@ -441,7 +442,7 @@ test("csvgrep Shell FileType opens and closes eagerly before help without readin
 
 test("csvgrep Shell FileType failure beats help while leading version skips acquisition", async () => {
   const effects: string[] = [];
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options,
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options,
     async openMatchFile(path) { effects.push(path); throw new Error("No such file or directory"); }
   }));
   try {
@@ -470,7 +471,7 @@ test("csvkit cancellation forwards cooperative stdin return while next is pendin
   const cleanups: (() => void | Promise<void>)[] = [];
   const definition = createCsvkitCommands(options).find(command => command.name === "csvcut")!;
   const execution = Promise.resolve(definition.execute({
-    command: "csvcut", args: [], cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: controller.signal,
+    command: "csvcut", args: [], cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), signal: controller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({ next: () => { started(); return pending; }, return: async () => {
       returned++; release(); return { done: true, value: undefined };
     } }) },
@@ -491,9 +492,9 @@ test("csvkit cancellation forwards cooperative stdin return while next is pendin
 });
 
 test("csvkit shell accepts literal option-looking filenames after --", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/--version", new TextEncoder().encode("a,b\nx,y\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/--version", new TextEncoder().encode("a,b\nx,y\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut -c b -- --version");
     assert.equal(result.exitCode, 0);
@@ -503,7 +504,7 @@ test("csvkit shell accepts literal option-looking filenames after --", async () 
 });
 
 test("csvkit shell retains exact partial stdout and field-limit status", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const stdin = (async function* () { yield new TextEncoder().encode("a,b\nabcd,y\n"); })();
     const result = await shell.exec("csvcut -z 3", { stdin });
@@ -514,10 +515,10 @@ test("csvkit shell retains exact partial stdout and field-limit status", async (
 });
 
 test("csvkit pipeline settles after downstream closes without acquiring unrelated capabilities", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode("a,b\nx,y\nz,q\n"));
-  await fs.writeFile("/backpressure.csv", new TextEncoder().encode("a,b\n" + ("x".repeat(1024) + ",y\n").repeat(128)));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("a,b\nx,y\nz,q\n"));
+  await writeFuseFile(fs, "/backpressure.csv", new TextEncoder().encode("a,b\n" + ("x".repeat(1024) + ",y\n").repeat(128)));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   let stages: readonly string[] | undefined;
   let producerFinished = false;
   let waitForProducer = false;
@@ -562,9 +563,9 @@ test("csvkit pipeline settles after downstream closes without acquiring unrelate
 });
 
 test("csvkit shell consumes owned byte arguments through literal command invocation", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/input.csv", new TextEncoder().encode("a,b\nx,y\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.csv", new TextEncoder().encode("a,b\nx,y\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   shell.commands.register({ name: "owned-cut", execute: async context => {
     const incoming = new TextEncoder().encode("b");
     const carrier = createCommandArguments(["-c", shellValueFromBytes(incoming), "/input.csv"]);
@@ -581,7 +582,7 @@ test("csvkit shell consumes owned byte arguments through literal command invocat
 });
 
 test("csvkit family collision refuses registration even at the last executable", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   shell.commands.register({ name: "sql2csv", execute: async () => ({ exitCode: 9 }) });
   try {
     assert.throws(() => csvkitCommands(options).setup(shell), /already registered/);
@@ -592,7 +593,7 @@ test("csvkit family collision refuses registration even at the last executable",
 });
 
 test("csvkit missing codec capability returns explicit status 78 through actual shell", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, codecs: [] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, codecs: [] }));
   try {
     const stdin = (async function* () { yield new TextEncoder().encode("a,b\nx,y\n"); })();
     const result = await shell.exec("csvcut", { stdin });
@@ -603,7 +604,7 @@ test("csvkit missing codec capability returns explicit status 78 through actual 
 });
 
 test("csvkit shell preserves distinct malformed raw argv bytes instead of display replacements", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   shell.commands.register({ name: "raw-skip", execute: async context => {
     const argumentValues = createCommandArguments(["-K", shellValueFromBytes(Uint8Array.of(Number(context.args[0])))]);
     return context.invoke!("csvcut", argumentValues.args, { argumentValues });
@@ -620,7 +621,7 @@ test("csvkit shell preserves distinct malformed raw argv bytes instead of displa
 });
 
 test("csvsort custom null values normalize case while preserving the configured whitespace", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [nullValue, expected] of [
       ["CUSTOM", "a,b\nZ,4\n,1\n,2\n,3\n"],
@@ -636,7 +637,7 @@ test("csvsort custom null values normalize case while preserving the configured 
 });
 
 test("csvsort uses Unicode codepoint order and stable reverse ordering through the actual shell", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [flags, input, expected] of [
       ["", "a,b\n😀,astral\n\ue000,bmp\n", "a,b\n\ue000,bmp\n😀,astral\n"],
@@ -653,7 +654,7 @@ test("csvsort uses Unicode codepoint order and stable reverse ordering through t
 });
 
 test("csvsort actual shell row budget refuses the collected table before output", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, limits: { maxRows: 2 } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, limits: { maxRows: 2 } }));
   try {
     const stdin = (async function* () { yield new TextEncoder().encode("a\nz\ny\n"); })();
     const result = await shell.exec("csvsort -I -y 0", { stdin });
@@ -664,7 +665,7 @@ test("csvsort actual shell row budget refuses the collected table before output"
 });
 
 test("csvsort actual shell refuses terminal input without an explicit path", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, terminal: { ...options.terminal, stdinIsTTY: true } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, terminal: { ...options.terminal, stdinIsTTY: true } }));
   try {
     const stdin = { async *[Symbol.asyncIterator]() { assert.fail("terminal input must not be acquired"); yield new Uint8Array(); } };
     const result = await shell.exec("csvsort -I -y 0", { stdin });
@@ -675,10 +676,10 @@ test("csvsort actual shell refuses terminal input without an explicit path", asy
 });
 
 test("csvjoin actual shell matches duplicate null keys and preserves deterministic row order", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/left.csv", new TextEncoder().encode("id,left\nNULL,L1\n,L2\nx,L3\n"));
-  await fs.writeFile("/right.csv", new TextEncoder().encode("id,right\nNA,R1\nnone,R2\nx,R3\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left.csv", new TextEncoder().encode("id,left\nNULL,L1\n,L2\nx,L3\n"));
+  await writeFuseFile(fs, "/right.csv", new TextEncoder().encode("id,right\nNA,R1\nnone,R2\nx,R3\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvjoin -I -y 0 -c id /left.csv /right.csv");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -688,10 +689,10 @@ test("csvjoin actual shell matches duplicate null keys and preserves determinist
 });
 
 test("csvjoin actual shell enforces multiplicative result budgets before emitting a table", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/left.csv", new TextEncoder().encode("id,left\nx,L1\nx,L2\nx,L3\nx,L4\n"));
-  await fs.writeFile("/right.csv", new TextEncoder().encode("id,right\nx,R1\nx,R2\nx,R3\nx,R4\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxRows: 10 } }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left.csv", new TextEncoder().encode("id,left\nx,L1\nx,L2\nx,L3\nx,L4\n"));
+  await writeFuseFile(fs, "/right.csv", new TextEncoder().encode("id,right\nx,R1\nx,R2\nx,R3\nx,R4\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, limits: { maxRows: 10 } }));
   try {
     const result = await shell.exec("csvjoin -I -y 0 -c id /left.csv /right.csv");
     assert.equal(result.exitCode, 78);
@@ -701,11 +702,11 @@ test("csvjoin actual shell enforces multiplicative result budgets before emittin
 });
 
 test("csvjoin repeated output-column warning provenance remains an explicit blocker", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/left.csv", new TextEncoder().encode("id,left\nx,L\n"));
-  await fs.writeFile("/right.csv", new TextEncoder().encode("id,right\ny,R\n"));
-  await fs.writeFile("/third.csv", new TextEncoder().encode("id,third\ny,T\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, columnWarnings: {} }));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/left.csv", new TextEncoder().encode("id,left\nx,L\n"));
+  await writeFuseFile(fs, "/right.csv", new TextEncoder().encode("id,right\ny,R\n"));
+  await writeFuseFile(fs, "/third.csv", new TextEncoder().encode("id,third\ny,T\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, columnWarnings: {} }));
   try {
     const result = await shell.exec("csvjoin -I -y 0 --outer -c id /left.csv /right.csv /third.csv");
     assert.equal(result.exitCode, 78);
@@ -717,7 +718,7 @@ test("csvjoin repeated output-column warning provenance remains an explicit bloc
 
 test("csvpy actual shell rejects stdin before loading any interpreter", async () => {
   let loads = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, interpreter: {
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, interpreter: {
     modes: ["reader"], load: async () => { loads++; throw new Error("unexpected interpreter acquisition"); }
   } }));
   try {
@@ -733,10 +734,10 @@ test("csvpy actual shell rejects stdin before loading any interpreter", async ()
 });
 
 test("csvpy actual shell chooses dict before agate and closes the injected session once", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data.csv", new TextEncoder().encode("a,b\nx,y\n"));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.csv", new TextEncoder().encode("a,b\nx,y\n"));
   const effects: unknown[] = [];
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, interpreter: {
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, interpreter: {
     modes: ["dict", "agate", "reader"], load: async (mode, source, settings, signal) => {
       let input = "";
       for await (const bytes of source) input += new TextDecoder().decode(bytes);
@@ -755,11 +756,11 @@ test("csvpy actual shell chooses dict before agate and closes the injected sessi
 });
 
 test("csvpy actual shell preserves falsey interact failure in the host hook while draining cleanup", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data.csv", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.csv", new Uint8Array());
   let closed = 0;
   const failures: unknown[] = [];
-  const shell = new Shell({ fs: fs.fuse!, onInternalError: failure => { failures.push(failure); } }).use(csvkitCommands({ ...options, interpreter: {
+  const shell = new Shell({ fs: fs, onInternalError: failure => { failures.push(failure); } }).use(csvkitCommands({ ...options, interpreter: {
     modes: ["reader"], load: async () => ({ profile: "test-only", interact: async () => { throw false; }, close: async () => { closed++; throw new Error("cleanup failure"); } })
   } }));
   try {
@@ -773,15 +774,15 @@ test("csvpy actual shell preserves falsey interact failure in the host hook whil
 });
 
 test("csvpy actual shell cancellation awaits failing cooperative session close and keeps false reason", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data.csv", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.csv", new Uint8Array());
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;
   const barrier = new Promise<void>(resolve => { release = resolve; });
   let closed = 0;
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, interpreter: {
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, interpreter: {
     modes: ["reader"], load: async () => ({ profile: "test-only", interact: async () => { started(); await barrier; }, close: async () => { closed++; release(); throw new Error("losing cleanup failure"); } })
   } }));
   try {
@@ -794,11 +795,11 @@ test("csvpy actual shell cancellation awaits failing cooperative session close a
 });
 
 test("csvpy successful interaction keeps cooperative close failure observable", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data.csv", new Uint8Array());
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.csv", new Uint8Array());
   const failure = new Error("owned close failed");
   let closed = 0;
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, interpreter: {
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, interpreter: {
     modes: ["reader"], load: async () => ({ profile: "test-only", interact: async () => {}, close: async () => { closed++; throw failure; } })
   } }));
   try {
@@ -808,7 +809,7 @@ test("csvpy successful interaction keeps cooperative close failure observable", 
 });
 
 test("csvlook actual shell retains Python negative slice semantics for narrow truncation", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [width, expected] of [
       [2, "| abcde... | b |\n| -------- | - |\n| longe... | y |\n"],
@@ -825,7 +826,7 @@ test("csvlook actual shell retains Python negative slice semantics for narrow tr
 });
 
 test("csvlook maxrows zero avoids parsing invalid later records", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const stdin = (async function* () { yield new TextEncoder().encode("a,b\nx,y,z\n"); })();
     const result = await shell.exec("csvlook -I -y 0 --max-rows 0", { stdin });
@@ -836,7 +837,7 @@ test("csvlook maxrows zero avoids parsing invalid later records", async () => {
 });
 
 test("csvlook display width counts astral and combining codepoints like Python", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const stdin = (async function* () { yield new TextEncoder().encode("😀,combining\n\ue000,e\u0301\n"); })();
     const result = await shell.exec("csvlook -I -y 0", { stdin });
@@ -847,7 +848,7 @@ test("csvlook display width counts astral and combining codepoints like Python",
 });
 
 test("csvlook actual shell awaits output backpressure before later table lines", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let writes = 0;
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -872,7 +873,7 @@ test("csvlook actual shell awaits output backpressure before later table lines",
 });
 
 test("csvlook output-budget refusal keeps partial output and suppresses diagnostics that cannot fit", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, limits: { maxOutputBytes: 25 } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, limits: { maxOutputBytes: 25 } }));
   try {
     const stdin = (async function* () { yield new TextEncoder().encode("a,b\nx,y\nz,q\n"); })();
     const result = await shell.exec("csvlook -I -y0", { stdin });
@@ -899,7 +900,7 @@ for (const [label, limits, incoming, diagnostic] of [
     try {
       const result = await definition.execute({
         command: "csvcut", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-        fs: (new MemoryFileSystem()).fuse!, signal: new AbortController().signal,
+        fs: (createMemoryFuseFileSystem()), signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() { assert.fail("admission refusal must not acquire stdin"); yield new Uint8Array(); } },
         stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
         stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } },
@@ -914,7 +915,7 @@ for (const [label, limits, incoming, diagnostic] of [
 }
 
 test("csvcut generated line-number column is admitted against the actual output column budget", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, limits: { maxColumns: 1 } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, limits: { maxColumns: 1 } }));
   try {
     const result = await shell.exec("csvcut -l", { stdin: "a\nx\n" });
     assert.equal(result.exitCode, 78);
@@ -925,9 +926,9 @@ test("csvcut generated line-number column is admitted against the actual output 
 
 test("csvpy zero interpreter work budget refuses admission before invoking guest load", async () => {
   let loads = 0;
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data.csv", new TextEncoder().encode("a\nx\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxInterpreterWork: 0 }, interpreter: {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.csv", new TextEncoder().encode("a\nx\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, limits: { maxInterpreterWork: 0 }, interpreter: {
     modes: ["reader"], load: async () => { loads++; throw new Error("unexpected guest acquisition"); }
   } }));
   try {
@@ -942,9 +943,9 @@ test("csvpy zero interpreter work budget refuses admission before invoking guest
 test("csvpy mapped interpreter-work refusal survives secondary close failure", async () => {
   let loads = 0;
   let closed = 0;
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/data.csv", new TextEncoder().encode("a\nx\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands({ ...options, limits: { maxInterpreterWork: 1 }, interpreter: {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/data.csv", new TextEncoder().encode("a\nx\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands({ ...options, limits: { maxInterpreterWork: 1 }, interpreter: {
     modes: ["reader"], load: async (_mode, _source, _settings, _signal, work) => {
       loads++;
       return { profile: "test-only", interact: async () => { work.consume(); }, close: async () => { closed++; throw new Error("secondary close failure"); } };
@@ -961,7 +962,7 @@ test("csvpy mapped interpreter-work refusal survives secondary close failure", a
 });
 
 test("csvjson keyed null values use Python string identity without collapsing a literal null string", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvjson -I -y0 --blanks --null-value MISSING -k id", { stdin: "id,v\nMISSING,first\nnull,second\n" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -971,7 +972,7 @@ test("csvjson keyed null values use Python string identity without collapsing a 
 });
 
 test("csvjson keyed objects preserve insertion order for integer-like and prototype-looking keys", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvjson -I -y0 -k id", { stdin: "id\n2\n10\n1\n__proto__\n" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -981,7 +982,7 @@ test("csvjson keyed objects preserve insertion order for integer-like and protot
 });
 
 test("csvjson nonstream key uniqueness checks Python stringified null identities before output", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvjson -I -y0 --blanks --null-value MISSING -k id", { stdin: "id\nMISSING\nNone\n" });
     assert.equal(result.exitCode, 1);
@@ -991,7 +992,7 @@ test("csvjson nonstream key uniqueness checks Python stringified null identities
 });
 
 test("csvjson nonstream serialization awaits backpressure at each byte sink write", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let writes = 0;
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -1022,7 +1023,7 @@ test("csvjson nonstream serialization awaits backpressure at each byte sink writ
 });
 
 for (const maxOutputBytes of [3, 40024]) test(`csvjson nonstream output refusal keeps admitted tokens within byte budget ${maxOutputBytes}`, async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, limits: { maxOutputBytes } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, limits: { maxOutputBytes } }));
   const value = "x".repeat(20000);
   const prefix = `[{"a": "${value}"}, {"a": "${value}"}`;
   try {
@@ -1035,7 +1036,7 @@ for (const maxOutputBytes of [3, 40024]) test(`csvjson nonstream output refusal 
 });
 
 test("csvjson nonstream cancellation preserves a falsey caller reason during an opaque awaited sink", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -1052,7 +1053,7 @@ test("csvjson nonstream cancellation preserves a falsey caller reason during an 
 });
 
 test("in2csv JSON preserves numeric lexical precision, nonfinite values and nested union order", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv -I -f json", { stdin: '[{"a":NaN,"nested":{"n":1.2300}},{"a":Infinity,"items":[9007199254740993,true]},{"a":-Infinity}]' });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -1062,8 +1063,8 @@ test("in2csv JSON preserves numeric lexical precision, nonfinite values and nest
 });
 
 test("in2csv NDJSON preserves borrowed stdin and named-file newline differences", async () => {
-  const fs = new MemoryFileSystem();
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const borrowed = expectationReference.cases.find(item => item.name === 'borrowed-ndjson-newlines')!;
     const named = expectationReference.cases.find(item => item.name === 'named-ndjson-newlines')!;
@@ -1072,17 +1073,17 @@ test("in2csv NDJSON preserves borrowed stdin and named-file newline differences"
       stdout: borrowed.stdout, stderr: borrowed.stderr, status: borrowed.status
     });
     const bytes = new TextEncoder().encode(named.stdin);
-    await fs.writeFile('/csvkit-integration-newlines.ndjson', bytes);
+    await writeFuseFile(fs, '/csvkit-integration-newlines.ndjson', bytes);
     const converted = await shell.exec('in2csv ' + named.argv.join(' '));
     assert.deepEqual({ stdout: converted.stdout, stderr: converted.stderr, status: converted.exitCode }, {
       stdout: named.stdout, stderr: named.stderr, status: named.status
     });
-    assert.deepEqual(await fs.readFile('/csvkit-integration-newlines.ndjson'), bytes);
+    assert.deepEqual(await readFuseFile(fs, '/csvkit-integration-newlines.ndjson'), bytes);
   } finally { await shell.dispose(); }
 });
 
 test("in2csv JSON frozen integer profile rejects oversized values before CSV output", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv -I -f json", { stdin: '[{"a":' + "1".repeat(4301) + "}]" });
     assert.equal(result.exitCode, 1);
@@ -1092,7 +1093,7 @@ test("in2csv JSON frozen integer profile rejects oversized values before CSV out
 });
 
 test("in2csv unpaired surrogate output encoding remains an explicit blocker", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("in2csv -I -f json", { stdin: '[{"a":"\\ud800"}]' });
     assert.equal(result.exitCode, 78);
@@ -1102,7 +1103,7 @@ test("in2csv unpaired surrogate output encoding remains an explicit blocker", as
 });
 
 test("in2csv JSON output obeys awaited backpressure and row byte admission", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, limits: { maxOutputBytes: 3 } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, limits: { maxOutputBytes: 3 } }));
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;
@@ -1122,7 +1123,7 @@ test("in2csv JSON output obeys awaited backpressure and row byte admission", asy
 });
 
 test("in2csv JSON cancellation preserves the caller false reason during an opaque sink", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const controller = new AbortController();
   let started!: () => void;
   const admitted = new Promise<void>(resolve => { started = resolve; });
@@ -1139,7 +1140,7 @@ test("in2csv JSON cancellation preserves the caller false reason during an opaqu
 });
 
 test("csvsql DDL quotes schema and embedded identifier delimiters with unique deduplication", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvsql -I -y0 --tables 'a\"b' --db-schema select --unique-constraint select,select", { stdin: '"a""b",select\nx,y\n' });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -1156,7 +1157,7 @@ test("csvsql DDL percent escaping follows declarative dialect parameter metadata
     ["oracle", '"t%q"', '"a%b"', "VARCHAR"],
     ["mssql", "[t%q]", "[a%b]", "VARCHAR(max)"]
   ]) {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
     try {
       const result = await shell.exec(`csvsql -I -y0 -i ${dialect} --tables t%q`, { stdin: "a%b\nx\n" });
       assert.equal(result.exitCode, 0, result.stderr);
@@ -1167,7 +1168,7 @@ test("csvsql DDL percent escaping follows declarative dialect parameter metadata
 });
 
 test("csvsql MySQL codepoint lengths and no-constraints compiler failure match reference", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvsql -I -y0 -i mysql", { stdin: "a,b\n😀,\n" });
     assert.equal(result.exitCode, 0, result.stderr);
@@ -1181,10 +1182,10 @@ test("csvsql MySQL codepoint lengths and no-constraints compiler failure match r
 });
 
 test("csvsql multiple VFS inputs retain earlier DDL when a later table has invalid arity", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/first.data.csv", new TextEncoder().encode("a\nx\n"));
-  await fs.writeFile("/second.csv", new TextEncoder().encode("a,b\nx,y,z\n"));
-  const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/first.data.csv", new TextEncoder().encode("a\nx\n"));
+  await writeFuseFile(fs, "/second.csv", new TextEncoder().encode("a,b\nx,y,z\n"));
+  const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvsql -I -y0 /first.data.csv /second.csv");
     assert.equal(result.exitCode, 1);
@@ -1194,7 +1195,7 @@ test("csvsql multiple VFS inputs retain earlier DDL when a later table has inval
 });
 
 test("in2csv NDJSON diagnostics preserve blank and malformed physical-line terminators", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const [input, detail] of [
       ["\n", "Expecting value: line 2 column 1 (char 1)"],
@@ -1213,7 +1214,7 @@ test("in2csv NDJSON diagnostics preserve blank and malformed physical-line termi
 });
 
 test("csvstat operation admission matches frozen errors without acquiring input", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const candidate of statGuards.cases) {
       const stdin = candidate.status === 0 ? candidate.stdin : {
@@ -1228,7 +1229,7 @@ test("csvstat operation admission matches frozen errors without acquiring input"
 });
 
 test("csvstat terminal admission precedes metric conflicts while names bypasses them", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, terminal: { ...options.terminal, stdinIsTTY: true } }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, terminal: { ...options.terminal, stdinIsTTY: true } }));
   try {
     const stdin = { async *[Symbol.asyncIterator]() { assert.fail("csvstat terminal errors must not acquire stdin"); yield new Uint8Array(); } };
     const result = await shell.exec("csvstat --count --min --max", { stdin });
@@ -1254,7 +1255,7 @@ test("sql2csv actual Shell cancellation drains admitted database acquisition bef
   const admitted = new Promise<void>(resolve => { started = resolve; });
   let release!: () => void;
   const barrier = new Promise<void>(resolve => { release = resolve; });
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...options, databases: [{
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...options, databases: [{
     schemes: ["bound"], profile: "test-only",
     async connect(_url, _settings, signal) {
       assert.equal(signal.aborted, false);
@@ -1303,7 +1304,7 @@ test("sql2csv stdout consumer closure returns pending driver rows and drains eac
   const writes: string[] = [];
   const write = async (bytes: Uint8Array) => { writes.push(new TextDecoder().decode(bytes)); };
   const execution = Promise.resolve(definition.execute({ command: "sql2csv", args: ["--db", "bound://owned", "--query", "select 1"],
-    cwd: "/", env: {}, fs: (new MemoryFileSystem()).fuse!, signal: caller.signal,
+    cwd: "/", env: {}, fs: (createMemoryFuseFileSystem()), signal: caller.signal,
     stdin: { async *[Symbol.asyncIterator]() { assert.fail("explicit query must not consume stdin"); yield new Uint8Array(); } },
     stdout: { write, ownedOutput: { consumerClosed: consumer.signal, write } }, stderr: { async write() { assert.fail("consumer closure must not emit diagnostics"); } },
     registerCleanup: cleanup => { cleanups.push(cleanup); }

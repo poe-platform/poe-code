@@ -1,8 +1,9 @@
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "poe-code/csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 
 const options: CsvkitCommandsOptions = {
@@ -64,23 +65,23 @@ for (const [name, command, input, stdout] of [
     '[{"v": "TRUE"}, {"v": "2024-02-29"}, {"v": "2h"}, {"v": null}]']
 ] as const) {
   test(`csvkit temporal stress: ${name}`, async () => {
-    const fs = new MemoryFileSystem();
+    const fs = createMemoryFuseFileSystem();
     const bytes = new TextEncoder().encode(input);
-    await fs.writeFile("/source.csv", bytes);
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    await writeFuseFile(fs, "/source.csv", bytes);
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     try {
       const result = await shell.exec(`${command} source.csv`);
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
         stdout, stderr: "", status: 0
       });
-      assert.deepEqual(await fs.readFile("/source.csv"), bytes);
-      assert.deepEqual((await fs.readdir("/")).map(entry => entry.name), ["source.csv"]);
+      assert.deepEqual(await readFuseFile(fs, "/source.csv"), bytes);
+      assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => Buffer.from(entry.name).toString()), ["source.csv"]);
     } finally { await shell.dispose(); }
   });
 }
 
 test("csvkit temporal stress: mixing naive and aware DateTime refuses sorting before output", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvsort -y0", {
       stdin: "d\n2024-01-01T01:02:03\n2024-01-01T01:02:03Z\n"
@@ -99,14 +100,14 @@ for (const [name, input, stdout] of [
     "CREATE TABLE stdin (\n\ta DECIMAL NOT NULL, \n\tb VARCHAR NOT NULL\n);\n"]
 ] as const) {
   test(`csvkit temporal stress: default SQL schema for ${name}`, async () => {
-    const fs = new MemoryFileSystem();
-    const shell = new Shell({ fs: fs.fuse! }).use(csvkitCommands(options));
+    const fs = createMemoryFuseFileSystem();
+    const shell = new Shell({ fs: fs }).use(csvkitCommands(options));
     try {
       const result = await shell.exec("csvsql -y0", { stdin: input });
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
         stdout, stderr: "", status: 0
       });
-      assert.deepEqual(await fs.readdir("/"), []);
+      assert.deepEqual(await readFuseDirectory(fs, "/"), []);
     } finally { await shell.dispose(); }
   });
 }

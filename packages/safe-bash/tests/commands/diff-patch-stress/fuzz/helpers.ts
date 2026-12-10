@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseFile, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { toByteSource } from "../../../../src/contracts/index.js";
-import type { FileSystem } from "@poe-code/safe-fs/runtime-core";
-import { MemoryFileSystem } from "../../../../src/fs/memory/index.js";
+
+import { createMemoryFuseFileSystem } from "../../../../src/fs/memory/index.js";
 import { createDiffPatchCommands, type DiffPatchOptions } from "../../../../src/commands/diff-patch/index.js";
 
 export const BASE_SEED = 0x6d2b79f5;
@@ -117,18 +118,18 @@ export function editCount(patch: string): number {
   return patch.split("\n").slice(2).filter(line => /^[+-]/u.test(line)).length;
 }
 
-export async function memory(files: Readonly<Record<string, string>>): Promise<MemoryFileSystem> {
-  const filesystem = new MemoryFileSystem();
-  await filesystem.mkdir("/work");
-  for (const [name, text] of Object.entries(files)) await filesystem.writeFile(`/work/${name}`, Buffer.from(text));
+export async function memory(files: Readonly<Record<string, string>>): Promise<ReturnType<typeof createMemoryFuseFileSystem>> {
+  const filesystem = createMemoryFuseFileSystem();
+  await mkdirFusePath(filesystem, "/work");
+  for (const [name, text] of Object.entries(files)) await writeFuseFile(filesystem, `/work/${name}`, Buffer.from(text));
   return filesystem;
 }
 
-export async function contents(filesystem: FileSystem, name = "target"): Promise<string> {
-  return Buffer.from(await filesystem.readFile(`/work/${name}`, { maxBytes: OUTPUT_CAP })).toString("utf8");
+export async function contents(filesystem: FuseFileSystem, name = "target"): Promise<string> {
+  return Buffer.from(await readFuseFile(filesystem, `/work/${name}`, { maxBytes: OUTPUT_CAP })).toString("utf8");
 }
 
-export async function run(tool: "diff" | "patch", args: readonly string[], filesystem: FileSystem, input = "", options: DiffPatchOptions = {}) {
+export async function run(tool: "diff" | "patch", args: readonly string[], filesystem: FuseFileSystem, input = "", options: DiffPatchOptions = {}) {
   const command = createDiffPatchCommands(options).find(definition => definition.name === tool)!;
   const stdout: Buffer[] = [];
   const stderr: Buffer[] = [];
@@ -141,7 +142,7 @@ export async function run(tool: "diff" | "patch", args: readonly string[], files
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(new Error("fuzz command exceeded 2000ms")), 2000);
   try {
-    const result = await command.execute({ command: tool, args, cwd: "/work", env: {}, fs: filesystem.fuse!, stdin: toByteSource(input), stdout: capture(stdout), stderr: capture(stderr), signal: controller.signal });
+    const result = await command.execute({ command: tool, args, cwd: "/work", env: {}, fs: filesystem, stdin: toByteSource(input), stdout: capture(stdout), stderr: capture(stderr), signal: controller.signal });
     return { ...result, stdout: Buffer.concat(stdout).toString("utf8"), stderr: Buffer.concat(stderr).toString("utf8") };
   } finally { clearTimeout(timer); }
 }

@@ -1,3 +1,4 @@
+import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { diffPatchCommands } from "../../../../src/commands/diff-patch/index.js";
@@ -107,7 +108,7 @@ test("12 actual Shell plugin seeded pipeline/redirection/dry-run/reverse flows",
   for (const index of [2, 7, 8, 9, 10, 11, 12, 13, 15, 31, 47, 63]) {
     const sample = example(index);
     const filesystem = await memory({ old: sample.before, next: sample.after, target: sample.before });
-    const shell = new Shell({ fs: filesystem.fuse!, cwd: "/work" }).use(diffPatchCommands());
+    const shell = new Shell({ fs: filesystem, cwd: "/work" }).use(diffPatchCommands());
     const piped = await shell.exec(`diff -U${sample.context} --label target --label target old next | patch -F0 >status`);
     assert.equal(piped.exitCode, 0, `seed=${sample.seed}: ${piped.stderr}`);
     assert.equal(piped.stderr, "");
@@ -140,7 +141,7 @@ if (atomic) {
     } else {
       assert.equal(result.stdout, "patching file first\npatching file target\nmisordered hunks! output would be garbled\nHunk #2 FAILED at 1.\n1 out of 2 hunks FAILED -- saving rejects to file target.rej\n");
       assert.equal(result.stderr, "");
-      assert.deepEqual((await filesystem.readdir("/work")).map(entry => entry.name).sort(), Object.keys(expected).sort());
+      assert.deepEqual((await readFuseDirectory(filesystem, "/work")).map(entry => Buffer.from(entry.name).toString()).sort(), Object.keys(expected).sort());
       for (const [name, bytes] of Object.entries(expected)) assert.equal(await contents(filesystem, name), bytes);
     }
 });

@@ -1,7 +1,8 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { MemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { FsError, type ByteSource } from "../../../src/contracts/index.js";
 import { createHexdumpCommand, createHdCommand, createHexdumpCommands, hexdumpCommands, type HexdumpLimits } from "../../../src/commands/hexdump/index.js";
@@ -16,7 +17,7 @@ function deferred() {
 test("factories and plugin expose both aliases, with atomic collision preflight", async () => {
   assert.deepEqual(createHexdumpCommands().map(command => command.name), ["hexdump", "hd"]);
   assert.equal(createHdCommand().name, "hd");
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! });
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   try {
     shell.commands.register(createHdCommand());
     assert.throws(() => hexdumpCommands().setup({ commands: shell.commands, use() {}, registerFileSystem() {} }));
@@ -49,8 +50,8 @@ for (const [args, input, limits, message] of [
 });
 
 test("zero length ignores skip and missing files without acquiring stdin or filesystem", async () => {
-  const memory = new MemoryFileSystem();
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
   fs.getattr = async () => assert.fail("unexpected getattr");
   const stdin: ByteSource = { [Symbol.asyncIterator]() { assert.fail("unexpected stdin acquisition"); } };
   for (const args of [["-n0", "-s99", "missing"], ["-n0", "-s99"]]) {
@@ -146,17 +147,17 @@ test("large buffered inputs yield to caller cancellation", async () => {
 });
 
 test("native descriptor preserves bytes without optional metadata", async () => {
-  const memory = new MemoryFileSystem();
-  const fs = memory.fuse!;
-  await memory.writeFile("/input", Buffer.from([0, 127, 128, 255]));
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
+  await writeFuseFile(memory, "/input", Buffer.from([0, 127, 128, 255]));
   delete fs.fileInfo;
   assert.deepEqual(await run(["-C", "input"], undefined, {}, { fs }), await run(["-C"], Buffer.from([0, 127, 128, 255])));
 });
 
 test("oversized native input is rejected within bounded reads", async () => {
-  const memory = new MemoryFileSystem();
-  const fs = memory.fuse!;
-  await memory.writeFile("/input", Buffer.alloc(4096));
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
+  await writeFuseFile(memory, "/input", Buffer.alloc(4096));
   delete fs.fileInfo;
   const read = fs.read.bind(fs);
   fs.read = async (ino, handle, offset, size, options) => { assert.ok(size <= 16384); return read(ino, handle, offset, size, options); };
@@ -165,9 +166,9 @@ test("oversized native input is rejected within bounded reads", async () => {
 });
 
 for (const property of ["getattr", "lookup", "open", "read"] as const) test(`cancellation in filesystem ${property} getter blocks invocation`, async () => {
-  const memory = new MemoryFileSystem();
-  const fs = memory.fuse!;
-  await memory.writeFile("/input", Buffer.from("A"));
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
+  await writeFuseFile(memory, "/input", Buffer.from("A"));
   const caller = new AbortController();
   let called = 0;
   Object.defineProperty(fs, property, { get() { caller.abort(0); return () => { called++; assert.fail("unadmitted method"); }; } });
@@ -196,9 +197,9 @@ for (const diagnostic of [false, true]) test(`cancellation in ${diagnostic ? "st
 
 for (const reason of [false, 0, "", null]) {
   test(`native handle acquisition abort releases the admitted handle: ${JSON.stringify(reason)}`, async () => {
-    const memory = new MemoryFileSystem();
-    const fs = memory.fuse!;
-    await memory.writeFile("/input", Buffer.from("A"));
+    const memory = createMemoryFuseFileSystem();
+    const fs = memory;
+    await writeFuseFile(memory, "/input", Buffer.from("A"));
     const caller = new AbortController();
     let returned = 0, pulled = 0;
     const open = fs.open.bind(fs);
@@ -237,7 +238,7 @@ for (const reason of [false, 0, "", null]) {
 }
 
 test("actual Shell owned output drains and is charged once", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(hexdumpCommands());
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(hexdumpCommands());
   const entered = deferred(), gate = deferred(), caller = new AbortController();
   let writes = 0, settled = false;
   const execution = shell.exec("hexdump -C", { stdin: Buffer.alloc(16), signal: caller.signal, stdout: {
@@ -269,9 +270,9 @@ test("primary input-limit failure and failing return both survive", async () => 
 });
 
 test("cancellation in native entry type getter prevents handle acquisition", async () => {
-  const memory = new MemoryFileSystem();
-  await memory.writeFile("/input", Buffer.from("A"));
-  const fs = memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await writeFuseFile(memory, "/input", Buffer.from("A"));
+  const fs = memory;
   const caller = new AbortController();
   const lookup = fs.lookup.bind(fs);
   fs.lookup = async (...args) => {
@@ -294,9 +295,9 @@ test("cancellation in iterator factory getter prevents unadmitted factory invoca
 });
 
 test("admitted native read drains before cancellation settlement", async () => {
-  const memory = new MemoryFileSystem();
-  const fs = memory.fuse!;
-  await memory.writeFile("/input", Buffer.from("A"));
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
+  await writeFuseFile(memory, "/input", Buffer.from("A"));
   delete fs.fileInfo;
   const entered = deferred(), gate = deferred(), caller = new AbortController();
   let settled = false;
@@ -328,10 +329,10 @@ test("owned output consumer closure returns input and preserves its falsey reaso
 });
 
 test("input budget is cumulative across files", async () => {
-  const memory = new MemoryFileSystem();
-  const fs = memory.fuse!;
-  await memory.writeFile("/first", Buffer.from("AB"));
-  await memory.writeFile("/second", Buffer.from("CD"));
+  const memory = createMemoryFuseFileSystem();
+  const fs = memory;
+  await writeFuseFile(memory, "/first", Buffer.from("AB"));
+  await writeFuseFile(memory, "/second", Buffer.from("CD"));
   const result = await run(["-C", "first", "second"], undefined, { limits: { maxInputBytes: 3 } }, { fs });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");

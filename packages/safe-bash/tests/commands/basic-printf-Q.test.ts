@@ -23,7 +23,7 @@ for (const entry of entries) for (const raw of [false, true]) {
     const chunks: Uint8Array[] = [];
     const result = await formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues, cwd: "/work", env: { LC_ALL: "C.UTF-8" },
-      fs: (await fixture()).fuse!, signal: new AbortController().signal, stdin: toByteSource(""),
+      fs: (await fixture()), signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
       stderr: { async write(bytes) { assert.equal(bytes.length, 0); } },
     });
@@ -38,7 +38,7 @@ for (const entry of [
   { format: "%.3Q", value: "🐳", expected: "$'\\360\\237\\220'" },
 ]) for (const route of ["direct", "assignment", "substitution", "loop", "redirection"]) {
   test(`current source ${entry.format} ${JSON.stringify(entry.value)} via ${route}`, async () => {
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(basicCommands()) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(basicCommands()) });
     try {
       const invocation = `printf '${entry.format}' "$VALUE"`;
       const script = route === "direct" ? invocation

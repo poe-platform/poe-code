@@ -1,3 +1,4 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { encodeBytes, decodeBytes, byteLength, concatBytes, compareByteArrays, writeEncodedBytes, indexOfBytes } from "../../src/byte-encoding.js";
@@ -51,9 +52,9 @@ test("synchronous date formatting works without the global Buffer", async () => 
 test("stat rendering works without the global Buffer", async () => {
   const { createStatCommand } = await import("../../src/commands/metadata/stat.js");
   const { toByteSource } = await import("../../src/contracts/index.js");
-  const { MemoryFileSystem } = await import("@poe-code/safe-fs/core");
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/é", encodeBytes("abc"));
+  const { createMemoryFuseFileSystem } = await import("@poe-code/safe-fs/core");
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/é", encodeBytes("abc"));
   const command = createStatCommand();
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   Reflect.deleteProperty(globalThis, "Buffer");
@@ -64,7 +65,7 @@ test("stat rendering works without the global Buffer", async () => {
     ] as const) {
       let output = "";
       const result = await command.execute({
-        command: "stat", args, fs: fs.fuse!, cwd: "/", env: {}, stdin: toByteSource(""),
+        command: "stat", args, fs: fs, cwd: "/", env: {}, stdin: toByteSource(""),
         signal: new AbortController().signal,
         stdout: { async write(bytes) { output += new TextDecoder().decode(bytes); } },
         stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },

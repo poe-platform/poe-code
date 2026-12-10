@@ -1,23 +1,24 @@
+import { readlinkFusePath, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { TextEncoder as NodeTextEncoder } from "node:util";
 import { FsError, toByteSource, type CommandContext } from "../../../src/contracts/index.js";
 import { fileCommands, type FileLimits } from "../../../src/commands/file/index.js";
 import { SharedBudget } from "safe-bash-command-file/shared";
-import { createMemoryFileSystem } from "../../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../../src/fs/memory/index.js";
 import { Shell } from "../../../src/shell/shell.js";
 import { run } from "./helpers.js";
 
 async function linkFs(target: string) {
-  const memory = createMemoryFileSystem();
-  await memory.symlink!("placeholder", "/link");
-  memory.fuse!.readlink = async () => Buffer.from(target);
-  return memory.fuse!;
+  const memory = createMemoryFuseFileSystem();
+  await symlinkFusePath(memory, "placeholder", "/link");
+  memory.readlink = async () => Buffer.from(target);
+  return memory;
 }
 
 function directBudget(limits: Partial<FileLimits>) {
   const chunks: Uint8Array[] = [];
-  const context: CommandContext = { command: "file", args: [], cwd: "/", env: {}, fs: createMemoryFileSystem().fuse!,
+  const context: CommandContext = { command: "file", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
     stdin: toByteSource(""), signal: new AbortController().signal,
     stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { chunks.push(bytes.slice()); } } };
   const budget = new SharedBudget(context, { maxSniffBytes: 64, maxInputBytes: 1024,
@@ -34,18 +35,18 @@ test("TEXT-BOUND-001: direct readlink metadata is admitted before escaping", asy
 });
 
 test("TEXT-BOUND-001: actual Shell rejects oversized link text without changing stored target", async () => {
-  const fs = createMemoryFileSystem(); const target = "\u202e".repeat(128);
-  await fs.symlink!(target, "/link");
-  const shell = new Shell({ fs: fs.fuse! }); shell.use(fileCommands({ limits: { maxInputBytes: 16, maxOutputBytes: 4096 } }));
+  const fs = createMemoryFuseFileSystem(); const target = "\u202e".repeat(128);
+  await symlinkFusePath(fs, target, "/link");
+  const shell = new Shell({ fs: fs }); shell.use(fileCommands({ limits: { maxInputBytes: 16, maxOutputBytes: 4096 } }));
   try {
     const result = await shell.exec("file -b /link");
     assert.equal(result.exitCode, 1); assert.equal(result.stdout, ""); assert.match(result.stderr, /input limit exceeded/);
-    assert.equal(await fs.readlink!("/link"), target);
+    assert.equal(await readlinkFusePath(fs, "/link"), target);
   } finally { await shell.dispose(); }
 });
 
 test("TEXT-BOUND-001: backend error messages consume bounded input before expansion", async () => {
-  const fs = createMemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   fs.lookup = async () => { throw new FsError("EACCES", { message: "\n".repeat(128) }); };
   const result = await run(["/denied"], { limits: { maxInputBytes: 16, maxOutputBytes: 4096 } }, { fs });
   assert.equal(result.exitCode, 1); assert.equal(result.stdout, "");
@@ -106,7 +107,7 @@ test("TEXT-BOUND-001: metadata and output work are cumulative across entries", a
 
 test("TEXT-BOUND-001: backend diagnostic input is cumulative, not reset for each error", async () => {
   let calls = 0;
-  const fs = createMemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   fs.lookup = async () => { calls++; throw new FsError("EACCES", { message: "permission denied" }); };
   const result = await run(Array.from({ length: 10 }, () => "/denied"), { limits: { maxInputBytes: 40 } }, { fs });
   assert.equal(result.exitCode, 1); assert.ok(calls < 10); assert.match(result.stderr, /input limit exceeded/);
@@ -126,7 +127,7 @@ test("TEXT-BOUND-001: small Unicode links and permission diagnostics retain thei
   const target = "😀雪\n\\\u202e";
   const result = await run(["/link"], {}, { fs: await linkFs(target) });
   assert.equal(result.exitCode, 0); assert.equal(result.stdout, "/link: symbolic link to 😀雪\\u{a}\\\\\\u{202e}\n");
-  const fs = createMemoryFileSystem().fuse!;
+  const fs = createMemoryFuseFileSystem();
   fs.lookup = async () => { throw new FsError("EACCES", { message: "permission denied: 雪\n" }); };
   const error = await run(["/denied"], {}, { fs });
   assert.equal(error.exitCode, 1); assert.equal(error.stderr, "file: /denied: EACCES: permission denied: 雪\\u{a} '/denied'\n");

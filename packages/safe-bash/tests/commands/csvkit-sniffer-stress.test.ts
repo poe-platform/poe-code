@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "safe-bash-command-csvkit";
 
@@ -14,7 +14,7 @@ const options: CsvkitCommandsOptions = {
 };
 
 test("csvkit sniff stress: actual registered engine retains quoted multibyte prefix", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvjson -I --stream -y 1024", { stdin: "name;city\n'😀';'Montréal'\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -24,7 +24,7 @@ test("csvkit sniff stress: actual registered engine retains quoted multibyte pre
 });
 
 test("csvkit sniff stress: tabs override manual delimiter and inferred dialect", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const argv of ["-d ';' -t", "-t -d ';'"]) {
       const result = await shell.exec(`csvjson -I --stream ${argv}`, { stdin: "a\tb\nx\ty\n" });
@@ -40,7 +40,7 @@ test("csvkit sniff stress: tabs override manual delimiter and inferred dialect",
 });
 
 test("csvkit sniff stress: raw utilities omit sniffing and reject its argv", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvcut", { stdin: "a;b\nx;y\n" });
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, {
@@ -54,7 +54,7 @@ test("csvkit sniff stress: raw utilities omit sniffing and reject its argv", asy
 });
 
 test("csvkit sniff stress: disabled and failed sniffing preserve fallback and suppress warnings", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     for (const argv of ["-y 0", "-y -1"]) {
       const result = await shell.exec(`csvjson -I --stream ${argv}`, { stdin: "name\n😀\n" });
@@ -66,7 +66,7 @@ test("csvkit sniff stress: disabled and failed sniffing preserve fallback and su
 });
 
 test("csvkit sniff stress: failed inference writes injected warning before fallback output", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({
     ...options, sniffing: { warning: { path: "/reference/agate/csv_py3.py", line: 84, source: "warnings.warn(message, RuntimeWarning)" } }
   }));
   try {

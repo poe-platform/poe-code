@@ -1,3 +1,4 @@
+import { readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync } from "node:child_process";
@@ -28,7 +29,7 @@ for (const raw of [false, true]) {
     const argumentValues = createCommandArguments([raw ? shellValueFromBytes(Buffer.from(format)) : format]);
     await assert.rejects(formatPrintf({
       command: "printf", args: argumentValues.args, argumentValues,
-      cwd: "/", env: {}, fs: (await fixture()).fuse!, signal: controller.signal,
+      cwd: "/", env: {}, fs: (await fixture()), signal: controller.signal,
       stdin: toByteSource(""), stdout: { async write() { writes++; } }, stderr: { async write() { writes++; } },
     }), error => error === expired);
     assert.equal(checkpoints, 4);
@@ -39,7 +40,7 @@ for (const raw of [false, true]) {
 for (const assignment of [false, true]) test(`Worker printf${assignment ? " -v" : ""} yields during malformed formats under a 30 ms CPU limit`, async t => {
   let now = 0, writes = 0;
   t.mock.method(performance, "now", () => now);
-  const shell = new Shell({ fs: (await fixture()).fuse!, limits: { ...cloudflareWorkerLimits, maxCpuMs: 30 } });
+  const shell = new Shell({ fs: (await fixture()), limits: { ...cloudflareWorkerLimits, maxCpuMs: 30 } });
   shell.register(printfCommand);
   let advance: ReturnType<typeof setImmediate> | undefined;
   shell.use(async (_context, next) => {
@@ -135,7 +136,7 @@ for (const [specifier, operand, expected, diagnostic] of [
 });
 
 test("printf reads binary integers through Shell.exec while retaining other numeric parsers", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     for (const [script, stdout, exitCode] of [
       ["printf '(%d)' '0b10'", "(2)", 0],
@@ -177,7 +178,7 @@ test("printf preserves exact integer boundaries and C-style bases", async () => 
 });
 
 test("printf integer errors preserve shell status and pipeline output", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const script = "printf '%d|%u|%d' 17tail 18446744073709551618 -0x2tail; result=$?; printf '|STATUS:%s' \"$result\"; exit \"$result\"";
     const result = await shell.exec(script);
@@ -216,7 +217,7 @@ test("printf decimal formats match native Bash through variables, pipes and virt
   const script = "printf -v value '%.0f|%.0f|%.2f|%#.0f|%#.4g|%.3G|%.3g|%.2e|%#.0e|%.3g|%#.3g' 4.5 -4.5 3.125 7 7 2000000 0.00002 3.125 7 999.5 2000000; printf '%s' \"$value\" | cat";
   const native = spawnSync("bash", ["--noprofile", "--norc", "-c", script], { env: { ...process.env, LC_ALL: "C" }, encoding: "utf8" });
   assert.equal(native.status, 0, native.stderr);
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec(script + " > /work/decimal; cat /work/decimal");
     assert.equal(result.exitCode, native.status);
@@ -266,7 +267,7 @@ for (const [specifier, zero] of [["d", "0"], ["i", "0"], ["u", "0"], ["o", "0"],
 }
 
 test("printf empty numeric operands retain failure across repeated formats and shell status", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec("printf '%d:%f|' '' 0 0 ''; result=$?; printf 'STATUS:%s' \"$result\"; exit \"$result\"");
     assert.equal(result.stdout, "0:0.000000|0:0.000000|STATUS:1");
@@ -282,7 +283,7 @@ test("printf empty numeric operands retain failure across repeated formats and s
 });
 
 test("printf shell optimizations preserve empty numeric operand errors", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([printfCommand]) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([printfCommand]) });
   try {
     for (const format of ["%d", "%i", "%u", "%o", "%x", "%X", "%.0d", "%05u"]) {
       const expected = await run("printf", [format, ""]);
@@ -404,7 +405,7 @@ const nativeConsumerGoldens = [
 ];
 
 for (const entry of nativeConsumerGoldens) test(`fixed Bash byte golden: ${entry.id}`, async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()), env: { LC_ALL: "C", LANG: "C" } });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()), env: { LC_ALL: "C", LANG: "C" } });
   try {
     const result = await shell.exec(entry.script);
     assert.equal(result.exitCode, entry.status);
@@ -419,7 +420,7 @@ async function runByteArguments(command: string, values: readonly ShellValue[]) 
   const stdout: Uint8Array[] = [];
   const stderr: Uint8Array[] = [];
   const result = await createStandardCommands().find(entry => entry.name === command)!.execute({
-    command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture()).fuse!,
+    command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture()),
     signal: new AbortController().signal, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
     stderr: { async write(bytes) { stderr.push(bytes.slice()); } },
@@ -439,7 +440,7 @@ for (const command of ["printf", "echo"]) {
     const written: Uint8Array[] = [];
     let settled = false;
     const running = Promise.resolve(createStandardCommands().find(entry => entry.name === command)!.execute({
-      command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture()).fuse!,
+      command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture()),
       signal: new AbortController().signal, stdin: toByteSource(""),
       stdout: { async write(bytes) { enter(); await released; written.push(new Uint8Array(bytes)); } },
       stderr: { async write() { assert.fail("unexpected diagnostic"); } },
@@ -461,7 +462,7 @@ for (const command of ["printf", "echo"]) {
     const argumentValues = createCommandArguments(command === "printf" ? ["%s!", raw] : [raw]);
     let writes = 0;
     const context = {
-      command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture()).fuse!,
+      command, args: argumentValues.args, argumentValues, cwd: "/work", env: {}, fs: (await fixture()),
       signal: controller.signal, stdin: toByteSource(""),
       stdout: { async write() { writes++; controller.abort(reason); throw reason; } },
       stderr: { async write() { assert.fail("cancellation must not become a diagnostic"); } },
@@ -538,7 +539,7 @@ test("echo preserves supplementary unknown escapes through text, byte, and shell
       assert.equal(result.stderr.length, 0);
       assert.deepEqual(result.stdout, expected);
     }
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
     try {
       for (const script of ['echo -ne "$VALUE"', 'result=$(echo -ne "$VALUE"); printf %s "$result"', 'echo -ne "$VALUE" > /work/bytes; cat /work/bytes']) {
         const result = await shell.exec(script, { env: { VALUE: operand } });
@@ -633,13 +634,13 @@ test("printf reports missing Unicode digits while retaining literal bytes and st
 
 test("shell printf Unicode flows through variables, pipes, and virtual files", async () => {
   const fs = await fixture();
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createStandardCommands()), env: { LC_ALL: "C.UTF-8" } });
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createStandardCommands()), env: { LC_ALL: "C.UTF-8" } });
   try {
     const result = await shell.exec("printf -v value '\\u0043\\U0001F600'; printf '%s' \"$value\" | cat > /work/unicode; cat /work/unicode");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.equal(Buffer.from(result.stdoutBytes).toString("hex"), "43f09f9880");
-    assert.equal(Buffer.from(await fs.readFile("/work/unicode")).toString("hex"), "43f09f9880");
+    assert.equal(Buffer.from(await readFuseFile(fs, "/work/unicode")).toString("hex"), "43f09f9880");
   } finally { await shell.dispose(); }
 });
 
@@ -660,7 +661,7 @@ test("printf formats common numbers, padding, precision, and byte escapes", asyn
 
 test("pwd logical and physical paths stay inside virtual filesystem", async () => {
   const fs = await fixture();
-  await fs.symlink("/work", "/alias");
+  await symlinkFusePath(fs, "/work", "/alias");
   assert.equal((await run("pwd", [], { fs: fs, cwd: "/alias" })).stdout, "/alias\n");
   assert.equal((await run("pwd", ["-P"], { fs: fs, cwd: "/alias" })).stdout, "/work\n");
   assert.equal((await run("pwd", ["unexpected"])).stdout, "/work\n");
@@ -668,7 +669,7 @@ test("pwd logical and physical paths stay inside virtual filesystem", async () =
 
 test("pwd options use the last mode and stop at operands or --", async () => {
   const fs = await fixture();
-  await fs.symlink("/work", "/alias");
+  await symlinkFusePath(fs, "/work", "/alias");
   for (const [args, expected] of [
     [["-LP"], "/work"], [["-PL"], "/alias"],
     [["-P", "-L"], "/alias"], [["-L", "-P"], "/work"],
@@ -679,7 +680,7 @@ test("pwd options use the last mode and stop at operands or --", async () => {
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
     assert.equal(result.stdout, `${expected}\n`);
-    const shell = new Shell({ fs: fs.fuse!, cwd: "/alias", commands: new CommandRegistry(createStandardCommands()) });
+    const shell = new Shell({ fs: fs, cwd: "/alias", commands: new CommandRegistry(createStandardCommands()) });
     try {
       const builtin = await shell.exec(`pwd ${args.join(" ")}`);
       assert.equal(builtin.exitCode, 0);
@@ -754,7 +755,7 @@ test("printf applies q precision to quoted output before width padding", async (
       assert.equal(result.stderr.length, 0);
       assert.equal(result.stdout.toString(), expected);
     }
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([printfCommand]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([printfCommand]) });
     try {
       const env = Object.fromEntries(operands.map((operand, index) => [`ARG${index}`, operand]));
       const result = await shell.exec('printf -- "$FORMAT" ' + operands.map((_, index) => `"$ARG${index}"`).join(" "), { env: { ...env, FORMAT: format } });
@@ -780,7 +781,7 @@ test("printf q follows Bash punctuation and contextual hash and tilde quoting", 
       assert.equal(result.stderr.length, 0);
       assert.equal(result.stdout.toString(), expected);
     }
-    const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry([printfCommand]) });
+    const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry([printfCommand]) });
     try {
       const result = await shell.exec('quoted=$(printf %q "$VALUE"); eval "set -- $quoted"; printf "%s:%s" "$#" "$1"', { env: { VALUE: operand } });
       assert.equal(result.exitCode, 0);
@@ -847,7 +848,7 @@ test("path utilities preserve opaque bytes and compare suffix byte identity", as
     assert.equal(result.stderr.length, 0);
     assert.deepEqual(result.stdout, Buffer.from(expected));
   }
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     for (const [script, expected] of [
       ["path=$(printf '%b' '/a\\377/b\\376'); basename \"$path\"", [98, 254, 10]],
@@ -873,7 +874,7 @@ for (const command of ["basename", "dirname"]) {
       const chunks: Uint8Array[] = [];
       const args = command === "basename" ? ["-a", "a/first", "b/second"] : ["first/a", "second/b"];
       const execution = Promise.resolve(createStandardCommands().find(entry => entry.name === command)!.execute({
-        command, args, cwd: "/work", env: {}, fs: (await fixture()).fuse!, signal: controller.signal,
+        command, args, cwd: "/work", env: {}, fs: (await fixture()), signal: controller.signal,
         stdin: toByteSource(""),
         stdout: { async write(chunk) {
           chunks.push(chunk.slice());
@@ -957,7 +958,7 @@ test("printf dynamic directives preserve opaque format and operand bytes", async
 });
 
 test("printf extended directives flow through variables, pipes and virtual files", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec("printf -v value '%*.*Lf|%lld|%a' 6 2 3.25 17 3.25; printf '%s' \"$value\" | cat > /work/result; cat /work/result");
     assert.equal(result.exitCode, 0, result.stderr);
@@ -1030,8 +1031,8 @@ test("test and [ evaluate parenthesized operator expressions and -N predicate", 
 
 test("external invoke isolates unexported functions, dispatches external pwd/true/echo, and supports --logical/--physical", async () => {
   const fs = await fixture();
-  await fs.symlink("/work", "/alias");
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/alias", commands: new CommandRegistry(createStandardCommands()) });
+  await symlinkFusePath(fs, "/work", "/alias");
+  const shell = new Shell({ fs: fs, cwd: "/alias", commands: new CommandRegistry(createStandardCommands()) });
   try {
     assert.equal((await shell.exec("myfn() { echo FROM_FN; }; env -i myfn")).exitCode, 127);
     assert.equal((await shell.exec("myfn() { echo FROM_FN; }; xargs myfn <<< hi")).exitCode, 127);
@@ -1084,7 +1085,7 @@ test("printf reports invalid options with status one", async () => {
 });
 
 test("printf format failures propagate through shell invocation routes", async () => {
-  const shell = new Shell({ fs: (await fixture()).fuse!, commands: new CommandRegistry(createStandardCommands()) });
+  const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     for (const prefix of ["", "command ", "builtin ", "env "]) {
       const result = await shell.exec(`${prefix}printf 'prefix%Z'; status=$?; printf ':STATUS:%s' "$status"; exit "$status"`);

@@ -1,8 +1,9 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { utf8Codec } from "poe-code/csvkit";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands } from "../../src/commands/csvkit/index.js";
 import { FsError } from "../../src/contracts/index.js";
 
@@ -15,9 +16,9 @@ const bindings = {
 
 for (const synchronous of [false, true]) test(`csvlook ${synchronous ? "synchronous" : "asynchronous"} probe acquisition failure leaves no deferred cleanup failure`, async () => {
   let opens = 0;
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/private.csv", new Uint8Array());
-  const native = { ...fs.fuse!,
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/private.csv", new Uint8Array());
+  const native = { ...fs,
     open() {
       opens++;
       const failure = new FsError("EACCES", { path: "/private.csv" });
@@ -42,8 +43,8 @@ for (const synchronous of [false, true]) test(`csvlook ${synchronous ? "synchron
 
 test("csvlook explicit input-open capability takes precedence over every VFS read capability", async () => {
   const effects: unknown[] = [];
-  const fs = new MemoryFileSystem();
-  const native = { ...fs.fuse!,
+  const fs = createMemoryFuseFileSystem();
+  const native = { ...fs,
     open() { assert.fail("explicit probe owns admission"); },
     async read() { assert.fail("zero-row probe must not read contents"); }
   };
@@ -64,7 +65,7 @@ test("csvlook explicit input-open capability takes precedence over every VFS rea
 });
 
 test("sql2csv explicit empty database capabilities report a blocker without consuming supplied query stdin", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({ ...bindings, databases: [] }));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({ ...bindings, databases: [] }));
   try {
     const result = await shell.exec("sql2csv --db sqlite:///:memory: --query 'SELECT 1'", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("explicit query must not advance stdin"); yield new Uint8Array(); } }
@@ -77,7 +78,7 @@ test("sql2csv explicit empty database capabilities report a blocker without cons
 
 for (const synchronous of [false, true]) test(`sql2csv ${synchronous ? "synchronous" : "asynchronous"} failed driver acquisition is not retried by cleanup`, async () => {
   let connects = 0;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands({
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands({
     ...bindings,
     databases: [{ profile: "failed-admission-user-review", schemes: ["review"], connect() {
       connects++;
@@ -98,7 +99,7 @@ for (const synchronous of [false, true]) test(`sql2csv ${synchronous ? "synchron
 });
 
 test("sql2csv default SQLite capability executes without consuming supplied query stdin", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(bindings));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(bindings));
   try {
     const result = await shell.exec("sql2csv --db sqlite:///:memory: --query 'SELECT 1'", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("explicit query must not advance stdin"); yield new Uint8Array(); } }

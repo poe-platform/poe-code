@@ -1,7 +1,8 @@
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Shell } from "../../src/shell/index.js";
-import { MemoryFileSystem } from "../../src/fs/memory/index.js";
+import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { csvkitCommands, createCsvkitCommands, type CsvkitCommandsOptions } from "../../src/commands/csvkit/index.js";
 import { utf8Codec } from "poe-code/csvkit";
 import reference from "../../../../docs/csvkit/csvlook-reference.json" with { type: "json" };
@@ -17,7 +18,7 @@ const options: CsvkitCommandsOptions = {
 
 for (const [index, capture] of [...reference.cases, ...rowLimitReference.cases].entries()) {
   test(`csvlook stress: frozen executable capture ${index} ${capture.argv.join(" ")}`, async () => {
-    const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
     try {
       const command = "csvlook " + capture.argv.map(argument => "'" + argument.replaceAll("'", "'\\''") + "'").join(" ");
       const result = await shell.exec(command, { stdin: capture.stdin });
@@ -29,7 +30,7 @@ for (const [index, capture] of [...reference.cases, ...rowLimitReference.cases].
 
 test("csvlook stress: mutable fragmented multiline producer is owned and finalized once", async () => {
   const capture = reference.cases[50]!;
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let closed = 0;
   const stdin = { async *[Symbol.asyncIterator]() {
     const bytes = new Uint8Array(1);
@@ -50,23 +51,23 @@ test("csvlook stress: mutable fragmented multiline producer is owned and finaliz
 });
 
 test("csvlook stress: named VFS input, CSV pipeline and redirected Markdown preserve source", async () => {
-  const fs = new MemoryFileSystem();
+  const fs = createMemoryFuseFileSystem();
   const capture = reference.cases[50]!;
-  await fs.mkdir("/work");
-  await fs.writeFile("/work/source.csv", new TextEncoder().encode(capture.stdin));
-  const shell = new Shell({ fs: fs.fuse!, cwd: "/work" }).use(csvkitCommands(options));
+  await mkdirFusePath(fs, "/work");
+  await writeFuseFile(fs, "/work/source.csv", new TextEncoder().encode(capture.stdin));
+  const shell = new Shell({ fs: fs, cwd: "/work" }).use(csvkitCommands(options));
   try {
     for (const command of ["csvlook -y0 -l source.csv > table.md", "csvcut source.csv | csvlook -y0 -l > table.md"]) {
       const result = await shell.exec(command);
       assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode }, { stdout: "", stderr: "", status: 0 });
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/table.md")), capture.stdout);
-      assert.equal(new TextDecoder().decode(await fs.readFile("/work/source.csv")), capture.stdin);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/table.md")), capture.stdout);
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/source.csv")), capture.stdin);
     }
   } finally { await shell.dispose(); }
 });
 
 test("csvlook stress: rendering awaits stdout backpressure before the next row", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const capture = reference.cases[16]!;
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
@@ -88,7 +89,7 @@ test("csvlook stress: rendering awaits stdout backpressure before the next row",
 });
 
 test("csvlook stress: cancellation while rendering preserves the caller reason and closes input", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   const controller = new AbortController();
   let entered!: () => void;
   const started = new Promise<void>(resolve => { entered = resolve; });
@@ -125,7 +126,7 @@ test("csvlook stress: consumer closure drains cooperative pending input with ide
   const write = async () => { assert.fail("loading must complete before table output"); };
   const execution = Promise.resolve(definition.execute({
     command: "csvlook", args: ["-y0"], cwd: "/", env: {},
-    fs: (new MemoryFileSystem()).fuse!, signal: caller.signal,
+    fs: (createMemoryFuseFileSystem()), signal: caller.signal,
     stdin: { [Symbol.asyncIterator]: () => ({
       async next() {
         assert.ok(cleanups.length > 0, "cleanup must be registered before input acquisition");
@@ -151,7 +152,7 @@ test("csvlook stress: consumer closure drains cooperative pending input with ide
 });
 
 test("csvlook stress: headerless zero rows do not read stdin when sniffing and skip-lines are disabled", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvlook -y0 -H --max-rows 0 -z1", {
       stdin: { async *[Symbol.asyncIterator]() { assert.fail("zero headerless rows must not read stdin"); yield new Uint8Array(); } }
@@ -162,7 +163,7 @@ test("csvlook stress: headerless zero rows do not read stdin when sniffing and s
 });
 
 test("csvlook stress: headerless zero rows still consume skip-lines before avoiding CSV field validation", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   let acquired = 0;
   let returned = 0;
   try {
@@ -181,7 +182,7 @@ test("csvlook stress: headerless zero rows still consume skip-lines before avoid
 });
 
 test("csvlook stress: headerless zero rows preserve missing named-file open errors", async () => {
-  const shell = new Shell({ fs: (new MemoryFileSystem()).fuse! }).use(csvkitCommands(options));
+  const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvlook -y0 -H --max-rows 0 /out/csvlook-uncreated-input.csv");
     assert.deepEqual({ stdout: result.stdout, stderr: result.stderr, status: result.exitCode },
@@ -190,9 +191,9 @@ test("csvlook stress: headerless zero rows preserve missing named-file open erro
 });
 
 test("csvlook stress: headerless zero rows open valid named input without reading its contents", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/source.csv", new TextEncoder().encode("aa,bb\n"));
-  const native = { ...fs.fuse!, async read() { assert.fail("zero headerless rows must not read a named file"); } };
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source.csv", new TextEncoder().encode("aa,bb\n"));
+  const native = { ...fs, async read() { assert.fail("zero headerless rows must not read a named file"); } };
   const shell = new Shell({ fs: native }).use(csvkitCommands(options));
   try {
     const result = await shell.exec("csvlook -y0 -H --max-rows 0 -z1 /source.csv");
@@ -202,9 +203,9 @@ test("csvlook stress: headerless zero rows open valid named input without readin
 });
 
 test("csvlook stress: cancellation drains an admitted delayed file open and closes it once", async () => {
-  const fs = new MemoryFileSystem();
-  await fs.writeFile("/source.csv", new TextEncoder().encode("aa,bb\n"));
-  const core = fs.fuse!;
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source.csv", new TextEncoder().encode("aa,bb\n"));
+  const core = fs;
   const caller = new AbortController();
   const cleanups: (() => void | Promise<void>)[] = [];
   let admitted!: () => void;

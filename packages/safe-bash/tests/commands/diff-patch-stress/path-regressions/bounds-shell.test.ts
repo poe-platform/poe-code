@@ -1,3 +1,4 @@
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -77,15 +78,16 @@ test("bounded bulk quoted decoding yields to cancellation before committing", { 
   await cancellation;
   assert.deepEqual(observed.mutations(), []);
   assert.deepEqual(await snapshot(backing), before);
-  assert(observed.calls.every(operation => operation.signal === controller.signal));
+  assert(observed.calls.every(operation => ["release", "forget", "releasedir"].includes(operation.method)
+    ? operation.signal === undefined : operation.signal?.aborted && operation.signal.reason === reason));
 });
 
 test("Shell uses explicit diff -u headers through quoted-filename patch pipeline", { timeout: 4000 }, async () => {
   const name = 'shell 漢字\t"file"';
   const backing = await memory({ left: "old\n", right: "new\n", [name]: "old\n", sentinel: "untouched\n" });
-  const beforeIdentity = (await backing.lstat(`${cwd}/${name}`)).ino;
+  const beforeIdentity = (await statFusePath(backing, `${cwd}/${name}`, {followFinal:false})).ino;
   const observed = instrument(backing);
-  const shell = new Shell({ fs: observed.fs.fuse!, cwd }).use(diffPatchCommands());
+  const shell = new Shell({ fs: observed.fs, cwd }).use(diffPatchCommands());
   const normal = await shell.exec("diff left right");
   assert.equal(normal.exitCode, 1, normal.stderr);
   assert.match(normal.stdout, /^1c1\n/u);
@@ -97,6 +99,6 @@ test("Shell uses explicit diff -u headers through quoted-filename patch pipeline
   await assertBytes(backing, "left", "old\n");
   await assertBytes(backing, "right", "new\n");
   await assertBytes(backing, "sentinel", "untouched\n");
-  assert.notEqual((await backing.lstat(`${cwd}/${name}`)).ino, beforeIdentity);
+  assert.notEqual((await statFusePath(backing, `${cwd}/${name}`, {followFinal:false})).ino, beforeIdentity);
   assert.deepEqual(observed.mutations().map(operation => operation.path), [`${cwd}/${name}`]);
 });

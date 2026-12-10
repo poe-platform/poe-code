@@ -1,9 +1,10 @@
+import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Shell } from '../../../../src/shell/shell.js';
 import { CommandRegistry } from '../../../../src/contracts/index.js';
 import { createCompressionCommands } from '../../../../src/commands/bytes/compression/index.js';
-import { createMemoryFileSystem } from '../../../../src/fs/memory/index.js';
+import { createMemoryFuseFileSystem } from '../../../../src/fs/memory/index.js';
 import { chunks, run } from './helpers.js';
 import { createCodec } from '../../../../src/commands/bytes/compression/codec-loader.js';
 import xz from '../../../../src/commands/bytes/compression/native/generated/xz.mjs';
@@ -27,9 +28,9 @@ test('XZ uses the last specified preset', async () => {
 });
 
 test('XZ preset zero works through the virtual-file shell pipeline', async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/input', Buffer.from('abc\n'));
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createCompressionCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', Buffer.from('abc\n'));
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createCompressionCommands()) });
   const result = await shell.exec('xz -0 -c /input | xz -dc');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stdout, 'abc\n');
@@ -83,9 +84,9 @@ test('XZ extreme reaches liblzma as an extreme preset, retaining the selected le
 });
 
 test('XZ reported options work through virtual-file shell pipelines', async () => {
-  const fs = createMemoryFileSystem();
-  await fs.writeFile('/input', Buffer.from('abc\n'));
-  const shell = new Shell({ fs: fs.fuse!, commands: new CommandRegistry(createCompressionCommands()) });
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/input', Buffer.from('abc\n'));
+  const shell = new Shell({ fs: fs, commands: new CommandRegistry(createCompressionCommands()) });
   for (const flag of ['--compress', '--extreme', '--threads=1']) {
     const result = await shell.exec(`xz ${flag} -c /input | xz -dc`);
     assert.equal(result.exitCode, 0, result.stderr);

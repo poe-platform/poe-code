@@ -70,6 +70,7 @@ function taskList(
   const lists = new Map<string, Tasks>();
 
   return {
+    async close() {},
     list: (name) => {
       let existing = lists.get(name);
       if (existing === undefined) {
@@ -97,7 +98,7 @@ function tasks(
     stateMachine?: StateMachineDef;
   }
 ): Tasks {
-  const stateMachine = options.stateMachine ?? workflowMachine;
+  const stateMachine: StateMachineDef = options.stateMachine ?? workflowMachine;
 
   return {
     name,
@@ -123,7 +124,7 @@ function tasks(
     }),
     delete: vi.fn(async () => undefined),
     move: vi.fn(async (id) => task({ list: name, id })),
-    reorder: vi.fn(async (ids) => {
+    reorder: vi.fn(async (ids: readonly string[]) => {
       const error = options.reorderErrors?.[name];
       if (error !== undefined) {
         throw error;
@@ -139,6 +140,7 @@ function actionCtx(row: Row, overrides: Partial<ActionContext<void>> = {}): Acti
     rows: [row],
     filter: "",
     refresh: vi.fn(async () => undefined),
+    reloadDetail: vi.fn(),
     suspendAnd: vi.fn(async (fn) => fn()),
     openModal: vi.fn(),
     toast: vi.fn(),
@@ -166,9 +168,9 @@ function openIssueAction(config: ReturnType<typeof buildMaestroExplorerConfig>):
 }
 
 async function renderDetail(config: ReturnType<typeof buildMaestroExplorerConfig>, rowIndex = 0) {
-  const rows = await config.rows();
+  const rows = await config.rows!();
   const row = rows[rowIndex]!;
-  const items = await config.detail.items(row, {
+  const items = await config.detail!.items(row, {
     width: 80,
     height: 20,
     signal: new AbortController().signal,
@@ -231,7 +233,7 @@ describe("buildMaestroExplorerConfig", () => {
       onRefresh: async () => []
     });
 
-    await expect(config.rows()).resolves.toEqual([
+    await expect(config.rows!()).resolves.toEqual([
       {
         id: "tasks/running",
         title: "running",
@@ -317,7 +319,7 @@ describe("buildMaestroExplorerConfig", () => {
 
     await config.refresh!();
 
-    await expect(config.rows()).resolves.toEqual([
+    await expect(config.rows!()).resolves.toEqual([
       expect.objectContaining({ id: "tasks/fresh", group: "done" })
     ]);
     expect(onRefresh).toHaveBeenCalledOnce();
@@ -432,12 +434,12 @@ describe("buildMaestroExplorerConfig", () => {
       taskList: taskList({ events: { "tasks/ship": ["start"] } }),
       onRefresh: async () => []
     });
-    const [row] = await config.rows();
+    const [row] = await config.rows!();
     const controller = new AbortController();
     controller.abort();
 
     await expect(
-      config.detail.items(row!, {
+      config.detail!.items(row!, {
         width: 80,
         height: 20,
         signal: controller.signal,
@@ -465,7 +467,7 @@ describe("buildMaestroExplorerConfig", () => {
     } as const satisfies Row;
     const controller = new AbortController();
 
-    const pendingItems = config.detail.items(row, {
+    const pendingItems = config.detail!.items(row, {
       width: 80,
       height: 20,
       signal: controller.signal,
@@ -506,7 +508,7 @@ describe("buildMaestroExplorerConfig", () => {
       variables: {},
       onRefresh: async () => []
     });
-    const rowsById = new Map((await config.rows()).map((row) => [row.id, row]));
+    const rowsById = new Map((await config.rows!()).map((row) => [row.id, row]));
     const action = openSourceAction(config);
 
     expect(action.predicate?.(actionCtx(rowsById.get("tasks/file")!))).toBe(true);
@@ -537,7 +539,7 @@ describe("buildMaestroExplorerConfig", () => {
     });
 
     await config.refresh!();
-    const [row] = await config.rows();
+    const [row] = await config.rows!();
     const ctx = actionCtx(row!);
 
     await openSourceAction(config).handler(ctx);
@@ -560,7 +562,7 @@ describe("buildMaestroExplorerConfig", () => {
       variables,
       onRefresh: async () => []
     });
-    const [row] = await config.rows();
+    const [row] = await config.rows!();
     const ctx = actionCtx(row!);
 
     await openSourceAction(config).handler(ctx);
@@ -608,7 +610,7 @@ describe("buildMaestroExplorerConfig", () => {
       taskList: taskList(),
       onRefresh: async () => []
     });
-    const [issueRow, fileRow, customRow, emptyRow, objectRow, missingRow] = await config.rows();
+    const [issueRow, fileRow, customRow, emptyRow, objectRow, missingRow] = await config.rows!();
     const action = openIssueAction(config);
 
     expect(action.predicate?.(actionCtx(issueRow!))).toBe(true);
@@ -631,7 +633,7 @@ describe("buildMaestroExplorerConfig", () => {
       taskList: taskList(),
       onRefresh: async () => []
     });
-    const [row] = await config.rows();
+    const [row] = await config.rows!();
     const ctx = actionCtx(row!);
 
     await openIssueAction(config).handler(ctx);
@@ -654,7 +656,7 @@ describe("buildMaestroExplorerConfig", () => {
       taskList: taskList(),
       onRefresh: async () => []
     });
-    const [row] = await config.rows();
+    const [row] = await config.rows!();
     const action = openIssueAction(config);
     const ctx = actionCtx(row!);
 

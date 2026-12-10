@@ -16,6 +16,7 @@ function task(): Task {
 
 function taskList(): TaskList {
   return {
+    async close() {},
     list: () => ({
       name: "tasks",
       stateMachine: { states: ["draft"], initial: "draft", events: {} },
@@ -50,7 +51,7 @@ describe("maestro-tui public API", () => {
       onRefresh: async () => []
     });
 
-    await expect(config.rows()).resolves.toEqual([]);
+    await expect(config.rows!()).resolves.toEqual([]);
     expect(config.title).toBe("Maestro tasks");
     expect(config.actions).toEqual([
       expect.objectContaining({

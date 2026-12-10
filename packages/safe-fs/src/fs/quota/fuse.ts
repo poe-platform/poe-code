@@ -132,12 +132,18 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
     try {
     await visit(owned.root, 0, new Set());
     while (releases.size || forgets.size) await Promise.allSettled([...releases.values(), ...forgets]);
-    for (const ino of new Set([...references.keys(), ...handles.values()])) {
+    const handlesByInode = new Map<FuseInode, FuseFileHandle[]>();
+    for (const [fh, ino] of handles) {
+      const opened = handlesByInode.get(ino);
+      if (opened) opened.push(fh); else handlesByInode.set(ino, [fh]);
+    }
+    for (const ino of new Set([...references.keys(), ...handlesByInode.keys()])) {
       while (releases.size || forgets.size) await Promise.allSettled([...releases.values(), ...forgets]);
-      const opened = [...handles].filter(([, node]) => node === ino);
+      // Cleanup can retire grouped handles while earlier metadata reads yield.
+      const opened = (handlesByInode.get(ino) ?? []).filter(fh => handles.get(fh) === ino);
       if (!opened.length && !references.has(ino)) continue;
       const published = await owned.getattr(ino, undefined, controls);
-      const metadata = [published, ...await Promise.all(opened.filter(([fh]) => !privateHandles.has(fh)).map(([fh]) => owned.getattr(ino, fh, controls)))];
+      const metadata = [published, ...await Promise.all(opened.filter(fh => !privateHandles.has(fh)).map(fh => owned.getattr(ino, fh, controls)))];
       for (const attr of metadata) if (attr.type !== 'directory') {
         checkSize(attr.size);
         sizes.set(ino, attr.size > (sizes.get(ino) ?? 0n) ? attr.size : sizes.get(ino) ?? 0n);

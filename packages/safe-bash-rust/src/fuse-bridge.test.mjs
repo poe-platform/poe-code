@@ -105,6 +105,11 @@ test("the JSPI host binding preserves retained I/O and settles demand-driven pub
     assert.equal(a.ino, b.ino);
     assert.equal(a.attr.size, 3n);
     const fh = await fs.open(a.ino);
+    const directory = await fs.opendir(fs.root);
+    await fs.fsyncdir(fs.root, directory, false);
+    await assert.rejects(fs.fsyncdir(fs.root, fh, false), error => error.code === "EBADF");
+    await fs.releasedir(fs.root, directory);
+    await assert.rejects(fs.fsyncdir(fs.root, directory, true), error => error.code === "EBADF");
     await assert.rejects(fs.read(a.ino, fh, -1n, 2), error => error instanceof FsError && error.code === "EINVAL");
     await assert.rejects(fs.read(a.ino, fh, 0n, 2 ** 32), error => error instanceof FsError && error.code === "EINVAL");
     await fs.forget(a.ino, 2);

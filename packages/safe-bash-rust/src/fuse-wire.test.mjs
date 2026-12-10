@@ -43,6 +43,21 @@ const refs = {
   revision(bytes) { assert.deepEqual([...bytes], [0xca, 0xfe]); return rev; },
 };
 
+test("directory sync carries the typed inode and directory handle and one flag", () => {
+  const tokens = { inode: {}, directory: {} };
+  const references = {
+    key(kind, token) { assert.equal(token, tokens[kind]); return { scope: 1n, id: 2n }; },
+    token(kind, scope, id) { assert.deepEqual([scope, id], [1n, 2n]); return tokens[kind]; },
+  };
+  for (const flag of [false, true]) {
+    const args = [tokens.inode, tokens.directory, flag];
+    const encoded = encodeRequest("fsyncdir", args, references);
+    assert.deepEqual(decodeRequest(encoded, references), { operation: "fsyncdir", args });
+    assert.equal(encodeResult("fsyncdir", undefined, references).length, 0);
+    assert.throws(() => decodeRequest(encoded.subarray(0, -1), references));
+  }
+});
+
 test("guarded publication preserves byte names, absence, exact limits and timestamps", () => {
   const name = Uint8Array.of(255);
   const options = { expected: null, maxBytes: 5, mtimeNs: -(1n << 95n), preserveIdentity: false,

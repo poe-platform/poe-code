@@ -11,6 +11,7 @@ it("uses native filesystem authority for reads and rewrites", async () => {
   let opened = 0, released = 0;
   const fs = {...core,
     async open(...args: Parameters<typeof core.open>) { opened++; return core.open(...args); },
+    async openSnapshot(...args: Parameters<NonNullable<typeof core.openSnapshot>>) { opened++; return core.openSnapshot!(...args); },
     async release(...args: Parameters<typeof core.release>) { released++; await core.release(...args); },
     async write() { throw new FsError('EACCES'); },
   };

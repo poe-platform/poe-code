@@ -668,6 +668,16 @@ impl FuseFileSystem for HostFs {
             },
         )
     }
+    fn fsyncdir(
+        &self, ino: FuseInode, dh: FuseDirectoryHandle, data_only: bool, options: &FuseOptions<'_>,
+    ) -> Result<(), String> {
+        options.check()?;
+        self.request(
+            "fsyncdir",
+            |w| { w.ino(ino); w.dh(dh); w.flag(data_only); Ok(()) },
+            |_| Ok(()),
+        )
+    }
     fn readdir(
         &self,
         i: FuseInode,

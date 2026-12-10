@@ -24,6 +24,37 @@ fn read_options() -> FuseOpenOptions {
 }
 
 #[test]
+fn fsyncdir_uses_the_retained_mount_handle_and_refuses_volatile_overlay_directories() {
+    let options = Default::default();
+    let root = MemoryVfs::new().fuse();
+    let nested = MemoryVfs::new().fuse();
+    let fs = MountFuse::new(vec![
+        mount("/", Arc::new(root), false),
+        mount("/synthetic/nested", Arc::new(nested), false),
+    ]).unwrap();
+    let synthetic = fs.lookup(fs.root(), b"synthetic", &options).unwrap().ino;
+    let nested = fs.lookup(synthetic, b"nested", &options).unwrap().ino;
+    let dh = fs.opendir(nested, &options).unwrap();
+    fs.fsyncdir(nested, dh, false, &options).unwrap();
+    assert!(fs.fsyncdir(synthetic, dh, true, &options).unwrap_err().starts_with("EBADF:"));
+    fs.releasedir(nested, dh).unwrap();
+    assert!(fs.fsyncdir(nested, dh, false, &options).unwrap_err().starts_with("EBADF:"));
+    let dh = fs.opendir(synthetic, &options).unwrap();
+    assert!(fs.fsyncdir(synthetic, dh, false, &options).unwrap_err().starts_with("ENOTSUP:"));
+    fs.releasedir(synthetic, dh).unwrap();
+    fs.forget(nested, 1).unwrap();
+    fs.forget(synthetic, 1).unwrap();
+
+    let overlay = safe_bash_rust::vfs::overlay::OverlayFuse::new(
+        Arc::new(MemoryVfs::new().fuse()), Arc::new(MemoryVfs::new().fuse()),
+    ).unwrap();
+    let dh = overlay.opendir(overlay.root(), &options).unwrap();
+    assert!(overlay.fsyncdir(overlay.root(), dh, false, &options).unwrap_err().starts_with("ENOTSUP:"));
+    overlay.releasedir(overlay.root(), dh).unwrap();
+    assert!(overlay.fsyncdir(overlay.root(), dh, false, &options).unwrap_err().starts_with("EBADF:"));
+}
+
+#[test]
 fn mounts_route_nested_and_synthetic_directories_and_borrow_backing_cores() {
     let root = MemoryVfs::new();
     run_fuse_future(write_fuse_file(

@@ -26,7 +26,7 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
       rename: refuseMutation, checkLink: refuseMutation, link: refuseMutation, symlink: refuseMutation, publish: refuseMutation, publishBatch: refuseMutation, publishSymlink: refuseMutation,
       trashPut: refuseMutation, trashRestore: refuseMutation,
       prepareTreeCleanup: refuseMutation,
-      write: refuseMutation, writeChild: refuseMutation, append: refuseMutation, setattr: refuseMutation,
+      write: refuseMutation, append: refuseMutation, setattr: refuseMutation,
       async access(ino, mask, options) {
         if (closed) throw new FsError("EBADF");
         if (!Number.isInteger(mask) || mask < 0 || mask > 7) throw new FsError("EINVAL", { syscall: "access" });
@@ -52,6 +52,8 @@ export function createReadOnlyFuseFileSystem(backing: FuseFileSystem): FuseFileS
         return owned.open(ino, settings);
       },
     };
+    // Resolve aliases before rejecting writes: an outer device view can own the target.
+    delete view.writeChild;
     const inspection = fuseAtomicInspections.get(owned);
     if (inspection) fuseAtomicInspections.set(view, {
       getattr(ino) { if (closed) throw new FsError("EBADF"); return {...copyFuseStat(inspection.getattr(ino)),conditionalRemoval:false,treeRemoval:false,recursiveRemoval:false,snapshotRmdir:false,treeCleanup:false,anonymousFiles:false,atomicPublication:false,preserveIdentityPublication:false}; },

@@ -14,6 +14,7 @@ pub struct FreshFs {
     pub admitted_lookup: Mutex<Option<FuseRevision>>,
     pub admitted_handle: Mutex<Option<FuseRevision>>,
     pub published_expected: Mutex<Vec<Option<FuseRevision>>>,
+    pub mutated_expected: Mutex<Vec<Option<FuseRevision>>>,
     pub published_bindings: Mutex<Vec<Vec<FuseEntryBinding>>>,
     receipts: Mutex<Vec<(FuseRevision, FuseRevision)>>,
     handles: Mutex<Vec<(FuseFileHandle, FuseInode)>>,
@@ -26,7 +27,7 @@ impl FreshFs {
             mutate_on_guard: Default::default(), mutate_on_read: Default::default(),
             mutate_on_publish: Default::default(), admitted_lookup: Default::default(),
             admitted_handle: Default::default(), published_expected: Default::default(),
-            published_bindings: Default::default(), receipts: Default::default(),
+            published_bindings: Default::default(), mutated_expected: Default::default(), receipts: Default::default(),
             handles: Default::default(),
         }
     }
@@ -46,6 +47,14 @@ impl FreshFs {
     pub fn expected(&self, receipt: &FuseRevision) -> Result<FuseRevision, String> {
         self.receipts.lock().unwrap().iter().find(|(issued, _)| issued == receipt)
             .map(|(_, inner)| inner.clone()).ok_or_else(|| "EAGAIN: foreign test receipt".into())
+    }
+
+    fn requirement(&self, expected: &FuseExpected) -> Result<FuseExpected, String> {
+        match expected {
+            FuseExpected::Any => Ok(FuseExpected::Any),
+            FuseExpected::Absent => Ok(FuseExpected::Absent),
+            FuseExpected::Revision(receipt) => Ok(FuseExpected::Revision(self.expected(receipt)?)),
+        }
     }
 
     pub fn entries(&self, entries: &[FuseEntryBinding]) -> Result<Vec<FuseEntryBinding>, String> {
@@ -75,6 +84,115 @@ impl FreshFs {
 }
 
 impl FuseFileSystem for FreshFs {
+    fn supports_atomic_observations(&self) -> bool { true }
+    fn observe(&self, condition: FuseAtomicCondition<'_>) -> Result<FuseAtomicObservation, String> {
+        match condition {
+            FuseAtomicCondition::Entry(binding) => {
+                let mapped = self.entries(std::slice::from_ref(binding))?;
+                self.inner.observe(FuseAtomicCondition::Entry(&mapped[0]))
+            }
+            FuseAtomicCondition::Revision { ino, expected } => {
+                self.inner.observe(FuseAtomicCondition::Revision { ino, expected: &self.expected(expected)? })
+            }
+            FuseAtomicCondition::Ancestor(binding) => self.inner.observe(FuseAtomicCondition::Ancestor(binding)),
+        }
+    }
+    fn create<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseCreateOptions<'a>) -> FuseFuture<'a, FuseCreatedEntry> {
+        Box::pin(async move {
+            self.mutated_expected.lock().unwrap().push(match &options.expected { FuseExpected::Revision(r) => Some(r.clone()), _ => None });
+            self.change(&self.mutate_on_publish)?;
+            let entries = self.entries(options.mutation.entries)?;
+            let mut created = self.inner.create(parent, name, &FuseCreateOptions {
+                mutation: FuseMutationOptions { operation: options.mutation.operation.clone(), entries: &entries,
+                    ancestors: options.mutation.ancestors, observations: options.mutation.observations },
+                expected: self.requirement(&options.expected)?, mode: options.mode, flag: options.flag,
+                access: options.access, own_cleanup: options.own_cleanup, synchronization: options.synchronization,
+                write_operation: options.write_operation,
+            }).await?;
+            created.entry.stat = self.fresh(created.entry.stat);
+            Ok(created)
+        })
+    }
+    fn mkdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], mode: Option<u32>, options: &'a FuseMkdirOptions<'a>) -> FuseFuture<'a, FuseDirectoryCreation> {
+        Box::pin(async move {
+            let entries = self.entries(options.mutation.entries)?;
+            let mut created = self.inner.mkdir(parent, name, mode, &FuseMkdirOptions {
+                mutation: FuseMutationOptions { operation: options.mutation.operation.clone(), entries: &entries,
+                    ancestors: options.mutation.ancestors, observations: options.mutation.observations },
+                expected: self.requirement(&options.expected)?, materialize: options.materialize,
+                own_cleanup: options.own_cleanup, restore_mode: options.restore_mode,
+            }).await?;
+            created.entry.stat = self.fresh(created.entry.stat);
+            Ok(created)
+        })
+    }
+    fn setattr<'a>(&'a self, ino: FuseInode, changes: &'a FuseAttributes, fh: Option<FuseFileHandle>, options: &'a FuseSetattrOptions<'a>) -> FuseFuture<'a, FuseStat> {
+        Box::pin(async move {
+            self.mutated_expected.lock().unwrap().push(options.expected.clone());
+            self.change(&self.mutate_on_publish)?;
+            let entries = self.entries(options.mutation.entries)?;
+            let selected = fh.map_or(ino, |fh| self.selected_inode(ino, fh));
+            let stat = self.inner.setattr(selected, changes, fh, &FuseSetattrOptions {
+                mutation: FuseMutationOptions { operation: options.mutation.operation.clone(), entries: &entries,
+                    ancestors: options.mutation.ancestors, observations: options.mutation.observations },
+                expected: options.expected.as_ref().map(|r| self.expected(r)).transpose()?,
+            }).await?;
+            Ok(self.fresh(stat))
+        })
+    }
+    fn link<'a>(&'a self, ino: FuseInode, parent: FuseInode, name: &'a [u8], options: &'a FuseLinkOptions<'a>) -> FuseFuture<'a, FuseEntry> {
+        Box::pin(async move {
+            assert!(options.backup.is_none());
+            self.mutated_expected.lock().unwrap().push(match &options.expected { FuseExpected::Revision(r) => Some(r.clone()), _ => None });
+            self.change(&self.mutate_on_publish)?;
+            let entries = self.entries(options.mutation.entries)?;
+            let mut entry = self.inner.link(ino, parent, name, &FuseLinkOptions {
+                mutation: FuseMutationOptions { operation: options.mutation.operation.clone(), entries: &entries,
+                    ancestors: options.mutation.ancestors, observations: options.mutation.observations },
+                expected: self.requirement(&options.expected)?, backup: None,
+            }).await?;
+            entry.stat = self.fresh(entry.stat);
+            Ok(entry)
+        })
+    }
+    fn unlink<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            self.mutated_expected.lock().unwrap().push(options.expected.clone());
+            self.change(&self.mutate_on_publish)?;
+            let entries = self.entries(options.mutation.entries)?;
+            Ok(self.inner.unlink(parent, name, &FuseRemoveOptions {
+                mutation: FuseMutationOptions { operation: options.mutation.operation.clone(), entries: &entries,
+                    ancestors: options.mutation.ancestors, observations: options.mutation.observations },
+                expected: options.expected.as_ref().map(|r| self.expected(r)).transpose()?, return_receipt: options.return_receipt,
+            }).await?.map(|receipt| FuseRemovalReceipt { entry: self.fresh(receipt.entry), parent: self.fresh(receipt.parent) }))
+        })
+    }
+    fn rmdir<'a>(&'a self, parent: FuseInode, name: &'a [u8], options: &'a FuseRemoveOptions<'a>) -> FuseFuture<'a, Option<FuseRemovalReceipt>> {
+        Box::pin(async move {
+            self.mutated_expected.lock().unwrap().push(options.expected.clone());
+            let entries = self.entries(options.mutation.entries)?;
+            Ok(self.inner.rmdir(parent, name, &FuseRemoveOptions {
+                mutation: FuseMutationOptions { operation: options.mutation.operation.clone(), entries: &entries,
+                    ancestors: options.mutation.ancestors, observations: options.mutation.observations },
+                expected: options.expected.as_ref().map(|r| self.expected(r)).transpose()?, return_receipt: options.return_receipt,
+            }).await?.map(|receipt| FuseRemovalReceipt { entry: self.fresh(receipt.entry), parent: self.fresh(receipt.parent) }))
+        })
+    }
+    fn publish_batch<'a>(&'a self, files: Vec<FuseBatchFile<'a>>, options: &'a FuseMutationOptions<'a>) -> FuseFuture<'a, Vec<FuseEntry>> {
+        Box::pin(async move {
+            let files = files.into_iter().map(|mut file| {
+                self.published_expected.lock().unwrap().push(file.expected.clone());
+                file.expected = file.expected.as_ref().map(|r| self.expected(r)).transpose()?;
+                Ok(file)
+            }).collect::<Result<Vec<_>, String>>()?;
+            self.change(&self.mutate_on_publish)?;
+            let entries = self.entries(options.entries)?;
+            Ok(self.inner.publish_batch(files, &FuseMutationOptions {
+                operation: options.operation.clone(), entries: &entries,
+                ancestors: options.ancestors, observations: options.observations,
+            }).await?.into_iter().map(|mut entry| { entry.stat = self.fresh(entry.stat); entry }).collect())
+        })
+    }
     fn root(&self) -> FuseInode { self.inner.root() }
     fn destroy(&self) -> FuseFuture<'_, ()> { self.inner.destroy() }
     fn getpath(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> { self.inner.getpath(ino, options) }
@@ -124,8 +242,18 @@ impl FuseFileSystem for FreshFs {
         if ino == self.input { self.change(&self.mutate_on_read)?; }
         Ok(bytes)
     }
-    fn write(&self, _ino: FuseInode, _fh: FuseFileHandle, _offset: u64, _bytes: &[u8], _options: &FuseMutationOptions<'_>) -> Result<usize, String> { panic!("unexpected fixture write") }
-    fn append(&self, _ino: FuseInode, _fh: FuseFileHandle, _bytes: &[u8], _options: &FuseMutationOptions<'_>) -> Result<FuseAppendResult, String> { panic!("unexpected fixture append") }
+    fn write(&self, ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<usize, String> {
+        let entries = self.entries(options.entries)?;
+        self.inner.write(self.selected_inode(ino, fh), fh, offset, bytes, &FuseMutationOptions {
+            operation: options.operation.clone(), entries: &entries, ancestors: options.ancestors, observations: options.observations,
+        })
+    }
+    fn append(&self, ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseAppendResult, String> {
+        let entries = self.entries(options.entries)?;
+        self.inner.append(self.selected_inode(ino, fh), fh, bytes, &FuseMutationOptions {
+            operation: options.operation.clone(), entries: &entries, ancestors: options.ancestors, observations: options.observations,
+        })
+    }
     fn check_entries(&self, options: &FuseMutationOptions<'_>) -> Result<(), String> {
         let entries = self.entries(options.entries)?;
         self.inner.check_entries(&FuseMutationOptions { operation: options.operation.clone(), entries: &entries, ancestors: options.ancestors, observations: options.observations })

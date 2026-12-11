@@ -1,3 +1,4 @@
+import { docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { docxStoryLayout } from "./docx-stories.js";
@@ -90,42 +91,56 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       y -= 14; continue;
     }
     const heading = await text.isHeading(snapshot, block), columns = text.stories?.columnGap !== undefined;
-    const maximum = columns ? Math.floor(contentWidth * 1000) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
+    let sized = false;
+    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.size !== undefined) { sized = true; break; }
+    const maximum = columns || sized ? Math.floor(contentWidth * 1000) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const size = heading ? 18 : 11;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
     let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = size, descent = size * 0.25;
+    let gapUnits = 0, gapPosition = 0, whitespace = false;
     const finishWord = async () => {
       if (!wordBytes) return;
-      await words.set(BigInt(count * 5), BigInt(start)); await words.set(BigInt(count * 5 + 1), BigInt(wordBytes));
-      await words.set(BigInt(count * 5 + 2), BigInt(wordUnits));
-      await words.set(BigInt(count * 5 + 3), BigInt(Math.ceil(ascent * 1000)));
-      await words.set(BigInt(count * 5 + 4), BigInt(Math.ceil(descent * 1000)));
+      await words.set(BigInt(count * 7), BigInt(start)); await words.set(BigInt(count * 7 + 1), BigInt(wordBytes));
+      await words.set(BigInt(count * 7 + 2), BigInt(wordUnits));
+      await words.set(BigInt(count * 7 + 3), BigInt(Math.ceil(ascent * 1000)));
+      await words.set(BigInt(count * 7 + 4), BigInt(Math.ceil(descent * 1000)));
+      await words.set(BigInt(count * 7 + 5), BigInt(gapUnits));
+      await words.set(BigInt(count * 7 + 6), BigInt(gapPosition));
       count++; wordBytes = 0; wordUnits = 0; ascent = size; descent = size * 0.25;
     };
     const scan = async (value: string) => {
       for (const character of value) {
         const point = character.codePointAt(0)!;
         const bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+        while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
+        const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
+        const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
         if (!character.trim()) {
           await finishWord();
+          if (!whitespace) {
+            gapPosition = position;
+            gapUnits = sized ? Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic) * 1000) : space;
+          }
+          whitespace = true;
           if (character === "\n") {
             // A zero-length word marks a forced line boundary, including blank lines.
-            await words.set(BigInt(count * 5), BigInt(position));
-            await words.set(BigInt(count * 5 + 1), 0n);
-            await words.set(BigInt(count * 5 + 2), 0n); count++;
+            await words.set(BigInt(count * 7), BigInt(position));
+            await words.set(BigInt(count * 7 + 1), 0n);
+            await words.set(BigInt(count * 7 + 2), 0n); count++;
           }
         }
         else {
-          while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
-          const math = measurementStyle && !measurementStyle.done && measurementStyle.value.start === position ? measurementStyle.value.math : undefined;
-          const units = math ? Math.ceil(math.width * size * (columns ? 1000 : maximum / contentWidth)) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          whitespace = false;
+          const math = active?.start === position ? active.math : undefined;
+          const units = math ? Math.ceil(math.width * runSize * (columns || sized ? 1000 : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(character, paintSize, heading || !!active?.bold, !!active?.italic) * 1000) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
-          if (columns && wordUnits + units > maximum) await finishWord();
-          if (measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position && measurementStyle.value.verticalAlign === "subscript")
-            descent = Math.max(descent, size * (0.65 * 0.25 + 0.2));
-          if (math) { ascent = Math.max(ascent, math.ascent * size); descent = Math.max(descent, math.descent * size); }
+          if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
+            await finishWord(); gapUnits = 0; gapPosition = position;
+          }
+          ascent = Math.max(ascent, (math?.ascent ?? 1) * runSize);
+          descent = Math.max(descent, (math?.descent ?? (active?.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25)) * runSize);
           if (!wordBytes) start = position;
           wordBytes += bytes; wordUnits += units;
         }
@@ -138,8 +153,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (notes.length) {
       let lines = 1, units = 0, mathHeight = 0;
       for (let word = 0; word < count; word++) {
-        const next = Number(await words.get(BigInt(word * 5 + 2)));
-        if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 5 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 5 + 4))) / 1000 - size * 0.25);
+        const next = Number(await words.get(BigInt(word * 7 + 2)));
+        const space = sized ? Number(await words.get(BigInt(word * 7 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
+        if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 7 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 7 + 4))) / 1000 - size * 0.25);
         if (!next) { lines++; units = 0; }
         else if (units && units + space + next > maximum) { lines++; units = next; }
         else units += (units ? space : 0) + next;
@@ -156,10 +172,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       end = first;
       let units = 0, ascent = size, descent = size * 0.25;
       while (end < count) {
-        const next = Number(await words.get(BigInt(end * 5 + 2)));
+        const next = Number(await words.get(BigInt(end * 7 + 2)));
+        const space = sized ? Number(await words.get(BigInt(end * 7 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
         if (next === 0 || (end > first && units + space + next > maximum)) break;
-        ascent = Math.max(ascent, Number(await words.get(BigInt(end * 5 + 3))) / 1000);
-        descent = Math.max(descent, Number(await words.get(BigInt(end * 5 + 4))) / 1000);
+        ascent = Math.max(ascent, Number(await words.get(BigInt(end * 7 + 3))) / 1000);
+        descent = Math.max(descent, Number(await words.get(BigInt(end * 7 + 4))) / 1000);
         units += (end > first ? space : 0) + next; end++;
       }
       const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
@@ -169,55 +186,60 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${columnLeft()} ${y} Tm\n`);
       let x = columnLeft(), link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const finishLink = async () => {
-        if (link) await pdf.link(link.uri, [link.left, y - size * 0.25, link.right, y + size]);
+        if (link) await pdf.link(link.uri, [link.left, y - descent, link.right, y + ascent]);
         link = undefined;
       };
       for (let word = first; word < end; word++) {
-        if (word > first) { await pdf.append("( ) Tj\n"); x += measureStandard14TextWidth(" ", "Helvetica", size); }
-        const range = { start: Number(await words.get(BigInt(word * 5))), length: Number(await words.get(BigInt(word * 5 + 1))) };
-        let offset = range.start;
-        const limit = range.start + range.length;
-        while (offset < limit) {
-          while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
-          const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
-          const end = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
-          if (link?.uri.position !== active?.uri?.position) await finishLink();
-          if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
-          if (active?.math) {
-            const math = active.math;
-            if (math.display) x = columnLeft() + (contentWidth - math.width * size) / 2;
-            await pdf.append("ET\n");
-            for (const run of math.runs) {
-              await pdf.append(`BT\n1 0 0 1 ${x + run.x * size} ${y + run.y * size} Tm\n`);
-              await pdf.text(run.text, false, run.size * size);
+        if (word > first && !sized) { await pdf.append("( ) Tj\n"); x += measureStandard14TextWidth(" ", "Helvetica", size); }
+        const ranges = [{ start: Number(await words.get(BigInt(word * 7))), length: Number(await words.get(BigInt(word * 7 + 1))), space: false }];
+        if (sized && word > first && Number(await words.get(BigInt(word * 7 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 7 + 6))), length: 1, space: true});
+        for (const range of ranges) {
+          let offset = range.start;
+          const limit = range.start + range.length;
+          while (offset < limit) {
+            while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
+            const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+            const end = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            if (link?.uri.position !== active?.uri?.position) await finishLink();
+            if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
+            const runSize = active?.size ?? size;
+            if (range.space) x += await pdf.text(" ", heading || !!active?.bold, active?.verticalAlign ? runSize * 0.65 : runSize, active?.italic);
+            else if (active?.math) {
+              const math = active.math;
+              if (math.display) x = columnLeft() + (contentWidth - math.width * runSize) / 2;
               await pdf.append("ET\n");
+              for (const run of math.runs) {
+                await pdf.append(`BT\n1 0 0 1 ${x + run.x * runSize} ${y + run.y * runSize} Tm\n`);
+                await pdf.text(run.text, false, run.size * runSize);
+                await pdf.append("ET\n");
+              }
+              for (const bar of math.bars) await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} RG\n${runSize * 0.045} w\n${x + bar.x * runSize} ${y + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${y + bar.y * runSize} l\nS\nQ\n`);
+              x += math.width * runSize;
+              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
+            } else {
+              const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+              const rise = active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
+              if (rise) await pdf.append(`${rise} Ts\n`);
+              const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+              for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
+                const value = decoder.decode(bytes, { stream: true });
+                if (value) x += await pdf.text(value, heading || !!active?.bold, paintSize, active?.italic);
+              }
+              const tail = decoder.decode();
+              if (tail) x += await pdf.text(tail, heading || !!active?.bold, paintSize, active?.italic);
+              if (rise) {
+                await pdf.append("0 Ts\n");
+                await pdf.text("", heading || !!active?.bold, runSize, active?.italic);
+              }
             }
-            for (const bar of math.bars) await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} RG\n${size * 0.045} w\n${x + bar.x * size} ${y + bar.y * size} m\n${x + (bar.x + bar.width) * size} ${y + bar.y * size} l\nS\nQ\n`);
-            x += math.width * size;
-            await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${size} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
-          } else {
-            const runSize = active?.verticalAlign ? size * 0.65 : size;
-            const rise = active?.verticalAlign === "superscript" ? size * 0.35 : active?.verticalAlign === "subscript" ? -size * 0.2 : 0;
-            if (rise) await pdf.append(`${rise} Ts\n`);
-            const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-            for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
-              const value = decoder.decode(bytes, { stream: true });
-              if (value) x += await pdf.text(value, heading || !!active?.bold, runSize, active?.italic);
-            }
-            const tail = decoder.decode();
-            if (tail) x += await pdf.text(tail, heading || !!active?.bold, runSize, active?.italic);
-            if (rise) {
-              await pdf.append("0 Ts\n");
-              await pdf.text("", heading || !!active?.bold, size, active?.italic);
-            }
+            if (link) link.right = x;
+            offset = end;
           }
-          if (link) link.right = x;
-          offset = end;
         }
       }
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
-      await pdf.append("ET\nQ\n"); y -= (heading ? 24 : 15) + extraBelow; first = end < count && await words.get(BigInt(end * 5 + 2)) === 0n ? end + 1 : end;
+      await pdf.append("ET\nQ\n"); y -= (heading ? 24 : 15) + extraBelow; first = end < count && await words.get(BigInt(end * 7 + 2)) === 0n ? end + 1 : end;
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.
     } while (end < count);

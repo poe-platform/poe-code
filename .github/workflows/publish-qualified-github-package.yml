@@ -15,7 +15,8 @@ on:
         type: string
         required: true
 permissions:
-  contents: read
+  # GitHub requires write access to read assets from an unpublished draft release.
+  contents: write
   packages: write
 concurrency:
   group: qualified-package-${{ inputs.asset_id }}

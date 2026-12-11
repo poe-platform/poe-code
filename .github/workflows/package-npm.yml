@@ -131,7 +131,7 @@ jobs:
           import {execFileSync} from 'node:child_process';
           const manifest = JSON.parse(readFileSync(process.env.GITHUB_WORKSPACE + '/packages/' + process.env.PACKAGE + '/package.json', 'utf8'));
           const pins = {...manifest.devDependencies, ...manifest.dependencies};
-          const peers = (process.env.PACKAGE === 'safe-bash' ? ['safe-fs', 'safe-js'] : process.env.PACKAGE === 'safe-js' ? ['safe-fs'] : [])
+          const peers = (process.env.PACKAGE === 'safe-bash' || process.env.PACKAGE === 'safe-js' ? ['safe-fs'] : [])
             .map(name => {
               const pin = pins['@poe-platform/' + name] ?? pins['@poe-code/' + name];
               assert.ok(pin, 'Missing published consumer dependency: ' + name);
@@ -164,7 +164,7 @@ jobs:
               node --conditions=browser --input-type=module -e 'const contracts=await import("@poe-platform/safe-fs/contracts"); const fs=contracts.createMemoryFuseFileSystem(); await fs.destroy();'
               ;;
             safe-js) node safe-packages-js-only.mjs ;;
-            safe-bash) node safe-packages-smoke.mjs ;;
+            safe-bash) node safe-packages-bash-only.mjs ;;
           esac
       - name: Publish with npm provenance
         if: steps.version.outputs.publish == 'true'

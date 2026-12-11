@@ -1,3 +1,4 @@
+import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { docxIndent } from "./docx-indent.js";
@@ -1369,6 +1370,7 @@ function* runSofficeSteps(
           return { exitCode: 1, stdout: "", stderr: `Error: source file could not be loaded: ${inputPath}\n` };
         }
         let lower = inputPath.toLowerCase();
+        if (!lower.endsWith(".xls") && isBinaryWordInput(bytes)) throw new Error("Unsupported binary Word input; save as DOCX or RTF before converting");
         if (lower.endsWith(".xls")) {
           bytes = (yield () => convertSpreadsheet(bytes!, inputPath, "xlsx", undefined, signal, true))!;
           lower += "x";
@@ -1431,6 +1433,7 @@ function* runSofficeSteps(
       const baseName = inputPath.split("/").pop() ?? "document";
       const stem = baseName.replace(/\.[^.]+$/, "");
       let lowerIn = baseName.toLowerCase();
+      if (!lowerIn.endsWith(".xls") && isBinaryWordInput(inputBytes)) throw new Error("Unsupported binary Word input; save as DOCX or RTF before converting");
       if (lowerIn.endsWith(".xls") && targetExt !== "pdf") {
         inputBytes = (yield () => convertSpreadsheet(inputBytes!, inputPath, "xlsx", undefined, signal, targetExt === "csv" || targetExt === "txt"))!;
         lowerIn += "x";

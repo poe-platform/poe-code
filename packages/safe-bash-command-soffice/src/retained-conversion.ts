@@ -1,3 +1,4 @@
+import { isBinaryWordInput } from "./binary-word.js";
 import {scopeFuseFileSystem,resolveFusePublicationTarget,resolveFusePath,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { retainPptxText } from "./retained-pptx.js";
@@ -52,6 +53,10 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       signal.throwIfAborted();
       const source = sources.get(resolvePath(cwd, input));
       if (!source) { stderr = `Error: source file could not be loaded: ${input}\n`; break; }
+      if (isBinaryWordInput(await storage.read(source.position, Math.min(8, source.size)))) {
+        stderr = "Error: Unsupported binary Word input; save as DOCX or RTF before converting\n";
+        break;
+      }
       const basename = input.split("/").at(-1) ?? "document", dot = basename.lastIndexOf(".");
       const stem = dot >= 0 && dot < basename.length - 1 ? basename.slice(0, dot) : basename;
       const path = resolvePath(cwd, outdir, `${stem}.${format}`);

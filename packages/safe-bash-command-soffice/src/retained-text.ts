@@ -1,3 +1,4 @@
+import { isBinaryWordInput } from "./binary-word.js";
 import { retainPptxText } from "./retained-pptx.js";
 import { retainDocxText } from "./retained-docx-text.js";
 import { retainXlsxText } from "./retained-xlsx.js";
@@ -22,6 +23,8 @@ export async function catRetainedText(inputs: readonly string[], context: Retain
     for (const input of inputs) {
       const path = resolvePath(cwd, input), source = sources.get(path);
       if (!source) return { exitCode: 1, stdout: "", stderr: `Error: source file could not be loaded: ${input}\n` };
+      if (isBinaryWordInput(await storage.read(source.position, Math.min(8, source.size))))
+        return { exitCode: 1, stdout: "", stderr: "Error: Unsupported binary Word input; save as DOCX or RTF before converting\n" };
       if (input.toLowerCase().endsWith(".rtf") && !richText.has(path)) {
         richText.set(path, await rtf.retain(source.position, source.size));
       } else if ([".odt", ".ods", ".odp", ".xlsx", ".docx", ".pptx"].some(extension => input.toLowerCase().endsWith(extension)) && !documents.has(path)) {

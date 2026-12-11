@@ -57,7 +57,12 @@ it.each(["\ufeff", "\ud800", "\udfff", "😀", "é", "\0"])(`preserves rich ${ta
   const runs = [{ start: 1, end, attributes: { bold: 1 } }];
   const output = writeRichString(value, runs, createXlsxXml(context).element, undefined, target);
   const read = readXlsxString(parseXml(`<si xmlns="${namespace}">${output}</si>`), context);
-  expect(read).toEqual({ value, richText: runs });
+  // Comments retain explicit default-font spans so Calc resets the portion font.
+  expect(read).toEqual({ value, richText: target === "comment" ? [
+    { start: 0, end: 1, attributes: {} },
+    ...runs,
+    { start: end, end: end + 1, attributes: {} }
+  ] : runs });
 });
 
 it.each(["2006", "2008"] as const)("preserves shared and inline rich UTF-16 units in %s", async edition => {

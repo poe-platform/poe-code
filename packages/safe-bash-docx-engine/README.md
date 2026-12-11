@@ -29,6 +29,8 @@ their helper and `Length`; RGB colors support `instanceof RGBColor`.
 selection, mutation, and publication. Generated `help` and `schema` describe
 operation arguments. Classic comments anchored by a single reference support reading,
 text updates, and removal, including removal with `--all`; incomplete ranges are rejected.
+Appending a paragraph to a supported modern comment synchronizes its last-paragraph
+metadata and reply links while preserving its durable identity and earlier content.
 The [test index](../../docs/docx/acceptance-matrix.md) links
 to maintained regressions; the [specification](../../docs/specs/docx.md) describes
 the proposed contract.

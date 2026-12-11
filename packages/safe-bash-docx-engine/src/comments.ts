@@ -197,7 +197,7 @@ export async function editDocumentComments(input: Uint8Array, request: CommentEd
     updates.push({ before, id, kind: "insert" });
   } else {
     const records = selectedComments(state, request.operation, options);
-    synchronizeCommentExtensions(state, records, request.operation === "comments.remove");
+    synchronizeCommentExtensions(state, records, request.operation === "comments.remove" ? "remove" : "set");
     for (const record of records) {
       await budget.checkpoint();
       if (!record.location || record.issues.some(i => i !== "deleted-anchor")) throw new UnsupportedEditError("Selected comment anchors are unsafe.");

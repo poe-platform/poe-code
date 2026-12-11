@@ -27,6 +27,8 @@ import { appendBodyBlocks, UnsupportedEditError } from "./xml-write.js";
 import { addDocumentStylesPart } from "./styles-part.js";
 import { activeXmlChildren } from "./xml-active-children.js";
 import { selectNamedStyles } from "./style-names.js";
+import { openComments } from "./comments-state.js";
+import { commentParagraphNamespace, synchronizeCommentExtensions } from "./comment-extensions.js";
 
 export type ParagraphEditOperation = "paragraphs.set" | "paragraphs.add" | "runs.add" | "tables.add";
 export type ParagraphEditRequest = { [K in ParagraphEditOperation]: { readonly operation: K; readonly options: DocxOperationArguments<K>; readonly input?: PublicationInput } }[ParagraphEditOperation];
@@ -91,6 +93,21 @@ export async function editDocumentParagraphs(input: Uint8Array, request: Paragra
       headingStyles = "";
     }
   }
+  const commentStories = new Set(document.list("story", { scope: "comments" }).map(location => location.value.story));
+  const commentSelections = ["paragraphs.add", "tables.add"].includes(request.operation)
+    ? selected.filter(location => commentStories.has(location.value.story)) : [];
+  const comments = commentSelections.length ? await openComments(input, { ...settings, budget }) : undefined;
+  const commentRecords = new Map<string, NonNullable<typeof comments>["records"][number]>();
+  if (comments?.modern) for (const before of commentSelections) {
+    const record = comments.records.find(record => record.location?.value.story === before.value.story);
+    const path = record?.location?.value.path;
+    const appendsToStory = before.kind === "story" && path?.length === before.value.path.length;
+    const appendsAfterLast = before.kind === "paragraph" && path?.length === before.value.path.length - 1 && before.value.path.at(-1) === record!.node.children.length - 1;
+    if (!record || request.operation !== "paragraphs.add" || opts.before || before.value.range || !appendsToStory && !appendsAfterLast)
+      throw new UnsupportedEditError("Modern comments support paragraph append only at the end of the comment.");
+    commentRecords.set(before.value.story, record);
+  }
+  const commentIds = comments ? synchronizeCommentExtensions(comments, [...commentRecords.values()], "append") : new Map<number, string>();
   const editor = new DocumentArchiveEditor(archive, {}, undefined, budget);
   if (headingStyles) {
     const xml = editor.xml(stylesEdge!.target_part.name);
@@ -99,7 +116,8 @@ export async function editDocumentParagraphs(input: Uint8Array, request: Paragra
   const updates: { before: Location; path: readonly number[]; kind: "format" | "replace" | "insert" }[] = [];
   for (const before of selected) {
     budget.charge("work", 1);
-    const xml = editor.xml(before.value.part.slice(1));
+    const comment = commentRecords.get(before.value.story);
+    const xml = comment?.editor ?? editor.xml(before.value.part.slice(1));
     let node = xml.root, parent = node;
     const ancestors = [node];
     for (const index of before.value.path) { parent = node; node = node.children[index]!; ancestors.push(node); }
@@ -143,7 +161,8 @@ export async function editDocumentParagraphs(input: Uint8Array, request: Paragra
       updates.push({ before, path: before.value.path, kind: "insert" });
       continue;
     }
-    const markup = tableMarkup ?? `<pi:p xmlns:pi="${w}">${styleId === undefined ? "" : `<pi:pPr><pi:pStyle pi:val="${xmlValue(styleId)}"/></pi:pPr>`}${opts.text === undefined ? "" : run}</pi:p>`;
+    const paragraphId = comment && commentIds.get(comment.id);
+    const markup = tableMarkup ?? `<pi:p xmlns:pi="${w}"${paragraphId ? ` xmlns:w14="${commentParagraphNamespace}" w14:paraId="${paragraphId}"` : ""}>${styleId === undefined ? "" : `<pi:pPr><pi:pStyle pi:val="${xmlValue(styleId)}"/></pi:pPr>`}${opts.text === undefined ? "" : run}</pi:p>`;
     if (before.kind === "paragraph") {
       const position = before.value.path.at(-1)!;
       if (!["body", "tc", "hdr", "ftr", "footnote", "endnote", "comment", "txbxContent", "sdtContent"].includes(parent.localName) || parent.namespace !== w)
@@ -178,7 +197,12 @@ export async function editDocumentParagraphs(input: Uint8Array, request: Paragra
     }
   }
   budget.check("matches", updates.length);
-  const candidate = editor.snapshot();
+  let candidate = editor.snapshot();
+  if (comments) {
+    const staged = new Map([...comments.editors].filter(([, xml]) => xml.dirtyNodes.length)
+      .map(([name, xml]) => [comments.graph.getPart(name).name, xml.serialize()]));
+    candidate = { ...candidate, members: candidate.members.map(member => ({ ...member, bytes: staged.get(member.name) ?? member.bytes })) };
+  }
   const index = new LocationIndex(candidate, settings.limits, main, dialect, budget);
   const changes = updates.map(({ before, path, kind }) => {
     const kindOfResult = tableMarkup ? "table" : "paragraph";

@@ -154,9 +154,11 @@ export function inventoryCommentExtensions(graph: DocumentPackage, editors: Read
 }
 
 type State = Awaited<ReturnType<typeof openComments>>;
-/** Preflight the complete selection before staging any dependent metadata deletion. */
-export function synchronizeCommentExtensions(state: State, selected: State["records"], remove: boolean): void {
-  if (!state.extensions.length || !selected.length) return;
+/** Preflight the complete selection before staging dependent metadata changes. */
+export function synchronizeCommentExtensions(state: State, selected: State["records"], action: "set" | "remove" | "append"): ReadonlyMap<number, string> {
+  const appendedIds = new Map<number, string>();
+  if (!state.extensions.length || !selected.length) return appendedIds;
+  const remove = action === "remove";
   const refuse = (): never => { throw new UnsupportedEditError("Comment extension metadata cannot be synchronized safely."); };
   const checkShape = (node: XmlElement, names: readonly string[], children = false) => {
     state.budget.charge("work", 1 + node.attributes.length);
@@ -189,6 +191,10 @@ export function synchronizeCommentExtensions(state: State, selected: State["reco
     if (id) owners.set(id, record);
   }
   for (const record of selected) {
+    if (action === "append") {
+      if (!record.node.children.length || record.node.children.some(node => node.namespace !== state.w || node.localName !== "p")) refuse();
+      continue;
+    }
     const pending = [record.node];
     state.budget.charge("retainedBytes", 8);
     while (pending.length) {
@@ -204,6 +210,22 @@ export function synchronizeCommentExtensions(state: State, selected: State["reco
   }
   const selectedNodes = new Set(selected.map(r => r.node));
   const affected = (id: string) => selectedNodes.has(owners.get(id)!.node);
+  const rebound = new Map<string, string>();
+  if (action === "append") {
+    let next = 1;
+    for (const record of selected) {
+      let id: string;
+      do {
+        state.budget.charge("work", 1);
+        if (next >= 0x80000000) refuse();
+        id = (next++).toString(16).toUpperCase().padStart(8, "0");
+      } while (allParagraphs.has(id));
+      state.budget.charge("retainedBytes", 128);
+      allParagraphs.add(id);
+      appendedIds.set(record.id, id);
+    }
+    for (const [id, record] of owners) if (affected(id)) rebound.set(id, appendedIds.get(record.id)!);
+  }
   const groups = new Map<string, { editor: DocumentXmlEditor; nodes: readonly XmlElement[] }>();
   for (const info of state.extensions) {
     const descriptor = commentExtensionParts.find(e => e.kind === info.kind);
@@ -259,10 +281,17 @@ export function synchronizeCommentExtensions(state: State, selected: State["reco
     }
   }
   const deletions: { editor: DocumentXmlEditor; node: XmlElement }[] = [];
+  const replacements: { editor: DocumentXmlEditor; node: XmlElement; name: string; value: string }[] = [];
   for (const [kind, entries, names] of [["commentsExtended", threads, ["paraId", "paraIdParent", "done"]], ["commentsIds", ids, ["paraId", "durableId"]]] as const) {
-    for (const [id, node] of entries) if (affected(id)) {
+    for (const [id, node] of entries) {
+      const parent = kind === "commentsExtended" ? parents.get(id) : undefined;
+      const parentId = parent && rebound.get(parent);
+      if (!affected(id) && !parentId) continue;
       checkShape(node, names);
       if (remove) deletions.push({ editor: groups.get(kind)!.editor, node });
+      const paragraphId = rebound.get(id);
+      if (paragraphId) replacements.push({ editor: groups.get(kind)!.editor, node, name: "paraId", value: paragraphId });
+      if (parentId) replacements.push({ editor: groups.get(kind)!.editor, node, name: "paraIdParent", value: parentId });
     }
   }
   const seenDurable = new Set<string>();
@@ -276,9 +305,9 @@ export function synchronizeCommentExtensions(state: State, selected: State["reco
     if (placeholder !== undefined && (!["0", "false", "off"].includes(placeholder) || parents.has(durable.get(id!)!))) refuse();
     if (remove) deletions.push({ editor: groups.get("commentsExtensible")!.editor, node });
   }
-  if (!remove) {
+  if (action === "set") {
     for (const record of selected) if (record.node.children.length !== 1 || record.node.children[0]!.localName !== "p") refuse();
-  } else {
+  } else if (remove) {
     // A person can also be owned by a revision, including inactive review markup.
     const authors = new Set<string>();
     const unverifiedAuthors = new Set<string>();
@@ -315,4 +344,6 @@ export function synchronizeCommentExtensions(state: State, selected: State["reco
     }
   }
   for (const { editor, node } of deletions) editor.replaceElement(node, "");
+  for (const { editor, node, name, value } of replacements) editor.setAttribute(node, { namespace: node.namespace, localName: name }, value);
+  return appendedIds;
 }

@@ -106,11 +106,16 @@ function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "bo
     if (year <= 29) year += 2000;
     else if (year <= 99) year += 1900;
     if (year < 1582 || year > 9999 || yearText.length > 4 || dayText.length > 2) return undefined;
-    const date = new Date(Date.UTC(year!, month! - 1, day!));
-    if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month! - 1 || date.getUTCDate() !== day) return undefined;
     const use1904 = host.book.dateSystem === "1904";
-    let serial = (date.getTime() - Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31)) / 86400000;
-    if (!use1904 && serial >= 60) serial++;
+    let serial: number;
+    // Excel's 1900 calendar includes a fictitious leap day outside Gregorian dates.
+    if (!use1904 && year === 1900 && month === 2 && day === 29) serial = 60;
+    else {
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return undefined;
+      serial = (date.getTime() - Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31)) / 86400000;
+      if (!use1904 && serial >= 60) serial++;
+    }
     const rest = text.slice(position).trim();
     if (rest) {
       // A date suffix is a time, never another date or a plain number.

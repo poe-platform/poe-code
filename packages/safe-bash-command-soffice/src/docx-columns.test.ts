@@ -82,13 +82,13 @@ for (const route of routes) {
   });
   // Synthetic Pandoc paragraphs; the two-column copy was edited with `docx sections set --columns 2`.
   // BodyText inherits 12pt, 276/240 auto line spacing and 160 twips after each paragraph.
-  // Font-metric spacing: 13.8pt × 276/240 + 8pt after = 23.87pt per paragraph.
-  // The former 25-per-column expectation used the obsolete fixed-height calculation.
+  // Theme Aptos uses the reference Noto Serif fallback: 16.35pt (twip-rounded)
+  // × 276/240 + 8pt after = 26.8025pt per paragraph, or 25 per column.
   for (const variant of ["one", "two"]) it(`preserves native ${variant}-column geometry (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/columns-${variant}.docx`, import.meta.url)));
     const result = await convert(input, route);
     assert.equal(result.exitCode, 0, result.stderr);
-    const pdf = PdfDocument.load(result.output), perPage = variant === "one" ? 28 : 56;
+    const pdf = PdfDocument.load(result.output), perPage = variant === "one" ? 25 : 50;
     assert.equal(pdf.pageCount, Math.ceil(80 / perPage));
     for (let page = 0; page < pdf.pageCount; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
@@ -96,10 +96,10 @@ for (const route of routes) {
       assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.join(""));
       for (const [index, paragraph] of paragraphs.entries()) {
         const run = glyphs.slice(index * paragraph.length, (index + 1) * paragraph.length);
-        const left = variant === "one" || index < 28 ? 72 : 324;
+        const left = variant === "one" || index < 25 ? 72 : 324;
         assert.equal(run[0]!.matrix[4], left);
         assert.ok(run.every(g => g.fontSize === 12));
-        assert.ok(run.every(g => Math.abs(g.baselineY - (726 - index % 28 * 23.87)) < 0.002));
+        assert.ok(run.every(g => Math.abs(g.baselineY - (726 - index % 25 * 26.8025)) < 0.002));
         assert.ok(run.every(g => g.bbox[0] >= left && g.bbox[2] <= left + (variant === "one" ? 468 : 216)));
       }
     }

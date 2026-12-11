@@ -6,6 +6,7 @@ import { calcFontData } from "./calc-font-data.js";
 import { calcSerifFontData } from "./calc-serif-font-data.js";
 import { calcMonoFontData } from "./calc-mono-font-data.js";
 import { docxCaladeaFontData } from "./docx-caladea-font-data.js";
+import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 // Only the bundled faces enter this cache; document text cannot grow it.
@@ -15,7 +16,7 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
   const key = resolved ?? `${family}:${style}`;
   let height = heights.get(key);
   if (height === undefined) {
-    const data = family === "Times-Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "Caladea" ? docxCaladeaFontData : family === "Carlito" ? pptxCarlitoFontData : calcFontData;
+    const data = family === "NotoSerif" ? docxNotoSerifFontData : family === "Times-Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "Caladea" ? docxCaladeaFontData : family === "Carlito" ? pptxCarlitoFontData : calcFontData;
     const bytes = resolved?.bytes ?? readZipArchiveEntries(Uint8Array.from(atob(data[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
     const font = fontkit.create(bytes);
     const strikeSize = (font["OS/2"] as typeof font["OS/2"] & {yStrikeoutSize: number}).yStrikeoutSize;

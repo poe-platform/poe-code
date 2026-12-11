@@ -862,7 +862,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const doc = PdfDocument.create();
   const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
   const runFont = (family?: DocxFontFamily, bold = false, italic = false, text = "") => {
-    let embedded = family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
+    let embedded = family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
     for (const character of text) {
       if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
       const selected = docxPdfFont(character, bold, italic, family);

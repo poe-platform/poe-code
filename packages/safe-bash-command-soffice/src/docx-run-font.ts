@@ -1,6 +1,6 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
 
-export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito"] as const;
+export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito", "NotoSerif"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
 /** Portable standard faces and bundled compatible fonts need no host font access. */
@@ -14,7 +14,8 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
   ascii = themed(asciiTheme, ascii); hAnsi = themed(hAnsiTheme, hAnsi);
   const family = (name: string): DocxFontFamily => {
     switch (name.trim().toLowerCase()) {
-      case "arial": case "aptos": case "aptos display": case "helvetica": case "liberation sans": return "Helvetica";
+      case "aptos": case "aptos display": return "NotoSerif";
+      case "arial": case "helvetica": case "liberation sans": return "Helvetica";
       case "calibri": case "calibri light": case "carlito": return "Carlito";
       case "courier new": case "courier": case "liberation mono": return "Courier";
       case "cambria": case "caladea": return "Caladea";

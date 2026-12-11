@@ -138,7 +138,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     });
 }
 
-for (const family of ["Courier New", "Cambria", "Calibri"]) for (const failure of ["input limit", "output limit", "cancel"] as const)
+for (const family of ["Courier New", "Cambria", "Calibri", "Aptos"]) for (const failure of ["input limit", "output limit", "cancel"] as const)
 it(`preserves ${family} DOCX and existing PDF on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const input = document(`<w:p>${run("Target", face(family))}</w:p>`), previous = encode("existing PDF");

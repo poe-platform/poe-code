@@ -23,7 +23,8 @@
     "LICENSE.PDFium",
     "LICENSE.ICC",
     "LICENSE.Noto",
-    "LICENSE.Carlito"
+    "LICENSE.Carlito",
+    "LICENSE.NotoSerif"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
@@ -68,7 +69,8 @@
         "./LICENSE.PDFium",
         "./LICENSE.ICC",
         "./LICENSE.Noto",
-        "./LICENSE.Carlito"
+        "./LICENSE.Carlito",
+        "./LICENSE.NotoSerif"
       ]
     },
     "scriptTests": [

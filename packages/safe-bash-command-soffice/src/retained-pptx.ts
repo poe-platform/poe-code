@@ -3,7 +3,6 @@ import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
 import { pptxTableBold } from "./pptx-table-bold.js";
-import { pptxTableBold } from "./pptx-table-bold.js";
 import { pptxTextStyles } from "./pptx-text-styles.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { pdfPageIndices } from "./pdf-filter.js";
@@ -449,21 +448,6 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               break;
             }
           }
-          if(tableBold!==undefined){
-            defaultBold=tableBold;
-            let level=0;
-            for await(const properties of index.elements(paragraph.open+1,paragraph.end,['pPr'],true)){
-              level=Number(await attributeText(index,properties,'lvl')??0);break;
-            }
-            if(!Number.isInteger(level)||level<0||level>8)throw new Error('Invalid PPTX list level');
-            for await(const list of index.elements(element.open+1,element.end,['lstStyle'])){
-              for(const name of ['defPPr',`lvl${level+1}pPr`])
-                for await(const properties of index.elements(list.open+1,list.end,[name]))
-                  for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true))
-                    defaultBold=await emphasis(defaults,'b')??defaultBold;
-              break;
-            }
-          }
           if(target)for await(const properties of index.elements(paragraph.open+1,paragraph.end,['pPr']))
             for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
               defaultSize=await pointSize(defaults)??0;defaultBaseline=await baseline(defaults)??0;
@@ -776,18 +760,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       }
       let tableStyles: OfficeXml | undefined;
       let tableStylesRead=false;
-      let tableStyles: OfficeXml | undefined;
-      let tableStylesRead=false;
       for await(const frame of index.elements(0,index.count,['graphicFrame'])){
         for await(const table of index.elements(frame.open+1,frame.end,['tbl'])){
-          if(presentation&&!tableStylesRead){
-            const part=await inheritedPart('ppt/presentation.xml','tableStyles');
-            const source=part?.source??await resource('ppt/tableStyles.xml');
-            if(source){tableStyles=await open(source);styleParts.push(tableStyles);}
-            tableStylesRead=true;
-          }
-          const bold=presentation?await pptxTableBold(index,table,tableStyles):undefined;
-          let rowIndex=0;
           if(presentation&&!tableStylesRead){
             const part=await inheritedPart('ppt/presentation.xml','tableStyles');
             const source=part?.source??await resource('ppt/tableStyles.xml');
@@ -821,7 +795,6 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const height=await index.attribute(row,'h'),emu=height?await numeric(index,height):undefined;
               await presentation.rowHeights.add([emu!==undefined && Number.isFinite(emu)?emu/12700:22]);
             }
-            rowIndex++;
             rowIndex++;
             await presentation?.cells.endRow();
             if(cellCount&&cells)await paragraph(await cells.finish());

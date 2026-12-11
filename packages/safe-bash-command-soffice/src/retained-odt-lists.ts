@@ -3,8 +3,9 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import { retainXmlText } from "./retained-xml-text.js";
 import { odtLength } from "./odt-length.js";
 import type { DocxIndent } from "./docx-indent.js";
+import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent}};
+export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -38,25 +39,32 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
     for await (const element of content.elements(first, end, ["p", "h", "table", "frame", "list"], true)) {
       if (await content.name(element.name) !== "list") {
         yield item ? {...element, list: item} : element;
-        if (item) item = {label: "", indent: {left: item.indent.left, firstLine: 0}};
+        if (item) item = {label: "", indent: {left: item.indent.left, firstLine: 0}, tabStops: []};
         continue;
       }
       const name = await key(content, element, "style-name") ?? inherited;
       const span = name ? await named.get(name) : undefined;
-      let rule: {start: number; prefix: string; suffix: string; indent: DocxIndent} | undefined;
+      let rule: {start: number; prefix: string; suffix: string; bullet?: string; indent: DocxIndent; separator: string; tabStop: number} | undefined;
       if (span) {
         const owner = span.position >= offset ? content : styles!;
         const start = span.position - (owner === content ? offset : 0);
-        for await (const level of owner.elements(start, start + span.size, ["list-level-style-number"], true)) {
+        for await (const level of owner.elements(start, start + span.size, ["list-level-style-number", "list-level-style-bullet"], true)) {
           if (number(await value(owner, level, "level"), 1) !== depth + 1) continue;
-          if (await value(owner, level, "num-format") !== "1") continue;
-          rule = {start: number(await value(owner, level, "start-value"), 1), prefix: await value(owner, level, "num-prefix") ?? "", suffix: await value(owner, level, "num-suffix") ?? "", indent: {left: 18 * (depth + 1), firstLine: -18}};
+          const bullet = await owner.name(level.name) === "list-level-style-bullet";
+          if (!bullet && await value(owner, level, "num-format") !== "1") continue;
+          rule = {start: number(await value(owner, level, "start-value"), 1), prefix: await value(owner, level, "num-prefix") ?? "", suffix: await value(owner, level, "num-suffix") ?? "", indent: {left: 18 * (depth + 1), firstLine: -18}, separator: "\t", tabStop: 18 * (depth + 1)};
+          if (bullet) rule.bullet = await value(owner, level, "bullet-char") ?? "";
           for await (const properties of owner.elements(level.open + 1, level.end, ["list-level-properties"], true)) {
             const before = odtLength(await value(owner, properties, "space-before") ?? "0pt");
             const width = odtLength(await value(owner, properties, "min-label-width") ?? "0pt");
             rule.indent = {left: before + width, firstLine: -width};
+            rule.tabStop = rule.indent.left;
+            if (bullet && !width) rule.separator = " ";
             for await (const alignment of owner.elements(properties.open + 1, properties.end, ["list-level-label-alignment"], true)) {
               rule.indent = {left: odtLength(await value(owner, alignment, "margin-left") ?? "0pt"), firstLine: odtLength(await value(owner, alignment, "text-indent") ?? "0pt")};
+              rule.tabStop = odtLength(await value(owner, alignment, "list-tab-stop-position") ?? `${rule.indent.left}pt`);
+              const followed = await value(owner, alignment, "label-followed-by");
+              rule.separator = followed === "space" ? " " : followed === "nothing" ? "" : "\t";
             }
           }
         }
@@ -65,7 +73,11 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
       for await (const child of content.elements(element.open + 1, element.end, ["list-item", "list-header"], true)) {
         const header = await content.name(child.name) === "list-header";
         counter = number(await value(content, child, "start-value"), counter);
-        yield* walk(child.open + 1, child.end, depth + 1, name, rule ? {label: header ? "" : `${rule.prefix}${counter}${rule.suffix}\t`, indent: header ? {left: rule.indent.left, firstLine: 0} : rule.indent} : undefined);
+        yield* walk(child.open + 1, child.end, depth + 1, name, rule ? {
+          label: header ? "" : (rule.bullet ?? `${rule.prefix}${counter}${rule.suffix}`) + rule.separator,
+          indent: header ? {left: rule.indent.left, firstLine: 0} : rule.indent,
+          tabStops: !header && rule.separator === "\t" ? [{position: rule.tabStop, alignment: "left"}] : []
+        } : undefined);
         if (!header) counter++;
       }
     }

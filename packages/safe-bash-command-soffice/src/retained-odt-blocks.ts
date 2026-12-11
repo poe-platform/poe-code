@@ -92,7 +92,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (list?.label) {
       const bytes = new TextEncoder().encode(list.label);
       await runs.add({position: await storage.append(bytes), size: bytes.length});
-      length = last = bytes.length; trim = 0; hasTabs = true;
+      length = last = bytes.length; trim = 0; hasTabs = list.label.includes("\t");
     }
     for (let at = first; at < end; at++) {
       const token = await index.token(at);
@@ -179,9 +179,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     if (trim >= 0) {
       const joined = await runs.finish();
+      const stops = hasTabs ? await tabs(element, textFrame?.width ?? blocks.pageSize.width) : [];
+      for (const stop of list?.tabStops ?? []) {
+        const existing = stops.findIndex(value => value.position === stop.position);
+        if (existing >= 0) stops[existing] = stop;
+        else stops.push(stop);
+      }
+      stops.sort((a, b) => a.position - b.position);
       if (textFrame) await blocks.setTextFrame(textFrame);
-      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, alignment, list?.indent, [...(list?.label ? [{position: list.indent.left, alignment: "left" as const}] : []), ...(hasTabs ? await tabs(element, textFrame?.width ?? blocks.pageSize.width) : [])]);
-      if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}};
+      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, alignment, list?.indent, stops);
+      if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};
       if (textFrame) textFrame.first = false;
     }
   };

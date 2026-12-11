@@ -7,6 +7,11 @@ import {rustDocumentWriter} from "./rust-document-writer.js";
 import {headingText} from "./heading-attributes.js";
 import {mathNamespaces, readDocxMath} from "./docx-math.js";
 const attr = ["", [], []] as const;
+// Named-font glyphs verified against Pandoc 3.14, not Unicode private-use text.
+const symbols: ReadonlyMap<string, ReadonlyMap<string, string>> = new Map([
+  ["Symbol", new Map([["B1", "±"], ["61", "α"]])],
+  ["Wingdings", new Map([["FC", "✔"]])]
+]);
 async function modelContext(ctx: AdapterContext): Promise<DocumentModelContext> {
   const {DocumentBudget} = await import("safe-bash-docx-engine/pandoc-adapter");
   const l = ctx.limits;
@@ -71,6 +76,14 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       node && activeModelChildren(model.store, part)(node).find(value => value.namespace === node.namespace && value.localName === name);
     const value = (node: XmlElement | undefined, name: string) =>
       node?.attributes.find(a => a.namespace === node.namespace && a.localName === name)?.value;
+    const symbolText = (node: XmlElement): string => {
+      const font = value(node, "font"), char = value(node, "char");
+      const code = char?.length === 4 ? char.toUpperCase() : undefined;
+      const text = code !== undefined && (code.startsWith("F0") || code.startsWith("00"))
+        ? symbols.get(font ?? "")?.get(code.slice(2)) : undefined;
+      if (text === undefined) throw new PandocError("E_UNSUPPORTED_FEATURE", "read", "Unsupported DOCX symbol font or character", "docx");
+      return text;
+    };
     const section = child(child(model.store.xml(model.part.partname.toString()).root, "body"), "sectPr");
     const margins = child(section, "pgMar");
     const page = [value(child(section, "pgSz"), "w"), ...["left", "right", "gutter"].map(name => value(margins, name))];
@@ -137,7 +150,10 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         const children: XmlElement[] = [];
         for (const child of contentChildren(node, p.ref.part)) {
           ctx.charge("retainedBytes", 8);
-          children.push(child);
+          if (child.namespace === node.namespace && child.localName === "sym") {
+            ctx.charge("retainedBytes", 128);
+            children.push({...child, localName: "t", text: symbolText(child)});
+          } else children.push(child);
         }
         return children;
       })]};
@@ -259,7 +275,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
                 }
                 content.push({t: "Image", c: [["", [], dimensions], await literalInlines(attribute(properties, "descr") ?? "", ctx), [id, attribute(properties, "title") ?? ""]]});
               }
-            } else if (child.namespace === node.namespace) text += modelText(child, children);
+            } else if (child.namespace === node.namespace) text += child.localName === "sym" ? symbolText(child) : modelText(child, children);
           }
           await flush();
         }

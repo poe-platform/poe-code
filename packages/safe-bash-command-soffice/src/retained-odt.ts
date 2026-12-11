@@ -8,7 +8,6 @@ import { openRetainedXml, resolveOfficeResources, type RetainedXml, type XmlLexi
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { escapeHtmlText } from "./html.js";
 import { retainXmlText } from "./retained-xml-text.js";
-import { retainOdtDocxAlignment } from "./retained-odt-docx-alignment.js";
 import { retainOdtHeader } from "./retained-odt-header.js";
 import { retainOdtDocxRuns, type OdtDocxRuns } from "./retained-odt-docx-runs.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
@@ -56,14 +55,12 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       return {position: storage.allocate(0), size: 0};
     }
     let section = "";
-    let alignment: IntegerTable | undefined;
     let runs: OdtDocxRuns | undefined;
     if (options.docx) {
       const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories"> = {pageSize: {width: 612, height: 792}};
       try {
         if (styleXml) await retainOdtHeader(xml, styleXml, storage, signal, page);
-        alignment = await retainOdtDocxAlignment(xml, styleXml, storage, signal);
         runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
       if (page.stories?.header.length) {
@@ -75,13 +72,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       }
       if (styles) section = `<w:sectPr>${section}<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/></w:sectPr>`;
     }
-    const result = await extract(xml, storage, signal, options, resources, section, runs, alignment);
+    const result = await extract(xml, storage, signal, options, resources, section, runs);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, alignment?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   let count = 0, size = 0, blocks = 0;
@@ -163,10 +160,6 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       }
     }
   };
-  const paragraphStart = async (tag: string, token: XmlLexicalToken) => {
-    const value = await alignment?.get(BigInt(token.range.start));
-    return `<w:p><w:pPr>${tag === "text:h" ? '<w:pStyle w:val="Heading1"/>' : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/></w:pPr>`;
-  };
   const table = async () => {
     let rows = 0;
     for (;;) {
@@ -210,7 +203,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (!["text:h", "text:p", "table:table"].includes(tag) || !await opening()) continue;
       if (tag === "table:table") { await table(); continue; }
       if (hasRuns) {
-        await markup(await paragraphStart(tag, next.value));
+        await markup(tag === "text:h" ? '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : "<w:p>");
         await docxRuns(tag); await markup("</w:p>"); blocks++; continue;
       }
       const block = await retainXmlText(storage, textUntil(tag), signal);
@@ -219,7 +212,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           const element = tag === "text:h" ? "h1" : "p";
           await markup(`<${element}>`); await add(await escaped(block)); await markup(`</${element}>\n`);
         } else if (docx) {
-          await markup(await paragraphStart(tag, next.value) + "<w:r><w:t>");
+          await markup(tag === "text:h" ? '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>' : "<w:p><w:r><w:t>");
           await add(await escaped(block)); await markup("</w:t></w:r></w:p>");
         } else { if (blocks) await add(separator); await add(block); }
         blocks++;

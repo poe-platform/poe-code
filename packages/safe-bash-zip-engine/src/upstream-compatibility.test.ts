@@ -83,3 +83,20 @@ test("Android DEFLATE members with a 1.0 version label retain integrity checks",
   const corrupt = await readZipArchive(bytes, limits, signal);
   await assert.rejects(collectBytes(decodeZipEntry(corrupt.entries[0]!, limits, signal), { signal }), /CRC32/);
 });
+
+// zip-rs tests/data/lzma.zip uses SDK 25.0 with the same LZMA1 framing.
+// Reduce that producer-header difference without retaining its 2.6 MB media file.
+test("LZMA SDK version identifies the producer, not the decoding properties", async () => {
+  const payload = new TextEncoder().encode("LZMA interoperability ".repeat(30));
+  const entry = await makeZipEntry("content", payload, { modified: new Date(2026, 0, 1), mode: 0o100644, directory: false, symlink: false }, limits, signal, 6, true, "lzma");
+  entry.data[0] = 25;
+  entry.data[1] = 0;
+  const bytes = await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal);
+  const archive = await readZipArchive(bytes, limits, signal);
+  assert.deepEqual(await collectBytes(decodeZipEntry(archive.entries[0]!, limits, signal), { signal }), payload);
+  entry.data[2] = 4;
+  await assert.rejects(collectBytes(decodeZipEntry(entry, limits, signal), { signal }), /property length/);
+  entry.data[2] = 5;
+  entry.data[4] = 255;
+  await assert.rejects(collectBytes(decodeZipEntry(entry, limits, signal), { signal }), /LZMA/);
+});

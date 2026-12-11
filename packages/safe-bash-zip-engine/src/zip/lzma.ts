@@ -23,8 +23,7 @@ export async function* zipLzma(input: CodecInput, signal: AbortSignal, options: 
       if (count < chunk.length) input.restore(chunk.subarray(count));
     }
     // SDK LZMA1 version bytes describe the encoder, not a required decoder.
-    // Qualify the published 9.4 framing only; other versions remain open.
-    if (header[0] !== 9 || header[1] !== 4 || header[2] !== 5 || header[3] !== 0) fail("ZIP unsupported LZMA version or property length");
+    if (header[2] !== 5 || header[3] !== 0) fail("ZIP unsupported LZMA property length");
     properties = header[4]!;
     dictionary = new DataView(header.buffer).getUint32(5, true);
   } else {

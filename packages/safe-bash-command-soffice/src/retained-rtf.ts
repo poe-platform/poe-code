@@ -49,12 +49,14 @@ export class RetainedRtfText {
       await storage.write(at, buffer.subarray(0, used));
       await pages.set(BigInt(this.page++), BigInt(at)); used = 0;
     };
-    const paragraph = async () => {
+    const paragraph = async (pageBreak = false) => {
+      if (pageBreak) start = end = length;
       if (start === undefined) return;
       await finishRun();
-      const row = BigInt(this.count++ * 4);
+      const row = BigInt(this.count++ * 5);
       await blocks.set(row, BigInt(start)); await blocks.set(row + 1n, BigInt(end));
       await blocks.set(row + 2n, BigInt(firstRun)); await blocks.set(row + 3n, BigInt(this.runCount));
+      await blocks.set(row + 4n, pageBreak ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
     const steps = rtfTextSteps(size);
@@ -80,6 +82,7 @@ export class RetainedRtfText {
       }
       else if (step.kind === "color-write") { await colors.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "font-write") { await fonts.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
+      else if (step.kind === "page-break") { await paragraph(); await paragraph(true); next = steps.next(); }
       else {
         if (step.value === "\n") await paragraph();
         else {
@@ -110,9 +113,12 @@ export class RetainedRtfText {
       header: 0, footer: 0
     }};
   }
+  async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | undefined> {
+    return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 5 + 4)) === 1n ? "always" : undefined;
+  }
   async isHeading(): Promise<boolean> { return false; }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {
-    const row = BigInt((snapshot.firstBlock + index) * 4);
+    const row = BigInt((snapshot.firstBlock + index) * 5);
     const start = Number(await this.blocks.get(row)), end = Number(await this.blocks.get(row + 1n));
     const first = Number(await this.blocks.get(row + 2n)), last = Number(await this.blocks.get(row + 3n));
     for (let run = first; run < last; run++) {
@@ -135,8 +141,8 @@ export class RetainedRtfText {
   }
   async *streamBlock(snapshot: RetainedTextSnapshot, index: number, range?: { readonly start: number; readonly length: number }): AsyncGenerator<Uint8Array> {
     const { storage, signal, pages, blocks } = this, block = snapshot.firstBlock + index;
-    const first = Number(await blocks.get(BigInt(block * 4))) + (range?.start ?? 0);
-    const end = Math.min(Number(await blocks.get(BigInt(block * 4 + 1))), first + (range?.length ?? Infinity));
+    const first = Number(await blocks.get(BigInt(block * 5))) + (range?.start ?? 0);
+    const end = Math.min(Number(await blocks.get(BigInt(block * 5 + 1))), first + (range?.length ?? Infinity));
     for (let offset = first; offset < end;) {
       signal.throwIfAborted();
       const at = Number(await pages.get(BigInt(snapshot.firstPage + Math.floor(offset / 4096))));

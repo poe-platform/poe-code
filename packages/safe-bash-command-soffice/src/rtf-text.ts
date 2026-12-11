@@ -5,6 +5,7 @@ export type RtfTextStep =
   | { readonly kind: "read"; readonly position: number }
   | { readonly kind: "group-read"; readonly index: number }
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
+  | { readonly kind: "page-break" }
   | { readonly kind: "margin"; readonly side: "left" | "right" | "top" | "bottom"; readonly value: number }
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
@@ -137,6 +138,10 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
           else if (word === "sub") subscript = true;
           else if (word === "nosupersub") subscript = false;
           else if (word === "plain") { subscript = false; bold = false; italic = false; strike = false; underline = false; fontSize = 24; font = defaultFont; color = 0; }
+          else if (word === "page") {
+            if (pending) { yield pending; pending = undefined; }
+            yield { kind: "page-break" };
+          }
           else if (word === "par" || word === "line") yield* text("\n");
           else if (word === "tab") yield* text("\t");
         }

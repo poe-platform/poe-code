@@ -1752,6 +1752,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.kind === "font-write") fonts.set(step.index, step.value);
       else if (step.kind === "color-write") colors.set(step.index, step.value);
+      else if (step.kind === "page-break") { paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
       else if (step.value === "\n") paragraph();
       else if (text.length || step.value.trim()) {
         const start = text.length;

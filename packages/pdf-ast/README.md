@@ -722,7 +722,10 @@ entry in a Map. `chunkBytes` (a multiple of 32), `cacheBytes`, `maxEntries`,
 `maxStagingBytes`, and `signal` control I/O and admission. The staging budget
 includes merge inputs and output simultaneously. Lookups reuse checked, privately
 staged index blocks, keeping at most `cacheBytes` of search windows in addition to
-the source cache instead of requesting metadata for each lookup. Choose external injected storage
+the source cache instead of requesting metadata for each lookup. Both this index
+and `PdfFileSource` inherit `defaultStorageCacheBytes` from `safe-fs/storage`
+(currently 4 MiB) when `cacheBytes` is omitted. Each resident map gets that budget;
+it is not an aggregate process memory cap. Choose external injected storage
 for large indexes; a memory filesystem still stores those files in RAM.
 
 `openPdfCrossReference(source, storage, options)` discovers the header and last

@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { listenForAbort } from "@poe-code/safe-fs/contracts";
 import type { PdfXRefEntry } from "../ast.js";
@@ -15,6 +16,7 @@ export interface PdfObjectIndexOptions {
   readonly duplicate?: "first" | "last";
   readonly runEntries?: number;
   readonly chunkBytes?: number;
+  /** Per-map budget for source and search ranges; inherits defaultStorageCacheBytes. */
   readonly cacheBytes?: number;
   readonly maxEntries?: number;
   /** Aggregate live staged bytes, including both inputs and output during merges. */
@@ -112,7 +114,7 @@ export class PdfObjectIndex {
     // Small index pages keep binary-search branches resident within the cache
     // budget and avoid reading a stream-sized block for scattered references.
     const chunkBytes = integer(options.chunkBytes ?? 4 * 1024, "chunkBytes");
-    const cacheBytes = integer(options.cacheBytes ?? 256 * 1024, "cacheBytes");
+    const cacheBytes = integer(options.cacheBytes ?? defaultStorageCacheBytes, "cacheBytes");
     if (!runEntries || chunkBytes < recordBytes || chunkBytes % recordBytes !== 0 || cacheBytes < chunkBytes) throw new RangeError("Invalid PDF index batch/cache sizes");
     const maxEntries = budget(options.maxEntries, "maxEntries");
     const maxStagingBytes = budget(options.maxStagingBytes, "maxStagingBytes");

@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { FsError, readBytes, type FuseFileSystem, type FuseStat, type FuseInode, type FuseFileHandle } from "@poe-code/safe-fs/contracts";
 import { openFuseFile, scopeFuseFileSystem, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PdfError } from "./errors.js";
@@ -5,7 +6,7 @@ import { PdfError } from "./errors.js";
 export interface PdfFileSourceOptions {
   /** Maximum individual request and cache page size; defaults to 64 KiB. */
   readonly chunkBytes?: number;
-  /** Resident range cache budget; defaults to 256 KiB. Must hold one page. */
+  /** Resident range cache budget; inherits safe-fs/storage defaultStorageCacheBytes. Must hold one page. */
   readonly cacheBytes?: number;
   /** Input admission limit, checked against the retained handle before reading. */
   readonly maxInputBytes?: number;
@@ -22,7 +23,7 @@ function nonnegativeInteger(value: number, name: string): void {
 
 function sourceLimits(options: PdfFileSourceOptions) {
   const chunkBytes = options.chunkBytes ?? 64 * 1024;
-  const cacheBytes = options.cacheBytes ?? 256 * 1024;
+  const cacheBytes = options.cacheBytes ?? defaultStorageCacheBytes;
   nonnegativeInteger(chunkBytes, "chunkBytes");
   nonnegativeInteger(cacheBytes, "cacheBytes");
   if (chunkBytes === 0 || cacheBytes < chunkBytes) {

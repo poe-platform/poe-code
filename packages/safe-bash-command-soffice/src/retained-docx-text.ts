@@ -22,7 +22,7 @@ import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxShading } from "./docx-shading.js";
-import { retainedDocxMath } from "./docx-math.js";
+import { docxMathSize, retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
@@ -371,7 +371,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (inherited & 16n || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || pageField) {
           const equation = math ? await literal(JSON.stringify(math)) : undefined;
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
-          for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
+          for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, (math ? docxMathSize : size) ?? 0].entries()) view.setFloat64(index * 8, value);
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;

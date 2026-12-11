@@ -1,6 +1,10 @@
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
 
+// LibreOffice SmFormat defaults: 12pt, Times-compatible serif for equation text.
+export const docxMathSize = 12;
+export const docxMathFont = "Times-Roman";
+
 interface MathElement {
   localName: string;
   text: string;
@@ -8,7 +12,7 @@ interface MathElement {
   attributes: readonly { localName: string; value: string }[];
 }
 
-/** Coordinates are in ems, relative to the surrounding text's baseline. */
+/** Coordinates are in ems, relative to the equation baseline and its independent base size. */
 export interface DocxMathBox {
   width: number;
   ascent: number;
@@ -44,7 +48,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     };
     if (node.localName === "t") {
       if (node.children.length || node.text.includes("\n") || node.text.includes("\t")) unsupported("non-text math run");
-      box.width = measureStandard14TextWidth(node.text, "Helvetica", size);
+      box.width = measureStandard14TextWidth(node.text, docxMathFont, size);
       box.ascent = size; box.descent = size * 0.25;
       box.runs.push({text: node.text, x: 0, y: 0, size});
     } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den"].includes(node.localName)) {

@@ -28,7 +28,7 @@ import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
 import { docxSmallCaps } from "./docx-small-caps.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
-import { docxMathBox } from "./docx-math.js";
+import { docxMathBox, docxMathFont, docxMathSize } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike, docxStrikeOffsets } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
@@ -499,7 +499,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (pdf && (run.localName === "oMath" || run.localName === "oMathPara")) {
           const math = docxMathBox(run);
           if (math.display) flush();
-          styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, math});
+          styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, size: docxMathSize, math});
           text += "\ufffc";
           if (math.display) flush();
         }
@@ -1181,7 +1181,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (active?.math) {
                 for (const run of active.math.runs) {
-                  page.drawText(run.text, {x: x + run.x * runSize, y: y + run.y * runSize, size: run.size * runSize, font: "Helvetica", color});
+                  page.drawText(run.text, {x: x + run.x * runSize, y: y + run.y * runSize, size: run.size * runSize, font: docxMathFont, color});
                   if (run.actualText) {
                     const content = page.getContentAst(), drawing = content.pop()!;
                     content.push({kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(run.actualText)}), children: [drawing]});

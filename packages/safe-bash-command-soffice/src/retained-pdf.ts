@@ -1,3 +1,4 @@
+import { docxMathFont } from "./docx-math.js";
 import { cosString, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { docxFontHeight, docxFontAscent } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
@@ -627,7 +628,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.append(" >> BDC\n");
                 }
                 await pdf.append(`BT\n1 0 0 1 ${x + run.x * runSize} ${y + run.y * runSize} Tm\n`);
-                await pdf.text(run.text, false, run.size * runSize);
+                await pdf.text(run.text, false, run.size * runSize, false, docxMathFont);
                 await pdf.append("ET\n");
                 if (run.actualText) await pdf.append("EMC\n");
               }

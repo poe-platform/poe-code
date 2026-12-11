@@ -12,6 +12,9 @@ widths and retain column default fonts for new cells. ODS exports retain the
 effective default font and physical column widths alongside explicit cell formatting.
 Workbooks with embedded Power Pivot data models are rejected on import to prevent
 conversions from silently deleting model tables that are absent from worksheet cells.
+Embedded VBA projects are classified as dropped on import. Ordinary XLSX exports
+warn that the VBA project is not exported; macros are never executed or preserved.
+Macro-enabled filenames or content types alone do not trigger a VBA warning.
 Ordinary saves retain complete cached array results, including FILTER payment lists,
 and preserve Excel FILTER/SORT formula names for recalculation in Excel or Calc.
 Explicit recalculation still requires locally supported functions.

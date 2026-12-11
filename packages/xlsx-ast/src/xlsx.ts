@@ -502,6 +502,12 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     workbook = await recognize(workbook, "xlsx_workbook_dtd", context);
     const date1904 = boolean(attr(child(workbook, "workbookPr"), "date1904")) || attr(child(workbook, "workbookPr"), "date1904") === "on";
     const workbookRecords: UnsupportedRecord[] = children(workbook, "workbookProtection").map(node => record(node, workbookPath));
+    for (const relation of workbookRelations) {
+      if (relation.type === "http://schemas.microsoft.com/office/2006/relationships/vbaProject"
+        && !relation.external && await opc.entries.get(relation.target)) {
+        workbookRecords.push({ source: relation.target, kind: "VBA project", disposition: "dropped" });
+      }
+    }
     const cellMetadata = await related("sheetMetadata");
     if (cellMetadata) {
       rootIs(cellMetadata, "metadata");

@@ -175,10 +175,15 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
           const run = p.store.run(p.store.ref(p.ref.part, runNode));
           const children = activeModelChildren(run.store, run.ref.part);
           const node = run.store.node(run.ref);
+          const style = run.style;
+          const properties = children(node).find(n => n.namespace === node.namespace && n.localName === "rPr");
+          const styleId = value(properties && children(properties).find(n => n.namespace === node.namespace && n.localName === "rStyle"), "val");
+          // Unknown or absent references may resolve to the model's default style.
+          const styleFont = styleId && style?.style_id === styleId ? style.font : undefined;
           let text = "";
           const flush = async () => {
             if (!text) return;
-            let inlines: Inline[] = run.style?.style_id === "VerbatimChar"
+            let inlines: Inline[] = style?.style_id === "VerbatimChar"
               ? [{t: "Code", c: [attr, text]}]
               : await literalInlines(text, ctx);
             const font = run.font;
@@ -186,8 +191,8 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
             if (font.superscript) inlines = [{t: "Superscript", c: inlines}];
             else if (font.subscript) inlines = [{t: "Subscript", c: inlines}];
             if (font.strike) inlines = [{t: "Strikeout", c: inlines}];
-            if (run.bold) inlines = [{t: "Strong", c: inlines}];
-            if (run.italic) inlines = [{t: "Emph", c: inlines}];
+            if (font.bold ?? styleFont?.bold) inlines = [{t: "Strong", c: inlines}];
+            if (font.italic ?? styleFont?.italic) inlines = [{t: "Emph", c: inlines}];
             content.push(...inlines);
             text = "";
           };

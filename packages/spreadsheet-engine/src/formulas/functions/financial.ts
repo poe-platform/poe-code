@@ -103,6 +103,13 @@ function dateRatio(from: Date, to: Date, anchor: Date, frequency: number, basis:
     result++; previous = next;
   }
 }
+/** Odd-last coupon lengths adjust both US 30/360 endpoints, including February. */
+function oddLastCouponDays(from: Date, to: Date, basis: number): number {
+  if (basis !== 0) return dayCount(from, to, basis);
+  const first = from.getUTCMonth() === 1 && from.getUTCDate() === gregorian(from.getUTCFullYear(), 3, 0).getUTCDate() ? 30 : Math.min(30, from.getUTCDate());
+  const last = to.getUTCMonth() === 1 && to.getUTCDate() === gregorian(to.getUTCFullYear(), 3, 0).getUTCDate() ? 30 : Math.min(30, to.getUTCDate());
+  return (to.getUTCFullYear() - from.getUTCFullYear()) * 360 + (to.getUTCMonth() - from.getUTCMonth()) * 30 + last - first;
+}
 function oddFirstPrice(settle: Date, mature: Date, issue: Date, first: Date, rate: number, yieldRate: number, redemption: number, frequency: number, basis: number, host: FunctionHost): number {
   let a = dayCount(issue, settle, basis), ds = dayCount(settle, first, basis), df = dayCount(issue, first, basis);
   const c = coupon(settle, mature, frequency, basis, true, host), e = c.days; let n = c.count;
@@ -386,9 +393,23 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
       const price = (r: number) => oddFirstPrice(settle, mature, anchor, first!, rate, r, redemption, freq, basis, h);
       return numericResult(name === "ODDFPRICE" ? price(value) : financialRoot(r => price(r) - value, .1, h));
     }
-    let d = anchor; do { h.tick(); d = shiftMonths(d, 12 / freq); } while (d < mature);
-    const x1 = dateRatio(anchor, settle, d, freq, basis, h), x2 = dateRatio(anchor, mature, d, freq, basis, h), x3 = dateRatio(settle, mature, d, freq, basis, h);
-    return numericResult(name === "ODDLPRICE" ? (redemption * freq + 100 * rate * (x2 - x1 * (1 + value * x3 / freq))) / (value * x3 + freq) : (freq * (redemption - value) + 100 * rate * (x2 - x1)) / (x3 * value + 100 * rate * x1 * x3 / freq));
+    // Count backwards from maturity, then measure each quasi-coupon forwards
+    // from last interest. Its actual basis length is not necessarily COUPDAYS.
+    const count = coupon(anchor, mature, freq, basis, true, h).count;
+    let previous = anchor, accrued = 0, total = 0, remaining = 0;
+    for (let period = 1; period <= count; period++) {
+      h.tick(); const next = shiftMonths(previous, 12 / freq);
+      const days = oddLastCouponDays(previous, next, basis);
+      const interestDays = period < count ? days : oddLastCouponDays(previous, mature, basis);
+      accrued += (next < settle ? interestDays : previous < settle ? dayCount(previous, settle, basis) : 0) / days;
+      total += interestDays / days;
+      const from = settle > previous ? settle : previous, to = mature < next ? mature : next;
+      remaining += Math.max(0, dayCount(from, to, basis)) / days;
+      previous = next;
+    }
+    const payment = 100 * rate / freq, proceeds = redemption + payment * total, accruedInterest = payment * accrued;
+    return numericResult(name === "ODDLPRICE" ? proceeds / (1 + value * remaining / freq) - accruedInterest
+      : (proceeds - (value + accruedInterest)) / (value + accruedInterest) * freq / remaining);
   }) satisfies FunctionImplementation])),
   SLN: (a, h) => { const life = numberArg(a, 2, h); return life === 0 ? error("#DIV/0!") : life < 0 ? error("#NUM!") : numericResult((numberArg(a, 0, h) - numberArg(a, 1, h)) / life); },
   SYD: (a, h) => { const life = numberArg(a, 2, h), period = numberArg(a, 3, h); return life <= 0 || period <= 0 || period > life ? error("#NUM!") : numericResult((numberArg(a, 0, h) - numberArg(a, 1, h)) * (life - period + 1) * 2 / (life * (life + 1))); },

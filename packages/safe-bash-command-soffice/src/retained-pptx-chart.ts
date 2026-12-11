@@ -195,10 +195,46 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   if (!Number.isFinite(fontSize) || fontSize <= 0 || fontSize > 4000) throw new Error("Invalid PPTX chart font size");
   // LibreOffice allocates pies with a fixed 3.5mm inset, without axis-label margins.
   const padding = pie ? 350 * 72 / 2540 : fontSize * 0.6;
-  const legend = await child(chart, "legend"), legendHeight = legend ? (pie ? points.count : series.count) * fontSize * 1.4 : 0;
+  const legend = await child(chart, "legend"), legendPosition = legend && await child(legend, "legendPos");
+  // DrawingML defaults an empty legendPos element to right.
+  const legendValue = legendPosition && (await scalar(await index.attribute(legendPosition, "val"), true) ?? "r");
+  const legendRight = legendValue === "r", legendBottom = legendValue === "b";
+  const legendCount = legend ? (pie ? points.count : series.count) : 0;
+  const legendEntries = new SlideRecords(storage, 2);
+  const availableWidth = frame.width - padding * 2, rowHeight = fontSize * 1.4;
+  let legendWidth = 0, legendHeight = legendCount * rowHeight, legendX = 0, legendRow = 0;
+  if (legendRight || legendBottom) {
+    for (let entry = 0; entry < legendCount; entry++) {
+      const [, , position, size] = await (pie ? points : series).get(entry);
+      const decoder = new TextDecoder();
+      let textWidth = 0;
+      for (let offset = 0; offset < size!; offset += 4096) {
+        const text = decoder.decode(await storage.read(position! + offset, Math.min(4096, size! - offset)), { stream: true });
+        for (const character of text) textWidth += docxRunWidth(character, fontSize, !!boldText, italic, family);
+        await yieldTurn(signal);
+      }
+      for (const character of decoder.decode()) textWidth += docxRunWidth(character, fontSize, !!boldText, italic, family);
+      const entryWidth = textWidth + fontSize * 2;
+      if (legendBottom && legendX > 0 && legendX + entryWidth > availableWidth) { legendX = 0; legendRow++; }
+      await legendEntries.add([legendBottom ? legendX : 0, legendBottom ? legendRow : entry]);
+      if (legendBottom) legendX += entryWidth;
+      legendWidth = Math.max(legendWidth, legendBottom ? legendX : entryWidth);
+      await yieldTurn(signal);
+    }
+    legendHeight = legendRight ? 0 : (legendRow + 1) * rowHeight;
+  }
   const left = frame.x + (pie ? padding : fontSize * 2), bottom = frame.y + (pie ? padding : fontSize * 1.8) + legendHeight;
-  const width = frame.width - (pie ? padding : fontSize * 2) - padding,
+  const width = frame.width - (pie ? padding : fontSize * 2) - padding - (legendRight ? legendWidth + padding : 0),
     height = frame.height - (pie ? padding : fontSize * 1.8) - legendHeight - (title || automaticTitle ? fontSize * 2.6 : padding);
+  const legendPoint = async (entry: number) => {
+    if (legendRight || legendBottom) {
+      const [x, row] = await legendEntries.get(entry);
+      return legendRight
+        ? { x: left + width + padding, y: bottom + (height + legendCount * rowHeight) / 2 - (row! + 1) * rowHeight }
+        : { x: frame.x + (frame.width - legendWidth) / 2 + x!, y: frame.y + padding + (legendRow - row!) * rowHeight };
+    }
+    return { x: left, y: frame.y + padding + (legendCount - entry - 1) * rowHeight };
+  };
   if (width <= 0 || height <= 0) throw new Error("Invalid PPTX chart layout");
   const n = formatPdfNumber;
   const label = async (span: SofficeSnapshot | string, x: number, y: number, size = fontSize, center = false, bold = false) => {
@@ -271,9 +307,9 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       }
       angle -= sweep;
       if (legend) {
-        const y = frame.y + padding + (points.count - point - 1) * fontSize * 1.4;
-        await pdf.append(`${color} rg\n${n(left)} ${n(y)} ${n(fontSize)} ${n(fontSize)} re f\n`);
-        await label({ position: position!, size: size! }, left + fontSize * 1.5, y);
+        const { x, y } = await legendPoint(point);
+        await pdf.append(`${color} rg\n${n(x)} ${n(y)} ${n(fontSize)} ${n(fontSize)} re f\n`);
+        await label({ position: position!, size: size! }, x + fontSize * 1.5, y);
       }
       await yieldTurn(signal);
     }
@@ -405,10 +441,10 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       await pdf.append(`${n(categoryX(categories - 1))} ${n(base)} l h f\nQ\n`);
     }
     if (legend) {
-      const y = frame.y + padding + (series.count - row - 1) * fontSize * 1.4;
-      if (line) await pdf.append(`${seriesColor} RG\n1.5 w\n${n(left)} ${n(y + fontSize / 2)} m ${n(left + fontSize)} ${n(y + fontSize / 2)} l S\n`);
-      else await pdf.append(`${seriesColor} rg\n${n(left)} ${n(y)} ${n(fontSize)} ${n(fontSize)} re f\n`);
-      await label({ position: position!, size: size! }, left + fontSize * 1.5, y);
+      const { x, y } = await legendPoint(row);
+      if (line) await pdf.append(`${seriesColor} RG\n1.5 w\n${n(x)} ${n(y + fontSize / 2)} m ${n(x + fontSize)} ${n(y + fontSize / 2)} l S\n`);
+      else await pdf.append(`${seriesColor} rg\n${n(x)} ${n(y)} ${n(fontSize)} ${n(fontSize)} re f\n`);
+      await label({ position: position!, size: size! }, x + fontSize * 1.5, y);
     }
   }
   await pdf.append("Q\n");

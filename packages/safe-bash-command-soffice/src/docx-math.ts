@@ -96,6 +96,17 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       place(bracket("("), 0, y);
       place(operand, box.width + size * 0.1, 0);
       place(bracket(")"), box.width + size * 0.1, y);
+    } else if (node.localName === "bar") {
+      const [properties, operand] = node.children;
+      const position = properties?.children[0];
+      if (node.children.length !== 2 || properties?.localName !== "barPr" || properties.children.length !== 1 ||
+          position?.localName !== "pos" || position.children.length ||
+          position.attributes.find(attr => attr.localName === "val")?.value !== "top" ||
+          operand?.localName !== "e") unsupported("bar properties or operand");
+      place(visit(operand, size), 0, 0);
+      const top = box.ascent + size * 0.025;
+      box.bars.push({x: 0, y: top, width: box.width});
+      box.ascent = top + size * 0.025;
     } else if (node.localName === "rad") {
       const [properties, degree, operand] = node.children;
       const hidden = properties?.children[0];

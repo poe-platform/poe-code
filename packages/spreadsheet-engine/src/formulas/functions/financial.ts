@@ -239,6 +239,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
   FVSCHEDULE: (a, h) => { let value = numberArg(a, 0, h); for (const cell of collect(a[1]!, h)) { if (cell.kind === "error") return cell; if (cell.kind === "blank") continue; if (cell.kind === "string" || cell.kind === "boolean") return error("#VALUE!"); value *= 1 + numeric(cell)!; } return numericResult(value); },
   RRI: (a, h) => { const n = numberArg(a, 0, h), pv = numberArg(a, 1, h), fv = numberArg(a, 2, h); return n <= 0 || pv === 0 ? error("#NUM!") : numericResult(Math.pow(fv / pv, 1 / n) - 1); },
   "ODF.PDURATION": (a, h) => { const r = numberArg(a, 0, h), pv = numberArg(a, 1, h), fv = numberArg(a, 2, h); return r <= 0 || pv <= 0 || fv <= 0 ? error("Err:502") : numericResult(Math.log(fv / pv) / Math.log1p(r)); },
+  "EXCEL.PDURATION": (a, h) => { const r = numberArg(a, 0, h), pv = numberArg(a, 1, h), fv = numberArg(a, 2, h); return r <= 0 || pv <= 0 || fv <= 0 ? error("#NUM!") : numericResult(Math.log(fv / pv) / Math.log1p(r)); },
   G_DURATION: (a, h) => { const r = numberArg(a, 0, h), pv = numberArg(a, 1, h), fv = numberArg(a, 2, h); return r <= 0 || fv === 0 || pv === 0 ? error("#DIV/0!") : fv / pv < 0 ? error("#VALUE!") : numericResult(Math.log(fv / pv) / Math.log1p(r)); },
   ...Object.fromEntries(["EFFECT", "NOMINAL"].map(name => [name, ((a, h) => {
     if (a.some(value => value !== undefined && h.scalar(value).kind === "boolean")) return error("#VALUE!");

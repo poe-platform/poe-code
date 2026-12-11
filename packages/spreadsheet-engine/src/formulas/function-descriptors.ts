@@ -43,6 +43,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "group": "fn-math"
   },
   "ODF.PDURATION": dateFinanceFunctionDescriptors.G_DURATION,
+  "EXCEL.PDURATION": dateFinanceFunctionDescriptors.G_DURATION,
   "ODF.QUOTIENT": numericFunctionDescriptors.QUOTIENT,
   ...Object.fromEntries(["BITAND", "BITOR", "BITXOR", "BITLSHIFT", "BITRSHIFT"].map(name => [
     "EXCEL." + name, { signature: "ff", flags: "GNM_FUNC_SIMPLE", group: "fn-numtheory" }

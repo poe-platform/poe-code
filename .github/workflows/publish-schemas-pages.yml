@@ -478,7 +478,7 @@ jobs:
           npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
 
           npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
-      - run: npm clean-install
+      - run: npm clean-install --ignore-scripts
       - name: Restore Pages build cache
         uses: actions/cache@v6.1.0
         with:

@@ -303,9 +303,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   if (text.stories) await pdf.decoratePages(async (page, total) => {
     const finalLayout = docxStoryLayout(width, height, text.stories, page, total);
     for (const kind of ["header", "footer"] as const) {
-      for (const [index, line] of finalLayout[kind].entries()) {
-        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left} ${(kind === "header" ? finalLayout.headerY : finalLayout.footerY) - index * 15} Tm\n`);
-        await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
+      for (const [index, fragments] of finalLayout[kind].entries()) for (const fragment of fragments) {
+        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left + fragment.x} ${(kind === "header" ? finalLayout.headerY : finalLayout.footerY) - index * 15} Tm\n`);
+        await pdf.text(fragment.text, false, 11); await pdf.append("ET\nQ\n");
       }
     }
     await yieldTurn(signal);

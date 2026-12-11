@@ -901,8 +901,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     yield;
     const finalLayout = docxStoryLayout(width, height, stories, index + 1, doc.pageCount);
     for (const kind of ["header", "footer"] as const) {
-      for (const [line, value] of finalLayout[kind].entries())
-        doc.getPage(index).drawText(value, {x: finalLayout.left, y: (kind === "header" ? finalLayout.headerY : finalLayout.footerY) - line * 15, size: 11, font: "Helvetica"});
+      for (const [line, fragments] of finalLayout[kind].entries()) for (const fragment of fragments)
+        doc.getPage(index).drawText(fragment.text, {x: finalLayout.left + fragment.x, y: (kind === "header" ? finalLayout.headerY : finalLayout.footerY) - line * 15, size: 11, font: "Helvetica"});
     }
   }
   return doc.save();

@@ -2,6 +2,7 @@ import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { resolvePath } from "@poe-code/safe-fs/core";
+import { DocxStoryTable } from "./docx-story-table.js";
 
 export interface DocxStories {
   columnGap?: number;
@@ -12,14 +13,22 @@ export interface DocxStories {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-type DocxStoryPart = string | { field: "PAGE" | "NUMPAGES" };
+type DocxStoryPart = string | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell[] };
+export interface DocxStoryCell { width: number; parts: DocxStoryPart[] }
+type DocxStoryLine = {text: string; x: number}[];
 
 /** Only pagination fields are interpreted; cached results never enter the story. */
 export class DocxStoryContent {
   readonly parts: DocxStoryPart[] = [];
   private field: { instruction: string; result: boolean } | undefined;
   private readonly bounds: DocxStoryLines;
-  constructor(width: number, height: number) { this.bounds = new DocxStoryLines(width, height); }
+  constructor(width: number, private readonly height: number) { this.bounds = new DocxStoryLines(width, height); }
+  addRow(cells: DocxStoryCell[]): void {
+    this.finish();
+    const count = Math.max(1, ...cells.map(cell => renderDocxStory(cell.parts, cell.width, this.height, 1, 1).length));
+    for (let index = 0; index < count; index++) this.bounds.endLine();
+    this.parts.push({row: cells});
+  }
   add(text: string): void {
     if (this.field) {
       if (!this.field.result && text.trim()) throw new Error("Invalid DOCX header/footer field instruction content");
@@ -72,10 +81,28 @@ export class DocxStoryContent {
   }
 }
 
-export function renderDocxStory(parts: readonly DocxStoryPart[], width: number, height: number, page: number, total: number): string[] {
-  const lines = new DocxStoryLines(width, height);
-  for (const part of parts) lines.add(typeof part === "string" ? part : String(part.field === "PAGE" ? page : total));
-  return lines.lines;
+export function renderDocxStory(parts: readonly DocxStoryPart[], width: number, height: number, page: number, total: number): DocxStoryLine[] {
+  const result: DocxStoryLine[] = [];
+  let lines = new DocxStoryLines(width, height);
+  for (const part of parts) {
+    if (typeof part === "string") lines.add(part);
+    else if ("field" in part) lines.add(String(part.field === "PAGE" ? page : total));
+    else {
+      result.push(...lines.lines.map(text => [{text, x: 0}]));
+      const row: DocxStoryLine[] = [[]];
+      let x = 0;
+      for (const cell of part.row) {
+        for (const [index, fragments] of renderDocxStory(cell.parts, cell.width, height - result.length * 15, page, total).entries())
+          (row[index] ??= []).push(...fragments.map(fragment => ({text: fragment.text, x: x + fragment.x})));
+        x += cell.width;
+      }
+      result.push(...row);
+      if (result.length * 15 > height) throw new Error("DOCX header/footer does not fit on the page");
+      lines = new DocxStoryLines(width, height - result.length * 15);
+    }
+  }
+  result.push(...lines.lines.map(text => [{text, x: 0}]));
+  return result;
 }
 
 export function docxStoryMargin(value: string | undefined, fallback: number): number {
@@ -135,7 +162,7 @@ export function docxStoryLayout(width: number, height: number, stories?: DocxSto
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
   const header = renderDocxStory(selected.header, storyWidth, height, page, total);
   const footer = renderDocxStory(selected.footer, storyWidth, height, page, total);
-  // Reserve the widest page number before placing body lines.
+  // Reserve the widest page number before placing body content.
   const headerLines = renderDocxStory(selected.header, storyWidth, height, Math.max(page, total), total).length;
   const footerLines = renderDocxStory(selected.footer, storyWidth, height, Math.max(page, total), total).length;
   const headerY = height - margins.header - 11;
@@ -202,21 +229,24 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     const story = parseXml(new TextDecoder().decode(bytes));
     if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
     const lines = new DocxStoryContent(width - stories.margins.left - stories.margins.right, height);
+    const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
     const visit = (element: XmlElement) => {
+      const content = table.cell ?? lines;
       if (element.localName === "pPr" || element.localName === "rPr") return;
-      if (element.localName === "t") { lines.add(element.text); return; }
-      if (element.localName === "fldSimple") { lines.simple(attribute(element, "instr") ?? ""); return; }
-      if (element.localName === "fldChar") { lines.marker(attribute(element, "fldCharType")); return; }
-      if (element.localName === "instrText") { lines.instruction(element.text); return; }
+      if (element.localName === "t") { content.add(element.text); return; }
+      if (element.localName === "fldSimple") { content.simple(attribute(element, "instr") ?? ""); return; }
+      if (element.localName === "fldChar") { content.marker(attribute(element, "fldCharType")); return; }
+      if (element.localName === "instrText") { content.instruction(element.text); return; }
       if (element.localName === "br" || element.localName === "cr") {
         if (attribute(element, "type") && attribute(element, "type") !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
-        lines.add("\n"); return;
+        content.add("\n"); return;
       }
-      if (element.localName === "tab") { lines.add("\t"); return; }
-      if (!["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(element.localName))
+      if (element.localName === "tab") { content.add("\t"); return; }
+      if (!table.open(element.localName, attribute(element, "w"), attribute(element, "type")) && !["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(element.localName))
         throw new Error(`Unsupported DOCX ${kind} content: ${element.localName}`);
       for (const child of element.children) visit(child);
-      if (element.localName === "p") lines.endLine();
+      if (element.localName === "p") content.endLine();
+      table.close(element.localName);
     };
     visit(story); lines.finish(); selected[kind] = lines.parts;
   }

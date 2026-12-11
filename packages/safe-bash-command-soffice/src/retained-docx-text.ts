@@ -12,6 +12,7 @@ import { retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
+import { DocxStoryTable } from "./docx-story-table.js";
 import { validateFootnoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxImageFlip } from "./docx-image-flip.js";
@@ -397,12 +398,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const part = path ? await names.get(await literal(path)) : undefined;
             if (!part) throw new Error(`Missing referenced DOCX ${kind}`);
             const story = await open(part, true), lines = new DocxStoryContent(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
+            const table = new DocxStoryTable(lines, documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
               let root = false;
               for (let index = 0; index < story.count; index++) {
+                signal.throwIfAborted();
+                const content = table.cell ?? lines;
                 const token = await story.token(index);
                 if (token.kind === "end-name") {
-                  if (await story.name(token.range) === "p") lines.endLine();
+                  const name = await story.name(token.range);
+                  if (name === "p") content.endLine();
+                  table.close(name);
                   continue;
                 }
                 if (token.kind !== "start-name") continue;
@@ -413,10 +419,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
                   for await (const element of story.elements(index, story.count, [name], true)) {
-                    if (name === "fldSimple") lines.simple(await value(story, element, "instr") ?? "");
-                    if (name === "fldChar") lines.marker(await value(story, element, "fldCharType"));
+                    if (name === "fldSimple") content.simple(await value(story, element, "instr") ?? "");
+                    if (name === "fldChar") content.marker(await value(story, element, "fldCharType"));
                     if (name === "t" || name === "instrText") {
-                      const add = (text: string) => name === "t" ? lines.add(text) : lines.instruction(text);
+                      const add = (text: string) => name === "t" ? content.add(text) : content.instruction(text);
                       const span = await retainXmlText(storage, story.xml.read(element.body), signal, false);
                       const decoder = new TextDecoder();
                       for await (const bytes of read(span)) add(decoder.decode(bytes, {stream: true}));
@@ -428,14 +434,20 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   for await (const element of story.elements(index, story.count, [name], true)) {
                     const type = await value(story, element, "type");
                     if (type && type !== "textWrapping") throw new Error(`Unsupported DOCX ${kind} break`);
-                    lines.add(name === "tab" ? "\t" : "\n"); index = element.end; break;
+                    content.add(name === "tab" ? "\t" : "\n"); index = element.end; break;
                   }
-                } else if (!["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(name)) {
-                  throw new Error(`Unsupported DOCX ${kind} content: ${name}`);
-                } else if (name === "p") {
+                } else {
+                  for await (const element of story.elements(index, story.count, [name], true)) {
+                    if (!table.open(name, await value(story, element, "w"), await value(story, element, "type")) && !["hdr", "ftr", "p", "r", "bookmarkStart", "bookmarkEnd", "proofErr"].includes(name))
+                      throw new Error(`Unsupported DOCX ${kind} content: ${name}`);
+                    break;
+                  }
                   let opening = index;
                   while (++opening < story.count && (await story.token(opening)).kind !== "start-end") { /* Paragraph attributes. */ }
-                  if ((await story.token(opening)).empty) lines.endLine();
+                  if ((await story.token(opening)).empty) {
+                    if (name === "p") content.endLine();
+                    table.close(name);
+                  }
                 }
               }
               if (!root) throw new Error(`Invalid DOCX ${kind} part`);

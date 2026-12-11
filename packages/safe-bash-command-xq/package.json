@@ -38,6 +38,6 @@
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.2",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
     "safe-bash-command-jq": "npm:@poe-platform/safe-bash-command-jq@0.0.2",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.3"
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.5"
   }
 }

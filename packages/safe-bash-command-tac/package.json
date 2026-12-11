@@ -45,6 +45,6 @@
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
     "safe-bash-command-expr": "npm:@poe-platform/safe-bash-command-expr@0.0.2",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.3",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.3"
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.5"
   }
 }

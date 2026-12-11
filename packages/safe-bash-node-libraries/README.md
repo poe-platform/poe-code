@@ -69,3 +69,8 @@ React selections also include `react/jsx-runtime` and `react/jsx-dev-runtime`,
 so compiled JSX can use ordinary imports and share the same React instance.
 These are production React builds; `jsxDEV` is undefined, matching React's
 production package. Use production JSX compilation.
+
+Ruby, Python and Node companion bundles all use `libraries: [selection, ...]`
+and export `baseline`; each carries the artifacts its own interpreter needs.
+The corresponding packages are `@poe-platform/safe-bash-ruby-libraries` and
+`@poe-platform/safe-bash-python-libraries`.

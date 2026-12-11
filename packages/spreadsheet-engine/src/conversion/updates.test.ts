@@ -5,6 +5,8 @@ import { defaultSsconvertLimits } from "../engine.js";
 import { applyConversionUpdates } from "./updates.js";
 import type { CapabilityContext } from "../contracts.js";
 
+vi.mock("@poe-code/spreadsheet-ast", { spy: true });
+
 const context = (): CapabilityContext => ({ signal: new AbortController().signal, limits: defaultSsconvertLimits,
   environment: { env: {}, locale: "C", timezone: "UTC" }, own() {} });
 const book = (rows: number): ast.Workbook => ({ sheets: [{ id: "s", name: "Sheet1", cells: Array.from({ length: rows * 16 }, (_, index) => ({

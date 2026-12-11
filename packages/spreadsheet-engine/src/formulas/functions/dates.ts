@@ -169,7 +169,12 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return numericResult(Math.max(-2147483648, Math.min(2147483647, Math.trunc(unix))));
   },
   ...Object.fromEntries(["YEAR", "MONTH", "DAY"].map(name => [name, ((a, h) => {
-    const date = serialDate(numberArg(a, 0, h), h); return date ? numericResult(name === "YEAR" ? date.getUTCFullYear() : name === "MONTH" ? date.getUTCMonth() + 1 : date.getUTCDate()) : error("#NUM!");
+    const serial = Math.floor(numberArg(a, 0, h));
+    // Excel's January 0 and fictitious leap day have no Gregorian Date.
+    if (h.book.dateSystem !== "1904" && (serial === 0 || serial === 60))
+      return numericResult(name === "YEAR" ? 1900 : name === "MONTH" ? (serial === 0 ? 1 : 2) : (serial === 0 ? 0 : 29));
+    const date = serialDate(serial, h);
+    return date ? numericResult(name === "YEAR" ? date.getUTCFullYear() : name === "MONTH" ? date.getUTCMonth() + 1 : date.getUTCDate()) : error("#NUM!");
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["HOUR", "MINUTE", "SECOND"].map(name => [name, ((a, h) => {
     const n = numberArg(a, 0, h);

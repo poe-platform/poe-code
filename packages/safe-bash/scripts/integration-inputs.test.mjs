@@ -33,6 +33,7 @@ test("published command integration stays in the owning test runners", () => {
   assert.ok(!readRegularInput(root, "vitest.commands.config.ts", 4096).includes("packages/safe-bash/tests/docx/src/**/*.spec.ts"));
   assert.ok(!manifest.scripts["test:unit"].includes("test:filesystem"));
   assert.ok(!files.some(file => file.startsWith("tests/fs/")));
+  assert.ok(!files.includes("tests/commands/structured-stress/jq-42-independent-review/evidence.test.ts"));
 });
 
 test("CSVkit Shell query integration remains in active discovery", () => {

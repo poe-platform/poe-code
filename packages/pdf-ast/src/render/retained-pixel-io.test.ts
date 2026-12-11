@@ -6,6 +6,7 @@ import { cosNumber, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import type { PdfRetainedPage } from "../retained-document.js";
 import { renderDisplayListToBitmap } from "./raster.js";
+import * as raster from "./raster.js";
 import { renderRetainedPagePixels, type PdfRetainedPixelOptions } from "./retained-page-pixels.js";
 
 function pagePixels(width: number, height: number, rotation: number) {
@@ -21,15 +22,16 @@ function pagePixels(width: number, height: number, rotation: number) {
 }
 
 it.each([
-  [1024, 128, 128, 0], [1025, 128, 128, 0],
-  [2048, 256, 256, 0], [2049, 256, 256, 0],
-  [129, 513, 16, 90], [129, 1025, 16, 90], [129, 2049, 16, 270]
-])("reads pixel backing once at %ix%i with tile size %i and rotation %i", async (width, height, tileSize, rotation) => {
+  [1024, 128, 128, 0, 65536], [1025, 128, 128, 0, 65536],
+  [2048, 256, 256, 0, 65536], [2049, 256, 256, 0, 65536],
+  [129, 513, 16, 90, 65536], [129, 1025, 16, 90, 65536], [129, 2049, 16, 270, 65536],
+  [1025, 9, 16, 180, 1024], [9, 1025, 16, 270, 1024]
+])("coalesces pixel writes and reads backing once at %ix%i with tile size %i, rotation %i and chunks %i", async (width, height, tileSize, rotation, chunkBytes) => {
   const { display, retained } = pagePixels(width, height, rotation);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   const live = trackAnonymousFiles(fs), read = vi.spyOn(fs, "read"), write = vi.spyOn(fs, "write");
-  const chunkBytes = 65536;
-  const options = { scale: 1, tileSize, chunkBytes, maxPixelWorkingBytes: tileSize * tileSize * 4 + chunkBytes * 13 };
+  const window = vi.spyOn(raster, "renderOperationStreamWindow");
+  const options = { scale: 1, tileSize, chunkBytes, maxPixelWorkingBytes: tileSize * tileSize * 4 + chunkBytes * 6 };
   const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, options);
   const chunks: Uint8Array[] = [];
   for await (const chunk of image.pixels) chunks.push(chunk);
@@ -41,7 +43,12 @@ it.each([
   expect(read.mock.calls.reduce((sum, call) => sum + call[3], 0)).toBe(expected.data.length);
   expect((await Promise.all(read.mock.results.map(result => result.value))).reduce((sum, bytes) => sum + bytes.length, 0)).toBe(expected.data.length);
   expect(write.mock.calls.reduce((sum, call) => sum + call[3].length, 0)).toBe(expected.data.length);
+  expect(write.mock.calls.length).toBeLessThanOrEqual(2 * Math.ceil(expected.data.length / chunkBytes));
   expect(write.mock.calls.every(call => call[3].buffer.byteLength <= chunkBytes)).toBe(true);
+  expect(window.mock.calls.every(([, , window]) => window.width * window.height <= tileSize * tileSize)).toBe(true);
+  // Unscaled output renders each source pixel once, even for very thin bands.
+  expect(window.mock.calls.reduce((sum, [, , window]) => sum + window.width * window.height, 0)).toBe(width * height);
+  window.mockRestore();
 });
 
 it.each([0, 90, 180, 270])("preserves cropped/resampled pixels with short borrowed reads and short writes at rotation %i", async rotation => {
@@ -102,5 +109,25 @@ it.each(["read", "write"] as const)("preserves cancellation during pixel %s and 
   const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, { scale: 1, tileSize: 8, chunkBytes: 31, signal: controller.signal });
   expect(live.size).toBe(0);
   await expect(image.pixels[Symbol.asyncIterator]().next()).rejects.toBe(reason);
+  expect(live.size).toBe(0);
+});
+
+it("awaits each bulk write and stops before replaying more paints after cancellation", async () => {
+  const { retained } = pagePixels(1025, 128, 0);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const live = trackAnonymousFiles(fs), controller = new AbortController(), reason = { reason: "bulk write" };
+  const evaluate = vi.spyOn(retained, "evaluateSteps"), write = fs.write!.bind(fs);
+  const writes = vi.spyOn(fs, "write").mockImplementation(async (...args) => {
+    const replays = evaluate.mock.calls.length;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(evaluate).toHaveBeenCalledTimes(replays);
+    const count = await write(...args);
+    controller.abort(reason);
+    return count;
+  });
+  const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, { scale: 1, signal: controller.signal });
+  await expect(image.pixels[Symbol.asyncIterator]().next()).rejects.toBe(reason);
+  expect(writes).toHaveBeenCalledTimes(1);
+  expect(writes.mock.calls[0]![3].length).toBeGreaterThan(32768);
   expect(live.size).toBe(0);
 });

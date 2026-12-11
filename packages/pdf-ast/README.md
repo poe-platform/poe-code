@@ -100,8 +100,10 @@ existing synchronous representation.
 
 `await renderRetainedPagePixels(page, storage, options)` returns
 `{ width, height, pixels }` with row-major RGBA chunks. It replays retained page
-operations into fixed-size windows and writes their transformed pixels directly
-to row-major caller storage. Crop boxes, quarter-turn rotation, output cropping
+operations into bounded windows and coalesces their transformed pixels in a
+`chunkBytes`-sized band before writing row-major caller storage. Windows reshape
+to fit the band while retaining the `tileSize * tileSize` pixel-area limit.
+Crop boxes, quarter-turn rotation, output cropping
 and asymmetric DPI require no full-page pixel allocation. Consume `pixels`
 directly or pass it to `encodeRetainedPng`; stopping consumption cleans the temporary pixels. Use an
 external backend for large pages. `tileSize` defaults to 128 and `chunkBytes` to

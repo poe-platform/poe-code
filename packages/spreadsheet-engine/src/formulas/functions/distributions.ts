@@ -40,6 +40,7 @@ export const distributionFunctions: Readonly<Record<string, FunctionImplementati
   LANDAU:(a,h) => numericResult(landauDensity(numberArg(a,0,h))),
   OWENT:(a,h) => numericResult(owensT(numberArg(a,0,h),numberArg(a,1,h),h)),
   NORMSDIST:(a,h) => numericResult(normalProbability(numberArg(a,0,h))),
+  GAUSS:(a,h) => numericResult(normalInterval(0,numberArg(a,0,h),h)),
   'NORM.S.DIST':(a,h) => numericResult(distributionValue('norm',numberArg(a,1,h) ? 'p' : 'd',numberArg(a,0,h),[0,1],true,false,h)),
   NORMSINV:(a,h) => numericResult(normalQuantile(numberArg(a,0,h))),
   NORMDIST:(a,h) => { const sd = numberArg(a,2,h); return sd <= 0 ? error('#NUM!') : numericResult(distributionValue('norm',numberArg(a,3,h) ? 'p' : 'd',numberArg(a,0,h),[numberArg(a,1,h),sd],true,false,h)); },

@@ -18,6 +18,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-stat"
   },
+  "GAUSS": statisticsFunctionDescriptors.NORMSDIST!,
   "CHISQ.DIST": {
     "signature": "ffb",
     "flags": "GNM_FUNC_SIMPLE",

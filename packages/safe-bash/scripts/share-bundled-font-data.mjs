@@ -59,8 +59,14 @@ export function shareBundledFontData(packageDir) {
     }
     if (!edits.length) continue;
     assert.ok(!aliasUsed, "CJK font import alias is already in use: " + owner);
-    let output = text;
-    for (const edit of edits.sort((a, b) => b.start - a.start)) output = output.slice(0, edit.start) + edit.replacement + output.slice(edit.end);
+    const chunks = [];
+    let previous = 0;
+    for (const edit of edits.sort((a, b) => a.start - b.start)) {
+      chunks.push(text.slice(previous, edit.start), edit.replacement);
+      previous = edit.end;
+    }
+    chunks.push(text.slice(previous));
+    const output = chunks.join("");
     let relative = path.relative(path.dirname(filename), canonical).split(path.sep).join("/");
     if (!relative.startsWith(".")) relative = "./" + relative;
     fs.writeFileSync(filename, `import { CJK_FONT_BLOCKS as __sharedCjkFontBlocks } from ${JSON.stringify(relative)};\n` + output);

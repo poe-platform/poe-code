@@ -1,6 +1,6 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import type { RetainedXml, XmlRange } from "@poe-code/office-xml";
+import type { RetainedXml, XmlRange, XmlLexicalToken } from "@poe-code/office-xml";
 import type { SofficeSnapshot } from "./retained-input.js";
 
 export type OfficeElement = { name: XmlRange; first: number; open: number; end: number; body: XmlRange };
@@ -12,8 +12,8 @@ export class OfficeXml {
   count = 0;
   private work = 0;
   constructor(readonly xml: RetainedXml, storage: PagedStorage, private readonly signal: AbortSignal) { this.index = new IntegerTable(storage); }
-  async retain(): Promise<void> {
-    for await (const token of this.xml.tokens()) {
+  async retain(tokens: AsyncIterable<XmlLexicalToken> = this.xml.tokens()): Promise<void> {
+    for await (const token of tokens) {
       for (const [field, value] of [kinds.indexOf(token.kind), token.range.start, token.range.length, token.empty ? 1 : 0].entries())
         await this.index.set(BigInt(this.count * 4 + field), BigInt(value));
       this.count++; if (this.count % 256 === 0) await yieldTurn(this.signal);

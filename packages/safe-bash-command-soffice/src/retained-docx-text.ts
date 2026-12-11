@@ -1,3 +1,4 @@
+import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { validateFootnoteElement } from "./docx-footnotes.js";
 import { DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
@@ -37,10 +38,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   async function* read(span: SofficeSnapshot) {
     for (let offset = 0; offset < span.size; offset += 16384) { signal.throwIfAborted(); if (offset % (64 * 16384) === 0) await yieldTurn(signal); yield new Uint8Array(await storage.read(span.position + offset, Math.min(16384, span.size - offset))); }
   }
-  const open = async (span: SofficeSnapshot) => {
+  const open = async (span: SofficeSnapshot, visible = span === document) => {
     const xml = await openRetainedXml(read(span), { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
     const indexed = new OfficeXml(xml, storage, signal);
-    try { await indexed.retain(); return indexed; } catch (error) { await xml.close().catch(() => {}); throw error; }
+    try {
+      await indexed.retain(documentBlocks && visible ? docxVisibleTokens(xml, xml.tokens(), styles, await names.get(await literal("word/settings.xml")), storage, context) : undefined);
+      return indexed;
+    } catch (error) { await xml.close().catch(() => {}); throw error; }
   };
   let numbering: SofficeSnapshot | undefined;
   let document: SofficeSnapshot | undefined, rels: SofficeSnapshot | undefined, styles: SofficeSnapshot | undefined;
@@ -291,7 +295,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             } finally { await relationships.xml.close(); }
             const part = path ? await names.get(await literal(path)) : undefined;
             if (!part) throw new Error(`Missing referenced DOCX ${kind}`);
-            const story = await open(part), lines = new DocxStoryLines(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
+            const story = await open(part, true), lines = new DocxStoryLines(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
               let root = false;
               for (let index = 0; index < story.count; index++) {
@@ -361,7 +365,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         } finally { await owner.xml.close(); }
         const part = path ? await names.get(await literal(path)) : undefined;
         if (!part) throw new Error("Missing referenced DOCX footnotes part");
-        const notes = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part);
+        const notes = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, true);
         try {
           let root = false;
           for await (const ignored of noteXml.elements(0, noteXml.count, ["footnotes"], true)) { root = true; break; }

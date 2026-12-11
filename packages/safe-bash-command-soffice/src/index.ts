@@ -208,6 +208,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
       const kind = styleName.startsWith("heading") || headingStyleIds.has(styleName) ? "heading" : "paragraph";
+      const justification = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "jc");
+      const value = justification && attribute(justification, "val");
+      const alignment = value === "center" || value === "right" ? value : undefined;
       const before = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "pageBreakBefore");
       if (before && [undefined, "1", "true", "on"].includes(attribute(before, "val"))) blocks.push({kind: "pageBreakBefore"});
       const firstBlock = blocks.length;
@@ -215,7 +218,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       let styles: NonNullable<DocBlock["styles"]> = [];
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
-        if (value) blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), ...(footnotes.length ? {footnotes} : {})});
+        if (value) blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), alignment, ...(footnotes.length ? {footnotes} : {})});
         text = ""; styles = []; footnotes = [];
       };
       const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, strike: false, underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
@@ -602,8 +605,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     } else if (block.kind === "heading" || block.kind === "paragraph") {
       const heading = block.kind === "heading", size = heading ? 18 : 11;
       const text = block.text ?? "", styles = block.styles ?? [];
-      const columns = stories?.columnGap !== undefined, sized = styles.some(style => style.size !== undefined);
-      const maximum = columns || sized ? Math.floor(layout.contentWidth * 1000) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
+      const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
+      const columns = stories?.columnGap !== undefined, sized = alignment !== undefined || styles.some(style => style.size !== undefined);
+      const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
+      const lineWidths: number[] = [];
       let lines: string[];
       if (sized || styles.some(style => style.math)) {
         lines = [];
@@ -611,7 +616,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false;
         const finishWord = () => {
           if (!word) return;
-          if (line && units + space + wordUnits > maximum) { lines.push(line); line = ""; units = 0; }
+          if (line && units + space + wordUnits > maximum) { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           units += (line ? space : 0) + wordUnits;
           line += (line ? " " : "") + word; word = ""; wordUnits = 0;
         };
@@ -622,21 +627,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
           if (!char.trim()) {
             finishWord();
-            if (sized && !whitespace) space = Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic) * 1000);
+            if (sized && !whitespace) space = Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic) * unitScale);
             whitespace = true;
-            if (char === "\n") { lines.push(line); line = ""; units = 0; }
+            if (char === "\n") { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           } else {
             whitespace = false;
-            const next = math ? Math.ceil(math.width * runSize * (columns || sized ? 1000 : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(char, paintSize, heading || !!active?.bold, !!active?.italic) * 1000) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            const next = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(char, paintSize, heading || !!active?.bold, !!active?.italic) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             if ((columns || sized) && word && wordUnits + next > maximum) {
-              finishWord(); lines.push(line); line = ""; units = 0;
+              finishWord(); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0;
             }
             word += char; wordUnits += next;
           }
           offset += char.length;
         }
-        finishWord(); lines.push(line);
+        finishWord(); lines.push(line); lineWidths.push(units / unitScale);
       } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, layout.contentWidth, heading) : wrapTextLines(line, maximum));
       if (block.footnotes?.length) {
         const mathHeight = styles.reduce((height, style) => height + Math.max(0, (style.math?.ascent ?? 1) * (style.size ?? size) - size) + Math.max(0, (style.math?.descent ?? 0.25) * (style.size ?? size) - size * 0.25), 0);
@@ -647,7 +652,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0.15, 0.15, 0.15);
       let offset = 0, styleIndex = 0;
-      for (const line of lines) {
+      for (const [lineIndex, line] of lines.entries()) {
         const start = text.indexOf(line.split(" ")[0] ?? "", offset);
         // Whitespace normalization does not change the ordering of equation placeholders.
         let end = start;
@@ -667,10 +672,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         ensureSpace((heading ? 26 : 16) + extraAbove + extraBelow);
         y -= extraAbove;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
-        if (!styles.length) page.drawText(line, {x: left(), y, size, font, color});
+        const lineLeft = left() + (alignment ? (layout.contentWidth - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
+        if (!styles.length) page.drawText(line, {x: lineLeft, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
-          let x = left() + (display ? (layout.contentWidth - display.width * size) / 2 : 0), link: {uri: string; left: number; right: number} | undefined;
+          let x = display ? left() + (layout.contentWidth - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
           const finishLink = () => {
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
             link = undefined;

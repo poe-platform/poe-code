@@ -7,6 +7,7 @@ export interface DocBlock {
   footnotes?: string[];
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore";
   text?: string;
+  alignment?: "center" | "right" | undefined;
   preformatted?: boolean;
   styles?: { start: number; end: number; bold: boolean; italic: boolean; strike?: boolean; underline?: boolean | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];

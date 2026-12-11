@@ -589,14 +589,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       } else {
         const paragraphHeading = await heading(block);
         const paragraphList = await lists?.next(xml, block);
+        let alignment: "center" | "right" | undefined;
         if (documentBlocks) {
-          for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"]))
+          for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
+            for await (const justification of xml.elements(properties.open + 1, properties.end, ["jc"], true)) {
+              const range = await xml.attribute(justification, "val");
+              let value = "";
+              if (range && range.length <= 6) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+              alignment = value === "center" || value === "right" ? value : undefined;
+            }
             for await (const before of xml.elements(properties.open + 1, properties.end, ["pageBreakBefore"], true)) {
               const value = await xml.attribute(before, "val");
               let setting = "";
               if (value && value.length <= 5) for await (const bytes of xml.xml.read(value)) setting += new TextDecoder().decode(bytes);
               if (!value || ["1", "true", "on"].includes(setting)) await documentBlocks.addPageBreak(true);
             }
+          }
         }
         const firstBlock = documentBlocks?.snapshot().count;
         async function* segments() {
@@ -640,7 +648,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const marked = list?.marker ? await retain((async function* () { yield encoder.encode(list.marker + " "); yield* read(value); })()) : value;
               if (documentBlocks) {
                 await documentBlocks.addFootnotes(segmentNotes);
-                await documentBlocks.paragraph(marked, paragraphHeading, value.styles, (list?.marker ? encoder.encode(list.marker + " ").length : 0) - (value.trim ?? 0));
+                await documentBlocks.paragraph(marked, paragraphHeading, value.styles, (list?.marker ? encoder.encode(list.marker + " ").length : 0) - (value.trim ?? 0), alignment);
               }
               else await addBlock(marked, await heading(block), false, block);
             }

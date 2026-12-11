@@ -90,9 +90,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       y -= 14; continue;
     }
     const heading = await text.isHeading(snapshot, block), columns = text.stories?.columnGap !== undefined;
-    let sized = false;
+    const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
+    let sized = alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.size !== undefined) { sized = true; break; }
-    const maximum = columns || sized ? Math.floor(contentWidth * 1000) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
+    const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const size = heading ? 18 : 11;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
@@ -120,7 +121,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await finishWord();
           if (!whitespace) {
             gapPosition = position;
-            gapUnits = sized ? Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic) * 1000) : space;
+            gapUnits = sized ? Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic) * unitScale) : space;
           }
           whitespace = true;
           if (character === "\n") {
@@ -133,7 +134,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else {
           whitespace = false;
           const math = active?.start === position ? active.math : undefined;
-          const units = math ? Math.ceil(math.width * runSize * (columns || sized ? 1000 : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(character, paintSize, heading || !!active?.bold, !!active?.italic) * 1000) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          const units = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(character, paintSize, heading || !!active?.bold, !!active?.italic) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
             await finishWord(); gapUnits = 0; gapPosition = position;
@@ -184,8 +185,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       y -= extraAbove;
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15";
       let paint = defaultPaint;
-      await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${columnLeft()} ${y} Tm\n`);
-      let x = columnLeft(), link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
+      const lineLeft = columnLeft() + (alignment ? (contentWidth - units / unitScale) / (alignment === "center" ? 2 : 1) : 0);
+      await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
+      let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const finishLink = async () => {
         if (link) await pdf.link(link.uri, [link.left, y - descent, link.right, y + ascent]);
         link = undefined;

@@ -106,8 +106,7 @@ const unary: Readonly<Record<string, (x: number) => number>> = {
   ASIN: Math.asin, ATAN: Math.atan, ACOT: x => Math.atan2(1, x),
   SINH: Math.sinh, COSH: Math.cosh, TANH: Math.tanh, ASINH: Math.asinh, ACOSH: Math.acosh,
   ATANH: x => Math.abs(x) >= 1 ? NaN : Math.atanh(x), ACOTH: x => Math.abs(x) <= 1 ? NaN : Math.abs(x) > 2 ? Math.log1p(2 / (x - 1)) / 2 : Math.sign(x) * Math.log((Math.abs(x) - 1) / (Math.abs(x) + 1)) / -2,
-  SEC: x => 1 / Math.cos(x), CSC: x => 1 / Math.sin(x), COT: x => 1 / Math.tan(x),
-  SECH: x => 1 / Math.cosh(x), CSCH: x => 1 / Math.sinh(x), COTH: x => 1 / Math.tanh(x),
+  SEC: x => 1 / Math.cos(x), SECH: x => 1 / Math.cosh(x),
   EXP: capturedExp, EXPM1: Math.expm1, LN: x => x > 0 ? Math.log(x) : NaN,
   LOG10: x => x > 0 ? Math.log10(x) : NaN,
   LOG2: x => x > 0 ? Math.log2(x) : NaN,
@@ -139,6 +138,10 @@ function binomial(n: number, k: number, host: FunctionHost): number {
 }
 export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ...Object.fromEntries(Object.entries(unary).map(([name, fn]) => [name, ((args, host) => numericResult(fn(numberArg(args, 0, host)))) satisfies FunctionImplementation])),
+  ...Object.fromEntries(Object.entries({ COT: Math.tan, CSC: Math.sin, COTH: Math.tanh, CSCH: Math.sinh }).map(([name, fn]) => [name, ((args, host) => {
+    const x = numberArg(args, 0, host);
+    return x === 0 ? error("#DIV/0!") : numericResult(1 / fn(x));
+  }) satisfies FunctionImplementation])),
   ACOS: (args, host) => numericResult(capturedAcos(numberArg(args, 0, host), host)),
   LN1P: (args, host) => numericResult(preciseLog1p(numberArg(args, 0, host), host)),
   PI: () => numericResult(Math.PI),

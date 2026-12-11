@@ -1,3 +1,4 @@
+import { retainDocxRtf } from "./retained-docx-rtf.js";
 import { retainOdtRtf } from "./retained-odt-rtf.js";
 import { OdtDocxParts } from "./retained-odt-docx-parts.js";
 import { isWordPackage } from "./docx-parts.js";
@@ -131,20 +132,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
       } else if (format === "rtf") {
         try {
-          const { convert } = await import("safe-bash-command-pandoc");
-          const chunks = (async function* () {
-            for (let offset = 0; offset < source.size; offset += 16384) {
-              signal.throwIfAborted();
-              yield new Uint8Array(await storage.read(source.position + offset, Math.min(16384, source.size - offset)));
-            }
-          })();
-          const result = await convert([{ source: input, chunks }], { from: "docx", to: "rtf", failIfWarnings: true }, {
-            signal, limits: { inputBytes: limits.maxInputBytes, outputBytes: limits.maxOutputBytes }
-          });
-          const bytes = result.kind === "text" ? encoder.encode(result.text) : result.bytes;
-          const position = storage.allocate(bytes.length);
-          await storage.write(position, bytes);
-          output = { position, size: bytes.length };
+          output = await retainDocxRtf(storage, source, context, limits.maxOutputBytes);
         } catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;

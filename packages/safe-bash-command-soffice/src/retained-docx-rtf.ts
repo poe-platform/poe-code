@@ -1,0 +1,107 @@
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import { yieldTurn } from "safe-bash-contracts/yield";
+import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
+import { retainDocxText } from "./retained-docx-text.js";
+import { RetainedSpans } from "./retained-spans.js";
+import { SpanMap } from "./retained-office-xml.js";
+import type { RetainedTextBlocks } from "./retained-blocks.js";
+import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
+
+/** Write source font names and scoped run selections using caller-owned storage. */
+export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, maxOutputBytes: number): Promise<SofficeSnapshot> {
+  const { signal } = context, document = new RetainedOfficeBlocks(storage, signal);
+  await retainDocxText(storage, source, context, "\n", undefined, document);
+  const snapshot = document.snapshot(), output = new RetainedSpans(storage, signal), encoder = new TextEncoder();
+  const fonts = new SpanMap(storage, signal), names = new IntegerTable(storage);
+  let fontCount = 0, outputBytes = 0;
+  const append = async (value: string) => {
+    const bytes = encoder.encode(value);
+    outputBytes += bytes.length;
+    if (outputBytes > maxOutputBytes) throw new Error("outputBytes limit exceeded");
+    for (let offset = 0; offset < bytes.length; offset += 16384) {
+      signal.throwIfAborted();
+      const part = bytes.subarray(offset, offset + 16384);
+      await output.add({position: await storage.append(part), size: part.length});
+    }
+  };
+  const fontId = async (name: string) => {
+    const bytes = encoder.encode(name), key = {position: await storage.append(bytes), size: bytes.length};
+    const previous = await fonts.get(key);
+    if (previous) return previous.position;
+    const id = ++fontCount;
+    await fonts.set(key, {position: id, size: 0});
+    await names.set(BigInt(id * 2), BigInt(key.position));
+    await names.set(BigInt(id * 2 + 1), BigInt(key.size));
+    return id;
+  };
+  for (let block = 0; block < snapshot.count; block++) {
+    if (await document.table(snapshot, block) || await document.image(snapshot, block) || await document.pageBreak(snapshot, block)) continue;
+    for await (const run of document.styles(snapshot, block)) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
+  }
+  const escape = (value: string) => {
+    let text = "";
+    for (let at = 0; at < value.length; at++) {
+      const code = value.charCodeAt(at), char = value[at]!;
+      text += "\\{}".includes(char) ? "\\" + char : char === "\n" ? "\\line " : char === "\t" ? "\\tab " : code >= 32 && code < 127 ? char : `\\u${code > 32767 ? code - 65536 : code}?`;
+    }
+    return text;
+  };
+  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1{\\fonttbl{\\f0\\fnil ;}");
+  for (let id = 1; id <= fontCount; id++) {
+    const name = new TextDecoder().decode(await storage.read(Number(await names.get(BigInt(id * 2))), Number(await names.get(BigInt(id * 2 + 1)))));
+    await append(`{\\f${id}\\fnil ${escape(name)};}`);
+  }
+  await append("}\n");
+  const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+    const iterator = styles[Symbol.asyncIterator]();
+    let next = await iterator.next(), position = 0, opened = false;
+    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    for await (const chunk of bytes) {
+      await yieldTurn(signal);
+      let offset = 0;
+      while (offset < chunk.length) {
+        while (!next.done && position >= next.value.start + next.value.length) {
+          if (opened) { await append(escape(decoder.decode()) + "}"); opened = false; }
+          next = await iterator.next();
+        }
+        const run = next.done ? undefined : next.value;
+        if (run && position >= run.start && !opened) {
+          await append(escape(decoder.decode()));
+          await append(`{${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""} `);
+          opened = true;
+        }
+        const end = Math.min(chunk.length, offset + (run ? (opened ? run.start + run.length : run.start) - position : chunk.length));
+        await append(escape(decoder.decode(chunk.subarray(offset, end), {stream: true})));
+        position += end - offset; offset = end;
+      }
+    }
+    await append(escape(decoder.decode()) + (opened ? "}" : ""));
+  };
+  for (let block = 0; block < snapshot.count; block++) {
+    signal.throwIfAborted();
+    if (await document.image(snapshot, block)) throw new Error("Unsupported DOCX-to-RTF image");
+    if (await document.pageBreak(snapshot, block)) { await append("\\page\n"); continue; }
+    const table = await document.table(snapshot, block);
+    if (table) {
+      for (let row = 0; row < table.rows; row++) {
+        await append("{\\trowd");
+        for (let column = 0; column < table.columns; column++) {
+          if (await table.colSpan?.(row, column) !== 1) throw new Error("Unsupported RTF table span");
+          await append(`\\cellx${(column + 1) * 2160}`);
+        }
+        for (let column = 0; column < table.columns; column++) {
+          await append("{\\pard\\plain\\intbl ");
+          await content(table.streamCell(row, column), table.styles!(row, column));
+          await append("\\cell}");
+        }
+        await append("\\row}\n");
+      }
+    } else {
+      await append("{\\pard\\plain ");
+      await content(document.streamBlock(snapshot, block), document.styles(snapshot, block));
+      await append("\\par}\n");
+    }
+  }
+  await append("}\n");
+  return output.finish();
+}

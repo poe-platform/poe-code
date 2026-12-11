@@ -344,6 +344,33 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
       return value.kind === "blank" ? numericResult(0) : value;
     })), host);
   }) satisfies SpecialForm])),
+  ...Object.fromEntries(["DROP", "TAKE"].map(name => [name, ((args, host) => {
+    if (args.length < 2 || args.length > 3) return error("#VALUE!");
+    const source = host.evaluate(args[0]!, true, true);
+    if (source.kind === "error") return source;
+    if (source.kind === "range" && source.sheets.length !== 1) return error("#VALUE!");
+    const { height, width } = dimensions(source), starts = [0, 0], sizes = [height, width];
+    for (let axis = 0; axis < 2; axis++) {
+      const arg = args[axis + 1];
+      if (!arg || arg.kind === "omitted") continue;
+      const value = host.scalar(host.evaluate(arg, false));
+      if (value.kind === "error") return value;
+      const count = numeric(value);
+      if (count === undefined) return error("#VALUE!");
+      const truncated = Math.trunc(count);
+      if (truncated === 0) return error("#CALC!");
+      const length = sizes[axis]!, selected = Math.min(Math.abs(truncated), length);
+      sizes[axis] = name === "TAKE" ? selected : length - selected;
+      starts[axis] = name === "TAKE" ? truncated < 0 ? length - selected : 0 : truncated > 0 ? selected : 0;
+    }
+    if (!sizes[0] || !sizes[1]) return error("#CALC!");
+    if (sizes[0] * sizes[1] > host.context.limits.cells)
+      throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    return admitMatrix(Array.from({ length: sizes[0] }, (_, row) => Array.from({ length: sizes[1]! }, (_, column) => {
+      const value = entry(source, row + starts[0]!, column + starts[1]!, host);
+      return value.kind === "blank" ? numericResult(0) : value;
+    })), host);
+  }) satisfies SpecialForm])),
   ANCHORARRAY: (args, host) => {
     if (args.length !== 1) return error("#N/A");
     const anchor = host.evaluate(args[0]!, true);

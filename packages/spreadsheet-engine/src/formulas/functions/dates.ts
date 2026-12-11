@@ -256,7 +256,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), rawBasis = numberArg(a, 2, h), basis = Math.trunc(rawBasis);
     return !from || !to || rawBasis < 0 || basis > 4 ? error("#NUM!") : numericResult(yearFraction(from, to, basis));
   },
-  DATEDIF: (a, h) => {
+  ...Object.fromEntries(["DATEDIF", "EXCEL.DATEDIF"].map(name => [name, ((a, h) => {
     const n1 = Math.floor(numberArg(a, 0, h)), n2 = Math.floor(numberArg(a, 1, h));
     if (n1 > n2) return error("#NUM!");
     const from = serialDate(n1, h), to = serialDate(n2, h), unit = textArg(a, 2, h).toLowerCase();
@@ -264,12 +264,12 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const months = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth() - Number(to.getUTCDate() < from.getUTCDate()), years = Math.floor(months / 12);
     if (unit === "d") return numericResult(dayCount(from, to, 1));
     if (unit === "m" || unit === "y" || unit === "ym") return numericResult(unit === "m" ? months : unit === "y" ? years : months % 12);
-    if (unit !== "md" && unit !== "yd") return error("#VALUE!");
+    if (unit !== "md" && unit !== "yd") return error(name === "EXCEL.DATEDIF" ? "#NUM!" : "#VALUE!");
     const adjusted = shiftMonths(from, unit === "md" ? months : years * 12), y1 = 2004 + (adjusted.getUTCFullYear() & 3), y2 = y1 + to.getUTCFullYear() - adjusted.getUTCFullYear();
     const start = gregorian(y1, adjusted.getUTCMonth() + 1, adjusted.getUTCDate()), end = gregorian(y2, to.getUTCMonth() + 1, to.getUTCDate());
     if (unit === "md") start.setUTCDate(start.getUTCDate() + from.getUTCDate() - adjusted.getUTCDate());
     return numericResult(dayCount(start, end, 1));
-  },
+  }) as FunctionImplementation])),
   ...Object.fromEntries(["WORKDAY", "NETWORKDAYS", "WORKDAY.INTL", "NETWORKDAYS.INTL"].map(name => [name, ((a, h) => {
     const international = name.endsWith(".INTL"), network = name.startsWith("NETWORKDAYS");
     if (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean") return error("#VALUE!");

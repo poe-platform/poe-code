@@ -121,6 +121,31 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       place(base, (width - base.width) / 2, 0);
       // The spacing circumflex has ink above its baseline; leave a small gap above the operand.
       place(hat, (width - hat.width) / 2, base.ascent - size * 0.5);
+    } else if (node.localName === "m") {
+      const properties = node.children[0]?.localName === "mPr" ? node.children[0] : undefined;
+      const rows = properties ? node.children.slice(1) : node.children;
+      const columns = rows[0]?.children.length ?? 0;
+      if (properties?.children.length) unsupported("matrix properties");
+      if (!rows.length || !columns || rows.some(row => row.localName !== "mr" ||
+          row.children.length !== columns || row.children.some(cell => cell.localName !== "e"))) unsupported("matrix rows or cells");
+      const cells = rows.map(row => row.children.map(cell => visit(cell, size, normal)));
+      const widths = Array.from({length: columns}, (_, column) => Math.max(...cells.map(row => row[column]!.width)));
+      const ascents = cells.map(row => Math.max(...row.map(cell => cell.ascent)));
+      const descents = cells.map(row => Math.max(...row.map(cell => cell.descent)));
+      // SmMatrixNode uses three ems times SmFormat's 30% column / 3% row distances.
+      const columnGap = size * 0.9, rowGap = size * 0.09;
+      const height = ascents.reduce((sum, ascent, row) => sum + ascent + descents[row]!, 0) + rowGap * (rows.length - 1);
+      let top = height / 2 + size * 0.3;
+      for (const [rowIndex, row] of cells.entries()) {
+        const baseline = top - ascents[rowIndex]!;
+        let x = 0;
+        for (const [column, cell] of row.entries()) {
+          place(cell, x + (widths[column]! - cell.width) / 2, baseline);
+          x += widths[column]! + columnGap;
+        }
+        top = baseline - descents[rowIndex]! - rowGap;
+      }
+      box.width = widths.reduce((sum, width) => sum + width, 0) + columnGap * (columns - 1);
     } else if (node.localName === "rad") {
       const properties = node.children[0]?.localName === "radPr" ? node.children[0] : undefined;
       const children = properties ? node.children.slice(1) : node.children;

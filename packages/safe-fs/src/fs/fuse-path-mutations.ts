@@ -127,11 +127,13 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
     catch (error) {
       options.signal?.throwIfAborted();
       if (!options.recursive || !isFsError(error, "EEXIST")) throw error;
-      entry = await fs.lookup(parent.ino, parent.name, options);
-      if (entry.attr.type !== "directory") {
-        await finishCleanup(() => fs.forget(entry!.ino, 1), true);
-        throw error;
-      }
+      // Like Node's recursive mkdir, follow an existing entry before accepting
+      // a directory or reporting the failed lookup of a dangling symlink.
+      const existing = await resolveFusePath(fs, path, options);
+      const failed = existing.attr.type !== "directory";
+      await finishCleanup(existing.forget, failed);
+      if (failed) throw error;
+      return firstCreated;
     }
     let restorationFailed = false;
     try { await entry.modeRestore?.restore(); }

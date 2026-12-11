@@ -259,6 +259,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const holidays = new Set<number>();
     const holidayArg = a[international ? 3 : 2];
     if (holidayArg) for (const value of collect(holidayArg, h)) {
+      if (network && value.kind === "boolean") return error("#VALUE!");
       if (value.kind === "blank" || value.kind === "boolean") continue;
       if (value.kind === "error") return value;
       const n = numberArg([value], 0, h), d = serialDate(Math.trunc(n), h);

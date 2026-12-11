@@ -66,6 +66,11 @@ export const distributionFunctions: Readonly<Record<string, FunctionImplementati
   GEOMDIST:(a,h) => { const x = fakeFloor(numberArg(a,0,h)); return x < 0 ? error('#NUM!') : numericResult(distributionValue('geom',numberArg(a,2,h) ? 'p' : 'd',x,[numberArg(a,1,h)],true,false,h)); },
   HYPGEOMDIST:(a,h) => { const x = fakeFloor(numberArg(a,0,h)), n = fakeFloor(numberArg(a,1,h)), m = fakeFloor(numberArg(a,2,h)), total = fakeFloor(numberArg(a,3,h)); return x < 0 || x > m || n < 0 || m < 0 || total < 0 || n > total ? error('#NUM!') : numericResult(distributionValue('hyper',numberArg(a,4,h) ? 'p' : 'd',x,[m,total - m,n],true,false,h)); },
   NEGBINOMDIST:(a,h) => { const x = fakeFloor(numberArg(a,0,h)), r = fakeFloor(numberArg(a,1,h)); return x + r - 1 <= 0 ? error('#NUM!') : numericResult(distributionValue('nbinom','d',x,[r,numberArg(a,2,h)],true,false,h)); },
+  'NEGBINOM.DIST':(a,h) => {
+    const x = numberArg(a,0,h), r = Math.trunc(numberArg(a,1,h)), p = numberArg(a,2,h);
+    if (x < 0 || r < 1 || p <= 0 || p >= 1) return error('#NUM!');
+    return numericResult(distributionValue('nbinom',numberArg(a,3,h) ? 'p' : 'd',Math.trunc(x),[r,p],true,false,h));
+  },
   WEIBULL:(a,h) => { const x = numberArg(a,0,h); return x < 0 ? error('#NUM!') : numericResult(distributionValue('weibull',numberArg(a,3,h) ? 'p' : 'd',x,[numberArg(a,1,h),numberArg(a,2,h)],true,false,h)); },
   LOGINV:(a,h) => { const sd = numberArg(a,2,h); return sd <= 0 ? error('#NUM!') : numericResult(Math.exp(distributionValue('norm','q',numberArg(a,0,h),[numberArg(a,1,h),sd],true,false,h))); },
   LOGNORMDIST:(a,h) => { const x = numberArg(a,0,h), mean = numberArg(a,1,h), sd = numberArg(a,2,h); return x <= 0 || sd <= 0 ? error('#NUM!') : numericResult(normalProbability((Math.log(x) - mean) / sd)); },

@@ -6,6 +6,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   ...numericFunctionDescriptors,
   ...statisticsFunctionDescriptors,
   ...dateFinanceFunctionDescriptors,
+  "NEGBINOM.DIST": {
+    "signature": "fffb",
+    "flags": "GNM_FUNC_SIMPLE",
+    "group": "fn-stat"
+  },
   "FLOOR.PRECISE": {
     "signature": "f|f",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_FIRST",

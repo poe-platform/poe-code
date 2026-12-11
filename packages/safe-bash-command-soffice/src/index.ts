@@ -1514,22 +1514,34 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
 }
 
 function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
-  const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length);
-  let cleaned = "", next = steps.next();
+  const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length), blocks: DocBlock[] = [];
+  let text = "", styles: NonNullable<DocBlock["styles"]> = [];
+  const paragraph = () => {
+    const value = text.trimEnd();
+    if (value) blocks.push({kind: "paragraph", text: value,
+      styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
+    text = ""; styles = [];
+  };
+  let next = steps.next();
   while (!next.done) {
     const step = next.value;
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else {
       if (step.kind === "group-write") groups[step.index] = step.value;
-      else cleaned += step.value;
+      else if (step.value === "\n") paragraph();
+      else if (text.length || step.value.trim()) {
+        const start = text.length;
+        text += step.value;
+        const previous = styles.at(-1);
+        if (previous?.bold === step.bold && previous.size === step.size) previous.end = text.length;
+        else styles.push({start, end: text.length, bold: step.bold, italic: false, size: step.size});
+      }
       next = steps.next();
     }
   }
-  const lines = cleaned.split("\n").map(line => line.trim()).filter(line => line.length > 0);
-  return lines.map((line, idx) =>
-    idx === 0 ? { kind: "heading", text: line } : { kind: "paragraph", text: line }
-  );
+  paragraph();
+  return blocks;
 }
 
 function buildDocxFromBlocks(blocks: readonly DocBlock[]): Uint8Array {

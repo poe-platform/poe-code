@@ -39,7 +39,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
   const plainTableConversion = (input: string) => ![...structured, ".rtf"].some(extension => input.toLowerCase().endsWith(extension)) && ["csv", "xlsx"].includes(format);
   const openDocumentConversion = (input: string) => [".odt", ".ods", ".odp"].some(extension => input.toLowerCase().endsWith(extension)) &&
     !(input.toLowerCase().endsWith(".ods") && ["csv", "xlsx", "pdf", "html"].includes(format));
-  const spreadsheetTextConversion = (input: string) => input.toLowerCase().endsWith(".xlsx") && !["pdf", "html", "docx", "xlsx", "csv"].includes(format);
+  const spreadsheetTextConversion = (input: string) => input.toLowerCase().endsWith(".xlsx") && !["pdf", "html", "docx", "xlsx", "csv", "ods"].includes(format);
   if (!inputs.every(input => pptxConversion(input) || isWordPackage(input) || plainTableConversion(input) || openDocumentConversion(input) || [".xlsx", ".csv"].some(extension => input.toLowerCase().endsWith(extension)) ? true : input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx" || format === "pdf" || format === "html") ? true :
     input.toLowerCase().endsWith(".rtf") ? true :
     !structured.some(extension => input.toLowerCase().endsWith(extension)) && !["xlsx", "csv"].includes(format))) return undefined;
@@ -93,7 +93,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
         continue;
       }
-      if (plainTableConversion(input) || input.toLowerCase().endsWith(".csv") || (input.toLowerCase().endsWith(".xlsx") && !["xlsx", "pdf"].includes(format) && !spreadsheetTextConversion(input))) {
+      if (plainTableConversion(input) || input.toLowerCase().endsWith(".csv") || (input.toLowerCase().endsWith(".xlsx") && !["xlsx", "ods", "pdf"].includes(format) && !spreadsheetTextConversion(input))) {
         try { output = await retainSpreadsheetConversion(storage, source, context, format, stem, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1), plainTableConversion(input) ? input.toLowerCase().endsWith(".md") ? "markdown" : "text" : input.toLowerCase().endsWith(".csv") ? "csv" : "xlsx"); }
         catch (error) {
           signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
@@ -163,7 +163,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           await storage.write(position + prefix.length + text.size, Uint8Array.of(10));
           output = { position, size: prefix.length + text.size + 1 };
         }
-      } else if ((input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx" || format === "pdf" || format === "html")) || (input.toLowerCase().endsWith(".xlsx") && (format === "xlsx" || format === "pdf"))) {
+      } else if ((input.toLowerCase().endsWith(".ods") && (format === "csv" || format === "xlsx" || format === "pdf" || format === "html")) || (input.toLowerCase().endsWith(".xlsx") && (format === "xlsx" || format === "ods" || format === "pdf"))) {
         const position = storage.allocate(0);
         let size = 0;
         try {
@@ -265,7 +265,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       const filter = explicitFilter || (format === "rtf" ? "Rich Text Format" : format === "csv" ? "Text - txt - csv (StarCalc)" : format === "pdf"
         ? [".xlsx", ".csv", ".ods"].some(extension => input.toLowerCase().endsWith(extension)) ? "calc_pdf_Export"
           : [".pptx", ".odp"].some(extension => input.toLowerCase().endsWith(extension)) ? "impress_pdf_Export" : "writer_pdf_Export"
-        : `${format}_Export`);
+        : format === "ods" ? "calc8" : `${format}_Export`);
       messages.push(`convert ${input} -> ${path} using filter : ${filter}\n`);
     }
     if (stderr) await writeBytes(context.stderr, encoder.encode(stderr), signal);

@@ -236,7 +236,7 @@ export function starCalcCsvEncoder(charset: string): { encode(text: string): Uin
 export async function convertSpreadsheet(
   bytes: Uint8Array,
   filename: string,
-  target: "csv" | "xlsx" | "pdf" | "html",
+  target: "csv" | "xlsx" | "ods" | "pdf" | "html",
   filterOptions: string | undefined,
   signal: AbortSignal,
   cellOnly = target === "csv"
@@ -251,7 +251,7 @@ export async function convertSpreadsheet(
 }
 
 /** Share import/export semantics while file callers supply ranges, sinks and backing storage. */
-export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx" | "pdf" | "html",
+export async function convertSpreadsheetStream(input: Input, destination: Extract<Destination, { kind: "stream" }>, target: "csv" | "xlsx" | "ods" | "pdf" | "html",
   filterOptions: string | undefined, signal: AbortSignal, workingFiles?: WorkingFiles, cellOnly = target === "csv"): Promise<void> {
   const csv = starCalcCsvOptions(filterOptions);
   const formulas = calcFormulas(input);
@@ -275,7 +275,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
             record.source !== "biff" || record.kind !== "non-worksheet") }, options, context);
         }
       })
-    }, target === "csv" || target === "html" ? xlsFormat : calcXlsFormat(target), { ...csvFormat,
+    }, target === "pdf" || target === "xlsx" ? calcXlsFormat(target) : xlsFormat, { ...csvFormat,
       services: csvFormat.services.map(service => !service.writeStream ? service : { ...service,
         async *writeStream(book, options, context, selection) {
           yield* service.writeStream!(await formulas.recalculate(book, context), options, context, selection);
@@ -309,7 +309,7 @@ export async function convertSpreadsheetStream(input: Input, destination: Extrac
       destination: transcodeCsv ? { kind: "stream", sink: {
       async write(bytes) { await destination.sink.write(encoder.encode(decoder.decode(bytes, { stream: true }))); }
     } } : destination,
-      exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : target === "pdf" ? "soffice:calc-pdf" : target === "html" ? "soffice:ods-html" : "Gnumeric_Excel:xlsx2",
+      exportType: target === "csv" ? "Gnumeric_stf:stf_assistant" : target === "pdf" ? "soffice:calc-pdf" : target === "html" ? "soffice:ods-html" : target === "ods" ? "Gnumeric_OpenCalc:openoffice" : "Gnumeric_Excel:xlsx2",
       ...(target === "csv" ? { exportOptions: [
         "separator=" + quotedOption(csv.separator), "quote=" + quotedOption(csv.quote),
         "quoting-mode=" + (csv.quoteAll ? "text" : "auto"), "eol=unix", "format=preserve", "quoting-on-whitespace=false", "active-sheet="

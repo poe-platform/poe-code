@@ -1769,6 +1769,7 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
         : format === "csv" ? ["Text - txt - csv (StarCalc)"]
         : format === "txt" ? ["txt_Export", "Text"]
         : format === "xlsx" ? ["xlsx_Export", "Calc MS Excel 2007 XML", "Calc Office Open XML"]
+        : format === "ods" ? ["calc8"]
         : format === "rtf" ? ["Rich Text Format"]
         : format === "docx" ? ["docx_Export", "Office Open XML Text", "MS Word 2007 XML"]
         : format === "html" ? ["html_Export", spreadsheet ? "HTML (StarCalc)" : presentation ? "impress_html_Export" : "HTML (StarWriter)"]
@@ -1776,6 +1777,7 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
       if ((!filter || filters.includes(filter)) &&
           (["pdf", "docx", "html", "txt", "md"].includes(format) ||
           (format === "rtf" && isWordPackage(lower)) ||
+          (format === "ods" && lower.endsWith(".xlsx")) ||
           (["csv", "xlsx"].includes(format) && !isWordPackage(lower) && ![".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
           (format === "png" && lower.endsWith(".pdf")))) continue;
       const basename = input.split("/").at(-1) ?? "document", dot = basename.lastIndexOf(".");
@@ -1888,7 +1890,7 @@ function* runSofficeSteps(
               : "writer_pdf_Export"
           : targetExt === "csv"
             ? "Text - txt - csv (StarCalc)"
-            : `${targetExt}_Export`;
+            : targetExt === "ods" ? "calc8" : `${targetExt}_Export`;
       const filterName = filterNameRaw || defaultFilter;
 
       let outBytes: Uint8Array;
@@ -1911,7 +1913,7 @@ function* runSofficeSteps(
         }
         continue;
       }
-      if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "pdf"))) {
+      if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;

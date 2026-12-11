@@ -37,3 +37,10 @@ Source: https://github.com/apache/poi/blob/52401ba0d834014c098a60873f24022ee401d
 2024-01-02 date serial (45293) in A2 with built-in format 14 and B2 with the
 explicit custom `yyyy-mm-dd` format. It exercises locale-dependent short-date
 identity during XLSX saves.
+
+`link-external-workbook-b.xlsx` is Apache POI's
+`test-data/spreadsheet/link-external-workbook-b.xlsx` at revision
+`d0aa8ad5e18dbf1e08021267a460bc9ade83a971` (Apache-2.0).
+It contains an external-workbook formula cached as 30 and a minimal link record.
+
+Source: https://github.com/apache/poi/blob/d0aa8ad5e18dbf1e08021267a460bc9ade83a971/test-data/spreadsheet/link-external-workbook-b.xlsx

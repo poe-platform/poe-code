@@ -20,7 +20,7 @@ export class XlsxExternalLinkWriter {
       if (record.kind !== "externalLink" || !record.data || typeof record.data !== "object" || Array.isArray(record.data)) continue;
       const retained = (record.data as Readonly<Record<string, ImportedValue>>).externalNameDefinitions;
       if (!retained || typeof retained !== "object" || Array.isArray(retained) || !("workbook" in retained) || typeof retained.workbook !== "string") continue;
-      const node = metadataNode(record.data, charge)?.children.find(node => node.name === "externalBook");
+      const node = metadataNode(record.data, charge);
       if (node) this.caches.set(retained.workbook, { record, node });
     }
   }
@@ -48,11 +48,17 @@ export class XlsxExternalLinkWriter {
         throw new SsconvertError("unsupported-feature", "Unsupported XLSX external cache namespace or relationship");
       return xml(node.name, node.attributes, escapeXlsx(node.text) + node.children.map(render).join(""));
     };
-    const cache = retained?.node.children.find(node => node.name === "sheetDataSet");
+    const book = retained?.node.children.find(node => node.name === "externalBook");
+    const cache = book?.children.find(node => node.name === "sheetDataSet");
     const result = cache ? render(cache) : xml("sheetDataSet");
-    if (retained && retained.node.children.every(node => {
-      this.charge(); return ["sheetNames", "definedNames", "sheetDataSet"].includes(node.name);
-    })) this.handled.add(retained.record);
+    if (retained && book && retained.node.children.length === 1 && !retained.node.text.trim()
+      && !Object.keys(retained.node.attributes).length && !book.text.trim()
+      && Object.keys(book.attributes).every(name => {
+        this.charge(); return name.endsWith(":id")
+          && book.attributeNamespaces?.[name] === "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+      }) && book.children.every(node => {
+        this.charge(); return node.namespace === book.namespace && ["sheetNames", "definedNames", "sheetDataSet"].includes(node.name);
+      })) this.handled.add(retained.record);
     return result;
   }
   reference(node: Extract<FormulaNode, { kind: "reference" }>, position: ParsePosition): string {

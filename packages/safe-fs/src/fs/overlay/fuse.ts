@@ -28,7 +28,7 @@ interface Node {
 }
 interface File { node: Node; side: Side; fh: FuseFileHandle }
 interface DirectoryCursor { ordinal: bigint; phase: 0 | 1 | 2; offset: bigint; anchor: bigint; distance: bigint; window: bigint }
-interface Directory { node: Node; upper?: { side: Side; dh: FuseDirectoryHandle }; lower?: { side: Side; dh: FuseDirectoryHandle }; cursor: DirectoryCursor; highWater: bigint; invalidated: boolean }
+interface Directory { node: Node; upper?: { side: Side; dh: FuseDirectoryHandle }; lower?: { side: Side; dh: FuseDirectoryHandle }; cursor: DirectoryCursor; highWater: bigint; generation: number }
 interface LinkOrigin { source: ResolvedFusePath; target: string; canonical: string; moves: Array<{ source: string; destination: string }> }
 interface Revision { side: Side; revision: FuseRevision; generation?: number }
 
@@ -487,7 +487,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     }
     return result;
   };
-  const invalidate = (): void => { generation++; for (const held of directories.values()) held.invalidated = true; };
+  const invalidate = (): void => { generation++; };
   const keepCleanup = (entry: Node, backing: FuseTreeCleanup): FuseTreeCleanup => {
     entry.handles++;
     let completion: Promise<void> | undefined;
@@ -848,7 +848,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     },
     async readlink(ino, options = {}) { const side = selected(node(ino)); return side.core.readlink(side.ino, options); },
     async opendir(ino, options = {}) {
-      const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n }, highWater: 0n, invalidated: false };
+      const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n }, highWater: 0n, generation };
       try {
         if (entry.upper) held.upper = { side: entry.upper, dh: await upper.opendir(entry.upper.ino, options) };
         if (entry.lower && !opaque.has(entry.path)) {
@@ -862,7 +862,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     async readdir(ino, dh, offset, maximum, options = {}) {
       const held = directory(ino, dh);
       if (typeof offset !== "bigint" || offset < 0n || offset >= 2n ** 64n || !Number.isSafeInteger(maximum) || maximum < 0) fail("EINVAL");
-      if (held.invalidated) fail("EAGAIN");
+      if (held.generation !== generation) fail("EAGAIN");
       for (const layer of [held.upper, held.lower]) if (layer) await layer.side.core.readdir(layer.side.ino, layer.dh, 0n, 0, options);
       if (offset > held.highWater) fail("EINVAL");
       if (!maximum) return { entries: [], eof: false };

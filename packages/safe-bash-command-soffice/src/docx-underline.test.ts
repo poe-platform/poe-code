@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+const routes = ["command", "file", "async", "sync"] as const;
+async function convert(input: Uint8Array, route: typeof routes[number]) {
+  const original = input.slice(), previous = encode("existing output"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
+  const fs = createMemoryFuseFileSystem();
+  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
+  let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
+  const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+    : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+  const output = route === "command" || route === "file" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!;
+  assert.deepEqual(files.get("/doc.docx"), original);
+  assert.deepEqual(await readFuseFile(fs, "/doc.docx"), original);
+  if (result.exitCode) assert.deepEqual(output, previous);
+  return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
+}
+
+function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => boolean) {
+  // Helvetica and its bold/italic faces share these fixture glyph widths (AFM units).
+  // Use the horizontal advance: some interpreters include text rise in advanceWidth.
+  const advance = (glyph: {unicode: string; fontSize: number}) => (glyph.unicode === " " ? 278 : glyph.unicode === "Z" ? 611 : 667) * glyph.fontSize / 1000;
+  for (let page = 0; page < pdf.pageCount; page++) {
+    const {glyphs, paths} = pdf.getPage(page).evaluateDisplayList();
+    const lines = paths.map(path => {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.equal(start.y, end.y);
+      assert.ok(path.strokeColor);
+      return {left: start.x, right: end.x, y: start.y, width: path.strokeWidth};
+    });
+    for (const glyph of glyphs) {
+      const middle = glyph.matrix[4] + (expected(glyph.unicode) ? advance(glyph) : glyph.advanceWidth) / 2;
+      const covered = lines.filter(line => Math.abs(line.y - (glyph.baselineY - glyph.fontSize * 0.1)) < 0.001 && line.left < middle && line.right > middle);
+      assert.equal(covered.length, expected(glyph.unicode) ? 1 : 0, `underline at ${glyph.unicode} (${middle}, ${glyph.baselineY})`);
+      for (const line of covered) assert.ok(Math.abs(line.width - glyph.fontSize * 0.05) < 0.001);
+    }
+    // Every painted endpoint must be a glyph advance boundary, never the page margin.
+    for (const line of lines) {
+      const row = glyphs.filter(g => Math.abs(line.y - (g.baselineY - g.fontSize * 0.1)) < 0.001);
+      assert.ok(row.some(g => Math.abs(g.matrix[4] - line.left) < 0.001));
+      assert.ok(row.some(g => Math.abs(g.matrix[4] + advance(g) - line.right) < 0.001), JSON.stringify({line, row: row.map(g => ({text: g.unicode, x: g.matrix[4], width: g.advanceWidth, baseline: g.baselineY, size: g.fontSize}))}));
+    }
+  }
+}
+
+for (const route of routes) {
+  it(`underlines only the selected DOCX run using font metrics (${route})`, async () => {
+    const result = await convert(document(`<w:p>${run("Before ")}${run("XYZ", '<w:u w:val="single"/>')}${run(" After")}</w:p>`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 1);
+    paintedUnderlines(pdf, char => "XYZ".includes(char));
+  });
+
+  it(`keeps underlines across wrapping, mixed styles, and internal spaces (${route})`, async () => {
+    const body = `<w:p>${run("before")}${run("XY ".repeat(60) + "Z", '<w:b/><w:i/><w:u/>')}${run("after")}</w:p>` +
+      `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run("XYZ", '<w:u w:val="single"/>')}</w:p>`;
+    const result = await convert(document(body), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.ok(new Set(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.baselineY)).size > 2);
+    paintedUnderlines(pdf, char => "XYZ ".includes(char));
+  });
+
+  it(`uses the actual size and baseline for underlined scripts (${route})`, async () => {
+    const body = `<w:p>${run("before")}${run("X", '<w:sz w:val="40"/><w:u w:val="single"/>')}${run("Y", '<w:vertAlign w:val="superscript"/><w:u/>')}${run("Z", '<w:vertAlign w:val="subscript"/><w:u/>')}${run("after")}</w:p>`;
+    const result = await convert(document(body), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    paintedUnderlines(PdfDocument.load(result.output), char => "XYZ".includes(char));
+  });
+
+  for (const value of ["none", "off", "false", "0"]) it(`disables explicit DOCX underline ${value} (${route})`, async () => {
+    const result = await convert(document(`<w:p>${run("X", '<w:u w:val="single"/>')}${run("off", `<w:b/><w:u w:val="${value}"/>`)}${run("Y", '<w:u/>')}${run("reset")}</w:p>`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    paintedUnderlines(PdfDocument.load(result.output), char => "XY".includes(char));
+  });
+
+  it(`keeps run underlining across an explicit page break (${route})`, async () => {
+    const result = await convert(document('<w:p><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>X</w:t><w:br w:type="page"/><w:t>Y</w:t></w:r>' + run("reset") + '</w:p>'), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, 2);
+    paintedUnderlines(pdf, char => "XY".includes(char));
+  });
+
+  for (const attributes of ['w:val="double"', 'w:val="words"', 'w:val="wave"', 'w:val="single" w:color="FF0000"', 'w:val="single" w:themeColor="accent1"'])
+    it(`rejects unsupported underline ${attributes} atomically (${route})`, async () => {
+      const result = await convert(document(`<w:p>${run("Target", `<w:u ${attributes}/>` )}</w:p>`), route);
+      assert.equal(result.exitCode, 1);
+      assert.ok(result.stderr.includes("DOCX run underline"), result.stderr);
+    });
+}
+
+for (const failure of ["input limit", "output limit", "cancel"] as const)
+it(`preserves underlined DOCX and existing PDF on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = document(`<w:p>${run("Target", '<w:u w:val="single"/>')}</w:p>`), previous = encode("existing output");
+  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
+  const reason = new Error("cancel underlined PDF");
+  const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
+  await assert.rejects(command.execute({command: "soffice", cwd: "/", env: {},
+    fs: {...fs, async publish(...args) { controller.abort(reason); return fs.publish!(...args); }},
+    ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
+    stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+    error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+  assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+  assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
+});

@@ -10,7 +10,7 @@ import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 // Only the bundled faces enter this cache; document text cannot grow it.
-const heights = new Map<string | ParsedTrueTypeFont, {height: number; ascent: number; leading: number; doubleStrike: number}>();
+const heights = new Map<string | ParsedTrueTypeFont, {height: number; ascent: number; leading: number; doubleStrike: number; strikeSize: number; strikePosition: number}>();
 function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolved?: ParsedTrueTypeFont) {
   const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
   const key = resolved ?? `${family}:${style}`;
@@ -19,8 +19,8 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
     const data = family === "NotoSerif" ? docxNotoSerifFontData : family === "Times-Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "Caladea" ? docxCaladeaFontData : family === "Carlito" ? pptxCarlitoFontData : calcFontData;
     const bytes = resolved?.bytes ?? readZipArchiveEntries(Uint8Array.from(atob(data[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
     const font = fontkit.create(bytes);
-    const strikeSize = (font["OS/2"] as typeof font["OS/2"] & {yStrikeoutSize: number}).yStrikeoutSize;
-    height = {doubleStrike: strikeSize / font.unitsPerEm * 2 / 3, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm, leading: font.lineGap / font.unitsPerEm};
+    const {yStrikeoutSize: strikeSize, yStrikeoutPosition: strikePosition} = font["OS/2"] as typeof font["OS/2"] & {yStrikeoutSize: number; yStrikeoutPosition: number};
+    height = {strikeSize: strikeSize / font.unitsPerEm, strikePosition: strikePosition / font.unitsPerEm, doubleStrike: strikeSize / font.unitsPerEm * 2 / 3, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm, leading: font.lineGap / font.unitsPerEm};
     heights.set(key, height);
   }
   return height;
@@ -62,4 +62,10 @@ export function rtfSubscript(size: number, bold: boolean, italic: boolean, famil
   const reduced = Math.round(size * 0.58 * 10) / 10;
   const descent = font.height - font.ascent - font.leading;
   return {size: reduced, baselineRise: (Math.round(reduced * descent * 10) - Math.round(size * descent * 10)) / 10};
+}
+
+/** Single strike position and thickness from the selected face's OS/2 metrics. */
+export function docxFontStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
+  const font = metrics(bold, italic, family);
+  return {width: size * font.strikeSize, offset: size * font.strikePosition};
 }

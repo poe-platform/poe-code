@@ -6,6 +6,7 @@ import type { DocxTableBorders } from "./docx-table-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
+import { htmlPngImage } from "./html-image.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import type { DocxMathBox } from "./docx-math.js";
 
@@ -54,7 +55,7 @@ const boundaries = new Set(["p", "div", "section", "article", "header", "footer"
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
-export function parseHtmlBlocks(source: string): DocBlock[] {
+export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   const blocks: DocBlock[] = [];
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
@@ -105,6 +106,9 @@ export function parseHtmlBlocks(source: string): DocBlock[] {
           table.cell = undefined;
         } else table.cell = "";
       } else if (boundaries.has(tag) || tag === "br") append(" ");
+    } else if (tag === "img" && !exit && images && "attrs" in node) {
+      const image = htmlPngImage(node.attrs);
+      if (image) { flush(); blocks.push(image); }
     } else if (tag === "pre") {
       flush();
       preformatted = !exit;

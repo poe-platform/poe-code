@@ -68,6 +68,8 @@ shares the command's file authority, budgets and output lifecycle. Plain-text, R
 (including CSV and Markdown source text) snapshots inputs in caller-backed storage,
 then streams UTF-8 output with backpressure. It admits cumulative input/output limits
 before publishing stdout and cleans up backing on cancellation or sink failure.
+HTML-to-PDF preserves embedded base64 PNG images, their pixel dimensions (or intrinsic size), and their position between text blocks. It does not fetch external images. Invalid PNG data fails before replacing output.
+
 Plain-text and Markdown HTML/DOCX/PDF output, Markdown-to-text, plain-text copies, and
 RTF-to-text/HTML/DOCX/PDF and OpenDocument-to-text/HTML/DOCX/PDF conversion, plus DOCX-to-text/HTML/DOCX/PDF, PPTX-to-text/HTML/DOCX/PDF, XLSX/CSV-to-text/HTML/DOCX/PDF/CSV/XLSX and plain-text/Markdown-to-CSV/XLSX, also retain intermediates in caller
 storage and publish output through guarded staging. Existing file identity, hard links,

@@ -2065,7 +2065,7 @@ function* runSofficeSteps(
         const rawText = new TextDecoder().decode(inputBytes);
         const lines = rawText.split(/\r?\n/).filter((l) => l.trim().length > 0);
         const isHtml = lowerIn.endsWith(".html") || lowerIn.endsWith(".htm");
-        const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText) : lines.map((l) =>
+        const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText, targetExt === "pdf") : lines.map((l) =>
           l.startsWith("# ")
             ? { kind: "heading", text: l.slice(2).trim() }
             : { kind: "paragraph", text: l }

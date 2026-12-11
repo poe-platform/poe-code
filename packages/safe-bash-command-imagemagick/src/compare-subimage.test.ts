@@ -4,6 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli, runCompareCliSync, runConvertCli } from "./index.js";
+import { isCompareNativeOracle } from "../testing/compare-native-oracle.js";
 
 for (const [blue, expected, status] of [[255, "0 (0) @ 1,1 [0]", 0], [240, "0.117647 (0.0196078) @ 1,1 [0.0196078]", 1]] as const) {
     it(`searches both axes for a ${blue === 255 ? "perfect" : "partial"} match across compare entry points`, async () => {
@@ -45,7 +46,7 @@ it("keeps the first offset when multiple regions match", async () => {
 });
 
 const native = spawnSync("magick", ["-version"]);
-it.skipIf(native.error !== undefined)("matches native search metrics for a multi-pixel region", async () => {
+it.skipIf(!isCompareNativeOracle(process.platform, native.status, native.stdout?.toString() ?? ""))("matches ImageMagick 7.1.2-35 Linux Q16-HDRI search metrics for a multi-pixel region", async () => {
     const pixels = Buffer.from([255,0,0, 255,0,0, 255,0,0, 255,0,0, 255,0,0, 10,20,30, 40,50,60, 255,0,0, 255,0,0, 70,80,90, 100,110,120, 255,0,0]);
     const a = await sharp(pixels, { raw: { width: 4, height: 3, channels: 3 } }).png().toBuffer();
     const b = await sharp(Buffer.from([10,20,31, 40,50,60, 70,80,90, 100,110,120]), { raw: { width: 2, height: 2, channels: 3 } }).png().toBuffer();

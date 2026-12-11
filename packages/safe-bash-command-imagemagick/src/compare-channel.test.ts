@@ -4,6 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runCompareCli } from "./index.js";
+import { isCompareNativeOracle } from "../testing/compare-native-oracle.js";
 
 const cases = [
     { channel: "R", metric: "0 (0)", pixels: "cfffffffe6ffffff" },
@@ -84,7 +85,7 @@ for (const [metric, red, blue] of [
         }
     });
 }
-it.skipIf(native.error !== undefined)("checks channel references against native ImageMagick", async () => {
+it.skipIf(!isCompareNativeOracle(process.platform, native.status, native.stdout?.toString() ?? ""))("checks channel references against native ImageMagick 7.1.2-35 Linux Q16-HDRI", async () => {
     const inputs = (await images()).map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`);
     for (const { channel, metric, pixels } of cases) {
         const result = spawnSync("magick", ["compare", "-channel", channel, ...inputs, "png:-"]);

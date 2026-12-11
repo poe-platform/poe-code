@@ -3,6 +3,7 @@ export const excelStatisticsNames: Readonly<Record<string,string>> = {
   "T.DIST.RT": "_xlfn.T.DIST.RT",
   "T.DIST.2T": "_xlfn.T.DIST.2T",
   "GAUSS": "_xlfn.GAUSS",
+  "PHI": "_xlfn.PHI",
   "F.INV": "_xlfn.F.INV",
   "F.DIST": "_xlfn.F.DIST",
   "CHISQ.DIST": "_xlfn.CHISQ.DIST",

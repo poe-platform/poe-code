@@ -19,6 +19,9 @@ mod daycount;
 #[path = "office_formula_exponential.rs"]
 mod exponential;
 
+#[path = "office_formula_financial_log1p.rs"]
+mod logarithm;
+
 #[path = "office_formula_goal_seek.rs"]
 mod goal_seek;
 
@@ -538,11 +541,11 @@ pub(super) fn calculate(
                 rounding::approximate(periods).floor()
             };
             if name == "NOMINAL" {
-                ((1. / periods) * rate.ln_1p()).exp_m1() * periods
+                growth_delta(rate, 1. / periods) * periods
             } else if rate == 0. {
                 0.
             } else {
-                (periods * (rate / periods).ln_1p()).exp_m1()
+                growth_delta(rate / periods, periods)
             }
         }
         "RRI" => {
@@ -1033,7 +1036,7 @@ fn growth(rate: f64, periods: f64) -> f64 {
     if (rate + 1.) - 1. == rate || rate.abs() > 0.5 {
         power::pow(1. + rate, periods)
     } else {
-        exponential::exp(periods * rate.ln_1p())
+        exponential::exp(periods * logarithm::log1p(rate))
     }
 }
 
@@ -1041,7 +1044,7 @@ fn growth_delta(rate: f64, periods: f64) -> f64 {
     if rate <= -1. {
         power::pow(1. + rate, periods) - 1.
     } else {
-        (periods * rate.ln_1p()).exp_m1()
+        super::math::expm1::expm1(periods * logarithm::log1p(rate))
     }
 }
 
@@ -1062,6 +1065,39 @@ fn interest(rate: f64, period: f64, periods: f64, present: f64, future: f64, adv
 #[cfg(test)]
 mod tests {
     use super::{Value, calculate};
+
+    #[test]
+    fn growth_delta_retains_javascript_bits() {
+        // Math.expm1(periods * Math.log1p(rate)); host libm differs on
+        // Darwin for the first case and on Linux for the remaining cases.
+        for (rate, periods, bits) in [
+            (0.01, 3., 0x3f9f0739b024f659),
+            (0.01, 39., 0x3fde5805ef14653b),
+            (0.005, 75., 0x3fdd0850b6d078a6),
+            (0.005, 344., 0x40123e19f8e515ff),
+            (-0.222, 1., 0xbfcc6a7ef9db22d0),
+        ] {
+            assert_eq!(super::growth_delta(rate, periods).to_bits(), bits);
+        }
+    }
+
+    #[test]
+    fn cumulative_interest_retains_javascript_bits() {
+        for (rate, periods, present, timing, bits) in [
+            (0.01, 12., 2.5, 0., 0xbfc52de9c8f0bd6c),
+            (0.01, 12., 1000., 1., 0xc04bd088b8c30190),
+            (0.005, 360., 250000., 0., 0xc111acede3fb142f),
+            (0.005, 360., 250000., 1., 0xc11182fbac14936e),
+        ] {
+            let args = [rate, periods, present, 1., periods, timing].map(Value::Number);
+            let Value::Number(value) =
+                calculate("CUMIPMT", &args.each_ref(), false, true, &mut 1000).unwrap()
+            else {
+                panic!("numeric cumulative interest")
+            };
+            assert_eq!(value.to_bits(), bits);
+        }
+    }
 
     #[test]
     fn zero_interest_has_the_production_positive_zero_value() {

@@ -1163,9 +1163,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         let indent: DocxIndent | undefined;
         const indentPosition = await paragraphProperties?.indents.get(BigInt(block.first));
         if (indentPosition !== undefined) {
-          const bytes = await storage.read(Number(indentPosition), 24);
+          const bytes = await storage.read(Number(indentPosition), 16);
           const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-          indent = {left: view.getFloat64(0), firstLine: view.getFloat64(8), right: view.getFloat64(16)};
+          indent = {left: view.getFloat64(0), firstLine: view.getFloat64(8)};
         }
         const tabStops: DocxTabStop[] = [];
         if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {

@@ -88,3 +88,5 @@ it("cancels bytecode construction at a cooperative checkpoint and closes backing
     } finally {clearTimeout(timer);}
   }, controller.signal);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

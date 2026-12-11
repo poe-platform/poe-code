@@ -35,3 +35,5 @@ it("shares manifest records between ID and path indexes and preserves ordered UT
   } finally {read.mockRestore(); await storage.close();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

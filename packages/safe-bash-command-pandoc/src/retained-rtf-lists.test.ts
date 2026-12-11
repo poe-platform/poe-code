@@ -129,3 +129,5 @@ it("isolates note overrides and restarts note-local legacy identities", async ()
     expect(await lists.resolve(4, 0)).toBeUndefined();
   });
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

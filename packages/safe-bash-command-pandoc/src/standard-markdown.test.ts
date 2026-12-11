@@ -3,8 +3,8 @@ import {expect, it, vi, beforeAll, afterAll} from "vitest";
 import {PDFDocument} from "pdf-lib";
 import {convert, readDocument, writeDocument} from "./index.js";
 
-vi.mock("../../office-package/src/runtime.js", async importOriginal => {
-  const runtime = await importOriginal<typeof import("../../office-package/src/runtime.js")>();
+vi.mock("@poe-code/compression", async importOriginal => {
+  const runtime = await importOriginal<typeof import("@poe-code/compression")>();
   return {...runtime, yieldEventLoop: async () => {}, defaultRuntime: {...runtime.defaultRuntime, async yieldTurn(signal: AbortSignal) {signal.throwIfAborted();}}};
 });
 beforeAll(() => {

@@ -259,3 +259,5 @@ it("normalizes a throwing JSON iterator factory and closes its backing storage",
   expect(close).not.toHaveBeenCalled();
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

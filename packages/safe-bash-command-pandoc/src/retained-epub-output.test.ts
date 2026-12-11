@@ -51,3 +51,5 @@ it.each([{}, {references: 1000000, retainedBytes: 16777216}].flatMap(budgets => 
     expect(bufferedXml).not.toHaveBeenCalled();
   } finally {bufferedXml.mockRestore(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

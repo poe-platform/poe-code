@@ -167,3 +167,5 @@ it("keeps CLI transforms on the retained path with paragraph wrapping after demo
   } finally {acquire.mockRestore();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

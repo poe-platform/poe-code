@@ -266,3 +266,5 @@ it("retains long target names, source collisions, nested notes and duplicate ide
   const id = "z".repeat(5000);
   await rst([p(s("pc-link-1 pc-id-7a"), {t: "Link", c: [a, [s("go")], ["#" + id, ""]]}, {t: "Note", c: [p({t: "Note", c: [p(s("nested"))]})]}), {t: "Header", c: [1, [id, [], []], [s("heading")]]}, {t: "Header", c: [2, [id, [], []], [s("duplicate")]]}]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

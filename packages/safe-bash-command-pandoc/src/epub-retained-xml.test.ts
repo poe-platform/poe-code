@@ -138,3 +138,5 @@ it("maps backing failures to the Pandoc I/O category", async () => {
   finally {await context.close();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

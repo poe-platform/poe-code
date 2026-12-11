@@ -51,3 +51,5 @@ it("retains long text and deep list continuations with bounded output chunks", a
 it("preserves short-only and absent captions", async () => {
   for (const caption of [null, [s("short")]] as const) await parity([{t: "Table", c: [a, [caption, []], [["AlignDefault", {t: "ColWidthDefault"}]], [a, []], [], [a, []]]}]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

@@ -232,3 +232,5 @@ it.each([...syntaxCases,
     expect(await readFuseDirectory(fs, "/")).toEqual([]);
   }
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

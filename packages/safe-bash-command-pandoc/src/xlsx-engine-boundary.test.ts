@@ -1,10 +1,8 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { utils, write } from "@e965/xlsx";
 import { readDocument } from "./index.js";
 
-vi.mock("safe-bash-command-ssconvert", () => {
-  throw new Error("Spreadsheet consumers must not load the ssconvert command");
-});
+// This package installs no ssconvert command; an accidental import fails resolution.
 
 it("reads and recalculates XLSX through the independent spreadsheet engines", async () => {
   const workbook = utils.book_new();

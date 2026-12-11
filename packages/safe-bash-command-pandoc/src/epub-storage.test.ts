@@ -580,3 +580,5 @@ it.each([
   expect(lists.map(block => block.t === "OrderedList" ? [block.c[0][0], block.c[1].length] : block.t)).toEqual(expected);
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

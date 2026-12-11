@@ -88,3 +88,5 @@ it("closes a filter source on budget failure and rejects late read errors", asyn
     expect(closed).toBe(true);
   }
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

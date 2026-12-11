@@ -42,3 +42,5 @@ it.each(graphs.flatMap(fallbacks => [false, true].flatMap(backed => [0, 1, 2, 3,
     else expect(actual).toBeUndefined();
   } finally {await storage?.close(); await ctx.close(); await reference.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

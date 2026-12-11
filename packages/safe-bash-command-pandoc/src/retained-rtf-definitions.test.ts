@@ -136,3 +136,5 @@ it("isolates note definitions while preserving the inherited snapshot", async ()
     await expect(note.read(nodes[0]!, state)).rejects.toMatchObject({message: "Missing or duplicate RTF font id"});
   });
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

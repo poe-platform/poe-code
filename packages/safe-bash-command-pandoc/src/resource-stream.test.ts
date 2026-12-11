@@ -117,3 +117,5 @@ it("uses atomic streamed resource publication from the command", async () => {
   expect(writeFile).not.toHaveBeenCalled();
   expect(received).toBe(32768);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

@@ -49,3 +49,5 @@ it.each(["html5", "latex", "rtf", "odt", "rst", "commonmark", "gfm", "json"].fla
     expect(buffered).not.toHaveBeenCalled();
   } finally {buffered.mockRestore(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

@@ -105,7 +105,7 @@ it("bounds repeated expansion before publishing an output or resolving resources
 
 it("keeps filters and embedded image admission on the existing Session path", async () => {
   const html = '<p><a role="doc-noteref" href="#n">1</a><a role="doc-noteref" href="#n">1</a></p><section role="doc-endnotes"><ol><li id="n"><p>Image <img src="pixel.bmp"></p></li></ol></section>';
-  const image = new Uint8Array(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/html-images/pixel.bmp", import.meta.url)));
+  const image = new Uint8Array(readFileSync(new URL("./fixtures/html-images/pixel.bmp", import.meta.url)));
   let filtered = false;
   const result = await convert([input(html)], {from: "html", to: "docx", filters: [{kind: "json", path: "/filter"}]}, {
     filters: {async apply(document) {expect(JSON.stringify(document.blocks).match(/"t":"Note"/g)).toHaveLength(2); filtered = true; return document;}},

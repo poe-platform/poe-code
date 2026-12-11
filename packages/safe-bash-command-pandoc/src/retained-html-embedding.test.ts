@@ -43,3 +43,5 @@ it("streams embedded picture encoding across base64 and storage boundaries", asy
 it.each([0, 1, 2, 3, 12287, 12288, 12289])("preserves embedded HTML MIME and padding for %i source bytes", async size => {await parity("json", size);});
 
 it.each(["csv", "tsv"] as const)("preserves standalone HTML embedding options for delimited %s", async from => {await parity(from);});
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

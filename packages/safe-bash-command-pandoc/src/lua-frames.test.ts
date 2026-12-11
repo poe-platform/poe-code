@@ -112,3 +112,5 @@ it("cancels a long argument transfer, closes its producer and discards scratch f
     } finally {clearTimeout(timer);}
   }, controller.signal);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

@@ -224,3 +224,5 @@ it("streams CLI custom templates through caller storage", async () => {
   } finally {acquire.mockRestore(); read.mockRestore();}
   expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["document.json", "template.html"]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

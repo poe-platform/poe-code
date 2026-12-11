@@ -66,3 +66,5 @@ it.each(["source", "backing", "cancel"])("preserves %s failures during retained 
   } finally {await storage.close(); await context.close();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

@@ -361,3 +361,5 @@ it("splits sparse key prefixes in either insertion order without expanding empty
     }
   });
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

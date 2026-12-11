@@ -315,3 +315,5 @@ it("streams CSV through the LaTeX command path", async () => {
   } finally {acquire.mockRestore();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

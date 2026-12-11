@@ -1,11 +1,11 @@
 import {afterAll, beforeAll, expect, it, vi} from "vitest";
 import {PDFDocument, PDFDict, PDFName, PDFArray, PDFRawStream, decodePDFRawStream} from "pdf-lib";
 import {Volume} from "memfs";
-import type {CodecRuntime} from "@poe-code/office-package";
+import type {CodecRuntime} from "@poe-code/compression";
 import {convert, writeDocument, createFormatRegistry, createStandalonePandocCommand} from "./index.js";
 import type {Document} from "./types.js";
 import "safe-bash-presentation-engine";
-vi.mock("../../office-package/src/runtime.js", async importOriginal => {
+vi.mock("@poe-code/compression", async importOriginal => {
   const runtime = await importOriginal<{defaultRuntime: CodecRuntime}>();
   return {
     ...runtime,

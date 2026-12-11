@@ -164,3 +164,5 @@ it.each(["command", "standalone"])("refuses unsupported native reads without a p
   expect(read).toHaveBeenCalledOnce();
   expect(stdout).not.toHaveBeenCalled(); expect(readFile).not.toHaveBeenCalled();
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

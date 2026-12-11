@@ -156,3 +156,5 @@ it.each(["cancel", "storage", "references", "tableCells"] as const)("preserves %
   } finally {await xml.close(); await storage.close(); await context.close();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

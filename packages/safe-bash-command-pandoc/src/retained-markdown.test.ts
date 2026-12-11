@@ -398,3 +398,5 @@ it("writes an attached caption through the JSON-to-Markdown command", async () =
   expect(errors).toBe("");
   expect(output).toBe("| A | B |\n| --- | --- |\n| 1 | 2 |\n\n: Sample caption\n");
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

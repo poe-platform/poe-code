@@ -251,3 +251,5 @@ it.each(["html", "html5"])("passes through %s raw blocks in streamed HTML output
   await compare(blocks, {lossy: true});
   await compare(blocks, {rawContent: "escape"});
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

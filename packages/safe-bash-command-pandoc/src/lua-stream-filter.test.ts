@@ -171,3 +171,5 @@ it("encodes long Lua source names with bounded scratch and intact Unicode",async
     expect(sourceChunks.map(bytes=>decoder.decode(bytes,{stream:true})).join("")+decoder.decode()).toBe(path);
   } finally {bounded.mockRestore();await context.close();expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

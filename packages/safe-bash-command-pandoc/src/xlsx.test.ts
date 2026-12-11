@@ -68,3 +68,5 @@ it("reports cancellation during asynchronous recalculation when the reason is fa
     .rejects.toMatchObject({ code: "E_CANCELLED", operation: "read" });
   expect(controller.signal.reason).toBe(false);
 });
+
+vi.mock("@poe-code/spreadsheet-engine/formulas/recalculation", async importOriginal => ({ ...await importOriginal<typeof recalculation>() }));

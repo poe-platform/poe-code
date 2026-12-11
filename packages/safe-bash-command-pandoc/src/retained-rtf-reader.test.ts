@@ -102,3 +102,5 @@ it.each(["cancel", "storage"])("cleans up caller storage after semantic %s failu
     await expect(readRetainedRtf(syntax, storage, context)).rejects.toMatchObject(mode === "cancel" ? {code: "E_CANCELLED"} : {message: "Semantic storage failed"});
   } finally {await storage.close(); await context.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

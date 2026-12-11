@@ -225,3 +225,5 @@ it("reports table cell diagnostics before caption diagnostics", async () => {
     [attr, [[attr, [[attr, "AlignDefault", 1, 1, [{t: "RawBlock", c: ["html", "cell"]}]]]]]],
     [], [attr, []]]}], {rawContent: "retain"});
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

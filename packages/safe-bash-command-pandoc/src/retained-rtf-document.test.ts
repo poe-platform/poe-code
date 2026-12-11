@@ -50,3 +50,5 @@ it("retires every source and backing store when semantic conversion fails", asyn
     expect(await readFuseDirectory(fs, "/")).toEqual([]);
   } finally {await context.close();}
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

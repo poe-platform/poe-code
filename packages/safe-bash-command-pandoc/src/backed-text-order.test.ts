@@ -44,3 +44,5 @@ it("sorts distinct long UTF-16 keys with stable identities across spills and lat
   } finally {await storage.close();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

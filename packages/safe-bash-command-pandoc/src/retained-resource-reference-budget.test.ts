@@ -93,3 +93,5 @@ it.each(["html5", "rtf", "odt"].flatMap(to => ["file", "data", "png", "collision
     expect(await readFuseDirectory(fs, "/spill")).toEqual([]);
   }
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

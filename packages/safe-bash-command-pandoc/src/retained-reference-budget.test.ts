@@ -80,3 +80,5 @@ it.each([0, 1, 4096])("preserves RTF acquisition error locations with inputBytes
   }})).rejects.toMatchObject({code: expected.code, message: expected.message, location: expected.location});
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

@@ -260,3 +260,5 @@ it("resumes sibling cursors after nested walks, shared subtrees and preorder edi
     expect(seen).toEqual(["2:shared", "nested", "nested", "2:new", "2:shared"]);
   });
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

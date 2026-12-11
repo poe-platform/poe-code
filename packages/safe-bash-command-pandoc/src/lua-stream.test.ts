@@ -257,3 +257,5 @@ it("preserves Lua callbacks invoked across native string and table library bound
   await expect(convert(input, options, {filters: createLuaFilterCapability({readFile: async () => encoder.encode(source)})}))
     .resolves.toMatchObject({text: "<p>HELLO <em>WORLD</em></p>\n"});
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

@@ -81,3 +81,5 @@ it.each(["cancel", "sink"])("cleans retained search-path conversions after %s fa
   expect(writes).toBe(1); expect(close).not.toHaveBeenCalled(); expect(abort).toHaveBeenCalledOnce();
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

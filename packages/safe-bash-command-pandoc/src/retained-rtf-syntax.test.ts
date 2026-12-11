@@ -102,3 +102,5 @@ it("preserves group depth and binary budgets without a resident parse tree", asy
     } finally {await buffered.close(); await retained.close(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
   }
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

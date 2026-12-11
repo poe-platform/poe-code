@@ -90,3 +90,5 @@ it("finds noteref after arbitrarily long unsupported EPUB type tokens", async ()
     expect(await render(link)).toEqual({t: "Note", c: [{t: "Div", c: [["", [], [["data-epub-source", "n.xhtml"]]], [{t: "HorizontalRule"}]]}]});
   });
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

@@ -8,10 +8,10 @@ import { crc32, inflateRawSync, deflateSync } from "node:zlib";
 import path from "node:path";
 import { SaxesParser } from "saxes";
 import { Volume } from "memfs";
-import type { CodecRuntime } from "@poe-code/office-package";
+import type { CodecRuntime } from "@poe-code/compression";
 import { Presentation, Inches, readNotes, createPresentation, addLayout, mutateAnimations, readLayouts, CategoryChartData, addOleObject, mutateTextParagraphs } from "safe-bash-presentation-engine";
 
-vi.mock("../../office-package/src/runtime.js", async importOriginal => {
+vi.mock("@poe-code/compression", async importOriginal => {
   const runtime = await importOriginal<{defaultRuntime: CodecRuntime}>();
   return {
     ...runtime,

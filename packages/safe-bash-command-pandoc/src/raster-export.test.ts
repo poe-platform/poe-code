@@ -12,7 +12,7 @@ const outputs = ["docx", "pdf"] as const;
 const cases = fixtures.flatMap(extension => routes.flatMap(route => outputs.map(to => ({extension, route, to}))));
 
 it.each(cases)("embeds complete $extension images through $route in $to", async ({extension, route, to}) => {
-  const bytes = new Uint8Array(readFileSync(new URL(`../../safe-bash-rust/tests/fixtures/html-images/pixel.${extension}`, import.meta.url)));
+  const bytes = new Uint8Array(readFileSync(new URL(`./fixtures/html-images/pixel.${extension}`, import.meta.url)));
   const source = `pixel.${extension}`;
   const resolve = vi.fn(async (requested: string) => {
     expect(requested).toBe(source);
@@ -47,7 +47,7 @@ it.each(cases)("embeds complete $extension images through $route in $to", async 
 });
 
 it.each(fixtures)("applies shared decoded memory limits to $extension PDF resources", async extension => {
-  const bytes = new Uint8Array(readFileSync(new URL(`../../safe-bash-rust/tests/fixtures/html-images/pixel.${extension}`, import.meta.url)));
+  const bytes = new Uint8Array(readFileSync(new URL(`./fixtures/html-images/pixel.${extension}`, import.meta.url)));
   const render = (retainedBytes: number) => writeDocument({metadata: {}, resources: [{id: "picture", bytes}], blocks: [{t: "Para", c: [
     {t: "Image", c: [["", [], []], [], ["picture", ""]]},
   ]}]}, {to: "pdf"}, {...context, limits: {retainedBytes}});

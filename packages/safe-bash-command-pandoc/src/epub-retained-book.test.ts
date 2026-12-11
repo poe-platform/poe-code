@@ -192,3 +192,5 @@ it.each(["buffered", "retained"])("validates EPUB fallback chains with linear ma
     expect(get.mock.calls.length).toBeLessThanOrEqual(count * 2 + 16);
   } finally {get.mockRestore(); expect(await readFuseDirectory(fs, "/")).toEqual([]);}
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

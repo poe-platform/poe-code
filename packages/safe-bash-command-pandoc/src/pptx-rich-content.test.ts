@@ -6,8 +6,8 @@ import type {Block, Inline} from "./ast-types.js";
 const attr = ["", [], []] as const;
 const str = (c: string): Inline => ({t: "Str", c});
 const context = {yield: async () => {}};
-vi.mock("../../office-package/src/runtime.js", async original => {
-  const runtime = await original<typeof import("../../office-package/src/runtime.js")>();
+vi.mock("@poe-code/compression", async original => {
+  const runtime = await original<typeof import("@poe-code/compression")>();
   return {...runtime, yieldEventLoop: async () => {}, defaultRuntime: {...runtime.defaultRuntime, async yieldTurn(signal: AbortSignal) {signal.throwIfAborted();}}};
 });
 it("writes Divs, quoted code and horizontal rules to PPTX without rejecting ordinary blocks", async () => {

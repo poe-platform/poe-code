@@ -61,3 +61,5 @@ it("preserves real JSON-filter diagnostics for parser-owned relative image targe
   expect(actual).toMatchObject({code: expected.code, message: expected.message});
   expect(apply).not.toHaveBeenCalled(); expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

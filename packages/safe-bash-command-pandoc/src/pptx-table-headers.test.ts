@@ -4,8 +4,8 @@ import {readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
 import {convert, writeDocument} from "./engine.js";
 import type {Attr, Block, Cell, Row} from "./ast-types.js";
 
-vi.mock("../../office-package/src/runtime.js", async original => {
-  const runtime = await original<typeof import("../../office-package/src/runtime.js")>();
+vi.mock("@poe-code/compression", async original => {
+  const runtime = await original<typeof import("@poe-code/compression")>();
   return {...runtime, yieldEventLoop: async () => {}, defaultRuntime: {...runtime.defaultRuntime, async yieldTurn(signal: AbortSignal) {signal.throwIfAborted();}}};
 });
 const context = {yield: async () => {}};

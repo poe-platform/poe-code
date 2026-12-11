@@ -272,3 +272,5 @@ it.each(["cancel", "spill", "encoding"])("cleans retained filter generations aft
   expect(handles).toBe(0);
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
+
+vi.mock("@poe-code/safe-fs/core", async importOriginal => ({ ...await importOriginal<typeof fuse>() }));

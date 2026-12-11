@@ -39,3 +39,5 @@ it.each([
     spy.mockRestore();
   }
 });
+
+vi.mock("@poe-code/office-package/zip", async importOriginal => ({ ...await importOriginal<typeof zip>() }));

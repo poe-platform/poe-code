@@ -1224,6 +1224,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const mathY = y + docxMathRise(active.math, textAscent, textDescent);
                 for (const run of active.math.runs) {
                   page.drawText(run.text, {x: x + run.x * runSize, y: mathY + run.y * runSize, size: run.size * runSize, font: runFont(docxMathFont, false, run.italic, run.text), color});
+                  if (run.scaleX !== undefined) {
+                    const content = page.getContentAst(), drawing = content.pop()!;
+                    const origin = x + run.x * runSize;
+                    content.push({kind: "graphics-group", ops: [
+                      {kind: "state-op", operator: "cm", operands: [run.scaleX, 0, 0, 1, origin * (1 - run.scaleX), 0].map(value => cosNumber(value))}, drawing
+                    ]});
+                    page.setContentAst(content);
+                  }
                   if (run.actualText) {
                     const content = page.getContentAst(), drawing = content.pop()!;
                     content.push({kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(run.actualText)}), children: [drawing]});

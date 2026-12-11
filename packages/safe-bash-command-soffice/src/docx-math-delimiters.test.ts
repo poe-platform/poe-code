@@ -29,6 +29,32 @@ it(`encloses the complete delimiter operand (${mode}, ${variant})`, async () => 
     const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
     assert.equal(glyphs.map(g => g.unicode).join(""), variant === "fraction" ? "(1+23)" : "(1+2)");
     const left = glyphs[0]!, right = glyphs.at(-1)!, operand = glyphs.slice(1, -1);
+    const ink = glyphs.map(glyph => {
+      const points = glyph.outline!.segments.filter(point => "x" in point);
+      return [Math.min(...points.map(point => point.x)), Math.min(...points.map(point => point.y)),
+        Math.max(...points.map(point => point.x)), Math.max(...points.map(point => point.y))];
+    });
+    if (variant === "supplied") {
+      // Independent Matbee 2.7.2 LibreOffice WASM reference, in PDF points.
+      assert.ok(Math.abs(operand[0]!.bbox[0] - 93.1) < 0.5, "compact opening delimiter advance");
+      assert.ok(Math.abs(792 - operand[0]!.baselineY - 83.5) < 0.5, "delimiter preserves the operand baseline");
+      assert.ok(Math.abs(ink[0]![1]! - 705.849) < 0.3, "opening ink bottom matches WASM");
+      assert.ok(Math.abs(ink[0]![3]! - 719.362) < 0.3, "opening ink top matches WASM");
+    }
+    const operandBottom = Math.min(...ink.slice(1, -1).map(bounds => bounds[1]!));
+    const operandTop = Math.max(...ink.slice(1, -1).map(bounds => bounds[3]!));
+    for (const bounds of [ink[0]!, ink.at(-1)!]) {
+      assert.ok(bounds[1]! < operandBottom && bounds[3]! > operandTop, "visible bracket encloses operand ink");
+      if (variant !== "fraction") {
+        assert.ok(Math.abs(bounds[3]! - bounds[1]! - 13.513) < 0.3, "ordinary bracket ink height matches WASM");
+        assert.ok(Math.abs(bounds[2]! - bounds[0]! - 1.165) < 0.2, "ordinary bracket ink width matches WASM");
+      } else {
+        // WASM's tall fraction: 30.10pt brackets around 23.16pt operand ink.
+        const ratio = (bounds[3]! - bounds[1]!) / (operandTop - operandBottom);
+        assert.ok(ratio > 1.2 && ratio < 1.4, "fraction enclosure follows WASM proportions");
+        assert.ok(Math.abs(bounds[2]! - bounds[0]! - 2.399) < 0.3, "tall bracket remains narrow");
+      }
+    }
     for (const bracket of [left, right]) {
       assert.ok(bracket.bbox[1] < Math.min(...operand.map(g => g.bbox[1])), "parenthesis extends below the full operand");
       assert.ok(bracket.bbox[3] > Math.max(...operand.map(g => g.bbox[3])), "parenthesis extends above the full operand");
@@ -36,7 +62,10 @@ it(`encloses the complete delimiter operand (${mode}, ${variant})`, async () => 
     assert.ok(left.bbox[2] < Math.min(...operand.map(g => g.bbox[0])));
     assert.ok(right.bbox[0] > Math.max(...operand.map(g => g.bbox[2])));
     assert.equal(paths.length, variant === "fraction" ? 1 : 0);
-    if (variant === "fraction") assert.ok(left.fontSize > operand[0]!.fontSize * 1.5, "tall operand grows parentheses");
+    if (variant === "fraction") {
+      assert.ok(left.bbox[3] - left.bbox[1] > 24, "tall operand grows parentheses vertically");
+      assert.ok(left.advanceWidth < 4.5, "tall parentheses retain a bounded width");
+    }
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
   } finally { await fs.destroy(); }

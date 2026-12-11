@@ -642,7 +642,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.append(serializeCosNodeBytes(cosString(run.actualText)));
                   await pdf.append(" >> BDC\n");
                 }
-                await pdf.append(`BT\n1 0 0 1 ${x + run.x * runSize} ${mathY + run.y * runSize} Tm\n`);
+                await pdf.append(`BT\n${run.scaleX ?? 1} 0 0 1 ${x + run.x * runSize} ${mathY + run.y * runSize} Tm\n`);
                 await pdf.text(run.text, false, run.size * runSize, run.italic, docxMathFont);
                 await pdf.append("ET\n");
                 if (run.actualText) await pdf.append("EMC\n");

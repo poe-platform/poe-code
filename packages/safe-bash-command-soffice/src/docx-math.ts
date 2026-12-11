@@ -20,7 +20,7 @@ export interface DocxMathBox {
   ascent: number;
   descent: number;
   display: boolean;
-  runs: { text: string; italic: boolean; actualText?: string; x: number; y: number; size: number }[];
+  runs: { text: string; italic: boolean; actualText?: string; x: number; y: number; size: number; scaleX?: number }[];
   bars: { x: number; y: number; width: number; rise?: number; thickness?: number }[];
 }
 
@@ -88,15 +88,24 @@ export function docxMathBox(root: MathElement): DocxMathBox {
             property.localName === "grow" && [undefined, "1", "true", "on"].includes(value))) unsupported("d properties");
       }
       if (children.length !== 1 || children[0]?.localName !== "e") unsupported("d operands");
-      const operand = visit(children[0], size);
-      // Times-Roman parentheses have ink bounds -0.177..0.676 em. Scale their
-      // actual outline to enclose the operand, including stacked fractions.
-      const bracketSize = Math.max(size, (operand.ascent + operand.descent + size * 0.2) / 0.853);
+      const operand = visit(children[0], size, normal);
+      // Scale the outline to the operand's math bounds, not another font line
+      // box. Keep width independent of height (SmBraceNode::Arrange), so tall
+      // operands do not turn parentheses into oversized, heavy punctuation.
+      // Times-Roman's parenthesis ink spans -0.177..0.676 em.
+      const height = operand.ascent + operand.descent + size * 0.02;
+      const bracketSize = height / 0.853;
+      const width = Math.min(height * 0.15, size * 0.375);
       const y = (operand.ascent - operand.descent) / 2 - bracketSize * 0.2495;
-      const bracket = (text: string) => visit({localName: "t", text, children: [], attributes: []}, bracketSize, true);
+      const bracket = (text: string): DocxMathBox => ({
+        width, ascent: bracketSize * 0.676 + size * 0.05, descent: bracketSize * 0.177 + size * 0.05,
+        display: false, bars: [],
+        // Reserve side bearings around the narrow mathematical bracket stroke.
+        runs: [{text, italic: false, x: width * 0.125, y: 0, size: bracketSize, scaleX: width * 0.75 / (bracketSize * 0.333)}]
+      });
       place(bracket("("), 0, y);
-      place(operand, box.width + size * 0.1, 0);
-      place(bracket(")"), box.width + size * 0.1, y);
+      place(operand, box.width + size * 0.075, 0);
+      place(bracket(")"), box.width + size * 0.075, y);
     } else if (node.localName === "bar") {
       const [properties, operand] = node.children;
       const position = properties?.children[0];

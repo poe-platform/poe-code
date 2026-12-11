@@ -47,6 +47,7 @@ beforeAll(async () => {
       }finally{closed++;}}
       let input;
       const fs=new Proxy(base,{get(target,key){
+        if(route==='stream'&&(key==='openReadRange'||key==='openSnapshot'))return undefined;
         if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);return {...entry,attr:{...entry.attr,size:BigInt(${size})}};};
         if(key==='getattr')return async(...args)=>{const stat=await target.getattr(...args);return stat.type==='file'?{...stat,size:BigInt(${size})}:stat;};
         if(key==='open')return async(...args)=>{const fh=await target.open(...args);if(route==='stream')input=source();return fh;};

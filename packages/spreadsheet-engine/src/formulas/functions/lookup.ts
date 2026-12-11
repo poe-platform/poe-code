@@ -81,6 +81,18 @@ function quoteSheet(name: string): string {
   return simple && !cellName ? name : "'" + name.split("\\").join("\\\\").split("'").join("\\'") + "'";
 }
 export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> = {
+  SEQUENCE: (args, host) => {
+    if (!args.length) return error("#N/A");
+    const height = Math.floor(numberArg(args, 0, host, 1)), width = Math.floor(numberArg(args, 1, host, 1));
+    const start = numberArg(args, 2, host, 1), step = numberArg(args, 3, host, 1);
+    if (height < 0 || width < 0 || height > 1048576 || width > 16384) return error("#VALUE!");
+    if (height === 0 || width === 0) return error("#CALC!");
+    if (height * width > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    return admitMatrix(Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
+      host.tick();
+      return numericResult(start + (row * width + column) * step);
+    })), host);
+  },
   ADDRESS: (args, host) => {
     const row = Math.trunc(numberArg(args, 0, host)), column = Math.trunc(numberArg(args, 1, host)), mode = Math.trunc(numberArg(args, 2, host, 1));
     if (mode < 1 || mode > 8) return error("#VALUE!");

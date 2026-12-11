@@ -48,8 +48,8 @@ it("wraps independent frames, continues paragraphs and preserves slide order and
   assert.ok(glyphs.find(g => g.unicode === "E")!.baselineY < 28);
   assert.equal(alpha.fontSize, 18);
   assert.equal(alpha.fontName, "Helvetica-Bold");
-  assert.ok(new Set(glyphs.filter(g => g.fontSize === 18).map(g => g.baselineY)).size >= 3);
+  assert.ok(new Set(glyphs.filter(g => g.fontName === "Helvetica-Bold").map(g => g.baselineY)).size >= 3);
   assert.ok(glyphs.find(g => g.unicode === "N")!.baselineY < alpha.baselineY - 40);
-  assert.ok(glyphs.filter(g => g.fontSize === 18).every(g => g.matrix[4] >= 76 && g.matrix[4] < 148));
+  assert.ok(glyphs.filter(g => g.fontName === "Helvetica-Bold").every(g => g.matrix[4] >= 76 && g.matrix[4] < 148));
   assert.equal(pdf.getPage(1).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Last");
 });

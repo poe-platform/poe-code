@@ -21,14 +21,18 @@
   "poeCode": {
     "bundle": {
       "prebuilt": true
-    }
+    },
+    "scriptTests": [
+      "scripts/openssl-wasm.test.ts"
+    ]
   },
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --define:Buffer=undefined --define:globalThis.Buffer=undefined --external:#openssl-wasm --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/safe-fs --external:@poe-code/safe-fs/* --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:safe-bash-byte-codec-engine --outfile=dist/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "cargo clippy --all-targets --locked -- -D warnings && cargo clippy --all-targets --target wasm32-unknown-unknown --features wasm --locked -- -D warnings && eslint src scripts && npm run typecheck",
     "test": "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
-    "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts"
+    "test:unit": "cargo test --locked --tests && node --import tsx --test src/*.test.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",

@@ -2,7 +2,21 @@
   "poeCode": {
     "bundle": {
       "prebuilt": true
-    }
+    },
+    "scriptTests": [
+      "scripts/pandoc-empty-worker.test.ts",
+      "scripts/pandoc-epub-worker.test.ts",
+      "scripts/pandoc-filter-worker.test.ts",
+      "scripts/pandoc-includes-worker.test.ts",
+      "scripts/pandoc-lua-resources-worker.test.ts",
+      "scripts/pandoc-lua-worker.test.ts",
+      "scripts/pandoc-metadata-worker.test.ts",
+      "scripts/pandoc-odt-worker.test.ts",
+      "scripts/pandoc-reference-worker.test.ts",
+      "scripts/pandoc-rtf-reader-worker.test.ts",
+      "scripts/pandoc-rtf-worker.test.ts",
+      "scripts/workerd-safe-bash-command-pandoc.test.ts"
+    ]
   },
   "type": "module",
   "devDependencies": {
@@ -29,7 +43,8 @@
     "pretest:conformance:rst": "cd ../.. && npm run build:workspaces -- --workspace=safe-bash-command-pandoc",
     "test:conformance:rst": "node conformance/rst.mjs",
     "typecheck:public": "tsc -p tsconfig.public-types.json",
-    "pretest:unit": "npm run typecheck:public"
+    "pretest:unit": "npm run typecheck:public",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "license": "MIT",
   "exports": {

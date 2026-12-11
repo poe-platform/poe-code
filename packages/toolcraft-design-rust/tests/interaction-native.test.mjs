@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import * as native from "../dist/index.js";
-import {createCommandRegistry} from "../../toolcraft-design/dist/command-registry.js";
-import {createOverlayManager} from "../../toolcraft-design/dist/overlay-manager.js";
-import {createViewport,selectViewportTail} from "../../toolcraft-design/dist/viewport.js";
+const { createCommandRegistry } = await import(new URL("./command-registry.js", import.meta.resolve("toolcraft-design")));
+const { createOverlayManager } = await import(new URL("./overlay-manager.js", import.meta.resolve("toolcraft-design")));
+const { createViewport, selectViewportTail } = await import(new URL("./viewport.js", import.meta.resolve("toolcraft-design")));
 
 const outcome=fn=>{try{return {value:fn()};}catch(error){return {error:[error?.constructor?.name,error?.message]};}};
 

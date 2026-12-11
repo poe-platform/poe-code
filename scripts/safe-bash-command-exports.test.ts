@@ -4,12 +4,15 @@ import ts from "typescript";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { toByteSource, type CommandDefinition } from "safe-bash-contracts";
 import { describe, expect, it } from "vitest";
-import { createWorkspaceBuildPlan } from "./build-workspaces.mjs";
+import { installedPackage, publishedEntry } from "./safe-bash-published.fixture.js";
+import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
 const metadata = JSON.parse(readFileSync(resolve(root, "packages/safe-bash/package.json"), "utf8"));
-const commands = createWorkspaceBuildPlan(root).workspaces
-  .filter(workspace => workspace.name.startsWith("safe-bash-command-"));
+const packages = Object.keys({ ...metadata.dependencies, ...metadata.devDependencies })
+  .filter(name => name.startsWith("safe-bash-"))
+  .map(name => ({ name, manifest: JSON.parse(readFileSync(resolve(installedPackage(name), "package.json"), "utf8")) }));
+const commands = packages.filter(pkg => pkg.name.startsWith("safe-bash-command-"));
 
 function exportedNames(file: string, visited = new Set<string>()): Set<string> {
   if (visited.has(file)) return new Set();
@@ -24,15 +27,9 @@ function exportedNames(file: string, visited = new Set<string>()): Set<string> {
         const specifier = statement.moduleSpecifier.text;
         const parts = specifier.split("/");
         const packageName = parts.splice(0, specifier.startsWith("@") ? 2 : 1).join("/");
-        const directory = resolve(root, "packages", packageName.split("/").at(-1)!);
-        const manifestPath = resolve(directory, "package.json");
-        const manifest = !specifier.startsWith(".") && existsSync(manifestPath)
-          ? JSON.parse(readFileSync(manifestPath, "utf8")) : undefined;
-        const entry = manifest?.exports?.[parts.length ? "./" + parts.join("/") : "."];
-        const runtime = typeof entry === "string" ? entry : entry?.import;
         const target = specifier.startsWith(".")
-          ? resolve(dirname(file), specifier.endsWith(".js") ? specifier.slice(0, -3) + ".ts" : specifier)
-          : resolve(directory, typeof runtime === "string" ? runtime.replace("./dist/", "./src/").replace(".js", ".ts") : "src/index.ts");
+          ? resolve(dirname(file), specifier.endsWith(".js") ? specifier.slice(0, -3) + (file.endsWith(".d.ts") ? ".d.ts" : ".ts") : specifier)
+          : publishedEntry(packageName, parts.length ? "./" + parts.join("/") : ".", "types");
         if (existsSync(target)) for (const name of exportedNames(target, visited)) names.add(name);
       }
     } else if (ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
@@ -59,7 +56,7 @@ describe("public command API", () => {
       if (name === "safejs") {
         expect(metadata.exports).not.toHaveProperty("./commands/safejs");
         expect(metadata.poeCode.integration.privateWorkspaces[workspace].portable).toBe(true);
-        const bridge = exportedNames(resolve(root, `packages/${workspace}/src/index.ts`));
+        const bridge = exportedNames(publishedEntry(workspace, ".", "types"));
         for (const symbol of ["createSafeJsCommands", "SafeJsCommandDialect", "SafeJsCommandsOptions", "SafeJsCommandLimitError"]) expect(bridge.has(symbol), symbol).toBe(true);
         for (const symbol of ["createSafeJsCommands", "safeJsCommands", "SafeJsCommandsOptions", "SafeJsCommandLimitError"]) expect(sdk.has(symbol), symbol).toBe(true);
         return;
@@ -80,13 +77,13 @@ describe("public command API", () => {
           ? { types: "./dist/index.d.ts", import: "./dist/index.js", browser: null, workerd: null }
           : { browser: expect.any(String), workerd: expect.any(String) });
         for (const target of nodeOnly ? [entry.import] : [entry.browser, entry.workerd]) {
-          const source = resolve(root, `packages/${workspace}`, target.replace("./dist/", "./src/").replace(".js", ".ts"));
+          const source = resolve(installedPackage(workspace), target.replace(".js", ".d.ts"));
           for (const symbol of exportedNames(source)) exported.add(symbol);
         }
       } else if (!nodeOnly) {
         expect(metadata.poeCode.integration.privateWorkspaces[workspace]).toHaveProperty("portable", true);
       }
-      const packageExports = exportedNames(resolve(root, `packages/${workspace}/src/index.ts`));
+      const packageExports = exportedNames(publishedEntry(workspace, ".", "types"));
       const symbols = name === "playwright-cli" ? ["createPlaywrightCli", "PlaywrightCliOptions"]
         : name === "python" ? ["pythonCommands", "createPythonCommands", "PythonCommandsOptions", "pythonExecutorCommands", "createPythonExecutorCommands"]
         : [`${pluginName}Commands`, `create${title}Commands`, `create${title}Command`, `${title}CommandsOptions`];
@@ -100,13 +97,13 @@ describe("public command API", () => {
 });
 
 const factoryNames = ["csvcut", "csvgrep", "csvkit", "diff3", "exiftool", "fmt", "fold", "htmlq", "imagemagick", "mmdc", "ocrmypdf", "op", "pandoc", "pdfimages", "pdfinfo", "pdftk", "pdftoppm", "pdftotext", "qpdf", "sips", "soffice", "ssconvert", "tesseract", "unrtf", "wkhtmltopdf", "xmllint", "xz"];
-const factoryModules = await Promise.all(factoryNames.map(name => import(`../packages/safe-bash-command-${name}/src/index.ts`)));
+const factoryModules = await Promise.all(factoryNames.map(name => import(/* @vite-ignore */ pathToFileURL(publishedEntry(`safe-bash-command-${name}`, ".", "node")).href)));
 describe("command factories agree with plugin registration", () => {
   for (const [index, name] of factoryNames.entries()) {
     it(name, () => {
       const api = factoryModules[index];
       const capitalized = name[0]!.toUpperCase() + name.slice(1);
-      const exports = exportedNames(resolve(root, `packages/safe-bash-command-${name}/src/index.ts`));
+      const exports = exportedNames(publishedEntry(`safe-bash-command-${name}`, ".", "types"));
       expect(exports.has(`${capitalized}Limits`), `${name}: limits type`).toBe(true);
       const definitions = api[`create${capitalized}Commands`]();
       expect(definitions.length).toBeGreaterThan(0);

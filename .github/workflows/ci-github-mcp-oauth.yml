@@ -9,6 +9,11 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/workerd-mcp-oauth.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-package.fixture.ts
   pull_request:
     paths:
       - packages/mcp-oauth/**
@@ -16,6 +21,11 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/workerd-mcp-oauth.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-package.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read

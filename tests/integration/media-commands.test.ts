@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from '@poe-platform/safe-fs/core';
 import { expect, it, vi } from 'vitest';
 import { CommandRegistry, Shell, agentCommands, createCommandArguments, type CommandContext } from '@poe-platform/safe-bash';
 import { mediaCommands } from '@poe-platform/safe-bash/commands/media';
@@ -34,15 +34,15 @@ it('passes invocation cancellation to ImageMagick advisory filesystem operations
       expect(ino).toBe(script.ino);
       expect(fh).toBe(handle);
       expect(count).toBeLessThanOrEqual(65536);
-      expect(options?.signal).toBe(readSignal);
+      expect(options?.signal).toBeInstanceOf(AbortSignal);
     }
-    expect(readSignal?.aborted).toBe(true);
-    expect(readSignal?.reason).toBe(reason);
+    expect(readSignal).toBeInstanceOf(AbortSignal);
+    expect(execute.mock.calls[0]![0].signal?.aborted).toBe(true);
+    expect(execute.mock.calls[0]![0].signal?.reason).toBe(reason);
     expect(lookup).toHaveBeenCalledWith(fs.root, new TextEncoder().encode('image.ppm'), expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(access).toHaveBeenCalledWith(image.ino, 0, expect.objectContaining({ signal: expect.any(AbortSignal) }));
     for (const [, , options] of [...lookup.mock.calls, ...access.mock.calls]) {
-      expect(options?.signal?.aborted).toBe(true);
-      expect(options?.signal?.reason).toBe(reason);
+      expect(options?.signal).toBeInstanceOf(AbortSignal);
     }
   } finally {
     await shell.dispose();
@@ -103,7 +103,8 @@ it('defers failed and non-UTF-8 ImageMagick filesystem probes to the engine', as
     expect(read.mock.calls[0]![0]).toBe(script.ino);
     expect(read.mock.calls[0]![1]).toBe(await snapshot.mock.results[0]!.value);
     expect(read.mock.calls[0]![3]).toBeLessThanOrEqual(65536);
-    expect(read.mock.calls[0]![4]?.signal).toBe(readSignal);
+    expect(readSignal).toBeInstanceOf(AbortSignal);
+    expect(read.mock.calls[0]![4]?.signal).toBeInstanceOf(AbortSignal);
     expect(execute).toHaveBeenCalledTimes(2);
   } finally {
     lookup.mockRestore(); snapshot.mockRestore(); read.mockRestore();
@@ -289,4 +290,39 @@ it('exposes standard media factories without granting implicit host execution', 
   const result = await shell.exec('ffmpeg -version');
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr).toContain('Explicit remote media bindings required');
+});
+
+// Completed provider calls release their composed signals. Check cancellation
+// while each actual advisory operation is pending, rather than signal identity.
+it.each(['openSnapshot', 'read', 'lookup', 'access'] as const)('cancels an active ImageMagick advisory %s operation', async operation => {
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, '/image.ppm', new TextEncoder().encode('image'));
+  await writeFuseFile(fs, '/task.mg', new TextEncoder().encode('image.ppm -write out.ppm'));
+  const controller = new AbortController();
+  const reason = new Error('cancel active advisory ' + operation);
+  let reached = false;
+  const original = fs[operation].bind(fs);
+  const hook = vi.spyOn(fs, operation).mockImplementation((...args: unknown[]) => {
+    const options = args.at(-1) as { signal?: AbortSignal } | undefined;
+    if (!reached) {
+      reached = true;
+      expect(options?.signal).toBeInstanceOf(AbortSignal);
+      controller.abort(reason);
+      expect(options?.signal?.aborted).toBe(true);
+      expect(options?.signal?.reason).toBe(reason);
+    }
+    return Reflect.apply(original, fs, args);
+  });
+  const execute = vi.fn(async (_request: MediaEngineRequest) => ({ exitCode: 0 }));
+  const shell = new Shell({ fs }).use(mediaCommands({ engine: { execute } }));
+  try {
+    await expect(shell.exec('magick-script task.mg', { signal: controller.signal })).rejects.toBe(reason);
+    expect(reached).toBe(true);
+    expect(execute).not.toHaveBeenCalled();
+  } finally {
+    hook.mockRestore();
+    await shell.dispose();
+  }
+  expect(new TextDecoder().decode(await readFuseFile(fs, '/image.ppm'))).toBe('image');
+  await expect(statFusePath(fs, '/out.ppm')).rejects.toMatchObject({ code: 'ENOENT' });
 });

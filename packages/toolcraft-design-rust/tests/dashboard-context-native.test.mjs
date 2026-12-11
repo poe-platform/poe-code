@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/components/context-pane.js";
-import {ScreenBuffer as OriginalBuffer} from "../../toolcraft-design/dist/dashboard/buffer.js";
+const original = await import(new URL("./dashboard/components/context-pane.js", import.meta.resolve("toolcraft-design")));
+const { ScreenBuffer: OriginalBuffer } = await import(new URL("./dashboard/buffer.js", import.meta.resolve("toolcraft-design")));
 
 test("dashboard context reserves bounded rows and retains untouched rectangle identity",async()=>{
   const native=await import("toolcraft-design-rust/dashboard/components/context-pane");

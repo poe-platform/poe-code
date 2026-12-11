@@ -5,7 +5,7 @@ import * as reference from "toolcraft/human-in-loop";
 import { defineCommand, defineGroup, S } from "../dist/index.js";
 import { createSDK } from "toolcraft-rust/sdk";
 import { openTaskList } from "@poe-code/task-list-rust";
-import { createFsFromVolume, Volume } from "memfs";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 
 test("public human-in-loop exports match the reference and default providers stay lazy", () => {
   assert.deepEqual(Object.keys(native).sort(), Object.keys(reference).sort());
@@ -13,9 +13,13 @@ test("public human-in-loop exports match the reference and default providers sta
   assert.equal(native.defaultProviderForPlatform().id, process.platform === "darwin" ? "osascript" : "noProviderConfigured");
 });
 
-test("public approval runtime composes with native SDK and in-memory native task storage", async () => {
+test("public approval runtime composes with native SDK and in-memory native task storage", async t => {
+  const fs = createMemoryFuseFileSystem();
   const taskList = await openTaskList({ type: "yaml-file", path: "/approvals.yaml", create: true,
-    fs: createFsFromVolume(new Volume()).promises, stateMachine: native.approvalStateMachine });
+    fs, stateMachine: native.approvalStateMachine });
+  t.after(async () => {
+    try { await taskList.close(); } finally { await fs.destroy(); }
+  });
   const calls = [];
   const provider = { id: "test", async requestApproval(request) { calls.push(request); return { outcome: "approved" }; } };
   const humanInLoop = native.createHumanInLoop({ provider, taskList });

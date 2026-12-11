@@ -7,7 +7,12 @@
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
   "scripts": {
     "build": "node ../mcp-protocol-rust/scripts/cargo.mjs build",
     "test:unit": "node ../mcp-protocol-rust/scripts/cargo.mjs test && vitest run --config vitest.reference.config.ts && tsc --project tsconfig.types.json",
@@ -18,12 +23,23 @@
     "jose": "6.2.3",
     "mcp-oauth-rust": "*",
     "mcp-oauth-server": "*",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "typescript": "5.9.3",
     "vitest": "4.1.11"
   },
-  "files": ["dist", "LICENSE"],
-  "engines": { "node": ">=18.18" },
-  "napi": { "binaryName": "mcp-oauth-server-rust" },
-  "repository": { "type": "git", "url": "git+https://github.com/poe-platform/poe-code.git", "directory": "packages/mcp-oauth-server-rust" }
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18.18"
+  },
+  "napi": {
+    "binaryName": "mcp-oauth-server-rust"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/poe-platform/poe-code.git",
+    "directory": "packages/mcp-oauth-server-rust"
+  }
 }

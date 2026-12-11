@@ -36,8 +36,10 @@ vi.mock("node:fs/promises", async () => {
   };
 });
 
-vi.mock("../../task-list/src/default-host.js", () => ({
-  async openDefaultFileSystem() {
+vi.mock("@poe-code/task-list", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@poe-code/task-list")>();
+  return { ...actual, async openTaskList(options: Parameters<typeof actual.openTaskList>[0]) {
+    if ((options.type !== "yaml-file" && options.type !== "markdown-dir") || options.fs) return actual.openTaskList(options);
     const core = createMemoryFuseFileSystem();
     onTestFinished(() => core.destroy());
     for (const [name, content] of Object.entries(vol.toJSON())) {
@@ -47,9 +49,9 @@ vi.mock("../../task-list/src/default-host.js", () => ({
         await writeFuseFile(core, name, new TextEncoder().encode(content));
       }
     }
-    return core;
-  }
-}));
+    return actual.openTaskList({ ...options, fs: core });
+  } };
+});
 
 describe("runMaestro", () => {
   beforeEach(() => {

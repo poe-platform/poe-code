@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/render/pane.js';
+const reference = await import(new URL("./explorer/render/pane.js", import.meta.resolve("toolcraft-design")));
 
 test('explorer pane frames match dimensions, clipping, indicators and graphemes',async()=>{
   const native=await import('toolcraft-design-rust/explorer/render/pane');

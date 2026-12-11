@@ -9,7 +9,7 @@ it.each([
   ["browser", "safe-bash-command-mcp"],
   ["workerd", "@poe-code/safe-js"],
   ["browser", "@poe-code/image-ast"],
-])("keeps desktop OAuth outside the %s %s workspace bundle", async (condition, entry) => {
+])("keeps desktop OAuth outside the %s %s published dependency bundle", async (condition, entry) => {
   const root = path.resolve(import.meta.dirname, "..");
   const packages = [];
   for (const dir of await readdir(path.join(root, "packages"))) {
@@ -21,7 +21,7 @@ it.each([
   }
   const graph = await resolveBundleGraph(root, packages, undefined, [condition]);
   const result = await build({
-    alias: graph.alias, external: graph.external,
+    alias: graph.alias, external: ["node:*"],
     stdin: { contents: `export * from ${JSON.stringify(entry)};`, resolveDir: root },
     bundle: true, platform: "neutral", mainFields: ["module", "main"], conditions: [condition], format: "esm",
     write: false, metafile: true, logLevel: "silent", outdir: "/memory/portable-workspace", loader: { ".wasm": "copy" },
@@ -34,7 +34,10 @@ it.each([
     expect(result.outputFiles[0]!.text).toContain("prepareRemoteMcpAuthorization");
   }
   for (const name of ["safe-bash-command-mcp", "mcp-oauth", "tiny-mcp-client"]) {
-    expect(graph.alias[name]).toBe(path.join(root, "packages", name, "src/index.browser.ts"));
+    expect(graph.alias[name]).toBeUndefined();
+    expect(graph.workspacePackageNames.has(name)).toBe(false);
   }
   expect(graph.alias["@poe-code/safe-js/cli"]).toBeUndefined();
+  expect(inputs.some(filename => filename.startsWith("node_modules/"))).toBe(true);
+  expect(inputs.filter(filename => filename.startsWith("packages/"))).toEqual([]);
 });

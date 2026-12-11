@@ -10,7 +10,7 @@ const workflows = [...new Set(trailers.split("\n")
 const publishers = fs.readdirSync(".github/workflows").filter(name =>
   name === "release.yml" || name.startsWith("release-") && name.endsWith(".yml") && name !== "release-validation.yml");
 
-const majorWorkflows = ["release-safe.yml", "release-toolcraft.yml", "release-terminal-pilot.yml"];
+const majorWorkflows = ["release-toolcraft.yml", "release-terminal-pilot.yml"];
 
 const majors = [...new Set(trailers.split("\n")
   .filter(line => line.startsWith("Release-Major: "))

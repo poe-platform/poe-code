@@ -24,13 +24,13 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-harness-tools": "*",
-    "@poe-code/config-extends": "*",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.5",
+    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.2",
     "@poe-code/terminal-name": "*",
-    "@poe-code/user-error": "*",
-    "toolcraft-design": "*",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "yaml": "^2.8.2",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   },
   "imports": {
     "#pipeline-filesystem": {

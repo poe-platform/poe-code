@@ -7,7 +7,7 @@ import { registerExecutionEnvFactory } from "@poe-code/agent-harness-tools";
 
 const own = await import("../dist/index.js");
 registerExecutionEnvFactory(hostExecutionEnvFactory);
-const original = await import("../../agent-spawn/dist/runtime.js");
+const original = await import(new URL("./runtime.js", import.meta.resolve("@poe-code/agent-spawn")));
 let memory;
 beforeEach(async () => {
   memory = createMemoryFuseFileSystem();

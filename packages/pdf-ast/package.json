@@ -27,7 +27,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/pdf-ast",
-    "test:unit": "cd ../.. && vitest run packages/pdf-ast"
+    "test:unit": "cd ../.. && vitest run packages/pdf-ast",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "poeCode": {
@@ -50,7 +51,11 @@
         "./licenses/ADOBE-BSD.txt",
         "./licenses/BIDI-JS-MIT.txt"
       ]
-    }
+    },
+    "scriptTests": [
+      "scripts/pdf-export-size.test.ts",
+      "scripts/workerd-pdf-ast.test.ts"
+    ]
   },
   "devDependencies": {
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",

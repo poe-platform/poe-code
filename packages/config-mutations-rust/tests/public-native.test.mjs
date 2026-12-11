@@ -2,7 +2,7 @@ import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
 import {writeFuseFile} from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../config-mutations/dist/index.js';
+import * as reference from "@poe-code/config-mutations";
 test('additive config package exposes the current SDK root API',async()=>{
  const rust=await import('@poe-code/config-mutations-rust');
  assert.deepEqual(Object.keys(rust).sort(),Object.keys(reference).sort());

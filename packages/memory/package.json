@@ -20,16 +20,16 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-spawn": "*",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
     "@poe-code/agent-mcp-config": "*",
-    "@poe-code/agent-skill-config": "*",
-    "@poe-code/config-mutations": "*",
-    "@poe-code/frontmatter": "*",
-    "@poe-code/poe-code-config": "*",
-    "@poe-code/user-error": "*",
-    "tiny-stdio-mcp-server": "*",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.3",
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.3",
+    "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.3",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
+    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
     "tokenfill": "*",
-    "@poe-code/safe-fs": "*",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "@noble/hashes": "2.4.0"
   },
   "imports": {

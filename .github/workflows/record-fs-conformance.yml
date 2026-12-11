@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   record-linux:
@@ -14,7 +15,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: npm clean-install
+      - name: Authenticate GitHub package reads
+        run: >-
+          npm config set @poe-platform:registry https://npm.pkg.github.com
+          --location=user
+
+          npm config set '//npm.pkg.github.com/:_authToken'
+          '${GH_PACKAGES_TOKEN}' --location=user
+      - name: Select package and published dependencies
+        run: node scripts/isolated-package.mjs prepare safe-js
+      - run: npm install --ignore-scripts --no-audit --no-fund
       - run: npm run record:fs-conformance
       - run: npx vitest run packages/safe-js/src/modules/fs.conformance.test.ts
       - uses: actions/upload-artifact@v4
@@ -22,3 +32,5 @@ jobs:
           name: fs-node-truth-linux
           path: packages/safe-js/src/modules/fs.node-truth.json
           if-no-files-found: error
+    env:
+      GH_PACKAGES_TOKEN: ${{ github.token }}

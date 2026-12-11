@@ -53,10 +53,10 @@
   "license": "MIT",
   "dependencies": {
     "jose": "^6.1.2",
-    "tiny-stdio-mcp-server": "^0.1.29",
+    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
     "@noble/hashes": "2.4.0",
     "saxes": "6.0.0",
-    "tiny-oauth-test-server": "0.1.1"
+    "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1"
   },
   "bundleDependencies": [
     "mcp-oauth",
@@ -70,11 +70,11 @@
     "tiny-oauth-test-server"
   ],
   "optionalDependencies": {
-    "auth-store": "*",
-    "mcp-oauth": "*",
-    "tiny-mcp-client": "*",
-    "@poe-code/safe-fs": "*",
-    "@poe-code/xml-ast": "*"
+    "auth-store": "npm:@poe-platform/auth-store@0.0.2",
+    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.2",
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
+    "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.26.0",

@@ -1,6 +1,8 @@
 import path from "node:path";
 import ts from "typescript";
-import { declarationSource } from "./publish-declarations.mjs";
+import { readFileSync } from "node:fs";
+import { findPackageJSON } from "node:module";
+import { publishedExportFiles } from "./published-package-exports.mjs";
 import { expect, it } from "vitest";
 
 it.each(["@poe-code/safe-fs", "poe-code/safe-fs"].flatMap(specifier =>
@@ -30,23 +32,23 @@ it.each(["@poe-code/safe-fs", "poe-code/safe-fs"].flatMap(specifier =>
     lib: ["lib.es2022.d.ts", "lib.dom.d.ts"], skipLibCheck: false
   };
   const host = ts.createCompilerHost(options);
-  // Unit builds produce workspace declarations; publication mirrors them under dist/types.
   const root = process.cwd();
+  const manifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+  const installed = JSON.parse(readFileSync(findPackageJSON("@poe-platform/safe-fs", import.meta.url)!, "utf8"));
+  const declarations = new Map<string, string>([...publishedExportFiles(manifest, [
+    { dir: "safe-fs", name: "@poe-platform/safe-fs", pkg: installed }
+  ])].filter(([file]) => file.endsWith(".d.ts")).map(([file, contents]) => [path.join(root, file), contents]));
   const readFile = host.readFile.bind(host);
   const fileExists = host.fileExists.bind(host);
   const directoryExists = host.directoryExists!.bind(host);
-  host.readFile = file => readFile(declarationSource(root, file));
-  host.fileExists = file => fileExists(declarationSource(root, file));
-  host.directoryExists = directory => directory === path.join(root, "dist/types")
-    || directoryExists(declarationSource(root, directory));
+  host.readFile = file => declarations.get(file) ?? readFile(file);
+  host.fileExists = file => declarations.has(file) || fileExists(file);
+  host.directoryExists = directory => [...declarations.keys()].some(file => file.startsWith(directory + path.sep))
+    || directoryExists(directory);
   const getSourceFile = host.getSourceFile.bind(host);
   host.getSourceFile = (file, languageVersion, onError, shouldCreateNewSourceFile) =>
     file === filename ? ts.createSourceFile(file, source, languageVersion, true)
-      : declarationSource(root, file) !== file
-        ? (() => {
-          const text = host.readFile(file);
-          return text === undefined ? undefined : ts.createSourceFile(file, text, languageVersion, true);
-        })()
+      : declarations.has(file) ? ts.createSourceFile(file, declarations.get(file)!, languageVersion, true)
         : getSourceFile(file, languageVersion, onError, shouldCreateNewSourceFile);
   const program = ts.createProgram([filename], options, host);
   const diagnostics = ts.getPreEmitDiagnostics(program).map(diagnostic =>

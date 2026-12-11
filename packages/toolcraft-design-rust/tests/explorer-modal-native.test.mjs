@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/render/modal.js';
+const reference = await import(new URL("./explorer/render/modal.js", import.meta.resolve("toolcraft-design")));
 
 function state(modal){return {modal,actionState:new Map([['a',{label:'Review changes',available:true,running:false,action:{}}],['b',{label:'Publish',available:true,running:false,action:{}}],['c',{label:'Hidden',available:false,action:{}}],['d',{label:'Running',available:true,running:true,action:{}}]])};}
 function capture(api,value,width,height){

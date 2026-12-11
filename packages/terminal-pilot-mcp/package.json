@@ -53,6 +53,6 @@
     "terminal-pilot": "*"
   },
   "peerDependencies": {
-    "@poe-platform/safe-fs": "^1.0.0"
+    "@poe-platform/safe-fs": "1.0.1"
   }
 }

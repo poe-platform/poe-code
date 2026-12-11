@@ -1,20 +1,15 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {resolve,relative} from "node:path";
+import {readFileSync,readdirSync} from "node:fs";
+import {resolve} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
 import test from "node:test";
 import ts from "typescript";
 
-const originalRoot=fileURLToPath(new URL("../../toolcraft-design/",import.meta.url));
+const originalRoot=fileURLToPath(new URL("../",import.meta.resolve("toolcraft-design")));
 const nativeRoot=fileURLToPath(new URL("../",import.meta.url));
 const originalManifest=JSON.parse(readFileSync(resolve(originalRoot,"package.json"),"utf8"));
 const nativeManifest=JSON.parse(readFileSync(resolve(nativeRoot,"package.json"),"utf8"));
-const configPath=resolve(originalRoot,"tsconfig.json");
-const config=ts.readConfigFile(configPath,ts.sys.readFile);
-assert.equal(config.error,undefined);
-const parsed=ts.parseJsonConfigFileContent(config.config,ts.sys,originalRoot);
-assert.deepEqual(parsed.errors,[]);
-const paths=[".",...parsed.fileNames.filter(file=>!file.endsWith(".d.ts")).map(file=>"./"+relative(resolve(originalRoot,"src"),file).slice(0,-3))];
+const paths=[".",...readdirSync(resolve(originalRoot,"dist"),{recursive:true}).filter(file=>file.endsWith(".js")).map(file=>"./"+file.slice(0,-3))];
 function originalTarget(key,condition){
   const entry=originalManifest.exports[key];
   return resolve(originalRoot,entry?entry[condition]:originalManifest.exports["./*"][condition].replace("*",key.slice(2)));

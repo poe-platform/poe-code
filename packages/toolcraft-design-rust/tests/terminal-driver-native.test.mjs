@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {EventEmitter} from "node:events";
-import {createTerminalDriver as original} from "../../toolcraft-design/dist/terminal/driver.js";
+const { createTerminalDriver: original } = await import(new URL("./terminal/driver.js", import.meta.resolve("toolcraft-design")));
 const load=async()=>(await import("toolcraft-design-rust/terminal/driver")).createTerminalDriver;
 function streams(trace){class Input extends EventEmitter{setRawMode(value){trace.push(["raw",value]);}resume(){trace.push("resume");}pause(){trace.push("pause");}on(name,fn){trace.push(["input on",name,fn.name]);return super.on(name,fn);}off(name,fn){trace.push(["input off",name,fn.name]);return super.off(name,fn);}}
 class Output extends EventEmitter{columns=12.8;rows=3.5;write(value){trace.push(["write",value]);return true;}on(name,fn){trace.push(["output on",name,fn.name]);return super.on(name,fn);}off(name,fn){trace.push(["output off",name,fn.name]);return super.off(name,fn);}}

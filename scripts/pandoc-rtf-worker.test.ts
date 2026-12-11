@@ -31,7 +31,7 @@ it.each(["png", "jpeg", "progressive"].flatMap(format => ["filesystem", "resolve
   const root = fileURLToPath(new URL("../", import.meta.url));
   const bundled = await build({stdin: {resolveDir: root, contents: `
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
-    export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundled, `

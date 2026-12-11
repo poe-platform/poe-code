@@ -9,6 +9,17 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/soffice-conversion-worker.test.ts
+      - scripts/soffice-ods-worker.test.ts
+      - scripts/soffice-text-worker.test.ts
+      - scripts/soffice-portable-bundle.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-safe-bash-command-soffice.test.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-soffice/**
@@ -16,6 +27,17 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/soffice-conversion-worker.test.ts
+      - scripts/soffice-ods-worker.test.ts
+      - scripts/soffice-text-worker.test.ts
+      - scripts/soffice-portable-bundle.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-safe-bash-command-soffice.test.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

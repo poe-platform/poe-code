@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/explorer/render/test-fixtures.js";
-import {ScreenBuffer} from "../../toolcraft-design/dist/dashboard/buffer.js";
+const original = await import(new URL("./explorer/render/test-fixtures.js", import.meta.resolve("toolcraft-design")));
+const { ScreenBuffer } = await import(new URL("./dashboard/buffer.js", import.meta.resolve("toolcraft-design")));
 
 function normalize(value){
   if(typeof value==="function")return [value.name,value.length];

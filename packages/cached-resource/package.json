@@ -24,7 +24,7 @@
   ],
   "dependencies": {
     "lru-cache": "^10.4.3",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   },
   "imports": {
     "#cached-resource-filesystem": {

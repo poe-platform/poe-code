@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as native from "../dist/index.js";
-import { symbols } from "../../toolcraft-design/dist/components/symbols.js";
-import * as tokens from "../../toolcraft-design/dist/tokens/index.js";
-import { withOutputFormat } from "../../toolcraft-design/dist/internal/output-format.js";
-import { configureTheme, resetTheme } from "../../toolcraft-design/dist/internal/theme-state.js";
-import { getTheme } from "../../toolcraft-design/dist/internal/theme-detect.js";
+const { symbols } = await import(new URL("./components/symbols.js", import.meta.resolve("toolcraft-design")));
+const tokens = await import(new URL("./tokens/index.js", import.meta.resolve("toolcraft-design")));
+const { withOutputFormat } = await import(new URL("./internal/output-format.js", import.meta.resolve("toolcraft-design")));
+const { configureTheme, resetTheme } = await import(new URL("./internal/theme-state.js", import.meta.resolve("toolcraft-design")));
+const { getTheme } = await import(new URL("./internal/theme-detect.js", import.meta.resolve("toolcraft-design")));
 
 test("native symbols preserve live output scopes, brands, colors and descriptors", async () => {
   assert.equal(typeof native.symbols,"object");

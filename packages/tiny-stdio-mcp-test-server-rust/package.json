@@ -7,10 +7,18 @@
   "license": "MIT",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
-  "bin": { "tiny-stdio-mcp-test-server-rust": "dist/cli.js" },
+  "bin": {
+    "tiny-stdio-mcp-test-server-rust": "dist/cli.js"
+  },
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
-    "./cli": { "types": "./dist/cli.d.ts", "import": "./dist/cli.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "import": "./dist/cli.js"
+    }
   },
   "scripts": {
     "build": "node scripts/prepare-host.mjs && node ../mcp-protocol-rust/scripts/cargo.mjs build",
@@ -22,16 +30,25 @@
     "@napi-rs/cli": "3.10.4",
     "@modelcontextprotocol/sdk": "1.29.0",
     "commander": "13.1.0",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "tiny-stdio-mcp-server-rust": "*",
-    "tiny-stdio-mcp-test-server": "*",
+    "tiny-stdio-mcp-test-server": "npm:@poe-platform/tiny-stdio-mcp-test-server@0.1.0",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
     "memfs": "4.56.10"
   },
-  "files": ["dist", "LICENSE", "UNICODE-LICENSE.txt", "MCP-LICENSE.txt"],
-  "engines": { "node": ">=18.18" },
-  "napi": { "binaryName": "tiny-stdio-mcp-test-server-rust" },
+  "files": [
+    "dist",
+    "LICENSE",
+    "UNICODE-LICENSE.txt",
+    "MCP-LICENSE.txt"
+  ],
+  "engines": {
+    "node": ">=18.18"
+  },
+  "napi": {
+    "binaryName": "tiny-stdio-mcp-test-server-rust"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",

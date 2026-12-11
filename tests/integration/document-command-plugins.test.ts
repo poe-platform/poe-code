@@ -1,16 +1,18 @@
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { expect, it } from "vitest";
 import { Shell } from "@poe-platform/safe-bash";
-import * as pandoc from "safe-bash-command-pandoc";
-import * as xmllint from "safe-bash-command-xmllint";
-import * as xz from "safe-bash-command-xz";
-import * as fmt from "safe-bash-command-fmt";
-import * as imagemagick from "safe-bash-command-imagemagick";
-import { pdfinfoCommands } from "safe-bash-command-pdfinfo";
-import { pdfimagesCommands } from "safe-bash-command-pdfimages";
-import { pdftoppmCommands } from "safe-bash-command-pdftoppm";
-import { sipsCommands } from "safe-bash-command-sips";
-import { mmdcCommands } from "safe-bash-command-mmdc";
+import * as pandoc from "@poe-platform/safe-bash/commands/pandoc";
+import * as xmllint from "@poe-platform/safe-bash/commands/xmllint";
+import * as xz from "@poe-platform/safe-bash/commands/xz";
+import { pathToFileURL } from "node:url";
+import { publishedEntry } from "../../scripts/safe-bash-published.fixture.js";
+const fmt = await import(/* @vite-ignore */ pathToFileURL(publishedEntry("safe-bash-command-fmt", ".", "node")).href);
+import * as imagemagick from "@poe-platform/safe-bash/commands/imagemagick";
+import { pdfinfoCommands } from "@poe-platform/safe-bash/commands/pdfinfo";
+import { pdfimagesCommands } from "@poe-platform/safe-bash/commands/pdfimages";
+import { pdftoppmCommands } from "@poe-platform/safe-bash/commands/pdftoppm";
+import { sipsCommands } from "@poe-platform/safe-bash/commands/sips";
+import { mmdcCommands } from "@poe-platform/safe-bash/commands/mmdc";
 
 it.each([false, true])("registers document and image plugins together (reversed: %s)", async reverse => {
   const plugins = [pdfinfoCommands(), pdfimagesCommands(), pdftoppmCommands(),

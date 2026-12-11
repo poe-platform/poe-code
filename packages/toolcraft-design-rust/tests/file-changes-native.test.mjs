@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as native from "../dist/index.js";
-import { renderFileChanges as reference } from "../../toolcraft-design/dist/components/file-changes.js";
+const { renderFileChanges: reference } = await import(new URL("./components/file-changes.js", import.meta.resolve("toolcraft-design")));
 
 test("native file-change status and unified diffs match every kind and content boundary", async () => {
   const subpath = await import("toolcraft-design-rust/components/file-changes");

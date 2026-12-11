@@ -1,13 +1,14 @@
+import {readFile} from "node:fs/promises";
+import {fileURLToPath} from "node:url";
 import {runInNewContext} from "node:vm";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {expect, it} from "vitest";
-import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
-import {compare, formatted, inputValue, number, numeric, string, text} from "./packages/safe-bash-command-awk/src/awk-values.ts";
-import {arithmetic, bitwise, counter, decodeString, fieldWidths, fixedFields, strtonum} from "./packages/safe-bash-command-awk/src/float.ts";
+import {compare, formatted, inputValue, number, numeric, string, text} from "safe-bash-command-awk/awk-values";
+import {arithmetic, bitwise, counter, decodeString, fieldWidths, fixedFields, strtonum} from ${JSON.stringify(fileURLToPath(new URL("../node_modules/safe-bash-command-awk/dist/float.js", import.meta.url)))};
 export function run() {
   const order = compare(numeric(strtonum("+nan")), numeric(0), "%.6g");
   return {
@@ -82,13 +83,16 @@ it.each(["browser", "workerd"] as const)("shares AWK numeric behavior in %s", as
   });
 });
 
-it("keeps the AWK Wasm loader conditional in the shared shell bundle", async () => {
-  const options = resolveBrowserShellBuild(process.cwd());
-  const bundle = await build({...options, entryPoints: undefined, outdir: undefined,
-    outfile: "/memory/awk.js", splitting: false,
+it("keeps the AWK Wasm loader conditional in the published command package", async () => {
+  const bundle = await build({bundle: true, platform: "browser", format: "esm", write: false, metafile: true,
+    external: ["#awk-wasm"], outfile: "/memory/awk.js",
     stdin: {contents: source, resolveDir: process.cwd()}});
   expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports).filter(item => item.path === "#awk-wasm"))
     .toEqual([{path: "#awk-wasm", kind: "import-statement", external: true}]);
-  expect(options.entryPoints["awk/module"]).toContain("safe-bash-command-awk/dist/module.js");
-  expect(options.entryPoints["awk/module.workerd"]).toContain("safe-bash-command-awk/dist/module.workerd.js");
+  const root = new URL("../node_modules/safe-bash-command-awk/", import.meta.url);
+  const manifest = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
+  expect(manifest.imports["#awk-wasm"]).toEqual({workerd: "./dist/module.workerd.js", default: "./dist/module.js"});
+  for (const target of Object.values(manifest.imports["#awk-wasm"]) as string[]) {
+    expect(await readFile(new URL(target, root), "utf8")).toContain("loadWasm");
+  }
 });

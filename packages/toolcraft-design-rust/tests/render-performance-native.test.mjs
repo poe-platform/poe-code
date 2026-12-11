@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import * as native from "../dist/index.js";
-import * as reference from "../../toolcraft-design/dist/render-performance.js";
+const reference = await import(new URL("./render-performance.js", import.meta.resolve("toolcraft-design")));
 const outcome=fn=>{try{return {value:fn()};}catch(error){return {error:[error?.constructor?.name,error?.message]};}};
 
 test("performance monitors preserve rolling percentiles, repaint buckets and input coalescing",()=>{

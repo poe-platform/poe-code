@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { findPackageJSON } from "node:module";
 import { minVersion, satisfies } from "semver";
 import { describe, expect, it } from "vitest";
 
@@ -37,18 +38,11 @@ function getUnbundledWorkspaceDeps(pkg: PackageJson): string[] {
 }
 
 describe("standalone package publish metadata", () => {
-  it("installs the external SafeJS dependencies with the root package", () => {
+  it("installs the published SafeJS package and its own dependency graph", () => {
     const root = readPackageJson("package.json");
-    const safejs = readPackageJson("packages/safe-js/package.json");
-    const workspaces = new Set(
-      fs.readdirSync(path.join(ROOT, "packages"), { withFileTypes: true })
-        .filter(entry => entry.isDirectory() && fs.existsSync(path.join(ROOT, "packages", entry.name, "package.json")))
-        .map(entry => readPackageJson(`packages/${entry.name}/package.json`).name)
-    );
-    const external = Object.fromEntries(
-      Object.entries(safejs.dependencies ?? {}).filter(([name]) => !workspaces.has(name))
-    );
-    expect(root.dependencies).toMatchObject(external);
+    const installed = JSON.parse(fs.readFileSync(findPackageJSON("@poe-code/safe-js", import.meta.url)!, "utf8"));
+    expect(root.dependencies?.["@poe-code/safe-js"]).toBe(`npm:${installed.name}@${installed.version}`);
+    expect(fs.realpathSync(path.join(ROOT, "node_modules/@poe-code/safe-js"))).toContain("/node_modules/");
   });
 
   it.each(["package.json", "packages/poe-agent/package.json"])(
@@ -73,7 +67,7 @@ describe("standalone package publish metadata", () => {
   it("does not install workspace packages already included in the root bundle", () => {
     const dependencies = readPackageJson("package.json").dependencies;
     expect(dependencies).not.toHaveProperty("toolcraft");
-    expect(dependencies).not.toHaveProperty("tiny-stdio-mcp-server");
+    expect(dependencies?.["tiny-stdio-mcp-server"]).toMatch(/^npm:@poe-platform\/tiny-stdio-mcp-server@\d+\.\d+\.\d+$/);
     expect(dependencies).not.toHaveProperty("poe-code");
   });
 
@@ -109,12 +103,12 @@ describe("standalone package publish metadata", () => {
   it("declares bundled toolcraft-design as optional in standalone consumers", () => {
     expect(
       readPackageJson("packages/toolcraft/package.json").optionalDependencies?.["toolcraft-design"]
-    ).toBe("*");
+    ).toMatch(/^npm:@poe-platform\/toolcraft-design@\d+\.\d+\.\d+$/);
     expect(
       readPackageJson("packages/toolcraft-openapi/package.json").optionalDependencies?.[
         "toolcraft-design"
       ]
-    ).toBe("*");
+    ).toMatch(/^npm:@poe-platform\/toolcraft-design@\d+\.\d+\.\d+$/);
   });
 
   it("records repository.directory for standalone toolcraft packages", () => {
@@ -176,17 +170,10 @@ describe("standalone package publish metadata", () => {
     });
   });
 
-  it("inlines private mcp-oauth into tiny-mcp-client", () => {
-    const oauthPackage = readPackageJson("packages/mcp-oauth/package.json");
-    const clientPackage = readPackageJson("packages/tiny-mcp-client/package.json");
-    const toolcraftPackage = readPackageJson("packages/toolcraft/package.json");
-
-    expect(oauthPackage.private).toBe(true);
-    expect(oauthPackage.publishConfig).toBeUndefined();
-    expect(clientPackage.dependencies?.["mcp-oauth"]).toBeUndefined();
-    expect(clientPackage.devDependencies?.["mcp-oauth"]).toBe("*");
-    expect(toolcraftPackage.bundleDependencies).not.toContain("mcp-oauth");
-    expect(toolcraftPackage.optionalDependencies?.["mcp-oauth"]).toBeUndefined();
+  it("preserves published OAuth error identity in the installed MCP client", () => {
+    const clientPackage = JSON.parse(fs.readFileSync(findPackageJSON("tiny-mcp-client", import.meta.url)!, "utf8"));
+    expect(clientPackage.dependencies?.["mcp-oauth"]).toMatch(/^npm:@poe-platform\/mcp-oauth@\d+\.\d+\.\d+$/);
+    expect(clientPackage.devDependencies?.["mcp-oauth"]).toBeUndefined();
   });
   it.each(["shell", "registry", "full"])("publishes %s through a root-owned Node bundle", profile => {
     const entry = readPackageJson("package.json").exports?.[`./safe-bash/${profile}`] as { import?: string };
@@ -212,13 +199,13 @@ describe("standalone package publish metadata", () => {
     ].sort());
     const rootPackage = readPackageJson("package.json");
     expect(rootPackage.exports?.["./ssconvert"]).toEqual({
-      types: "./dist/types/safe-bash-command-ssconvert/index.d.ts",
+      types: "./dist/types/safe-bash/commands/ssconvert/index.d.ts",
       import: "./dist/ssconvert/index.js"
     });
     expect(rootPackage.files).toContain("dist");
     expect(rootPackage.files).toContain("!packages/*/dist/**/*.d.ts");
     expect(rootPackage.exports?.["./ssconvert/commands"]).toEqual({
-      types: "./dist/types/safe-bash-command-ssconvert/commands.d.ts",
+      types: "./dist/types/safe-bash/commands/ssconvert/commands.d.ts",
       import: "./dist/ssconvert/commands.js"
     });
     expect(rootPackage.files).not.toContain("packages/safe-bash-command-ssconvert/dist/**/*.d.ts");
@@ -252,7 +239,7 @@ describe("standalone package publish metadata", () => {
     expect(rootPackage.files).not.toContain("packages/safe-bash-command-mcp/dist");
     // Test/build registration does not add a published runtime entry point.
     expect(rootPackage.dependencies?.["safe-bash-command-mcp"]).toBeUndefined();
-    expect(rootPackage.devDependencies?.["safe-bash-command-mcp"]).toBe("*");
+    expect(rootPackage.devDependencies?.["safe-bash-command-mcp"]).toMatch(/^npm:@poe-platform\/safe-bash-command-mcp@\d+\.\d+\.\d+$/);
     expect(readPackageJson("packages/safe-bash-command-mcp/package.json").private).toBe(true);
   });
 
@@ -267,15 +254,16 @@ describe("standalone package publish metadata", () => {
         "packages/tiny-stdio-mcp-test-server/dist"
       ])
     );
-    expect(rootPackage.devDependencies?.["tiny-oauth-test-server"]).toBe("*");
-    expect(rootPackage.devDependencies?.["tiny-stdio-mcp-test-server"]).toBe("*");
+    expect(rootPackage.dependencies?.["tiny-oauth-test-server"]).toBeUndefined();
+    expect(rootPackage.devDependencies?.["tiny-oauth-test-server"]).toMatch(/^npm:@poe-platform\/tiny-oauth-test-server@\d+\.\d+\.\d+$/);
+    expect(rootPackage.devDependencies?.["tiny-stdio-mcp-test-server"]).toMatch(/^npm:@poe-platform\/tiny-stdio-mcp-test-server@\d+\.\d+\.\d+$/);
   });
 
   it("brands the sandboxed JavaScript package as SafeJS", () => {
     const rootPackage = readPackageJson("package.json");
     const safejsPackage = readPackageJson("packages/safe-js/package.json");
 
-    expect(rootPackage.devDependencies?.["@poe-code/safe-js"]).toBe("*");
+    expect(rootPackage.dependencies?.["@poe-code/safe-js"]).toMatch(/^npm:@poe-platform\/safe-js@\d+\.\d+\.\d+$/);
     expect(rootPackage.devDependencies?.["@poe-code/agent-script"]).toBeUndefined();
     expect(rootPackage.files).toContain("dist");
     expect(rootPackage.files).not.toContain("packages/safe-js/dist");
@@ -285,7 +273,7 @@ describe("standalone package publish metadata", () => {
         browser: "./dist/types/safe-fs/node-unavailable.d.ts",
         default: "./dist/types/safe-js/index.d.ts"
       },
-      workerd: "./packages/safe-js/dist/workerd.js",
+      workerd: "./dist/published/safe-js/workerd.js",
       browser: null,
       import: "./dist/shared/safe-js/index.js"
     });
@@ -295,11 +283,11 @@ describe("standalone package publish metadata", () => {
         browser: "./dist/types/safe-fs/node-unavailable.d.ts",
         default: "./dist/types/safe-js/workerd.d.ts"
       },
-      workerd: "./packages/safe-js/dist/workerd.js",
+      workerd: "./dist/published/safe-js/workerd.js",
       browser: null,
-      import: "./packages/safe-js/dist/workerd.js"
+      import: "./dist/published/safe-js/workerd.js"
     });
-    expect(rootPackage.files).toContain("!packages/safe-js/dist/package.json");
+    expect(rootPackage.files).not.toContain("packages/safe-js/dist");
     expect(rootPackage.files).not.toContain("packages/agent-script/dist");
     expect(safejsPackage).toMatchObject({
       name: "@poe-code/safe-js",

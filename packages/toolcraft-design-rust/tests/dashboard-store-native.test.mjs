@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/store.js";
+const original = await import(new URL("./dashboard/store.js", import.meta.resolve("toolcraft-design")));
 
 test("dashboard store preserves bounded keyed output, snapshots and identity",async()=>{
  const native=await import("toolcraft-design-rust/dashboard/store");

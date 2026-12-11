@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import * as native from "toolcraft-design-rust";
-import * as original from "../../toolcraft-design/dist/index.js";
+import * as original from "toolcraft-design";
 
 function capture(api,format,text,state){
   const lines=[];
@@ -13,7 +13,7 @@ test("ACP root and public modules expose the original names and shared functions
   assert.deepEqual(Object.keys(native.acp),Object.keys(original.acp));
   for(const path of ["index","components","plan","writer"]){
     const actual=await import(`toolcraft-design-rust/acp/${path}`);
-    const expected=await import(`../../toolcraft-design/dist/acp/${path}.js`);
+    const expected=await import(new URL(`acp/${path}.js`,import.meta.resolve("toolcraft-design")));
     assert.deepEqual(Object.keys(actual),Object.keys(expected),path);
     for(const key of Object.keys(expected)){
       assert.equal(actual[key],native.acp[key],key);

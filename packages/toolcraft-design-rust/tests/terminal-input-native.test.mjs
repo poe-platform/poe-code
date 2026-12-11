@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {createInputParser as original} from "../../toolcraft-design/dist/terminal/input.js";
+const { createInputParser: original } = await import(new URL("./terminal/input.js", import.meta.resolve("toolcraft-design")));
 const load=async()=>(await import("toolcraft-design-rust/terminal/input")).createInputParser;
 function clock(run){const saved={setTimeout:globalThis.setTimeout,clearTimeout:globalThis.clearTimeout},timers=new Map(),trace=[];let next=0;
   globalThis.setTimeout=(fn,delay)=>{const id=++next;timers.set(id,fn);trace.push(["arm",id,delay]);return id;};

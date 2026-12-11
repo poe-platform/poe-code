@@ -28,11 +28,11 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "tiny-stdio-mcp-server-rust": "*",
     "terminal-png-rust": "*",
     "terminal-png-mcp": "*",
-    "tiny-stdio-mcp-server": "*",
+    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
     "@modelcontextprotocol/sdk": "1.29.0",
     "typescript": "5.9.3",
     "vitest": "4.1.11"

@@ -9,6 +9,73 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/checksum-wasm.test.ts
+      - scripts/lzw-wasm.test.ts
+      - scripts/worker-codecs.test.ts
+      - scripts/pandoc-composed-worker.test.ts
+      - scripts/portable-ere.test.ts
+      - scripts/portable-roots.test.ts
+      - scripts/portable-runtime-bindings.test.ts
+      - scripts/safe-bash-command-boundaries.test.ts
+      - scripts/safe-bash-command-exports.test.ts
+      - scripts/safe-bash-compression-portable.test.ts
+      - scripts/safe-bash-portable-subpaths.test.ts
+      - scripts/safe-bash-root-command-exports.test.ts
+      - scripts/safe-bash-optional-build.test.ts
+      - scripts/safe-bash-optional-lifecycle.test.ts
+      - scripts/safe-bash-sharded-unit-tests.test.ts
+      - scripts/safe-bash-typecheck-consumers.test.ts
+      - scripts/safe-bash-typecheck-consumer-resolution.test.ts
+      - scripts/safe-command-factories.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/bundle-safe-bash-ast-grep.test.ts
+      - scripts/bundle-safe-bash-audio.test.ts
+      - scripts/bundle-safe-bash-dedup.test.ts
+      - scripts/bundle-safe-bash-package-imports.test.ts
+      - scripts/bundle-safe-bash-pandoc.test.ts
+      - scripts/bundle-safe-bash-pdf.test.ts
+      - scripts/bundle-safe-bash-private.test.ts
+      - scripts/bundle-safe-bash-subpaths.test.ts
+      - scripts/bundle-safe-bash-yq.test.ts
+      - scripts/bundle-safe-bash.test.ts
+      - scripts/pandoc-workspace-boundary.test.ts
+      - scripts/package-soffice-storage.test.ts
+      - tests/integration/command-package-contract-matrix.test.ts
+      - tests/integration/command-package-factories.test.ts
+      - tests/integration/document-command-plugins.test.ts
+      - tests/integration/media-commands.test.ts
+      - tests/integration/overlay-file-commands.test.ts
+      - tests/integration/safe-bash-command-exports.test.ts
+      - tests/integration/safe-bash-command-packages.test.ts
+      - packages/safe-bash-docx-engine/tests/fixtures/**
+      - packages/safe-bash-presentation-engine/tests/fixtures/**
+      - scripts/*.mjs
+      - scripts/package-safe-bash-consumers.test.ts
+      - packages/safe-bash-checksum-engine/tests/fixtures/**
+      - packages/mp4-ast/src/fixtures/**
+      - scripts/workerd-safe-bash.test.ts
+      - scripts/build-workspaces.mjs
+      - scripts/check-cache.mjs
+      - scripts/fixtures/command-adapter-statements.ts
+      - scripts/fixtures/safe-packages-*
+      - scripts/fixtures/safe-packages-browser-probes.mjs
+      - scripts/fixtures/safe-packages-mixed-entry-runtime.mjs
+      - scripts/fixtures/safe-packages-wget.mjs
+      - scripts/module-specifiers.mjs
+      - scripts/package-export-target.mjs
+      - scripts/pandoc-r2-storage.fixture.mjs
+      - scripts/prepare-safe-bash-unit-build.mjs
+      - scripts/run-vitest-batch.mjs
+      - scripts/safe-bash-published.fixture.ts
+      - scripts/safe-command-publication.mjs
+      - scripts/test-vitest-workspaces.mjs
+      - scripts/vitest-batch-worker.mjs
+      - scripts/vitest-immediate-reporter.mjs
+      - scripts/wasm-vm.fixture.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
   pull_request:
     paths:
       - packages/safe-bash/**
@@ -16,6 +83,73 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/checksum-wasm.test.ts
+      - scripts/lzw-wasm.test.ts
+      - scripts/worker-codecs.test.ts
+      - scripts/pandoc-composed-worker.test.ts
+      - scripts/portable-ere.test.ts
+      - scripts/portable-roots.test.ts
+      - scripts/portable-runtime-bindings.test.ts
+      - scripts/safe-bash-command-boundaries.test.ts
+      - scripts/safe-bash-command-exports.test.ts
+      - scripts/safe-bash-compression-portable.test.ts
+      - scripts/safe-bash-portable-subpaths.test.ts
+      - scripts/safe-bash-root-command-exports.test.ts
+      - scripts/safe-bash-optional-build.test.ts
+      - scripts/safe-bash-optional-lifecycle.test.ts
+      - scripts/safe-bash-sharded-unit-tests.test.ts
+      - scripts/safe-bash-typecheck-consumers.test.ts
+      - scripts/safe-bash-typecheck-consumer-resolution.test.ts
+      - scripts/safe-command-factories.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/bundle-safe-bash-ast-grep.test.ts
+      - scripts/bundle-safe-bash-audio.test.ts
+      - scripts/bundle-safe-bash-dedup.test.ts
+      - scripts/bundle-safe-bash-package-imports.test.ts
+      - scripts/bundle-safe-bash-pandoc.test.ts
+      - scripts/bundle-safe-bash-pdf.test.ts
+      - scripts/bundle-safe-bash-private.test.ts
+      - scripts/bundle-safe-bash-subpaths.test.ts
+      - scripts/bundle-safe-bash-yq.test.ts
+      - scripts/bundle-safe-bash.test.ts
+      - scripts/pandoc-workspace-boundary.test.ts
+      - scripts/package-soffice-storage.test.ts
+      - tests/integration/command-package-contract-matrix.test.ts
+      - tests/integration/command-package-factories.test.ts
+      - tests/integration/document-command-plugins.test.ts
+      - tests/integration/media-commands.test.ts
+      - tests/integration/overlay-file-commands.test.ts
+      - tests/integration/safe-bash-command-exports.test.ts
+      - tests/integration/safe-bash-command-packages.test.ts
+      - packages/safe-bash-docx-engine/tests/fixtures/**
+      - packages/safe-bash-presentation-engine/tests/fixtures/**
+      - scripts/*.mjs
+      - scripts/package-safe-bash-consumers.test.ts
+      - packages/safe-bash-checksum-engine/tests/fixtures/**
+      - packages/mp4-ast/src/fixtures/**
+      - scripts/workerd-safe-bash.test.ts
+      - scripts/build-workspaces.mjs
+      - scripts/check-cache.mjs
+      - scripts/fixtures/command-adapter-statements.ts
+      - scripts/fixtures/safe-packages-*
+      - scripts/fixtures/safe-packages-browser-probes.mjs
+      - scripts/fixtures/safe-packages-mixed-entry-runtime.mjs
+      - scripts/fixtures/safe-packages-wget.mjs
+      - scripts/module-specifiers.mjs
+      - scripts/package-export-target.mjs
+      - scripts/pandoc-r2-storage.fixture.mjs
+      - scripts/prepare-safe-bash-unit-build.mjs
+      - scripts/run-vitest-batch.mjs
+      - scripts/safe-bash-published.fixture.ts
+      - scripts/safe-command-publication.mjs
+      - scripts/test-vitest-workspaces.mjs
+      - scripts/vitest-batch-worker.mjs
+      - scripts/vitest-immediate-reporter.mjs
+      - scripts/wasm-vm.fixture.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read
@@ -29,4 +163,6 @@ jobs:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash
-    if: "${{ github.event_name != 'push' || !contains(github.event.head_commit.message, 'Release: release-github-safe-bash.yml') }}"
+    if: "${{ github.event_name != 'push' ||
+      !contains(github.event.head_commit.message, 'Release:
+      release-github-safe-bash.yml') }}"

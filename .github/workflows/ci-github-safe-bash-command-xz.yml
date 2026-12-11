@@ -9,6 +9,13 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/xz-list-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-safe-bash-command-xz.test.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
   pull_request:
     paths:
       - packages/safe-bash-command-xz/**
@@ -16,6 +23,13 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/xz-list-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-safe-bash-command-xz.test.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read

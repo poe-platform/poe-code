@@ -22,6 +22,8 @@ export default defineConfig({
           ["./schema/task.schema.json", "schema/task.schema.json"],
           ["./ids.js", "schema/ids"],
           ["./index.js", "index"],
+          ["../index.js", "index"],
+          ["../schema/ids.js", "schema/ids"],
           ["./move.js", "move"],
           ["./yaml-file.js", "backends/yaml-file"],
           ["./open.js", "open"],

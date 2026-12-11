@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {PassThrough, Writable} from "node:stream";
-import {Prompt as OriginalPrompt} from "../../toolcraft-design/dist/prompts/interactive/core.js";
-import {multiselectPrompt as original} from "../../toolcraft-design/dist/prompts/interactive/multiselect.js";
+const { Prompt: OriginalPrompt } = await import(new URL("./prompts/interactive/core.js", import.meta.resolve("toolcraft-design")));
+const { multiselectPrompt: original } = await import(new URL("./prompts/interactive/multiselect.js", import.meta.resolve("toolcraft-design")));
 
 test("multiselect preserves toggles, shortcuts, required validation, cancellation and frames", async () => {
   const {multiselectPrompt} = await import("toolcraft-design-rust/prompts/interactive/multiselect");

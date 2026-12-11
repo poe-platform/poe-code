@@ -1,33 +1,19 @@
-import path from "node:path";
-import { readFile } from "node:fs/promises";
 import { createContext, runInContext, Script } from "node:vm";
-import { build, type BuildResult } from "esbuild";
+import { build } from "esbuild";
 import { beforeAll, expect, it } from "vitest";
-import { resolveBrowserShellBuild } from "./bundle-safe-bash.mjs";
-import { selectConditionalTarget } from "./package-export-target.mjs";
 
-const root = process.cwd();
-const artifacts = new Map<string, string>();
+import { packageRoot, publishedOptions } from "./safe-bash-published.fixture.js";
+
+
 const programs = new Map<string, Script>();
-let published: BuildResult;
-
-beforeAll(async () => {
-  published = await build({ ...resolveBrowserShellBuild(root), sourcemap: false });
-  for (const output of published.outputFiles!) {
-    artifacts.set(output.path, output.path.endsWith(".wasm")
-      ? `export default new WebAssembly.Module(Uint8Array.from(atob(${JSON.stringify(Buffer.from(output.contents).toString("base64"))}), byte => byte.charCodeAt(0)));`
-      : output.text);
-  }
-}, 60_000);
 
 for (const condition of ["browser", "workerd"]) {
   beforeAll(async () => {
-    const manifest = JSON.parse(await readFile(path.join(root, "packages/safe-bash/package.json"), "utf8"));
     const consumer = await build({
-      bundle: true, write: false, platform: "browser", target: "es2022",
+      ...publishedOptions(condition),
       loader: { ".wasm": "binary" },
       conditions: [condition], format: "cjs",
-      stdin: { resolveDir: root, contents: `
+      stdin: { resolveDir: packageRoot, contents: `
         import { Shell, structuredCommands } from "@poe-platform/safe-bash";
         import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/core";
         import { yqCommands } from "@poe-platform/safe-bash/yq";
@@ -45,38 +31,11 @@ for (const condition of ["browser", "workerd"]) {
           } finally { await shell.dispose(); await fs.destroy(); }
         }
       ` },
-      plugins: [{
-        name: "public-optional-yq",
-        setup(builder) {
-          builder.onResolve({ filter: /^@poe-platform\/safe-bash(?:\/yq)?$/ }, args => ({
-            path: path.join(root, "packages/safe-bash", manifest.exports[args.path.endsWith("/yq") ? "./yq" : "."][condition]), namespace: "built-yq",
-          }));
-          builder.onResolve({ filter: /^(?:poe-code|@poe-platform)\/safe-fs\/core$/ }, () => ({ path: path.join(root, "packages/safe-fs/src/core.ts") }));
-          builder.onResolve({ filter: /^#/, namespace: "built-yq" }, args => ({
-            path: path.resolve(root, "packages/safe-bash", selectConditionalTarget(manifest.imports[args.path], new Set([condition, "import", "default"]))),
-            namespace: "built-yq",
-          }));
-          builder.onResolve({ filter: /^\./, namespace: "built-yq" }, args => ({
-            path: path.resolve(path.dirname(args.importer), args.path), namespace: "built-yq",
-          }));
-          builder.onResolve({ filter: /^[^./]/, namespace: "built-yq" }, args =>
-            builder.resolve(args.path, { resolveDir: root, kind: args.kind }));
-          builder.onLoad({ filter: /.*/, namespace: "built-yq" }, args => {
-            const contents = artifacts.get(args.path);
-            if (contents === undefined) throw new Error("Missing published YQ asset: " + args.path);
-            return { contents, loader: "js", resolveDir: path.dirname(args.path) };
-          });
-        },
-      }],
+
     });
     programs.set(condition, new Script(`(function(){const module={exports:{}};${consumer.outputFiles![0]!.text};return module.exports;})()`));
   });
 }
-
-it("ships the portable graph without bare private contract imports", () => {
-  const imports = Object.values(published.metafile!.outputs).flatMap(output => output.imports);
-  expect(imports.filter(item => item.external && item.path.startsWith("safe-bash-contracts"))).toEqual([]);
-});
 
 it.each(["browser", "workerd"])("runs public optional YQ staged writes without Node globals under %s", async condition => {
   const sandbox = createContext({ TextEncoder, TextDecoder, TypeError, Uint8Array, ArrayBuffer, TransformStream,

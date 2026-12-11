@@ -9,6 +9,14 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/sqlite-import-worker.test.ts
+      - scripts/sqlite-output-worker.test.ts
+      - scripts/sqlite-query-worker.test.ts
+      - scripts/sqlite-script-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/pandoc-r2-storage.fixture.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-sqlite3/**
@@ -16,6 +24,14 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/sqlite-import-worker.test.ts
+      - scripts/sqlite-output-worker.test.ts
+      - scripts/sqlite-query-worker.test.ts
+      - scripts/sqlite-script-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/pandoc-r2-storage.fixture.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

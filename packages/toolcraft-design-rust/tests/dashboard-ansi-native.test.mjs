@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/ansi.js";
+const original = await import(new URL("./dashboard/ansi.js", import.meta.resolve("toolcraft-design")));
 
 test("dashboard ANSI parser preserves styled lines, base resets and controls",async()=>{
  const native=await import("toolcraft-design-rust/dashboard/ansi");assert.deepEqual(Object.keys(native),Object.keys(original));

@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "terminal-png-rust": "*",
     "terminal-pilot": "*",
     "typescript": "5.9.3",

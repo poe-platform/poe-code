@@ -4,10 +4,9 @@ import {createContext, runInContext} from 'node:vm';
 import {fileURLToPath} from 'node:url';
 import {Miniflare} from 'miniflare';
 import {workerdBundle} from './workerd-bundle.fixture.js';
-import {resolveBrowserShellBuild} from './bundle-safe-bash.mjs';
 
-it('preserves the FFmpeg loader choice through the shared shell bundle', async () => {
-  const options = resolveBrowserShellBuild(process.cwd());
+it('preserves the FFmpeg loader choice through the command package', async () => {
+  const options = {bundle: true, platform: "browser" as const, format: "esm" as const, write: false, metafile: true, external: ["#ffmpeg-morphology-wasm"]};
   const bundle = await build({...options, entryPoints: undefined, splitting: false, sourcemap: false,
     outdir: 'out/workerd-fixture', stdin: {resolveDir: process.cwd(),
       contents: 'export {morphologyPlane} from "./packages/safe-bash-command-ffmpeg/src/morphology.ts";'}});

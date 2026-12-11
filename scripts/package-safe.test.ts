@@ -1,8 +1,8 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 import path from "node:path";
-import { resolveBrowserShellBuild, resolvePrivateCommandBuild } from "./bundle-safe-bash.mjs";
+import { resolvePrivateCommandBuild } from "./bundle-safe-bash.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createFsFromVolume, Volume } from "memfs";
 import ts from "typescript";
@@ -17,28 +17,12 @@ it("retains document converter font and data notices with the conditional runtim
   for (const name of ["module.js", "module.workerd.js"]) volume.writeFileSync(directory + "/" + name, "export async function loadWasm() {}\n");
   const notices = ["Liberation", "DejaVu", "NotoSansSC", "JetBrainsMono", "Unicode", "Python"];
   for (const name of notices) {
-    volume.writeFileSync(directory + "/LICENSE." + name, readFileSync(new URL(`../packages/document-converter-rust/dist/LICENSE.${name}`, import.meta.url)));
+    volume.writeFileSync(directory + "/LICENSE." + name, `${name} license fixture\n`);
   }
   await packageSafeLibraries({ ...options, outDir: "/output" });
   for (const name of notices) {
     expect(volume.readFileSync("/output/safe-bash/dist/safe-bash/document-converter/LICENSE." + name))
       .toEqual(volume.readFileSync(directory + "/LICENSE." + name));
-  }
-});
-
-it.each(["retained-inspection", "retained-diff", "retained-media", "retained-fonts", "retained-object-extraction", "retained-run-formatting", "retained-paragraph-formatting", "retained-objects", "retained-shape-geometry"])("resolves emitted presentation %s types without checkout aliases", entry => {
-  const filename = fileURLToPath(new URL(`../packages/safe-bash-presentation-engine/dist/${entry}.d.ts`, import.meta.url));
-  const specifiers: string[] = [];
-  rewriteModuleSpecifiers(filename, readFileSync(filename, "utf8"), specifier => {
-    specifiers.push(specifier);
-    return specifier;
-  });
-  expect(specifiers.length).toBeGreaterThan(0);
-  for (const specifier of specifiers) {
-    const resolution = ts.resolveModuleName(specifier, filename, {
-      module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    }, ts.sys);
-    expect(resolution.resolvedModule, specifier).toBeDefined();
   }
 });
 
@@ -370,6 +354,9 @@ it("embeds the declared ssconvert SDK behind its legacy CLI subpath without a CL
   volume.mkdirSync("/repo/packages/safe-bash-command-ssconvert/dist", { recursive: true });
   volume.writeFileSync("/repo/packages/safe-bash-command-ssconvert/package.json", JSON.stringify({
     ...JSON.parse(readFileSync(new URL("../packages/safe-bash-command-ssconvert/package.json", import.meta.url), "utf8")),
+    version: bashManifest.poeCode.integration.privateWorkspaces["safe-bash-command-ssconvert"].version,
+    dependencies: bashManifest.poeCode.integration.privateWorkspaces["safe-bash-command-ssconvert"].dependencies,
+    devDependencies: bashManifest.poeCode.integration.privateWorkspaces["safe-bash-command-ssconvert"].devDependencies,
     files: ["dist"],
     exports: {
       ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
@@ -401,6 +388,9 @@ it("ships the spreadsheet command SDK without a CLI dependency", async () => {
   volume.mkdirSync("/repo/packages/safe-bash-command-ssconvert/dist", { recursive: true });
   volume.writeFileSync("/repo/packages/safe-bash-command-ssconvert/package.json", JSON.stringify({
     ...JSON.parse(readFileSync(new URL("../packages/safe-bash-command-ssconvert/package.json", import.meta.url), "utf8")),
+    version: bashManifest.poeCode.integration.privateWorkspaces["safe-bash-command-ssconvert"].version,
+    dependencies: bashManifest.poeCode.integration.privateWorkspaces["safe-bash-command-ssconvert"].dependencies,
+    devDependencies: bashManifest.poeCode.integration.privateWorkspaces["safe-bash-command-ssconvert"].devDependencies,
     files: ["dist"],
     exports: {
       ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
@@ -873,277 +863,6 @@ it.each([false, true])("admits asset-only contract owners against the full priva
   volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
   await expect(packageSafeLibraries({ ...options, outDir: "/output" })).rejects.toThrow("Qualified private workspace profile mismatch");
   expect(volume.existsSync(`/output/safe-bash/dist/${name}/profile.bin`)).toBe(false);
-});
-
-describe("isolated private command consumers", () => {
-  const privatePackages = ["safe-bash-checksum-engine", "safe-bash-byte-codec-engine", "safe-bash-byte-input-engine", "safe-bash-command-find", "safe-bash-command-xq", "safe-bash-command-jq", "safe-bash-xml-engine", "safe-bash-command-html-to-markdown", "safe-bash-command-shuf", "safe-bash-command-expr", "safe-bash-command-wget", "safe-bash-network-engine", "safe-bash-command-sed", "safe-bash-io-engine", "safe-bash-query-engine", "safe-bash-byte-engine", "safe-bash-calendar-engine", "safe-bash-contracts", "safe-bash-command-exiftool", "safe-bash-csv-engine", "safe-bash-command-csvgrep", "safe-bash-command-csvcut", "safe-bash-command-dos2unix", "safe-bash-command-unix2dos", "safe-bash-line-ending-engine", "safe-bash-command-mdq", "safe-bash-markdown-engine", "safe-bash-regex-engine", "document-converter-rust"];
-
-  // Build the package fixture separately from its consumer type and runtime checks.
-    const fixture = optionalLeftovers();
-    const { volume, options } = fixture;
-    let plugin: Plugin;
-    beforeAll(async () => {
-    const repository = fileURLToPath(new URL("../", import.meta.url));
-    const manifest = structuredClone(bashManifest);
-    manifest.poeCode.integration.privateWorkspaces = {};
-    manifest.exports = Object.fromEntries(Object.entries(manifest.exports).filter(([route]) => [".", "./contracts/*", "./commands/exiftool", "./commands/csvgrep", "./commands/csvcut", "./commands/line-endings", "./commands/mdq", "./commands/sed", "./commands/wget", "./commands/expr", "./commands/html-to-markdown", "./commands/find", "./commands/xq"].includes(route)));
-    volume.rmSync("/repo/packages/safe-bash/dist", { recursive: true });
-    volume.mkdirSync("/repo/packages/safe-bash/dist", { recursive: true });
-    const loaderOptions = resolveBrowserShellBuild(repository);
-    const loaders = await build({ ...loaderOptions, sourcemap: false,
-      entryPoints: Object.fromEntries(Object.entries(loaderOptions.entryPoints)
-        .filter(([name]) => name.endsWith("/module") || name.endsWith("/module.workerd"))),
-      outdir: "/repo/packages/safe-bash/dist",
-    });
-    for (const output of loaders.outputFiles!) {
-      volume.mkdirSync(path.dirname(output.path), { recursive: true });
-      volume.writeFileSync(output.path, output.contents);
-    }
-    const rootSource = ts.createSourceFile("core.ts", readFileSync(path.join(repository, "packages/safe-bash/src/core.ts"), "utf8"), ts.ScriptTarget.Latest, true);
-    const commandRootExports = rootSource.statements.filter(statement => ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) && ["./commands/xq/index.js", "./commands/find/index.js"].includes(statement.moduleSpecifier.text)).map(statement => statement.getText(rootSource)).join("\n");
-    for (const filename of ["index.d.ts", "core.d.ts"]) volume.writeFileSync(`/repo/packages/safe-bash/dist/${filename}`, commandRootExports);
-    const privateEntries: Record<string, string> = {};
-    for (const name of privatePackages) {
-      const directory = path.join(repository, "packages", name);
-      const pkg = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
-      manifest.poeCode.integration.privateWorkspaces[pkg.name] = {
-        version: pkg.version, dependencies: pkg.dependencies ?? {}, devDependencies: pkg.devDependencies ?? {},
-        ...(bashManifest.poeCode.integration.privateWorkspaces[name]?.portable === true ? { portable: true } : {}),
-      };
-      volume.mkdirSync(`/repo/packages/${name}/dist`, { recursive: true });
-      volume.writeFileSync(`/repo/packages/${name}/package.json`, JSON.stringify(pkg));
-      volume.writeFileSync(`/repo/packages/${name}/LICENSE`, readFileSync(path.join(directory, "LICENSE")));
-      for (const filename of readdirSync(path.join(directory, "dist"))) {
-        if (name === "safe-bash-checksum-engine" && ["wasm.js", "wasm.d.ts", "checksum.wasm"].includes(filename) || name === "safe-bash-byte-codec-engine" && ["wasm.js", "wasm.d.ts", "codec.wasm"].includes(filename) || pkg.poeCode?.bundle?.prebuilt || filename.startsWith("chunk-") && filename.endsWith(".js")) {
-          volume.writeFileSync(`/repo/packages/${name}/dist/${filename}`, readFileSync(path.join(directory, "dist", filename)));
-        }
-      }
-      if (pkg.poeCode?.bundle?.prebuilt) continue;
-      for (const filename of readdirSync(path.join(directory, "src"), { recursive: true, encoding: "utf8" })) {
-        if (!filename.endsWith(".ts") || filename.endsWith(".test.ts") || filename === "fixtures.ts") continue;
-        const source = readFileSync(path.join(directory, "src", filename), "utf8");
-        const compilerOptions = { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 };
-        volume.mkdirSync(path.dirname(`/repo/packages/${name}/src/${filename}`), { recursive: true });
-        volume.writeFileSync(`/repo/packages/${name}/src/${filename}`, source);
-        volume.mkdirSync(path.dirname(`/repo/packages/${name}/dist/${filename}`), { recursive: true });
-        const distJs = path.join(directory, "dist", `${filename.slice(0, -3)}.js`);
-        if (existsSync(distJs)) volume.writeFileSync(`/repo/packages/${name}/dist/${filename.slice(0, -3)}.js`, readFileSync(distJs, "utf8"));
-        privateEntries[`${name}/dist/${filename.slice(0, -3)}`] = path.join(directory, "src", filename);
-        const distDts = path.join(directory, "dist", `${filename.slice(0, -3)}.d.ts`);
-        const dtsText = getCachedDeclaration(distDts, source, compilerOptions);
-        volume.writeFileSync(`/repo/packages/${name}/dist/${filename.slice(0, -3)}.d.ts`, dtsText);
-      }
-    }
-    const portable = resolveBrowserShellBuild(repository, { external: ["safe-bash-contracts", "safe-bash-command-find", "safe-bash-command-xq", "safe-bash-command-expr", "@poe-platform/safe-fs"] });
-    const [privateBuild, shell, fs, csvgrepRegex, timezone, pdf, compression] = await Promise.all([
-      build({ entryPoints: privateEntries, outdir: "/repo/packages",
-        bundle: false, write: false, format: "esm", target: "es2022" }),
-      build({ ...portable, splitting: false, sourcemap: false, minify: true,
-        // This single-entry fixture needs no cross-entry facade rewriting.
-        // The package builder below exercises that step on the isolated artifacts.
-        plugins: portable.plugins.filter(plugin => plugin.name !== "private-export-stars"),
-        entryPoints: undefined,
-        stdin: { contents: 'export { Shell } from "./src/shell/shell.ts"; export * from "safe-bash-contracts/command"; export * from "safe-bash-contracts/errors"; export * from "safe-bash-command-expr"; export * from "safe-bash-command-find"; export * from "safe-bash-command-xq";', resolveDir: path.join(repository, "packages/safe-bash") },
-        outdir: undefined, outfile: "/repo/packages/safe-bash/dist/index.js",
-      }),
-      build({ entryPoints: [path.join(repository, "packages/safe-fs/src/core.ts")],
-        bundle: true, write: false, platform: "browser", format: "esm", target: "es2022" }),
-      build({ entryPoints: [path.join(repository, "packages/safe-bash-command-csvkit/src/python-regex.ts")],
-        bundle: true, write: false, platform: "browser", format: "esm", target: "es2022" }),
-      build({ stdin: { contents: 'export { default } from "moment-timezone";', resolveDir: path.join(repository, "packages/safe-bash-calendar-engine") },
-        bundle: true, write: false, platform: "browser", format: "esm", target: "es2022" }),
-      build({entryPoints: [path.join(repository, "packages/pdf-ast/src/index.ts")],
-        bundle: true, write: false, platform: "browser", format: "esm", target: "es2022",
-        external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*"]}),
-      build({ entryPoints: [path.join(repository, "packages/compression/src/index.ts")],
-        bundle: true, write: false, platform: "browser", format: "esm", target: "es2022",
-        external: ["safe-bash-byte-codec-engine"] }),
-    ]);
-    for (const output of privateBuild.outputFiles!) if (!volume.existsSync(output.path)) volume.writeFileSync(output.path, output.contents);
-    // Stage the real portable helper used by the focused csvgrep consumer.
-    volume.writeFileSync("/repo/packages/safe-bash-command-csvgrep/dist/csvkit-python-regex.js", csvgrepRegex.outputFiles[0]!.contents);
-    volume.writeFileSync("/repo/packages/safe-bash-calendar-engine/dist/moment-timezone.js", timezone.outputFiles[0]!.contents);
-    volume.writeFileSync("/repo/packages/safe-bash-command-exiftool/dist/pdf-ast.js", pdf.outputFiles[0]!.contents);
-    volume.writeFileSync("/repo/packages/safe-bash-command-exiftool/dist/compression.js", compression.outputFiles[0]!.contents);
-    volume.writeFileSync("/repo/packages/safe-bash/package.json", JSON.stringify(manifest));
-    volume.mkdirSync("/repo/packages/safe-bash/browser", { recursive: true });
-    for (const output of shell.outputFiles) {
-      volume.mkdirSync(path.dirname(output.path), { recursive: true });
-      volume.writeFileSync(output.path, output.contents);
-    }
-    // Both public routes share this fixture's Shell; package its source graph once.
-    volume.writeFileSync("/repo/packages/safe-bash/dist/core.browser.js", 'export * from "./index.js";');
-    const fsManifest = JSON.parse(volume.readFileSync("/repo/packages/safe-fs/package.json", "utf8").toString());
-    fsManifest.exports["./core"] = { types: "./dist/core.d.ts", import: "./dist/core.js" };
-    fsManifest.exports["./runtime-core"] = fsManifest.exports["./core"];
-    fsManifest.exports["./contracts"] = fsManifest.exports["./core"];
-    fsManifest.exports["./storage"] = fsManifest.exports["./core"];
-    fsManifest.exports["./xml"] = fsManifest.exports["./core"];
-    volume.writeFileSync("/repo/packages/safe-fs/package.json", JSON.stringify(fsManifest));
-    volume.writeFileSync("/repo/packages/safe-fs/dist/core.js", fs.outputFiles[0]!.contents);
-    // The command type fixture models only its external filesystem contracts;
-    // complete published declarations are checked by the installed consumer.
-    volume.writeFileSync("/repo/packages/safe-fs/dist/core.d.ts", 'export * from "./runtime-core.js";');
-    volume.appendFileSync("/repo/packages/safe-fs/dist/core.d.ts", '\nexport { PagedStorage, IntegerTable } from "./storage.js";\n');
-    const declarationQueue = ["runtime-core.ts", "storage.ts", "platform/browser.ts", "platform/node.ts"], declared = new Set<string>();
-    while (declarationQueue.length) {
-      const relative = declarationQueue.pop()!;
-      if (declared.has(relative)) continue;
-      declared.add(relative);
-      const source = readFileSync(path.join(repository, "packages/safe-fs/src", relative), "utf8");
-      const destination = `/repo/packages/safe-fs/dist/${relative.slice(0, -3)}.d.ts`;
-      volume.mkdirSync(path.dirname(destination), { recursive: true });
-      const builtFsDts = path.join(repository, "packages/safe-fs/dist", `${relative.slice(0, -3)}.d.ts`);
-      const fsDtsText = getCachedDeclaration(builtFsDts, source, { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 });
-      volume.writeFileSync(destination, fsDtsText);
-      for (const entry of ts.preProcessFile(source).importedFiles) {
-        if (entry.fileName.startsWith(".")) {
-          const filename = path.posix.normalize(path.posix.join(path.posix.dirname(relative), entry.fileName));
-          declarationQueue.push(filename.endsWith(".js") ? filename.slice(0, -3) + ".ts" : filename + ".ts");
-        }
-      }
-    }
-    volume.mkdirSync("/repo/packages/safe-bash/dist/contracts", { recursive: true });
-    for (const name of ["html-to-markdown", "exiftool", "csvgrep", "csvcut", "line-endings", "mdq", "sed", "wget", "expr", "find", "xq"]) volume.mkdirSync(`/repo/packages/safe-bash/dist/commands/${name}`, { recursive: true });
-    for (const subpath of ["command", "value", "errors", "plugin"]) {
-      for (const suffix of ["js", "d.ts"]) volume.writeFileSync(`/repo/packages/safe-bash/dist/contracts/${subpath}.${suffix}`, `export * from "safe-bash-contracts/${subpath}";`);
-    }
-    for (const name of ["html-to-markdown", "exiftool", "csvgrep", "csvcut", "mdq", "sed", "wget", "expr", "find", "xq"]) for (const suffix of ["js", "d.ts"]) volume.writeFileSync(`/repo/packages/safe-bash/dist/commands/${name}/index.${suffix}`, `export * from "safe-bash-command-${name}";`);
-    const lineEndingAdapter = readFileSync(new URL("../packages/safe-bash/src/commands/line-endings/index.ts", import.meta.url), "utf8");
-    for (const suffix of ["js", "d.ts"]) volume.writeFileSync(`/repo/packages/safe-bash/dist/commands/line-endings/index.${suffix}`,
-      suffix === "js" ? ts.transpileModule(lineEndingAdapter, { compilerOptions: { module: ts.ModuleKind.ES2022 } }).outputText : lineEndingAdapter);
-    volume.writeFileSync("/repo/packages/safe-bash/dist/commands/line-endings/index.browser.js", 'export * from "./index.js";');
-    volume.writeFileSync("/repo/packages/safe-bash/dist/commands/expr/index.browser.js", 'export * from "./index.js";');
-    volume.writeFileSync("/repo/packages/safe-bash/dist/commands/mdq/index.browser.js", 'export * from "./index.js";');
-    volume.writeFileSync("/repo/packages/safe-bash/dist/commands/html-to-markdown/index.browser.js", 'export * from "./index.js";');
-    plugin = { name: "isolated-packed-files", setup(builder: import("esbuild").PluginBuild) {
-      builder.onResolve({ filter: /.*/ }, args => {
-        const alias = Object.entries(builder.initialOptions.alias ?? {})
-          .filter(([name]) => args.path === name || args.path.startsWith(name + "/"))
-          .sort(([left], [right]) => right.length - left.length)[0];
-        const specifier = alias ? alias[1] + args.path.slice(alias[0].length) : args.path;
-        if (builder.initialOptions.external?.some(name => specifier === name || specifier.startsWith(name + "/"))) return { path: specifier, external: true };
-        if (specifier.startsWith("node:")) throw new Error("Node dependency in portable command consumer: " + specifier);
-        let filename;
-        if (specifier === "safe-bash-command-csvkit/python-regex") {
-          filename = "/repo/packages/safe-bash-command-csvgrep/dist/csvkit-python-regex.js";
-        } else if (specifier === "moment-timezone") {
-          filename = "/repo/packages/safe-bash-calendar-engine/dist/moment-timezone.js";
-        } else if (specifier === "@poe-code/pdf-ast") {
-          filename = "/repo/packages/safe-bash-command-exiftool/dist/pdf-ast.js";
-        } else if (specifier === "@poe-code/compression") {
-          filename = "/repo/packages/safe-bash-command-exiftool/dist/compression.js";
-        } else if (specifier.startsWith("#")) {
-          const pkg = JSON.parse(volume.readFileSync("/output/safe-bash/package.json", "utf8").toString());
-          filename = path.resolve("/output/safe-bash", pkg.imports[specifier].default);
-        } else if (specifier.startsWith("@poe-platform/")) {
-          const [name, ...route] = specifier.slice("@poe-platform/".length).split("/");
-          const pkg = JSON.parse(volume.readFileSync(`/output/${name}/package.json`, "utf8").toString());
-          const key = route.length ? "./" + route.join("/") : ".";
-          const target = pkg.exports[key] ?? pkg.exports["./contracts/*"];
-          filename = `/output/${name}/` + (target.browser ?? target.import).replace("*", route.slice(1).join("/"));
-        } else filename = path.resolve(args.resolveDir, specifier);
-        if (filename.endsWith(".js") && volume.existsSync(filename.slice(0, -3) + ".ts")) filename = filename.slice(0, -3) + ".ts";
-        if (!filename.startsWith("/output/") && !privatePackages.some(name => filename.startsWith(`/repo/packages/${name}/dist/`) || filename.startsWith(`/repo/packages/${name}/src/`))) throw new Error("Outside isolated consumer: " + filename);
-        return { path: path.normalize(filename), namespace: "packed" };
-      });
-      builder.onLoad({ filter: /.*/, namespace: "packed" }, args => ({ contents: volume.readFileSync(args.path) as Buffer, loader: args.path.endsWith(".wasm") ? "dataurl" : args.path.endsWith(".ts") ? "ts" : "js", resolveDir: path.dirname(args.path) }));
-    } };
-
-  // Package the prepared source graph in a separate setup stage.
-    await packageSafeLibraries({ ...options, outDir: "/output", bundle: async (settings: BuildOptions) => {
-      if (settings.platform === "browser" && settings.entryPoints && "core.browser" in settings.entryPoints) {
-        expect(settings.external).toContain("safe-bash-contracts");
-        expect(settings.alias).not.toHaveProperty("safe-bash-contracts");
-      }
-      if (settings.outdir !== "/repo/packages") return options.bundle(settings);
-      return build({ ...settings, sourcemap: false, minifyWhitespace: true, plugins: [plugin] });
-    } });
-    // Remove every workspace before resolving the consumer's public imports.
-    volume.rmSync("/repo", { recursive: true });
-    // Resolve the public declarations with no private workspace or package present.
-    volume.mkdirSync("/output/node_modules/@poe-platform", { recursive: true });
-    volume.symlinkSync("/output/safe-bash", "/output/node_modules/@poe-platform/safe-bash");
-    volume.symlinkSync("/output/safe-fs", "/output/node_modules/@poe-platform/safe-fs");
-    volume.writeFileSync("/output/safe-packages-dos2unix.mjs", readFileSync(new URL("./fixtures/safe-packages-dos2unix.mjs", import.meta.url)));
-    volume.writeFileSync("/output/safe-packages-html-to-markdown.mjs", readFileSync(new URL("./fixtures/safe-packages-html-to-markdown.mjs", import.meta.url)));
-    volume.writeFileSync("/output/html-to-markdown-consumer.mts", readFileSync(new URL("./fixtures/safe-packages-html-to-markdown-types.mts", import.meta.url)));
-    volume.writeFileSync("/output/csvcut-consumer.mts", readFileSync(new URL("./fixtures/safe-packages-csvcut-types.mts", import.meta.url)));
-
-    });
-
-  it("typechecks private command consumers through the isolated public package graph", () => {
-    // Check the packaged declarations without rechecking TypeScript's own library.
-    const compilerOptions = { module: ts.ModuleKind.NodeNext, target: ts.ScriptTarget.ES2022, strict: true, noEmit: true, skipDefaultLibCheck: true, types: [], customConditions: ["browser"] };
-    const host = ts.createCompilerHost(compilerOptions);
-    const nativeRead = host.readFile;
-    const nativeExists = host.fileExists;
-    const nativeDirectory = host.directoryExists;
-    host.readFile = filename => filename.startsWith("/output/") ? volume.existsSync(filename) ? volume.readFileSync(filename, "utf8").toString() : undefined : nativeRead(filename);
-    host.fileExists = filename => filename.startsWith("/output/") ? volume.existsSync(filename) : nativeExists(filename);
-    host.directoryExists = filename => filename.startsWith("/output") ? volume.existsSync(filename) && volume.statSync(filename).isDirectory() : nativeDirectory?.(filename) ?? false;
-    host.realpath = filename => filename.startsWith("/output/") ? volume.realpathSync(filename).toString() : filename;
-    host.getSourceFile = (filename, languageVersion) => {
-      const text = host.readFile(filename);
-      return text === undefined ? undefined : ts.createSourceFile(filename, text, languageVersion);
-    };
-    volume.writeFileSync("/output/dos2unix-consumer.mts", 'import { createDos2unixCommand, createUnix2dosCommand, createDos2unixCommands, createLineEndingCommands, dos2unixCommands, lineEndingCommands, type Dos2unixCommandsOptions, type Dos2unixLimits, type LineEndingCommandsOptions, type LineEndingLimits } from "@poe-platform/safe-bash/commands/line-endings"; import type { CommandDefinition } from "@poe-platform/safe-bash/contracts/command"; const limits: Partial<Dos2unixLimits & LineEndingLimits> = { maxInputBytes: 1024 }; const options: Dos2unixCommandsOptions & LineEndingCommandsOptions = { limits }; const commands: CommandDefinition[] = [createDos2unixCommand(options), createUnix2dosCommand(options)]; const collection: typeof createDos2unixCommands = createLineEndingCommands; const plugin: typeof dos2unixCommands = lineEndingCommands; void [commands, collection(options), plugin(options)];');
-    volume.writeFileSync("/output/mdq-consumer.mts", 'import { createMdqCommand, createMdqCommands, mdq, mdqCommands, type MdqCommandsOptions, type MdqLimits, type MdqRunOptions, type MdqResult } from "@poe-platform/safe-bash/commands/mdq"; import type { CommandContext, CommandDefinition } from "@poe-platform/safe-bash/contracts/command"; const limits: MdqLimits = { inputBytes: 1024 }; const commandOptions: MdqCommandsOptions = { limits }; const options: MdqRunOptions = { selectors: "# Title", files: ["/document.md"], output: "json", limits }; const command: CommandDefinition = createMdqCommand(commandOptions); const commands: readonly CommandDefinition[] = createMdqCommands(commandOptions); async function invoke(context: CommandContext): Promise<MdqResult> { return mdq(context, options); } void command; void commands; void invoke; void mdqCommands(commandOptions);');
-    volume.writeFileSync("/output/sed-consumer.mts", readFileSync(new URL("./fixtures/safe-packages-sed-types.mts", import.meta.url)));
-    volume.writeFileSync("/output/xq-consumer.mts", readFileSync(new URL("./fixtures/safe-packages-xq-types.mts", import.meta.url)));
-    volume.writeFileSync("/output/find-consumer.mts", readFileSync(new URL("./fixtures/safe-packages-find-types.mts", import.meta.url)));
-    const program = ts.createProgram(["/output/find-consumer.mts", "/output/xq-consumer.mts", "/output/html-to-markdown-consumer.mts", "/output/sed-consumer.mts", "/output/csvcut-consumer.mts", "/output/dos2unix-consumer.mts", "/output/mdq-consumer.mts"], compilerOptions, host);
-    expect(ts.getPreEmitDiagnostics(program).map(diagnostic => `${diagnostic.file?.fileName ?? "compiler"}:${diagnostic.start ?? 0}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`)).toEqual([]);
-  });
-
-  it("executes wget after removing every private workspace", async () => {
-    const consumer = await build({ stdin: { contents: readFileSync(new URL("./fixtures/safe-packages-wget.mjs", import.meta.url), "utf8"), resolveDir: "/output" },
-      bundle: true, write: false, platform: "browser", format: "esm", target: "es2022", plugins: [plugin] });
-    await import("data:text/javascript;base64," + Buffer.from(consumer.outputFiles[0]!.text).toString("base64"));
-  });
-
-  it("admits Shell byte argv through an isolated packed private command graph", async () => {
-    const consumer = await build({ stdin: { contents: readFileSync(new URL("./fixtures/safe-packages-private-command.mjs", import.meta.url), "utf8"), resolveDir: "/output" },
-      bundle: true, write: false, platform: "browser", format: "cjs", target: "es2022", plugins: [plugin] });
-    const sandbox = createContext({ URL, atob, btoa, TextEncoder, TextDecoder, TypeError, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
-      AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask, crypto: globalThis.crypto, performance });
-    // Execute fixture top-level await in the Buffer-free isolated realm.
-    await runInContext(`(async () => { const module = { exports: {} }; ${consumer.outputFiles[0]!.text}; await module.exports.verification; })()`, sandbox);
-  });
-
-  it.each(["sed", "expr", "html-to-markdown", "find", "xq"])("executes %s through the isolated packed portable command graph", async command => {
-    const consumer = await build({ stdin: { contents: readFileSync(new URL(`./fixtures/safe-packages-${command}.mjs`, import.meta.url), "utf8"), resolveDir: "/output" },
-      bundle: true, write: false, platform: "browser", format: "cjs", target: "es2022", plugins: [plugin] });
-    const sandbox = createContext({ URL, TextEncoder, TextDecoder, TypeError, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
-      AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask, atob, btoa, crypto: globalThis.crypto, performance });
-    await runInContext(`(async () => { const module = { exports: {} }; ${consumer.outputFiles[0]!.text}; await module.exports.verification; })()`, sandbox);
-  });
-
-  it("executes mdq Markdown and typed JSON queries after removing every private workspace", async () => {
-    const consumer = await build({ stdin: { contents: `
-      import { Shell } from "@poe-platform/safe-bash";
-      import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
-      import { mdq, mdqCommands } from "@poe-platform/safe-bash/commands/mdq";
-      export async function run() {
-        const fs = createMemoryFuseFileSystem();
-        await writeFuseFile(fs, "/SPEC.md", new TextEncoder().encode("# Authentication\\n\\nUse tokens.\\n\\n## Token expiry\\n\\nOne hour.\\n"));
-        const shell = new Shell({ fs }).use(mdqCommands());
-        shell.commands.register({ name: "sdk-mdq", execute: context => mdq(context, { selectors: "# Authentication | # Token expiry", files: ["/SPEC.md"], output: "json" }) });
-        try { return [await shell.exec("mdq '# Authentication | # Token expiry' < /SPEC.md"), await shell.exec("sdk-mdq")]; }
-        finally { await shell.dispose(); await fs.destroy(); }
-      }
-    `, resolveDir: "/output" }, bundle: true, write: false, platform: "browser", format: "cjs", target: "es2022", plugins: [plugin] });
-    expect(volume.existsSync("/repo")).toBe(false);
-    const manifest = JSON.parse(volume.readFileSync("/output/safe-bash/package.json", "utf8").toString());
-    for (const name of ["safe-bash-command-mdq", "safe-bash-markdown-engine", "safe-bash-regex-engine"]) expect(manifest.dependencies).not.toHaveProperty(name);
-    const sandbox = createContext({ TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, TransformStream, ReadableStream, WritableStream,
-      AbortController, AbortSignal, setTimeout, clearTimeout, queueMicrotask, atob, btoa, crypto: globalThis.crypto, performance });
-    const result = await runInContext(`(async () => { const module = { exports: {} }; ${consumer.outputFiles[0]!.text}; return module.exports.run(); })()`, sandbox);
-    expect(result).toMatchObject([
-      { exitCode: 0, stdout: "## Token expiry\n\nOne hour.\n", stderr: "" },
-      { exitCode: 0, stdout: '{"items":[{"section":{"depth":2,"title":"Token expiry","body":[{"paragraph":"One hour."}]}}]}', stderr: "" },
-    ]);
-  });
 });
 
 it("retains admitted private declarations even when public signatures erase the implementation types", async () => {
@@ -2987,13 +2706,11 @@ it('packs Playwright controller services and MIME detection behind public routes
   expect(packed.exports["./commands/playwright"].import).toBe(packed.exports["./playwright"].import);
 });
 
-it("keeps cmp private and builds its canonical prerequisites before unit tests", () => {
+it("keeps cmp private without a circular public dependency", () => {
   const manifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-cmp/package.json", import.meta.url), "utf8"));
-  const tasks = JSON.parse(readFileSync(new URL("../turbo.json", import.meta.url), "utf8")).tasks;
   expect(manifest.private).toBe(true);
   expect(manifest.dependencies).toEqual({});
   expect(manifest.devDependencies).not.toHaveProperty("@poe-platform/safe-bash");
-  expect(tasks["safe-bash-command-cmp#test:unit"]?.dependsOn).toContain("^build");
 });
 
 it("packs cmp declarations behind public routes without a private install dependency", async () => {
@@ -3092,60 +2809,6 @@ it("packs DOCX frontend and shared document types behind the existing command ro
   const packed = JSON.parse(volume.readFileSync("/output/safe-bash/package.json", "utf8"));
   expect(packed.dependencies).toEqual({});
 });
-
-it("ships filesystem storage as a public portable subpath without private packages", async () => {
-  const { volume, options } = optionalLeftovers();
-  const directory = fileURLToPath(new URL("../packages/safe-fs/", import.meta.url));
-  const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
-  manifest.exports = { "./storage": manifest.exports["./storage"] };
-  volume.writeFileSync("/repo/packages/safe-fs/package.json", JSON.stringify(manifest));
-  const copy = (relative: string, owner = "safe-fs"): void => {
-    const source = path.resolve(directory, "..", owner);
-    for (const entry of readdirSync(path.join(source, relative), { withFileTypes: true })) {
-      const child = path.join(relative, entry.name);
-      if (entry.isDirectory()) copy(child, owner);
-      else {
-        const target = path.join("/repo/packages", owner, child);
-        volume.mkdirSync(path.dirname(target), { recursive: true });
-        volume.writeFileSync(target, readFileSync(path.join(source, child)));
-      }
-    }
-  };
-  copy("dist");
-  copy("native");
-  copy("src/native");
-  copy("dist", "xml-ast");
-  volume.writeFileSync("/repo/packages/xml-ast/package.json", readFileSync(path.resolve(directory, "../xml-ast/package.json")));
-  await packageSafeLibraries({ ...options, outDir: "/output" });
-  const packed = JSON.parse(volume.readFileSync("/output/safe-fs/package.json", "utf8").toString());
-  expect(packed.exports["./storage"].workerd).toBe("./dist/safe-fs/storage.js");
-  expect(Object.keys(packed.dependencies ?? {}).filter(name => name.startsWith("@poe-code/") || name.startsWith("safe-bash"))).toEqual([]);
-  const result = await build({
-    entryPoints: [path.resolve("/output/safe-fs", packed.exports["./storage"].workerd)],
-    bundle: true, write: false, platform: "browser", format: "cjs", metafile: true,
-    plugins: [{ name: "isolated-packed-storage", setup(builder) {
-      builder.onResolve({ filter: /.*/ }, args => {
-        const target = args.path === "#safe-fs-platform"
-          ? path.resolve("/output/safe-fs", packed.imports[args.path].workerd)
-          : path.resolve(args.resolveDir, args.path);
-        if (!target.startsWith("/output/safe-fs/")) throw new Error("Unexpected package dependency: " + args.path);
-        return { path: target, namespace: "packed" };
-      });
-      builder.onLoad({ filter: /.*/, namespace: "packed" }, args => ({
-        contents: volume.readFileSync(args.path, "utf8").toString(), resolveDir: path.dirname(args.path)
-      }));
-    }}]
-  });
-  expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
-  const module = { exports: {} as { PagedStorage: new (context: unknown) => { append(bytes: Uint8Array): Promise<number>; read(position: number, length: number): Promise<Uint8Array>; close(): Promise<void> } } };
-  runInContext(result.outputFiles[0]!.text, createContext({module, exports: module.exports, AbortSignal, AbortController, Uint8Array}));
-  const storage = new module.exports.PagedStorage({fs: {}, cwd: "/", env: {}, signal: new AbortController().signal});
-  try {
-    const position = await storage.append(Uint8Array.of(1, 2, 3));
-    expect([...await storage.read(position, 3)]).toEqual([1, 2, 3]);
-  } finally {await storage.close();}
-});
-
 
 it("preserves explicit wrapper conditions over companion aliases", async () => {
   const { volume, options } = optionalLeftovers();

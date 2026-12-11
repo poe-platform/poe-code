@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {note as original} from "../../toolcraft-design/dist/prompts/primitives/note.js";
-import {withOutputFormat as originalFormat} from "../../toolcraft-design/dist/internal/output-format.js";
+const { note: original } = await import(new URL("./prompts/primitives/note.js", import.meta.resolve("toolcraft-design")));
+const { withOutputFormat: originalFormat } = await import(new URL("./internal/output-format.js", import.meta.resolve("toolcraft-design")));
 import {withOutputFormat} from "../dist/logging.js";
 const load=async()=>(await import("toolcraft-design-rust/note")).note;
 
@@ -48,7 +48,7 @@ test("note preserves writer binding, thrown identity, reentrancy and invalid val
 test("note preserves custom split iteration, color access and coercion order",async()=>{
   const note=await load();
   const {color:nativeColor}=await import("../dist/color.js");
-  const {color:referenceColor}=await import("../../toolcraft-design/dist/components/color.js");
+  const {color:referenceColor}=await import(new URL("./components/color.js", import.meta.resolve("toolcraft-design")));
   function run(fn,colors,scope){
     const trace=[],saved=new Map(["gray","green","reset"].map(key=>[key,Object.getOwnPropertyDescriptor(colors,key)]));
     for(const key of saved.keys())Object.defineProperty(colors,key,{configurable:true,get(){trace.push(key);return value=>{trace.push([key,String(value)]);return String(value);};}});

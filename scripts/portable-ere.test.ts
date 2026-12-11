@@ -2,14 +2,12 @@ import path from "node:path";
 import { build } from "esbuild";
 import { beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
-import { resolveBrowserShellBuild } from "./bundle-safe-bash.mjs";
+import { installedPackage } from "./safe-bash-published.fixture.js";
 
 let source: string;
 beforeAll(async () => {
-  const options = resolveBrowserShellBuild(process.cwd());
-  const { entryPoints: ignoredEntries, ...recipe } = options;
   const result = await build({
-    ...recipe, inject: [], external: [], alias: { ...recipe.alias, "@poe-code/safe-fs/runtime-core": path.resolve("packages/safe-fs/src/runtime-core.ts"), "@poe-code/safe-fs": path.resolve("packages/safe-fs/src"), "@poe-code/xml-ast": path.resolve("packages/xml-ast/src/index.ts") }, splitting: false, sourcemap: false, format: "iife", globalName: "ere",
+    bundle: true, write: false, platform: "browser", conditions: ["workerd"], format: "iife", globalName: "ere",
     // This fixture exercises the legacy transport with its explicit browser backend.
     // Production bundles no longer replace native modules implicitly.
     plugins: [{
@@ -24,8 +22,8 @@ beforeAll(async () => {
             ? { path: path.resolve("packages/safe-bash/browser/regex-validation.mjs") }
             : undefined);
       },
-    }, ...recipe.plugins],
-    stdin: { contents: 'export { EreTransportRoot } from "./packages/safe-bash/src/commands/regex-execution/ere/transport/root.js"; export { randomBytes } from "./packages/safe-bash-network-engine/src/platform-portable.ts";', resolveDir: process.cwd() },
+    }],
+    stdin: { contents: `export { EreTransportRoot } from "./packages/safe-bash/src/commands/regex-execution/ere/transport/root.js"; export { randomBytes } from "${path.join(installedPackage("safe-bash-network-engine"), "dist/platform-portable.js")}";`, resolveDir: process.cwd() },
     outdir: path.join(process.cwd(), "out"),
   });
   source = result.outputFiles![0]!.text;

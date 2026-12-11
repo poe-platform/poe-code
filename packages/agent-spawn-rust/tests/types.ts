@@ -65,14 +65,14 @@ const otelOriginal: Otel = own;
 const otelOwn: Pick<typeof own, keyof Otel> = null as unknown as Otel;
 void [otelOriginal, otelOwn];
 
-import type { resolvePoeCommandExecution } from "../../agent-harness-tools/dist/poe-command-execution.js";
+import type { resolvePoeCommandExecution } from "@poe-code/agent-harness-tools";
 const resolveOriginal: typeof resolvePoeCommandExecution =
   null as unknown as typeof own.resolveSpawnExecution;
 const resolveOwn: typeof own.resolveSpawnExecution =
   null as unknown as typeof resolvePoeCommandExecution;
 void [resolveOriginal, resolveOwn];
 
-import type * as OriginalResources from "../../agent-spawn/dist/skill-bridge.js";
+import type * as OriginalResources from "../../../node_modules/@poe-code/agent-spawn/dist/skill-bridge.js";
 type Resources = Pick<typeof OriginalResources, "bridgeResourcesForRun" | "cleanupResourcesForRun">;
 const resourcesOriginal: Resources = own;
 const resourcesOwn: Pick<typeof own, keyof Resources> = null as unknown as Resources;
@@ -134,7 +134,7 @@ const logOwn: typeof original.spawnLog = own.spawnLog;
 const logReference: typeof own.spawnLog = null as unknown as typeof original.spawnLog;
 void [logOwn, logReference];
 import { summarizeToolAction as ownSummary } from "../dist/tool-summary.js";
-import type { summarizeToolAction as referenceSummary } from "../../agent-spawn/dist/acp/tool-summary.js";
+import type { summarizeToolAction as referenceSummary } from "../../../node_modules/@poe-code/agent-spawn/dist/acp/tool-summary.js";
 const summaryOwn: typeof referenceSummary = ownSummary;
 const summaryReference: typeof ownSummary = null as unknown as typeof referenceSummary;
 void [summaryOwn, summaryReference];

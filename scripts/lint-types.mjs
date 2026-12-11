@@ -32,5 +32,11 @@ runCommand(compilerBin, [
   "--tsBuildInfoFile",
   ".turbo/types/root.tsbuildinfo"
 ]);
-runCommand("npm", ["run", "typecheck:contracts", "--workspace=@poe-code/safe-js"]);
-runCommand("npm", ["run", "typecheck:contracts", "--workspace=tiny-mcp-client"]);
+const workspaces = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).workspaces ?? [];
+for (const directory of fs.readdirSync(path.join(root, "packages"), { withFileTypes: true })) {
+  if (!directory.isDirectory() || !workspaces.includes("packages/*") && !workspaces.includes("packages/" + directory.name)) continue;
+  const filename = path.join(root, "packages", directory.name, "package.json");
+  if (!fs.existsSync(filename)) continue;
+  const manifest = JSON.parse(fs.readFileSync(filename, "utf8"));
+  if (manifest.scripts?.["typecheck:contracts"]) runCommand("npm", ["run", "typecheck:contracts", "--workspace=" + manifest.name]);
+}

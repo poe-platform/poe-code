@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import * as rust from "../dist/index.js";
-import { createJwksTokenVerifier as referenceVerifier } from "../../mcp-oauth/dist/index.js";
+import { createJwksTokenVerifier as referenceVerifier } from "mcp-oauth";
 const native = createRequire(import.meta.url)("../dist/mcp-oauth-rust.node");
 const issuer = "https://auth.example";
 const resource = "https://resource.example/mcp";

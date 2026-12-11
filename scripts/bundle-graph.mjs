@@ -150,6 +150,12 @@ export function findUnreachableBundleOutputs(metafile, entryPoints, workingDirec
  * @param {{ dir: string, pkg: any }[]} packageJsons Parsed `packages/*` manifests.
  */
 export async function resolveBundleGraph(rootDir, packageJsons, fileSystem = { readFile, readdir }, conditions = ["node"]) {
+  const rootPackageJson = JSON.parse(
+    await fileSystem.readFile(path.join(rootDir, "package.json"), "utf8")
+  );
+  if (rootPackageJson.workspaces && !rootPackageJson.workspaces.includes("packages/*")) {
+    packageJsons = packageJsons.filter(({ dir }) => rootPackageJson.workspaces.includes("packages/" + dir));
+  }
   const runtimeConditions = new Set([...conditions, "import", "default"]);
   const packagesDir = path.join(rootDir, "packages");
   const alias = {};
@@ -220,9 +226,6 @@ export async function resolveBundleGraph(rootDir, packageJsons, fileSystem = { r
     for (const dep of Object.keys(pkg.dependencies || {})) workspaceDeps.add(dep);
   }
 
-  const rootPackageJson = JSON.parse(
-    await fileSystem.readFile(path.join(rootDir, "package.json"), "utf8")
-  );
   const runtimeDeps = [
     ...Object.keys(rootPackageJson.dependencies || {}),
     ...Object.keys(rootPackageJson.optionalDependencies || {})

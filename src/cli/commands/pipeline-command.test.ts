@@ -60,6 +60,12 @@ vi.mock("@poe-code/agent-spawn", async (importOriginal) => {
   };
 });
 
+vi.mock("@poe-code/agent-harness-tools", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@poe-code/agent-harness-tools")>();
+  return { ...actual, createHarnessDashboard: (options: Parameters<typeof actual.createHarnessDashboard>[0]) =>
+    actual.createHarnessDashboard({ ...options, dashboardFactory: createDashboard }) };
+});
+
 vi.mock("toolcraft-design", async (importOriginal) => {
   const actual = await importOriginal<typeof import("toolcraft-design")>();
   return {

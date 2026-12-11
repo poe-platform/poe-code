@@ -9,6 +9,13 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/docx-exports.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - packages/safe-bash-docx-engine/tests/fixtures/**
+      - scripts/safe-bash-docx-ownership.test.ts
+      - packages/safe-bash-docx-engine/tests/plain-byte-equality.ts
   pull_request:
     paths:
       - packages/safe-bash-command-docx/**
@@ -16,6 +23,13 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/docx-exports.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - packages/safe-bash-docx-engine/tests/fixtures/**
+      - scripts/safe-bash-docx-ownership.test.ts
+      - packages/safe-bash-docx-engine/tests/plain-byte-equality.ts
   workflow_dispatch: {}
 permissions:
   contents: read

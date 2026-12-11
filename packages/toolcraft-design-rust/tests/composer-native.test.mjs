@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/composer.js";
+const original = await import(new URL("./dashboard/composer.js", import.meta.resolve("toolcraft-design")));
 const key=(name,flags={})=>({name,ctrl:false,meta:false,shift:false,...flags});
 
 test("composer preserves creation, editing, Unicode boundaries and submission",async()=>{

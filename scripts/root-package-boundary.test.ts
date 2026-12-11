@@ -31,7 +31,7 @@ it('keeps terminal automation and PowerPoint outside the published core', () => 
   }
 });
 
-it('ships bundled command entrypoints and runtime assets without duplicate workspace bundles', async () => {
+it('ships published-package forwarders without independent workspace runtime copies', async () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const retained = [
     'dist/index.js',
@@ -39,6 +39,12 @@ it('ships bundled command entrypoints and runtime assets without duplicate works
     'dist/csvkit/index.js',
     'dist/types/pdf-ast/index.d.ts',
     'packages/superintendent/dist/mcp.js',
+    'dist/published/safe-bash/core.browser.js',
+    'dist/published/safe-bash/commands/media/index.browser.js',
+    'dist/published/safe-js/core.browser.js',
+    'dist/published/safe-js/workerd.js',
+  ];
+  const duplicates = [
     'packages/safe-bash/dist/core.browser.js',
     'packages/safe-bash/dist/commands/media/index.browser.js',
     'packages/safe-js/dist/core.browser.js',
@@ -55,8 +61,6 @@ it('ships bundled command entrypoints and runtime assets without duplicate works
     'packages/document-converter-rust/dist/document_converter_rust.wasm',
     'packages/safe-bash-command-pandoc/LICENSE',
     'packages/safe-bash-graphviz-engine/LICENSE',
-  ];
-  const duplicates = [
     'dist/metafile.json',
     'packages/safe-bash-command-csvkit/dist/index.js',
     'packages/safe-bash-command-csvkit/dist/codecs/python.js',

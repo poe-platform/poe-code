@@ -72,6 +72,16 @@ function createFileSystem(rootPackageJson: object) {
   return createFsFromVolume(volume).promises;
 }
 
+it("keeps separately published packages outside the root source bundle graph", async () => {
+  const graph = await resolveBundleGraph("/repo", [
+    { dir: "cli", pkg: { name: "cli-owner" } },
+    { dir: "safe-bash", pkg: { name: "@poe-platform/safe-bash", exports: { "./*": { import: "./dist/*.js" } } } },
+  ], createFileSystem({ workspaces: ["packages/cli"], dependencies: { "@poe-platform/safe-bash": "1.0.1" } }));
+  expect(graph.alias).toEqual({ "cli-owner": "/repo/packages/cli/src/index.ts" });
+  expect(graph.workspacePackageNames).toEqual(new Set(["cli-owner"]));
+  expect(graph.external).toContain("@poe-platform/safe-bash");
+});
+
 it("uses prepared workspace entrypoints when source cannot represent the built runtime", async () => {
   const graph = await resolveBundleGraph("/repo", [{ dir: "engine", pkg: {
     name: "private-engine", private: true,

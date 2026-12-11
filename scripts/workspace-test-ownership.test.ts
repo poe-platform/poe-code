@@ -7,6 +7,7 @@ import { workspaceTestExclusions, workspaceUnitSelections } from "./workspace-te
 
 function fixture(script?: string, files: Record<string, string> = {}) {
   return createFsFromVolume(Volume.fromJSON({
+    "/repo/package.json": JSON.stringify({ workspaces: ["packages/*"] }),
     "/repo/packages/example/package.json": JSON.stringify({ scripts: { "test:unit": script } }),
     "/repo/packages/example/src/unit.test.ts": "",
     "/repo/packages/example/src/nested/unit.spec.ts": "",
@@ -16,6 +17,55 @@ function fixture(script?: string, files: Record<string, string> = {}) {
 }
 
 describe("workspace test ownership", () => {
+  it.each(["scripts/example-worker.test.ts", "tests/integration/example-worker.test.ts"])("gives root-located suite %s to its independent package without scheduling its dependencies", test => {
+    const fileSystem = fixture(undefined, {
+      "/repo/package.json": JSON.stringify({ workspaces: ["packages/consumer"] }),
+      "/repo/packages/consumer/package.json": JSON.stringify({ scripts: {} }),
+      "/repo/packages/example/package.json": JSON.stringify({
+        scripts: { "test:unit": "node --test src/*.test.ts", "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts" },
+        poeCode: { scriptTests: [test] }
+      }),
+      ["/repo/" + test]: "",
+    });
+    expect(workspaceTestExclusions("/repo", fileSystem)).toEqual([
+      "packages/example/**", test
+    ]);
+    expect(workspaceUnitSelections("/repo", fileSystem)).toEqual([]);
+  });
+
+  it("refuses to remove script coverage without its package execution route", () => {
+    const fileSystem = fixture(undefined, {
+      "/repo/packages/example/package.json": JSON.stringify({ scripts: { "test:unit": "node --test src/*.test.ts" }, poeCode: { scriptTests: ["scripts/example.test.ts"] } }),
+      "/repo/scripts/example.test.ts": "",
+    });
+    expect(() => workspaceTestExclusions("/repo", fileSystem)).toThrow("posttest:unit");
+  });
+
+  it("refuses overlapping package ownership of a root script", () => {
+    const manifest = JSON.stringify({
+      scripts: { "test:unit": "node --test src/*.test.ts", "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts" },
+      poeCode: { scriptTests: ["scripts/example.test.ts"] }
+    });
+    const fileSystem = fixture(undefined, {
+      "/repo/packages/example/package.json": manifest,
+      "/repo/packages/another/package.json": manifest,
+      "/repo/scripts/example.test.ts": "",
+    });
+    expect(() => workspaceTestExclusions("/repo", fileSystem)).toThrow("Multiple package owners");
+  });
+  it("excludes every test in independently published directories outside root workspaces", () => {
+    const fileSystem = fixture("node --test src/*.test.ts", {
+      "/repo/package.json": JSON.stringify({ workspaces: ["packages/consumer"] }),
+      "/repo/packages/consumer/package.json": JSON.stringify({ scripts: {} }),
+      "/repo/packages/published/package.json": JSON.stringify({ scripts: { "test:unit": "custom-runner" } }),
+      "/repo/packages/published/tests/unowned.test.ts": "",
+    });
+    expect(workspaceUnitSelections("/repo", fileSystem)).toEqual([]);
+    expect(workspaceTestExclusions("/repo", fileSystem)).toEqual([
+      "packages/example/**", "packages/published/**",
+    ]);
+  });
+
   it("retains declared Node test ownership without absorbing it into shared Vitest", () => {
     const fileSystem = fixture("node --import tsx --test src/*.test.ts");
     expect(workspaceTestExclusions("/repo", fileSystem)).toEqual(["packages/example/src/*.test.ts"]);

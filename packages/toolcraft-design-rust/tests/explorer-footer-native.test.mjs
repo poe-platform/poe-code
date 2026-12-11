@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/render/footer.js';
+const reference = await import(new URL("./explorer/render/footer.js", import.meta.resolve("toolcraft-design")));
 
 function state(overrides={}){
   return {modal:null,focused:'list',multiSelect:true,selected:new Set([1,2]),bindings:{keysByTarget:new Map()},actionState:new Map([

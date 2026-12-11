@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import assert from "node:assert/strict";
 import path from "node:path";
 import { parse } from "shell-quote";
 import ts from "typescript";
@@ -25,13 +26,45 @@ function nodeTestPatterns(tokens) {
 }
 
 export function workspaceTestExclusions(root, fileSystem = fs) {
-  return workspaceUnitSelections(root, fileSystem).flatMap(selection => selection.exclusions);
+  const workspaces = JSON.parse(fileSystem.readFileSync(path.join(root, "package.json"), "utf8")).workspaces ?? [];
+  const independent = workspaces.includes("packages/*") ? [] : fileSystem.readdirSync(path.join(root, "packages"), { withFileTypes: true })
+    .filter(directory => directory.isDirectory() && !workspaces.includes("packages/" + directory.name))
+    .map(directory => "packages/" + directory.name + "/**");
+  const scriptTests = new Set();
+  for (const directory of fileSystem.readdirSync(path.join(root, "packages"), { withFileTypes: true })) {
+    if (!directory.isDirectory()) continue;
+    const filename = path.join(root, "packages", directory.name, "package.json");
+    if (!fileSystem.existsSync(filename)) continue;
+    const manifest = JSON.parse(fileSystem.readFileSync(filename, "utf8"));
+    for (const test of packageScriptTests(manifest)) {
+      assert.ok(!scriptTests.has(test), "Multiple package owners for " + test);
+      assert.ok(fileSystem.statSync(path.join(root, test)).isFile(), "Missing package script test: " + test);
+      scriptTests.add(test);
+    }
+  }
+  return [...independent, ...scriptTests, ...workspaceUnitSelections(root, fileSystem).flatMap(selection => selection.exclusions)];
+}
+
+export function packageScriptTests(manifest) {
+  const tests = manifest.poeCode?.scriptTests ?? [];
+  assert.ok(Array.isArray(tests), "Expected poeCode.scriptTests array");
+  if (tests.length) {
+    assert.ok(manifest.scripts?.["test:unit"], "Package script tests require test:unit");
+    assert.equal(manifest.scripts?.["posttest:unit"], "cd ../.. && vitest run --config vitest.package-scripts.config.ts",
+      "Package script tests require posttest:unit");
+  }
+  for (const test of tests) assert.ok(typeof test === "string" && (test.startsWith("scripts/") || test.startsWith("tests/integration/"))
+    && test.endsWith(".test.ts") && test.split("/").every(segment => segment && segment !== "." && segment !== "..")
+    && !["*", "?", "[", "]", "{", "}", "!", "\\"].some(character => test.includes(character)),
+  "Expected exact root script test path: " + test);
+  return tests;
 }
 
 export function workspaceUnitSelections(root, fileSystem = fs) {
   const selections = [];
+  const workspaces = JSON.parse(fileSystem.readFileSync(path.join(root, "package.json"), "utf8")).workspaces ?? [];
   for (const directory of fileSystem.readdirSync(path.join(root, "packages"), { withFileTypes: true })) {
-    if (!directory.isDirectory()) continue;
+    if (!directory.isDirectory() || !workspaces.includes("packages/*") && !workspaces.includes("packages/" + directory.name)) continue;
     const prefix = `packages/${directory.name}/`;
     const manifest = path.join(root, prefix, "package.json");
     if (!fileSystem.existsSync(manifest)) continue;

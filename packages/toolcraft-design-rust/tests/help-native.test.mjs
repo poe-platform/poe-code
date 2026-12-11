@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as native from "../dist/index.js";
-import * as reference from "../../toolcraft-design/dist/components/help-formatter.js";
-import * as plain from "../../toolcraft-design/dist/components/help-formatter-plain.js";
-import { withOutputFormat as referenceFormat } from "../../toolcraft-design/dist/internal/output-format.js";
-import { text as referenceText } from "../../toolcraft-design/dist/components/text.js";
+const reference = await import(new URL("./components/help-formatter.js", import.meta.resolve("toolcraft-design")));
+const plain = await import(new URL("./components/help-formatter-plain.js", import.meta.resolve("toolcraft-design")));
+const { withOutputFormat: referenceFormat } = await import(new URL("./internal/output-format.js", import.meta.resolve("toolcraft-design")));
+const { text: referenceText } = await import(new URL("./components/text.js", import.meta.resolve("toolcraft-design")));
 
 test("native help columns preserve Unicode, ANSI, hanging indents and fractional layouts", () => {
   assert.equal(typeof native.formatColumns, "function");

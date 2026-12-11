@@ -1,9 +1,9 @@
 import {afterEach,expect,it,vi} from 'vitest';
-import * as reference from '../../toolcraft-design/dist/explorer/runtime.js';
+import * as reference from "toolcraft-design/explorer/runtime";
 import * as native from '../dist/explorer-runtime.js';
 
 const mock=vi.hoisted(()=>({driver:undefined}));
-vi.mock('../../toolcraft-design/dist/terminal/driver.js',()=>({createTerminalDriver:options=>{mock.driver.trace.push(['driver',options]);return mock.driver;}}));
+vi.mock('toolcraft-design/terminal/driver',()=>({createTerminalDriver:options=>{mock.driver.trace.push(['driver',options]);return mock.driver;}}));
 vi.mock('../dist/terminal-driver.js',()=>({createTerminalDriver:options=>{mock.driver.trace.push(['driver',options]);return mock.driver;}}));
 vi.mock('node:fs',async importOriginal=>({...await importOriginal(),appendFileSync:(path,text)=>{mock.driver.trace.push(['trace',path,text]);}}));
 const tty=Object.getOwnPropertyDescriptor(process.stdout,'isTTY');

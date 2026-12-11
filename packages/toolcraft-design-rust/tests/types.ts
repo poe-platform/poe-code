@@ -1056,7 +1056,7 @@ void [dashboardDemoOriginal,dashboardDemoNative];
 import * as nativePromptHarness from "toolcraft-design-rust/prompts/interactive/test-helpers";
 import type * as originalPromptHarness from "toolcraft-design/prompts/interactive/test-helpers";
 import {FakeTerminalDriver as NativeFakeTerminalDriver} from "toolcraft-design-rust/explorer/runtime.test-helpers";
-import type {FakeTerminalDriver as OriginalFakeTerminalDriver} from "toolcraft-design/explorer/runtime.test-helpers";
+import type {FakeTerminalDriver as OriginalFakeTerminalDriver} from "../../terminal-pilot/src/toolcraft-design/explorer/runtime.test-helpers.js";
 const promptHarnessOriginal: typeof originalPromptHarness = nativePromptHarness;
 const promptHarnessNative: typeof nativePromptHarness = null as unknown as typeof originalPromptHarness;
 const promptHarnessInstanceOriginal: originalPromptHarness.PromptHarness = null as unknown as nativePromptHarness.PromptHarness;

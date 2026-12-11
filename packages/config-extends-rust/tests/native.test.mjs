@@ -9,7 +9,7 @@ async function memory(t,files={}){
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseDocument,mergeLayers} from '../dist/index.js';
-import {parseDocument as sdkParse,mergeLayers as sdkMerge} from '../../config-extends/dist/index.js';
+import {parseDocument as sdkParse,mergeLayers as sdkMerge} from "@poe-code/config-extends";
 import {native} from '../dist/native.js';
 test('native document parsing retains date aliases after prompt replacement',()=>{
  const result=parseDocument('---\nprompt: &date !!timestamp 2026-01-01\nfirst: *date\nsecond: *date\n---\nBody','/tmp/config.md');
@@ -106,7 +106,7 @@ test('concurrent async resolutions retain independent callbacks and reuse comple
  }
 });
 test('rooted async canonical paths and overlays match SDK results, reads and failures',async(t)=>{
- const {resolvePromptDocument}=await import('../dist/index.js'),{resolvePromptDocument:sdk}=await import('../../config-extends/dist/index.js');
+ const {resolvePromptDocument}=await import('../dist/index.js'),{resolvePromptDocument:sdk}=await import("@poe-code/config-extends");
  const cases=[
   {cwd:'/work',filePath:'job.md',variables:{name:'World'}},
   {cwd:'/work',filePath:'missing.md',optional:true,baseDocuments:[{filePath:'/bases/missing.md',content:'Base {{name}}'}],variables:{name:'World'}},
@@ -149,7 +149,7 @@ test('async document admission stays native and registers temporal aliases witho
 });
 
 test('direct async admission preserves frontmatter classes, JSON diagnostics and date-key spelling',async(t)=>{
- const {resolve}=await import('../dist/index.js'),{resolve:sdk}=await import('../../config-extends/dist/index.js');
+ const {resolve}=await import('../dist/index.js'),{resolve:sdk}=await import("@poe-code/config-extends");
  for(const[filePath,content]of [['/work/job.md','---\n[unclosed\n---\nBody'],['/work/job.json','{invalid'],['/work/job.yaml','? !!timestamp 2026-01-01\n: keyed\ndate: &d !!timestamp 2026-01-01\nfirst: *d\nlist: [*d]']]){
   const chain=[{source:'doc',filePath,content}],options={fs:await memory(t)};let actual,expected;
   try{actual=await resolve(chain,options);}catch(error){actual={name:error.name,message:error.message};}
@@ -159,7 +159,7 @@ test('direct async admission preserves frontmatter classes, JSON diagnostics and
 });
 
 test('portable byte filesystems support discovery, layered configuration and prompt documents',async(t)=>{
- const own=await import('../dist/index.js'),sdk=await import('../../config-extends/dist/index.js');
+ const own=await import('../dist/index.js'),sdk=await import("@poe-code/config-extends");
  const files=new Map([
   ['/repo/base.yaml','enabled: true\nname: café 🦀\n'],
   ['/repo/prompt.md','---\nname: café\n---\nReview {{name}}.']
@@ -173,7 +173,7 @@ test('portable byte filesystems support discovery, layered configuration and pro
 });
 
 test('document lookup resolution composes synthesized bases and preserves lookup errors',async()=>{
- const own=await import('../dist/index.js'),sdk=await import('../../config-extends/dist/index.js');
+ const own=await import('../dist/index.js'),sdk=await import("@poe-code/config-extends");
  const chain=[{source:'document',filePath:'/work/job.md',content:'---\nextends: true\n---\nDoc({{yield}})'},{source:'base',path:'/bases'}];
  const readDocument=async file=>{assert.equal(file,'/bases/job.md');return 'Base {{name}}';};
  const options={readDocument,view:{name:'World'}};

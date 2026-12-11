@@ -64,7 +64,7 @@ import {
 import type {
   OAuthClientProvider as ReferenceProvider,
   DefaultOAuthClientProviderOptions as ReferenceOptions
-} from "../../mcp-oauth/dist/index.js";
+} from "mcp-oauth";
 const providerOptions: DefaultOAuthClientProviderOptions = {
   client: { mode: "static", clientId: "client" },
   browser: { openBrowser: async () => undefined },
@@ -86,7 +86,7 @@ import {
 import type {
   JwksTokenVerifier as ReferenceVerifier,
   JwksTokenVerifierOptions as ReferenceJwksOptions
-} from "../../mcp-oauth/dist/index.js";
+} from "mcp-oauth";
 const jwksOptions: JwksTokenVerifierOptions = {
   jwksUrl: new URL("https://example.test/keys"),
   fetch,
@@ -105,19 +105,19 @@ const verified: Promise<JwksVerifiedAccessToken> = tokenVerifier.verify({
 void referenceJwksOptions;
 void verified;
 import { parseOAuthClientRegistration, type OAuthClientRegistration } from "../dist/index.js";
-import type { OAuthClientRegistration as ReferenceRegistration } from "../../mcp-oauth/dist/index.js";
+import type { OAuthClientRegistration as ReferenceRegistration } from "mcp-oauth";
 const registration: ReferenceRegistration = parseOAuthClientRegistration({ client_id: "c" });
 const ownRegistration: OAuthClientRegistration = registration;
 void ownRegistration;
 
 import { normalizeStoredOAuthClient, type StoredOAuthClient } from "../dist/index.js";
-import type { StoredOAuthClient as ReferenceClient } from "../../mcp-oauth/dist/index.js";
+import type { StoredOAuthClient as ReferenceClient } from "mcp-oauth";
 const storedClient: ReferenceClient | null = normalizeStoredOAuthClient({ clientId: "c" });
 const ownStoredClient: StoredOAuthClient | null = storedClient;
 void ownStoredClient;
 
 import { withOAuthSessionTransaction } from "../dist/index.js";
-import { withOAuthSessionTransaction as referenceTransaction } from "../../mcp-oauth/src/client/session-transaction.js";
+import { withOAuthSessionTransaction as referenceTransaction } from "../../../node_modules/mcp-oauth/dist/client/session-transaction.js";
 const transactionA: typeof referenceTransaction = withOAuthSessionTransaction;
 const transactionB: typeof withOAuthSessionTransaction = referenceTransaction;
 void transactionA;
@@ -154,7 +154,7 @@ const explicitGrant: Promise<import("../dist/index.js").StoredOAuthTokens | void
 void explicitGrant;
 
 import { parseOAuthTokenGrant } from "../dist/index.js";
-import { parseOAuthTokenGrant as referenceTokenGrant } from "../../mcp-oauth/src/client/token-grant.js";
+import { parseOAuthTokenGrant as referenceTokenGrant } from "../../../node_modules/mcp-oauth/dist/client/token-grant.js";
 const grantImportA: typeof referenceTokenGrant = parseOAuthTokenGrant;
 const grantImportB: typeof parseOAuthTokenGrant = referenceTokenGrant;
 void [grantImportA, grantImportB];
@@ -166,7 +166,7 @@ const identityReset: Promise<void> = identityStores.reset("https://resource.exam
 });
 void [identityStores.initialGrantAllowed, identityReset];
 
-import { createResourceBoundOAuthStores as referenceResourceStores } from "../../mcp-oauth/src/client/resource-bound-store.js";
+import { createResourceBoundOAuthStores as referenceResourceStores } from "../../../node_modules/mcp-oauth/dist/client/resource-bound-store.js";
 const resourceStoreA: typeof referenceResourceStores = createResourceBoundOAuthStores;
 const resourceStoreB: typeof createResourceBoundOAuthStores = referenceResourceStores;
 const importedIdentitySession: Promise<void> = identityStores.importSession(
@@ -197,7 +197,7 @@ import { beginRemoteMcpAuthorization, completeRemoteMcpAuthorization } from "../
 import {
   beginRemoteMcpAuthorization as referenceBeginAuthorization,
   completeRemoteMcpAuthorization as referenceCompleteAuthorization
-} from "../../mcp-oauth/src/client/resumable.js";
+} from "../../../node_modules/mcp-oauth/dist/client/resumable.js";
 const beginAuthorizationA: typeof referenceBeginAuthorization = beginRemoteMcpAuthorization;
 const beginAuthorizationB: typeof beginRemoteMcpAuthorization = referenceBeginAuthorization;
 const completeAuthorizationA: typeof referenceCompleteAuthorization = completeRemoteMcpAuthorization;
@@ -205,7 +205,7 @@ const completeAuthorizationB: typeof completeRemoteMcpAuthorization = referenceC
 void [beginAuthorizationA, beginAuthorizationB, completeAuthorizationA, completeAuthorizationB];
 
 import { registerOAuthClient } from "../dist/index.js";
-import { registerOAuthClient as referenceRegisterClient } from "../../mcp-oauth/src/client/register-client.js";
+import { registerOAuthClient as referenceRegisterClient } from "../../../node_modules/mcp-oauth/dist/client/register-client.js";
 const registerClientA: typeof referenceRegisterClient = registerOAuthClient;
 const registerClientB: typeof registerOAuthClient = referenceRegisterClient;
 void [registerClientA, registerClientB];

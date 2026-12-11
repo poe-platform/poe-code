@@ -1,6 +1,6 @@
 {
   "name": "@poe-code/safe-fs",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
@@ -196,7 +196,8 @@
     "test:staging-native": "node --import tsx --test tests/integration/real-staging-hardlinks.test.mjs",
     "test:unit": "(cd ../.. && vitest run packages/safe-fs) && node --import tsx --test \"tests/integration/migrated-bash/**/*.test.ts\"",
     "test:kernel-fuse": "node scripts/test-kernel-fuse.mjs",
-    "test:fuse-native": "node --import tsx --test tests/integration/fuse-real.test.mjs tests/integration/native-pending-memory.test.mjs"
+    "test:fuse-native": "node --import tsx --test tests/integration/fuse-real.test.mjs tests/integration/native-pending-memory.test.mjs",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "repository": {
     "type": "git",
@@ -207,5 +208,11 @@
     "@poe-code/xml-ast": "0.0.1",
     "@noble/hashes": "2.4.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "poeCode": {
+    "scriptTests": [
+      "scripts/package-safe-fs-storage.test.ts",
+      "scripts/workerd-safe-fs.test.ts"
+    ]
+  }
 }

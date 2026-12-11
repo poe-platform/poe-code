@@ -19,8 +19,8 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/user-error": "*",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "yaml": "^2.8.2",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

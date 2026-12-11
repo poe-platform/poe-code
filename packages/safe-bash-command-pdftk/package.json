@@ -23,7 +23,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/safe-bash-command-pdftk",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-pdftk"
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-pdftk",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
@@ -31,5 +32,10 @@
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "poeCode": {
+    "scriptTests": [
+      "scripts/workerd-safe-bash-command-pdftk.test.ts"
+    ]
+  }
 }

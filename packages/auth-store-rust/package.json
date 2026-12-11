@@ -34,8 +34,8 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "auth-store": "*",
-    "mcp-protocol-rust": "*",
+    "auth-store": "npm:@poe-platform/auth-store@0.0.2",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "tsx": ">=4.21.0",
     "typescript": "5.9.3"
   },
@@ -61,6 +61,6 @@
     }
   },
   "dependencies": {
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

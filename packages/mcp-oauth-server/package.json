@@ -34,6 +34,6 @@
     "jose": "^6.1.2"
   },
   "devDependencies": {
-    "mcp-oauth": "*"
+    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.2"
   }
 }

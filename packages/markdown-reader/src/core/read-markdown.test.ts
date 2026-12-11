@@ -278,7 +278,7 @@ describe("readMarkdown", () => {
     const readMarkdown = createReadMarkdown({
       fs: {
         ...await createMemFs({}),
-        async getattr() {
+        async lookup() {
           const error = Object.assign(
             new Error("EACCES: permission denied, open '/repo/docs/secret.md'"),
             {
@@ -301,7 +301,7 @@ describe("readMarkdown", () => {
     const readMarkdown = createReadMarkdown({
       fs: {
         ...await createMemFs({}),
-        async getattr() {
+        async lookup() {
           throw new Error("plain read failure");
         }
       },
@@ -320,7 +320,7 @@ describe("readMarkdown", () => {
     const readMarkdown = createReadMarkdown({
       fs: {
         ...await createMemFs({}),
-        async getattr() {
+        async lookup() {
           throw wrappedError;
         }
       },
@@ -334,7 +334,7 @@ describe("readMarkdown", () => {
     const readMarkdown = createReadMarkdown({
       fs: {
         ...await createMemFs({}),
-        async getattr() {
+        async lookup() {
           throw 123;
         }
       },

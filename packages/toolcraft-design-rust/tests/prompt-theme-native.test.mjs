@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {promptTheme as reference} from "../../toolcraft-design/dist/prompts/theme.js";
-import {brands as originalBrands} from "../../toolcraft-design/dist/tokens/brand.js";
-import {configureTheme as originalConfigure,resetTheme as originalReset} from "../../toolcraft-design/dist/internal/theme-state.js";
+const { promptTheme: reference } = await import(new URL("./prompts/theme.js", import.meta.resolve("toolcraft-design")));
+const { brands: originalBrands } = await import(new URL("./tokens/brand.js", import.meta.resolve("toolcraft-design")));
+const { configureTheme: originalConfigure, resetTheme: originalReset } = await import(new URL("./internal/theme-state.js", import.meta.resolve("toolcraft-design")));
 import {configureTheme,resetTheme} from "../dist/logging.js";
 import {brands} from "../dist/tokens-brand.js";
 

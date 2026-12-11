@@ -6,13 +6,13 @@ import os from "node:os";
 import { syncBuiltinESMExports } from "node:module";
 import { createFsFromVolume, Volume } from "memfs";
 import * as own from "../dist/index.js";
-import * as original from "../../agent-spawn/dist/skill-bridge.js";
-import { getAgentConfig, resolveSkillDir } from "../../agent-skill-config/dist/node.js";
+const original = await import(new URL("./skill-bridge.js", import.meta.resolve("@poe-code/agent-spawn")));
+import { getAgentConfig, resolveSkillDir } from "@poe-code/agent-skill-config/node";
 import { resetOutputFormatCache as resetOwnOutputFormatCache } from "../dist/design/index.js";
-import { resetOutputFormatCache } from "../../toolcraft-design/dist/index.js";
+import { resetOutputFormatCache } from "toolcraft-design";
 import { setGitDirRunnerForTest as setOwnGitRunner } from "../dist/skills/index.js";
 import { setGitDirRunnerForTest as setHookGitRunner } from "../dist/hooks/skill/testing.js";
-import { setGitDirRunnerForTest as setSdkGitRunner } from "../../agent-skill-config/dist/node.js";
+import { setGitDirRunnerForTest as setSdkGitRunner } from "@poe-code/agent-skill-config/node";
 
 const volume = Volume.fromJSON({}),
   memory = createFsFromVolume(volume);

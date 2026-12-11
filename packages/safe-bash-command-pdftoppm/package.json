@@ -33,7 +33,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/safe-bash-command-pdftoppm",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-pdftoppm"
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-pdftoppm",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
@@ -43,5 +44,10 @@
     "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.4",
     "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.3"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "poeCode": {
+    "scriptTests": [
+      "scripts/workerd-safe-bash-command-pdftoppm.test.ts"
+    ]
+  }
 }

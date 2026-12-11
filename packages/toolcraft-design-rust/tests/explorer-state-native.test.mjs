@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as reference from "../../toolcraft-design/dist/explorer/state.js";
+const reference = await import(new URL("./explorer/state.js", import.meta.resolve("toolcraft-design")));
 
 const row={id:'a',title:'Plan A'};
 const rows=async()=>[row];

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/components/run-view.js";
-import {ScreenBuffer as OriginalBuffer} from "../../toolcraft-design/dist/dashboard/buffer.js";
+const original = await import(new URL("./dashboard/components/run-view.js", import.meta.resolve("toolcraft-design")));
+const { ScreenBuffer: OriginalBuffer } = await import(new URL("./dashboard/buffer.js", import.meta.resolve("toolcraft-design")));
 
 function options(){return {title:"Pipeline",scrollOffset:0,output:[{role:"agent",kind:"info",text:"**Checks passed**\n\n- ready\n",ts:0},{role:"action",kind:"tool",text:"Run checks",detail:"full details",ts:1000}],stats:{status:"running",iterations:2,tokensIn:1200,tokensOut:340,elapsedMs:123000,run:{agent:"codex",cwd:"/workspace",phase:"Follow-up",activity:"Review",activePlanId:"p1",activeTaskId:"t1",activeStep:"verify",queue:[{kind:"plan",id:"p1",path:"/workspace/docs/plans/first.md",status:"running"},{kind:"message",id:"m1",text:"Review result",afterPlanId:"p1",status:"completed"},{kind:"message",id:"m2",text:"Check API",afterPlanId:"p1",status:"running"},{kind:"plan",id:"p2",path:"/workspace/next.md",status:"pending"}],tasks:Array.from({length:8},(_,i)=>({id:`t${i}`,title:`Task ${i+1}`,status:i===0?"completed":"pending",steps:[{name:"implement",status:"completed"},{name:"verify",status:"pending"}]}))}},composer:{kind:"message",afterPlanId:"p1",text:"Review this\nresult",cursor:18,focused:true},now:65000};}
 

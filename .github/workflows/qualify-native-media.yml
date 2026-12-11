@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read
 jobs:
   qualify:
     runs-on: ubuntu-24.04
@@ -14,13 +15,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: npm ci --ignore-scripts
+      - name: Authenticate GitHub package reads
+        run: >-
+          npm config set @poe-platform:registry https://npm.pkg.github.com
+          --location=user
+
+          npm config set '//npm.pkg.github.com/:_authToken'
+          '${GH_PACKAGES_TOKEN}' --location=user
+      - name: Select package and published dependencies
+        run: node scripts/isolated-package.mjs prepare safe-bash-media-engine
+      - run: npm install --ignore-scripts --no-audit --no-fund
       - name: Install Linux FUSE build headers
         run: |
           sudo apt-get update
           sudo apt-get install --yes libfuse3-dev
-      - name: Build the media workspace and its declared dependencies
-        run: npm run build:workspaces -- --workspace=safe-bash-media-engine
+      - name: Build the media package against published dependencies
+        run: npx --no-install turbo run build
+          --filter="./packages/safe-bash-media-engine"
       - name: Check TypeScript native asset, invocation and deployment contracts
         run: npm run test:unit --workspace=safe-bash-media-engine --
           src/build-assets.test.ts src/build-receipt.test.ts
@@ -32,3 +43,5 @@ jobs:
           --lib media_unit_tests
       - name: Acquire pinned assets, build and qualify the disposable container
         run: npm run test:container --workspace=safe-bash-media-engine
+    env:
+      GH_PACKAGES_TOKEN: ${{ github.token }}

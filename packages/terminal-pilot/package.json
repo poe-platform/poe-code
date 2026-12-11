@@ -55,7 +55,7 @@
     "headless"
   ],
   "dependencies": {
-    "@poe-code/agent-skill-config": "*",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.3",
     "@resvg/resvg-js": "^2.6.2",
     "commander": "^13.1.0",
     "fast-string-width": "^3.0.2",
@@ -66,10 +66,12 @@
     "node-pty": "^1.1.0",
     "sisteransi": "^1.0.5",
     "smol-toml": "^1.7.1",
-    "terminal-png": "^0.1.0",
+    "terminal-png": "npm:@poe-platform/terminal-png@0.1.0",
     "toolcraft": "^1.0.0",
     "yaml": "^2.8.2",
-    "@noble/hashes": "2.4.0"
+    "@noble/hashes": "2.4.0",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
+    "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1"
   },
   "bundleDependencies": [
     "@poe-code/agent-skill-config",
@@ -88,17 +90,17 @@
     "@poe-code/terminal-text"
   ],
   "optionalDependencies": {
-    "@poe-code/agent-defs": "*",
-    "@poe-code/config-mutations": "*",
-    "@poe-code/user-error": "*",
-    "toolcraft-design": "*",
-    "@poe-code/frontmatter": "*",
-    "@poe-code/terminal-text": "*"
+    "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.3",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
+    "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
+    "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"
   },
   "devDependencies": {
-    "toolcraft-schema": "*"
+    "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1"
   },
   "peerDependencies": {
-    "@poe-platform/safe-fs": "^1.0.0"
+    "@poe-platform/safe-fs": "1.0.1"
   }
 }

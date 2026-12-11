@@ -1,11 +1,12 @@
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {createCipheriv, createHash, createHmac, pbkdf2Sync} from "node:crypto";
-import {readFileSync} from "node:fs";
+import {readFileSync, existsSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {crc32, inflateSync} from "node:zlib";
 import {expect, it} from "vitest";
-import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
+import path from "node:path";
+import {installedPackage} from "./safe-bash-published.fixture.js";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 import {rasterPng} from "../packages/safe-bash-docx-engine/tests/fixtures/raster.js";
 import {mediaFixture} from "../packages/safe-bash-presentation-engine/tests/fixtures/media.js";
@@ -16,7 +17,7 @@ const numericSource = 'import {evalSyncChecksum} from "safe-bash-checksum-engine
 const numericExpected = ["1219131554 3\n", "891568578 3\n", "16556     1\n", "294 1\n"];
 
 it.each(["browser", "workerd"] as const)("runs XLS RC4 through shared Rust in %s", async condition => {
-  const contents = `import {createRc4Cipher} from './packages/spreadsheet-format-xls/src/biff-encryption.ts';
+  const contents = `import {createRc4Cipher} from '${path.join(installedPackage("@poe-code/spreadsheet-format-xls"), "dist/biff-encryption.js")}';
     export function result() {
       const key = new TextEncoder().encode('Key'), bytes = new TextEncoder().encode('Plaintext');
       const cipher = createRc4Cipher(key, {signal: new AbortController().signal});
@@ -27,7 +28,7 @@ it.each(["browser", "workerd"] as const)("runs XLS RC4 through shared Rust in %s
         return Array.from(bytes);
       } finally {cipher.close();}
     }`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "xls"} : {}), outdir: "/memory/xls-rc4",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -51,7 +52,7 @@ it.each(["browser", "workerd"] as const)("runs synchronous OpenSSL AES through R
   const input = Uint8Array.from({length: 257}, (_, i) => i * 197 + 11);
   const cipher = createCipheriv("aes-256-cbc", key.subarray(0, 32), key.subarray(32));
   const wire = Buffer.concat([Buffer.from("Salted__"), salt, cipher.update(input), cipher.final()]);
-  const contents = `import {evalSyncOpenssl} from './packages/safe-bash/src/commands/openssl/index.ts';
+  const contents = `import {evalSyncOpenssl} from '@poe-platform/safe-bash/commands/openssl';
     export function result() {
       let output;
       const status = evalSyncOpenssl(new Uint8Array(${JSON.stringify(Array.from(wire))}),
@@ -60,7 +61,7 @@ it.each(["browser", "workerd"] as const)("runs synchronous OpenSSL AES through R
       if (status !== '') throw new Error('synchronous OpenSSL decryption failed');
       return Array.from(output);
     }`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "openssl"} : {}), outdir: "/memory/openssl-sync-aes",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -100,7 +101,7 @@ it.each(["browser", "workerd"] as const)("runs OpenSSL encryption through Rust i
         return {calls, outputs};
       } finally {RustHash.pbkdf2Async = original;}
     }`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "openssl"} : {}), outdir: "/memory/openssl-kdf",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -140,7 +141,7 @@ it.each(["browser", "workerd"] as const)("preserves ODS ciphertext through Rust 
       }
       return outputs;
     }`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "ods"} : {}), outdir: "/memory/ods-hash",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -181,7 +182,7 @@ it.each(["browser", "workerd"] as const)("preserves XLS ciphertext through Rust 
       }
       return outputs;
     }`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "xls"} : {}), outdir: "/memory/xls-hash",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -213,7 +214,7 @@ it.each(["browser", "workerd"] as const)("preserves EPUB publication identities 
       const output = await writeDocument(doc, {to: 'epub', yes: true}, {yield: async () => {}});
       return Array.from(output.bytes);
     }`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "epub"} : {}), outdir: "/memory/epub-sha256",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -245,7 +246,7 @@ it.each(["browser", "workerd"] as const)("preserves original JPEG bytes in PDF t
     const objects = pdf.cos.resolveDict(dictGet(pdf.getPage(0).getResourcesDict(), 'XObject'));
     const image = pdf.cos.resolve(objects.entries[0].value);
     export const result = {source: Array.from(jpeg), embedded: Array.from(image.rawBytes), filter: dictGet(image.dict, 'Filter').decoded};`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "jpeg"} : {}), outdir: "/memory/jpeg-sha256",
     loader: {".wasm": "copy"}, write: false});
@@ -272,7 +273,7 @@ it.each(["browser", "workerd"] as const)("encodes spreadsheet PNG checksums and 
       signal: new AbortController().signal, own() {}, environment: {env: {}, locale: 'C', timezone: 'UTC'},
       limits: {inputBytes: 100000, outputBytes: 100000, cells: 1000, sheets: 10, operations: 100, workbookWork: 100000}
     }));}`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "png"} : {}), outdir: "/memory/spreadsheet-png",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -316,7 +317,7 @@ it.each(["browser", "workerd"] as const)("validates NUT frame CRCs through Rust 
     const damaged = bytes.slice(); damaged[samples[0].offset - 1] ^= 1;
     let error; try {ast.parse(damaged, {decodeAudio: false});} catch (cause) {error = cause.message;}
     export const result = {bytes: Array.from(bytes), samples: samples.length, error};`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "nut"} : {}), outdir: "/memory/nut",
     loader: {".wasm": "copy"}, write: false});
@@ -346,7 +347,7 @@ it.each(["browser", "workerd"] as const)("preserves Ogg page checksums and FLAC 
       channels: [Float64Array.from({length: 65537}, (_, i) => Math.sin(i * 0.1) * 0.4)]}));
     const ogg = oggAst().serialize(doc, {audioCodec: 'flac'});
     export const result = {bytes: Array.from(ogg), packets: readOgg(ogg).packets.length};`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "ogg"} : {}), outdir: "/memory/ogg",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -377,7 +378,7 @@ it.each(["browser", "workerd"] as const)("preserves Matroska CRC32 output in %s"
     doc.attachments = [{tags: {filename: 'data.bin', mimetype: 'application/octet-stream'},
       data: Uint8Array.from({length: 65537}, (_, i) => i * 37 + 11), size: 65537}];
     export const bytes = Array.from(serializeMkv(doc));`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "mkv"} : {}), outdir: "/memory/mkv",
     loader: {".wasm": "copy"}, write: false});
@@ -403,7 +404,7 @@ it.each(["browser", "workerd"] as const)("encodes Mermaid PNG checksums and comp
     const rgba = Uint8Array.from({length: 257 * 65 * 4}, (_, i) => i * 37 + 11);
     const png = encodeRgbaToPng(rgba, 257, 65), decoded = decodePngToRgba(png);
     export const result = {png: Array.from(png), same: rgba.every((b, i) => b === decoded.rgba[i])};`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "png"} : {}), outdir: "/memory/mmdc",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -448,7 +449,7 @@ it("preserves PPTX fingerprints across buffered and streaming Rust hashes in Wor
   const input = mediaFixture({shapeExtra: "<!--" + "x".repeat(65537) + "-->"});
   const contents = `export {createPptxCommandEngine} from 'safe-bash-command-pptx/engine';
     export {createMemoryFuseFileSystem, readFuseDirectory} from '@poe-code/safe-fs/core';`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/pptx-hashes",
     loader: {".wasm": "copy"}, write: false});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
@@ -484,13 +485,13 @@ it("preserves PPTX fingerprints across buffered and streaming Rust hashes in Wor
 it.each(["browser", "workerd"] as const)("hashes FFmpeg Murmur3 packets through Rust in %s", async condition => {
   const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/murmur3.txt", import.meta.url), "utf8")
     .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" "));
-  const contents = `import {murmur3} from "./packages/safe-bash-command-ffmpeg/src/murmur3.ts";
+  const contents = `import {murmur3} from "${path.join(installedPackage("safe-bash-command-ffmpeg"), "dist/murmur3.js")}";
     export const results = ${JSON.stringify(vectors)}.map(([length]) => {
       const input = Uint8Array.from({length: Number(length)}, (_, i) => i * 37 + 11);
       const chunks = [input.subarray(0, 7), input.subarray(7, 65536), input.subarray(65536)];
       return Array.from(murmur3(chunks, {checkCpu() {}}), b => b.toString(16).padStart(2, '0')).join('');
     });`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "hashes"} : {}), outdir: "/memory/murmur3",
     loader: {".wasm": "copy"}, write: false});
@@ -517,7 +518,7 @@ it.each(["browser", "workerd"] as const)("shares seeded Adler-32 through Rust in
       return [adler32(input, seed), adler32(input.subarray(65536), adler32(input.subarray(0, 65536), seed))];
     });`;
   const expected = vectors.map(([, , value]) => [value, value]);
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "checksums"} : {}), outdir: "/memory/adler32",
     loader: {".wasm": "copy"}, write: false});
@@ -537,10 +538,10 @@ it.each(["browser", "workerd"] as const)("shares seeded Adler-32 through Rust in
 it("authenticates Python package snapshots through shared Rust in Workerd", async () => {
   const input = Uint8Array.from({length: 65537}, (_, i) => (i * 197 + 11) & 255);
   const hashes = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"].map(name => [name, createHash(name).update(input).digest("hex")]);
-  const contents = `export {snapshotPythonSourceArchive} from './packages/safe-bash-command-python/src/source-download.ts';
-    export {openPythonPackageFile} from './packages/safe-bash-command-python/src/package-file.ts';
+  const contents = `export {snapshotPythonSourceArchive} from '${path.join(installedPackage("safe-bash-command-python"), "dist/source-download.js")}';
+    export {openPythonPackageFile} from '${path.join(installedPackage("safe-bash-command-python"), "dist/package-file.js")}';
     export {createMemoryFuseFileSystem, writeFuseFile} from '@poe-code/safe-fs/core';`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/python-hashes",
     loader: {".wasm": "copy"}, write: false});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
@@ -571,7 +572,7 @@ it("shares traditional ZIP encryption with native Rust in Workerd", async () => 
   const vectors = readFileSync(new URL("../packages/safe-bash-checksum-engine/tests/fixtures/zip-crypto.txt", import.meta.url), "utf8")
     .trim().split("\n").filter(line => !line.startsWith("#"))
     .map(line => line.split(" ").map(hex => Array.from(Buffer.from(hex, "hex"))));
-  const contents = `import {zipCrypto} from './packages/safe-bash-zip-engine/src/zip/crypto.ts';
+  const contents = `import {zipCrypto} from '${path.join(installedPackage("safe-bash-zip-engine"), "dist/zip/crypto.js")}';
     export async function results() {
       const results = [];
       for (const [password, plain, encrypted] of ${JSON.stringify(vectors)}) {
@@ -584,7 +585,7 @@ it("shares traditional ZIP encryption with native Rust in Workerd", async () => 
       }
       return results;
     }`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/zip-crypto",
     loader: {".wasm": "copy"}, write: false});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
@@ -603,7 +604,7 @@ it.each(["browser", "workerd"] as const)("shares non-reflected CRC32 through Rus
       const bytes = Uint8Array.from({length}, (_, i) => i * 197 + 11);
       return crc32Be(bytes.subarray(65536), crc32Be(bytes.subarray(0, 65536), seed));
     });`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "checksums"} : {}), outdir: "/memory/crc32-be",
     loader: {".wasm": "copy"}, write: false});
@@ -622,16 +623,16 @@ it.each(["browser", "workerd"] as const)("shares non-reflected CRC32 through Rus
 
 it.each(["browser", "workerd"] as const)("shares seeded ZIP and office CRC32 through Rust in %s", async condition => {
   const contents = `import {crc32} from "safe-bash-checksum-engine/crc32";
-    import {crc32 as zipCrc32} from "./packages/safe-bash-zip-engine/src/zip-format.ts";
-    import {crc32 as officeCrc32} from "./packages/office-package/src/zip.ts";
-    import {createStoredZipArchive} from "./packages/office-package/src/zip-sync.ts";
+    import {crc32 as zipCrc32} from "${path.join(installedPackage("safe-bash-zip-engine"), "dist/zip-format.js")}";
+    import {crc32 as officeCrc32} from "${path.join(installedPackage("@poe-code/office-package"), "dist/zip.js")}";
+    import {createStoredZipArchive} from "${path.join(installedPackage("@poe-code/office-package"), "dist/zip-sync.js")}";
     const input = new Uint8Array(131073).fill(197);
     export const results = [crc32, zipCrc32, officeCrc32].map(checksum =>
       [0, 0x12345678, 0xffffffff].map(seed => checksum(input.subarray(65536), checksum(input.subarray(0, 65536), seed))));
     export const stored = new DataView(createStoredZipArchive({"input.bin": input}).buffer).getUint32(14, true);`;
   const input = new Uint8Array(131073).fill(197);
   const expected = [0, 0x12345678, 0xffffffff].map(seed => crc32(input, seed));
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "checksums"} : {}), outdir: "/memory/crc32",
     loader: {".wasm": "copy"}, write: false});
@@ -651,11 +652,11 @@ it.each(["browser", "workerd"] as const)("shares seeded ZIP and office CRC32 thr
 });
 
 it.each(["browser", "workerd"] as const)("hashes ffprobe packet streams through shared Rust in %s", async condition => {
-  const contents = 'import {packetSourceHash} from "./packages/safe-bash-command-ffprobe/src/packet-hash.ts"; export async function results() { const input = new Uint8Array(131073).fill(197); const results = []; for (const algorithm of ["md5", "sha160", "sha224", "sha256", "sha384", "sha512"]) { const value = packetSourceHash({size: input.length, async read(offset, length) { return input.subarray(offset, offset + length); }}, 0, input.length, algorithm); for await (const text of value.chunks()) results.push(text); } return results; }';
+  const contents = `import {packetSourceHash} from "${path.join(installedPackage("safe-bash-command-ffprobe"), "dist/packet-hash.js")}"; export async function results() { const input = new Uint8Array(131073).fill(197); const results = []; for (const algorithm of ["md5", "sha160", "sha224", "sha256", "sha384", "sha512"]) { const value = packetSourceHash({size: input.length, async read(offset, length) { return input.subarray(offset, offset + length); }}, 0, input.length, algorithm); for await (const text of value.chunks()) results.push(text); } return results; }`;
   const input = new Uint8Array(131073).fill(197);
   const expected = ["md5", "sha160", "sha224", "sha256", "sha384", "sha512"].map(algorithm =>
     algorithm.toUpperCase() + ":" + createHash(algorithm === "sha160" ? "sha1" : algorithm).update(input).digest("hex"));
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "probe"} : {}), outdir: "/memory/probe-hashes",
     loader: {".wasm": "copy"}, write: false});
@@ -674,13 +675,13 @@ it.each(["browser", "workerd"] as const)("hashes ffprobe packet streams through 
 
 it.each(["browser", "workerd"] as const)("verifies DOCX pixels and image identities through shared Rust in %s", async condition => {
   const input = rasterPng();
-  const contents = `import {Image} from "./packages/safe-bash-docx-engine/src/index.ts";
-    import {admitControlPng} from "./packages/safe-bash-docx-engine/src/control-picture.ts";
+  const contents = `import {Image} from "${path.join(installedPackage("safe-bash-docx-engine"), "dist/index.js")}";
+    import {admitControlPng} from "${path.join(installedPackage("safe-bash-docx-engine"), "dist/control-picture.js")}";
     export async function results() {
       const bytes = await admitControlPng(new Uint8Array(${JSON.stringify(Array.from(input))}), {signal: new AbortController().signal});
       return (await Image.from_blob(bytes)).sha1;
     }`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "docx"} : {}), outdir: "/memory/docx-hashes",
     loader: {".wasm": "copy"}, write: false});
@@ -699,11 +700,11 @@ it.each(["browser", "workerd"] as const)("verifies DOCX pixels and image identit
 });
 
 it.each(["browser", "workerd"] as const)("hashes GitHub provider inputs through shared Rust in %s", async condition => {
-  const contents = 'import {createDefaultOpenSslProvider} from "./packages/safe-bash-command-gh/src/index.ts"; export async function results() { const provider = createDefaultOpenSslProvider(); const input = new Uint8Array(131073).fill(197); return (await Promise.all([provider.sha1(input), provider.sha256(input), provider.hmacSha256("κλειδί", input)])).map(bytes => Array.from(bytes)); }';
+  const contents = `import {createDefaultOpenSslProvider} from "${path.join(installedPackage("safe-bash-command-gh"), "dist/index.js")}"; export async function results() { const provider = createDefaultOpenSslProvider(); const input = new Uint8Array(131073).fill(197); return (await Promise.all([provider.sha1(input), provider.sha256(input), provider.hmacSha256("κλειδί", input)])).map(bytes => Array.from(bytes)); }`;
   const input = new Uint8Array(131073).fill(197);
   const expected = [createHash("sha1").update(input).digest(), createHash("sha256").update(input).digest(),
     createHmac("sha256", "κλειδί").update(input).digest()].map(bytes => Array.from(bytes));
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "gh"} : {}), outdir: "/memory/gh-hashes",
     loader: {".wasm": "copy"}, write: false});
@@ -729,7 +730,7 @@ it.each(["browser", "workerd"] as const)("applies AES and Blowfish through share
   const cbc = createCipheriv("aes-256-cbc", new Uint8Array(32), new Uint8Array(16));
   const expected = [Array.from(Buffer.concat([cipher.update(counters), cipher.final()]).subarray(15, 52)),
     Array.from(Buffer.concat([cbc.update(new Uint8Array(29)), cbc.final()])), Array(29).fill(0), Array.from(Buffer.from("4ef997456198dd78", "hex"))];
-  const result = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const result = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "aes"} : {}), outdir: "/memory/aes",
     loader: {".wasm": "copy"}, write: false});
@@ -763,7 +764,7 @@ it.each(["browser", "workerd"] as const)("derives PBKDF2 keys through Rust WASM 
       return [Array.from(sync), Array.from(key), cancelled];
     }`;
   const expected = [...[17, 513].map(iterations => Array.from(pbkdf2Sync(new Uint8Array(131073).fill(173), new Uint8Array(131073).fill(29), iterations, 129, "sha512"))), true];
-  const result = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const result = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "keys"} : {}), outdir: "/memory/pbkdf2",
     loader: {".wasm": "copy"}, write: false});
@@ -781,7 +782,7 @@ it.each(["browser", "workerd"] as const)("derives PBKDF2 keys through Rust WASM 
 });
 
 it("runs numeric checksum commands in a browser", async () => {
-  const result = await build({stdin: {contents: numericSource, resolveDir: process.cwd()}, bundle: true,
+  const result = await build({stdin: {contents: numericSource, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: ["browser"], format: "iife", globalName: "checksums", write: false});
   const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortSignal, AbortController,
     checksums: undefined as {results: string[]} | undefined};
@@ -790,7 +791,7 @@ it("runs numeric checksum commands in a browser", async () => {
 });
 
 it("runs numeric checksum commands with precompiled WASM in Workerd", async () => {
-  const result = await build({stdin: {contents: numericSource, resolveDir: process.cwd()}, bundle: true,
+  const result = await build({stdin: {contents: numericSource, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/checksum",
     loader: {".wasm": "copy"}, write: false});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
@@ -802,14 +803,14 @@ it("runs numeric checksum commands with precompiled WASM in Workerd", async () =
 });
 
 it.each(["md5", "sha1", "sha256"])("removes unused %s imports without initializing WASM", async name => {
-  const result = await build({stdin: {contents: `import {${name}} from "safe-bash-checksum-engine/${name}"; export const answer = 42;`, resolveDir: process.cwd()},
+  const result = await build({stdin: {contents: `import {${name}} from "safe-bash-checksum-engine/${name}"; export const answer = 42;`, resolveDir: path.resolve("packages/safe-bash")},
     bundle: true, platform: "browser", format: "esm", write: false});
   expect(result.outputFiles![0]!.text).not.toContain("WebAssembly");
   expect(result.outputFiles![0]!.text.length).toBeLessThan(150);
 });
 
 it("hashes in a browser without Node builtins or network loading", async () => {
-  const result = await build({stdin: {contents: variantsSource, resolveDir: process.cwd()}, bundle: true,
+  const result = await build({stdin: {contents: variantsSource, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: ["browser"], format: "iife", globalName: "hashes", write: false});
   const context = {TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, WebAssembly, atob, AbortController, AbortSignal,
     hashes: undefined as Record<string, (bytes: Uint8Array) => Uint8Array> | undefined};
@@ -821,7 +822,7 @@ it("hashes in a browser without Node builtins or network loading", async () => {
 });
 
 it("hashes with precompiled WASM in Workerd", async () => {
-  const result = await build({stdin: {contents: variantsSource, resolveDir: process.cwd()}, bundle: true,
+  const result = await build({stdin: {contents: variantsSource, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: ["workerd"], format: "esm", outdir: "/memory/checksum",
     loader: {".wasm": "copy"}, write: false});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false,
@@ -833,12 +834,13 @@ it("hashes with precompiled WASM in Workerd", async () => {
 });
 
 it("keeps the shared shell checksum loader conditional after bundling", async () => {
-  const options = resolveBrowserShellBuild(process.cwd());
-  const result = await build({...options, entryPoints: undefined, outdir: undefined,
-    outfile: "/memory/checksum.js", splitting: false,
-    stdin: {contents: source, resolveDir: process.cwd()}});
+  const directory = installedPackage("safe-bash-checksum-engine");
+  const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
+  const result = await build({ bundle: true, write: false, metafile: true, platform: "browser", format: "esm",
+    external: ["#checksum-wasm"], outfile: "/memory/checksum.js",
+    stdin: {contents: source, resolveDir: path.resolve("packages/safe-bash")}});
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports))
     .toEqual([{path: "#checksum-wasm", kind: "import-statement", external: true}]);
-  expect(options.entryPoints["checksum/module"]).toContain("safe-bash-checksum-engine/dist/module.js");
-  expect(options.entryPoints["checksum/module.workerd"]).toContain("safe-bash-checksum-engine/dist/module.workerd.js");
+  expect(manifest.imports["#checksum-wasm"]).toMatchObject({ default: "./dist/module.js", workerd: "./dist/module.workerd.js" });
+  for (const target of ["./dist/module.js", "./dist/module.workerd.js"]) expect(existsSync(path.join(directory, target))).toBe(true);
 });

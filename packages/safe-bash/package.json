@@ -616,7 +616,7 @@
           ],
           "devDependencies": {
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
             "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           }
@@ -971,7 +971,7 @@
           "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.2"
           },
@@ -1519,7 +1519,7 @@
             "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.2",
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
             "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.2",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
             "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.2",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.3",
             "@noble/hashes": "2.4.0",
@@ -1681,7 +1681,7 @@
           "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.2",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6"
@@ -1836,7 +1836,7 @@
           "devDependencies": {
             "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
             "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.3",
             "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.3",
@@ -1898,7 +1898,7 @@
           "portable": true
         },
         "safe-bash-command-mcp": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {
             "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
             "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.2",
@@ -2518,7 +2518,7 @@
           "portable": true
         },
         "safe-bash-command-mcpfs": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
@@ -2551,7 +2551,48 @@
         "workerd",
         "browser"
       ]
-    }
+    },
+    "scriptTests": [
+      "scripts/checksum-wasm.test.ts",
+      "scripts/lzw-wasm.test.ts",
+      "scripts/worker-codecs.test.ts",
+      "scripts/pandoc-composed-worker.test.ts",
+      "scripts/portable-ere.test.ts",
+      "scripts/portable-roots.test.ts",
+      "scripts/portable-runtime-bindings.test.ts",
+      "scripts/safe-bash-command-boundaries.test.ts",
+      "scripts/safe-bash-command-exports.test.ts",
+      "scripts/safe-bash-compression-portable.test.ts",
+      "scripts/safe-bash-portable-subpaths.test.ts",
+      "scripts/safe-bash-root-command-exports.test.ts",
+      "scripts/safe-bash-optional-build.test.ts",
+      "scripts/safe-bash-optional-lifecycle.test.ts",
+      "scripts/safe-bash-sharded-unit-tests.test.ts",
+      "scripts/safe-bash-typecheck-consumers.test.ts",
+      "scripts/safe-bash-typecheck-consumer-resolution.test.ts",
+      "scripts/safe-command-factories.test.ts",
+      "scripts/bundle-safe-bash-ast-grep.test.ts",
+      "scripts/bundle-safe-bash-audio.test.ts",
+      "scripts/bundle-safe-bash-dedup.test.ts",
+      "scripts/bundle-safe-bash-package-imports.test.ts",
+      "scripts/bundle-safe-bash-pandoc.test.ts",
+      "scripts/bundle-safe-bash-pdf.test.ts",
+      "scripts/bundle-safe-bash-private.test.ts",
+      "scripts/bundle-safe-bash-subpaths.test.ts",
+      "scripts/bundle-safe-bash-yq.test.ts",
+      "scripts/bundle-safe-bash.test.ts",
+      "scripts/pandoc-workspace-boundary.test.ts",
+      "scripts/package-soffice-storage.test.ts",
+      "tests/integration/command-package-contract-matrix.test.ts",
+      "tests/integration/command-package-factories.test.ts",
+      "tests/integration/document-command-plugins.test.ts",
+      "tests/integration/media-commands.test.ts",
+      "tests/integration/overlay-file-commands.test.ts",
+      "tests/integration/safe-bash-command-exports.test.ts",
+      "tests/integration/safe-bash-command-packages.test.ts",
+      "scripts/package-safe-bash-consumers.test.ts",
+      "scripts/workerd-safe-bash.test.ts"
+    ]
   },
   "engines": {
     "node": ">=22"
@@ -4270,7 +4311,7 @@
     "safe-bash-command-node": "npm:@poe-platform/safe-bash-command-node@0.0.2",
     "safe-bash-command-caller": "npm:@poe-platform/safe-bash-command-caller@0.0.2",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.2",
-    "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.2",
+    "safe-bash-command-mcp": "npm:@poe-platform/safe-bash-command-mcp@0.0.3",
     "safe-bash-pager-engine": "npm:@poe-platform/safe-bash-pager-engine@0.0.2",
     "safe-bash-command-more": "npm:@poe-platform/safe-bash-command-more@0.0.2",
     "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.3",
@@ -4322,7 +4363,7 @@
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
     "safe-bash-command-printf": "npm:@poe-platform/safe-bash-command-printf@0.0.2",
     "@poe-platform/tesseract": "npm:@poe-platform/tesseract@0.1.0",
-    "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.2"
+    "safe-bash-command-mcpfs": "npm:@poe-platform/safe-bash-command-mcpfs@0.0.3"
   },
   "main": "./dist/index.js",
   "imports": {
@@ -4398,9 +4439,10 @@
     "test:workerd": "node --test scripts/workerd.test.mjs",
     "test:filesystem": "vitest run --config vitest.filesystem.config.ts",
     "lint": "eslint src scripts && node scripts/build.mjs --noEmit",
-    "test:commands": "vitest run --config vitest.commands.config.ts"
+    "test:commands": "vitest run --config vitest.commands.config.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
-  "version": "1.0.3",
+  "version": "1.0.5",
   "files": [
     "dist",
     "!dist/optional.js",

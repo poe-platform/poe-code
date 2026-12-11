@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "vitest";
-import { createFsFromVolume, Volume } from "memfs";
+import { createFs, readTree } from "../../../tests/helpers/config-filesystem.js";
 import * as own from "@poe-code/agent-mcp-config-rust";
 
 it("Native MCP configuration subpath exposes exactly the reference namespace and own identities", async () => {
@@ -29,21 +29,20 @@ it("Native MCP configuration subpath preserves JSON, TOML and YAML file edits an
   for (const agent of reference.supportedAgents) for (const platform of ["darwin", "linux", "win32"] as const) {
     const outcomes = [];
     for (const api of [reference, native]) {
-      const volume = new Volume();
-      const fs = createFsFromVolume(volume).promises;
+      const fs = await createFs({}, "/home/tester");
       const options = { fs, homeDir: "/home/tester", platform };
       const server = { name: "tools", config: { transport: "stdio" as const, command: "node", args: ["tools.mjs"], env: { TOKEN: "secret" } } };
       await api.configure(agent, server, { ...options, dryRun: true });
-      assert.deepEqual(volume.toJSON(), {});
+      assert.deepEqual(await readTree(fs), {});
       await api.configure(agent, server, options);
-      const created = volume.toJSON();
+      const created = await readTree(fs);
       await api.configure(agent, server, options);
-      assert.deepEqual(volume.toJSON(), created);
+      assert.deepEqual(await readTree(fs), created);
       await api.configure(agent, { ...server, name: "other" }, options);
       await api.unconfigure(agent, server, options);
-      const retained = volume.toJSON();
+      const retained = await readTree(fs);
       await api.unconfigure(agent, "other", options);
-      outcomes.push({ created, retained, removed: volume.toJSON() });
+      outcomes.push({ created, retained, removed: await readTree(fs) });
     }
     assert.deepEqual(outcomes[1], outcomes[0], `${agent}/${platform}`);
   }

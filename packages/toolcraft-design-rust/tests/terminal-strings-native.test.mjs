@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/terminal-strings.js";
+const original = await import(new URL("./dashboard/terminal-strings.js", import.meta.resolve("toolcraft-design")));
 
 test("terminal string subpath preserves exports, descriptors and the existing stream filter",async()=>{
   const native=await import("toolcraft-design-rust/dashboard/terminal-strings");

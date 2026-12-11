@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {PassThrough,Writable} from "node:stream";
-import {Prompt as Original,nonTtyPromptMessage as originalMessage} from "../../toolcraft-design/dist/prompts/interactive/core.js";
+const { Prompt: Original, nonTtyPromptMessage: originalMessage } = await import(new URL("./prompts/interactive/core.js", import.meta.resolve("toolcraft-design")));
 
 function harness(tty=true,columns=40){
   const frames=[],rawModes=[],input=new PassThrough();
@@ -89,8 +89,8 @@ test("Prompt preserves reentrant render cancellation and arbitrary render failur
 
 test("prompt key aliases and frame wrapping preserve public helper contracts",async()=>{
   const {mapKey}=await import("toolcraft-design-rust/prompts/interactive/keys");
-  const {mapKey:referenceKey}=await import("../../toolcraft-design/dist/prompts/interactive/keys.js");
-  const native=await import("toolcraft-design-rust/prompts/interactive/wrap"),reference=await import("../../toolcraft-design/dist/prompts/interactive/wrap.js");
+  const {mapKey:referenceKey}=await import(new URL("./prompts/interactive/keys.js", import.meta.resolve("toolcraft-design")));
+  const native=await import("toolcraft-design-rust/prompts/interactive/wrap"),reference=await import(new URL("./prompts/interactive/wrap.js", import.meta.resolve("toolcraft-design")));
   for(const name of [undefined,"","up","enter","escape","j","constructor","__proto__","toString"])for(const char of [undefined,"","k","l"," ","\x03","constructor"])assert.equal(mapKey(name,char),referenceKey(name,char));
   for(const columns of [undefined,0,1,7,80,2.5,NaN]){
     const output={columns,rows:columns};

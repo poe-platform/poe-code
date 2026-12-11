@@ -52,11 +52,15 @@ Safe Bash packages stay in their existing directories but build, test, and publi
 
 `dependency publication → consumer pin update → consumer checks → consumer publication`
 
-Package publication selects the next unused patch version. After registry verification, commit the package version, every incoming internal alias, lockfile owners, and admission profiles together. CI and publication for the same package revision share a queue so the second job can reuse Turbo results.
+Package publication selects the next unused patch version. After registry verification, commit the package version. Update intended consumer pins with their matching lockfile and admission metadata, then check and publish those consumers. Preserve an already-qualified main bundle tuple until its next functional release. Excluded packages are not root workspace lockfile owners. CI and publication for the same package revision share a queue so the second job can reuse Turbo results.
 
-Migrated Safe Bash package source changes run their own CI without triggering poe-code's repository CI. The exceptions in `ci.yml` retain repository checks for packages whose independent CI is still pending; remove each exception when its package workflow is ready.
+For an already-qualified tarball, `publish-qualified-github-package.yml` verifies its SHA-512 and source commit before publishing the same bytes without rebuilding. Coordinate with the package's regular publisher to avoid duplicate releases.
 
-Prefer releasing through the final commit message in a series: add a `Release: <workflow.yml>` trailer after a blank line, e.g. `Release: release-safe.yml`. Commit fixes separately and release once at the end. Manual workflow dispatch also works.
+Independent package source changes run their own CI. Repository CI retains the source and template paths used by its remaining native builds, as declared in Turbo inputs.
+
+Package integration suites under `scripts/` and `tests/integration/` are declared in the owner's `poeCode.scriptTests` and run by its `posttest:unit` hook. Root tests exclude these suites; the owner's CI paths and Turbo inputs include them and their fixtures.
+
+Prefer releasing through the final commit message in a series: add a `Release: <workflow.yml>` trailer after a blank line, e.g. `Release: release-github-safe-bash.yml`. Commit fixes separately and release once at the end. Manual workflow dispatch also works.
 
 ## Configure commands / Providers
 

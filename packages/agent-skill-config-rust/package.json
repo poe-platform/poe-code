@@ -20,9 +20,9 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/agent-skill-config": "*",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.3",
     "@poe-code/agent-defs-rust": "*",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "memfs": "4.56.10",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
@@ -46,6 +46,6 @@
     "directory": "packages/agent-skill-config-rust"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

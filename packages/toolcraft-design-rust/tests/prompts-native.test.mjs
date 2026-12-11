@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/prompts/index.js";
-import {withOutputFormat as originalFormat} from "../../toolcraft-design/dist/internal/output-format.js";
-import {Prompt as OriginalPrompt} from "../../toolcraft-design/dist/prompts/interactive/core.js";
+const original = await import(new URL("./prompts/index.js", import.meta.resolve("toolcraft-design")));
+const { withOutputFormat: originalFormat } = await import(new URL("./internal/output-format.js", import.meta.resolve("toolcraft-design")));
+const { Prompt: OriginalPrompt } = await import(new URL("./prompts/interactive/core.js", import.meta.resolve("toolcraft-design")));
 
 test("public prompts preserve namespace shape, async factories and shared export identities", async () => {
   const root = await import("toolcraft-design-rust"), prompts = await import("toolcraft-design-rust/prompts/index");
@@ -13,7 +13,7 @@ test("public prompts preserve namespace shape, async factories and shared export
   for (const name of Object.keys(original)) {
     assert.equal(root[name === "text" ? "promptText" : name], prompts[name]);
     if (typeof original[name] === "function") {assert.equal(prompts[name].name, original[name].name); assert.equal(prompts[name].length, original[name].length);assert.equal(prompts[name].constructor.name, original[name].constructor.name);}
-    if (direct[name]) {const module = await import(`toolcraft-design-rust/${direct[name]}`);const reference = await import(`../../toolcraft-design/dist/${direct[name]}.js`);assert.deepEqual(Object.keys(module), Object.keys(reference));assert.equal(module[name === "text" ? "promptText" : name], prompts[name]);}
+    if (direct[name]) {const module = await import(`toolcraft-design-rust/${direct[name]}`);const reference = await import(new URL(`${direct[name]}.js`,import.meta.resolve("toolcraft-design")));assert.deepEqual(Object.keys(module), Object.keys(reference));assert.equal(module[name === "text" ? "promptText" : name], prompts[name]);}
   }
 });
 

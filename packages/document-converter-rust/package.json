@@ -25,7 +25,8 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test:unit": "cargo test --locked --offline -p document-converter-rust && cd ../.. && vitest run packages/document-converter-rust/src"
+    "test:unit": "cargo test --locked --offline -p document-converter-rust && cd ../.. && vitest run packages/document-converter-rust/src",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "devDependencies": {
     "esbuild": "0.28.1"
@@ -33,6 +34,9 @@
   "poeCode": {
     "bundle": {
       "prebuilt": true
-    }
+    },
+    "scriptTests": [
+      "scripts/package-document-converter-notices.test.ts"
+    ]
   }
 }

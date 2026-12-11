@@ -29,7 +29,8 @@
     "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --platform=browser --conditions=workerd --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:safe-bash-byte-codec-engine --external:safe-bash-compression-engine/*",
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json",
     "test": "cd ../.. && vitest run packages/safe-bash-command-ffprobe",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-ffprobe"
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-ffprobe",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
@@ -43,5 +44,30 @@
     "@noble/hashes": "2.4.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "poeCode": {
+    "scriptTests": [
+      "scripts/flac-probe-worker.test.ts",
+      "scripts/flac-tags-worker.test.ts",
+      "scripts/ffprobe-opus-granule.test.ts",
+      "scripts/ffprobe-source-records-worker.test.ts",
+      "scripts/ffprobe-source-text-worker.test.ts",
+      "scripts/mp3-probe-worker.test.ts",
+      "scripts/mp3-tags-worker.test.ts",
+      "scripts/mp4-frames-worker.test.ts",
+      "scripts/mp4-full-source-worker.test.ts",
+      "scripts/mp4-metadata-source-worker.test.ts",
+      "scripts/mp4-packets-worker.test.ts",
+      "scripts/ogg-index-worker.test.ts",
+      "scripts/ogg-media-worker.test.ts",
+      "scripts/ogg-tags-worker.test.ts",
+      "scripts/wav-audio-source-worker.test.ts",
+      "scripts/wav-automatic-stream-worker.test.ts",
+      "scripts/wav-probe-worker.test.ts",
+      "scripts/wav-records-worker.test.ts",
+      "scripts/wav-source-worker.test.ts",
+      "scripts/wav-stream-worker.test.ts",
+      "scripts/wav-tags-worker.test.ts"
+    ]
+  }
 }

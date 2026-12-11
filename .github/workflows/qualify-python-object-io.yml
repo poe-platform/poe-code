@@ -7,7 +7,8 @@ on:
         required: true
         type: string
       prepare_only:
-        description: Run native Python qualification and export receipts without Cloudflare access or deployment
+        description: Run native Python qualification and export receipts without
+          Cloudflare access or deployment
         type: boolean
         default: false
     secrets:
@@ -22,11 +23,13 @@ on:
         required: true
         type: string
       prepare_only:
-        description: Run native Python qualification and export receipts without Cloudflare access or deployment
+        description: Run native Python qualification and export receipts without
+          Cloudflare access or deployment
         type: boolean
         default: false
 permissions:
   contents: read
+  packages: read
 jobs:
   qualify:
     runs-on: ubuntu-24.04
@@ -58,6 +61,13 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node packages/safe-fs/tests/integration/object-io-cloudflare-api.mjs
         if: ${{ !inputs.prepare_only }}
+      - name: Authenticate GitHub package reads
+        run: >-
+          npm config set @poe-platform:registry https://npm.pkg.github.com
+          --location=user
+
+          npm config set '//npm.pkg.github.com/:_authToken'
+          '${GH_PACKAGES_TOKEN}' --location=user
       - run: npm clean-install
       - name: Install isolated pinned native and public runtime tooling
         run: |
@@ -65,7 +75,7 @@ jobs:
           printf '{"private":true,"type":"module"}\n' > out/issue-781/tooling/package.json
           printf '{"private":true,"type":"module"}\n' > out/issue-781/public-consumer/package.json
           npm install --prefix out/issue-781/tooling --no-save --package-lock=false miniflare@5.20260917.0-alpha workerd@1.20260917.1 pyodide@314.0.6
-          npm install --prefix out/issue-781/public-consumer --no-save --package-lock=false --ignore-scripts @poe-platform/safe-bash@0.1.695 @poe-platform/safe-fs@0.1.695 @poe-platform/safe-js@0.1.695
+          npm install --prefix out/issue-781/public-consumer --@poe-platform:registry=https://registry.npmjs.org --no-save --package-lock=false --ignore-scripts @poe-platform/safe-bash@0.1.695 @poe-platform/safe-fs@0.1.695 @poe-platform/safe-js@0.1.695
       - name: Validate hosted lifecycle and response gates
         run: |
           node --test packages/safe-fs/tests/integration/object-io-hosted.test.mjs packages/safe-fs/tests/integration/object-io-hosted-protocol.test.mjs packages/safe-fs/tests/integration/object-io-cloudflare-api.test.mjs packages/safe-fs/tests/integration/object-io-hosted-matrix.test.mjs packages/safe-fs/tests/integration/object-io-hosted-cli.test.mjs packages/safe-fs/tests/integration/object-io-workloads.test.mjs
@@ -73,10 +83,12 @@ jobs:
         env:
           TMPDIR: ${{ github.workspace }}/poe-code/out/issue-781/runtime
           SAFE_BASH_CF_RUNTIME_ROOT: ${{ github.workspace }}/poe-code/out/issue-781/tooling
-          SAFE_BASH_PYTHON_RUNTIME_ROOT: ${{ github.workspace }}/poe-code/out/issue-781/tooling/node_modules/pyodide
+          SAFE_BASH_PYTHON_RUNTIME_ROOT: ${{ github.workspace
+            }}/poe-code/out/issue-781/tooling/node_modules/pyodide
           SAFE_BASH_PYTHON_CONSUMER_ROOT: ${{ github.workspace }}/poe-code/out/issue-781/public-consumer
           SAFE_FS_EXPORT_WORKER_DIR: ${{ github.workspace }}/poe-code/out/issue-781/exported
-        run: node --experimental-strip-types --test packages/safe-bash/tests/integration/python-object-io-781.test.mjs
+        run: node --experimental-strip-types --test
+          packages/safe-bash/tests/integration/python-object-io-781.test.mjs
       - name: Qualify fresh hosted Worker and scratch bucket then remove owned resources
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -96,3 +108,5 @@ jobs:
             poe-code/out/issue-781/exported/qualification.json
           if-no-files-found: warn
           retention-days: 7
+    env:
+      GH_PACKAGES_TOKEN: ${{ github.token }}

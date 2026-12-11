@@ -1,7 +1,7 @@
 import {readFile} from "node:fs/promises";
 import * as definitions from "../../toolcraft/dist/index.js";
-import * as design from "../../toolcraft-design/dist/index.js";
-import {nativeJsonSchema} from "../../toolcraft-schema/dist/index.js";
+import * as design from "toolcraft-design";
+import {nativeJsonSchema} from "toolcraft-schema";
 import {renderResult} from "../../toolcraft/dist/renderer.js";
 import {throwValidationErrors} from "../../toolcraft/dist/validation-errors.js";
 import {loadCLIReference} from "./cli-reference.mjs";

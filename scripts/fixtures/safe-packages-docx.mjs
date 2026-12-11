@@ -17,8 +17,10 @@ export const verification = (async () => {
     return { exitCode: 0 };
   } });
   try {
+    const version = await shell.exec('docx version');
+    check(version.exitCode === 0 && version.stdout.startsWith('docx ') && version.stdout.endsWith('\n') && version.stderr === '', 'DOCX built-in engine version');
     const result = await shell.exec('sh /run.sh');
-    check(result.exitCode === 0 && result.stdout === 'docx 0.0.2\n' && result.stderr === '', 'DOCX built-in engine through VFS script and pipeline');
+    check(result.exitCode === 0 && result.stdout === version.stdout && result.stderr === '', 'DOCX built-in engine through VFS script and pipeline');
     const schema = await shell.exec('docx schema text replace');
     check(schema.exitCode === 0 && JSON.parse(schema.stdout).ok, 'DOCX discovery');
     await writeFuseFile(fs, '/content.json', new TextEncoder().encode(JSON.stringify({ version: 1, blocks: [{ kind: 'paragraph', text: 'Packed DOCX coast' }] })));

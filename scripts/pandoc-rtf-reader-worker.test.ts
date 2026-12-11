@@ -8,7 +8,7 @@ it.each(["plain", "rtf", "odt"])("reads RTF through external R2 pages into %s", 
   const root = fileURLToPath(new URL("../", import.meta.url));
   const bundled = await build({stdin: {resolveDir: root, contents: `
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
-    export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const prefix = String.raw`{\rtf1\ansi `, suffix = String.raw`{\b bold}\par end{\pict\pngblip 89504e470d0a1a0a0000000d49484452000000010000000108000000003a7e9b550000000d494441547801010200fdff008000820081c36e25e00000000049454e44ae426082}}`;

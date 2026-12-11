@@ -9,6 +9,30 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/pdf-export-size.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - packages/safe-bash-command-pandoc/scripts/portable-lua.mjs
+      - packages/package-lint/src/bundle-policy.ts
+      - packages/package-lint/src/node-builtins.ts
+      - packages/package-lint/src/native-assets.ts
+      - packages/package-lint/src/model.ts
+      - scripts/bundle-safe-bash.mjs
+      - scripts/private-export-stars.mjs
+      - scripts/private-runtime-exports.mjs
+      - scripts/package-export-target.mjs
+      - scripts/module-specifiers.mjs
+      - scripts/workerd-pdf-ast.test.ts
+      - scripts/bundle-fs.mjs
+      - scripts/bundle-graph.mjs
+      - scripts/guard-package-dist.mjs
+      - scripts/package-safe.mjs
+      - scripts/publish-bundle.mjs
+      - scripts/publish-declarations.mjs
+      - scripts/safe-command-publication.mjs
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -16,6 +40,30 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/pdf-export-size.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - packages/safe-bash-command-pandoc/scripts/portable-lua.mjs
+      - packages/package-lint/src/bundle-policy.ts
+      - packages/package-lint/src/node-builtins.ts
+      - packages/package-lint/src/native-assets.ts
+      - packages/package-lint/src/model.ts
+      - scripts/bundle-safe-bash.mjs
+      - scripts/private-export-stars.mjs
+      - scripts/private-runtime-exports.mjs
+      - scripts/package-export-target.mjs
+      - scripts/module-specifiers.mjs
+      - scripts/workerd-pdf-ast.test.ts
+      - scripts/bundle-fs.mjs
+      - scripts/bundle-graph.mjs
+      - scripts/guard-package-dist.mjs
+      - scripts/package-safe.mjs
+      - scripts/publish-bundle.mjs
+      - scripts/publish-declarations.mjs
+      - scripts/safe-command-publication.mjs
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read

@@ -8,7 +8,7 @@ import {spawnSync} from 'node:child_process';
 const originals={listen:http.Server.prototype.listen,address:http.Server.prototype.address,close:http.Server.prototype.close,fetch:globalThis.fetch};
 const own=await import('../dist/test-support.js');
 assert.equal(http.Server.prototype.listen,originals.listen);assert.equal(http.Server.prototype.address,originals.address);assert.equal(http.Server.prototype.close,originals.close);assert.equal(globalThis.fetch,originals.fetch);
-const {McpClient,HttpTransport}=await import('../../tiny-mcp-client/dist/index.js');
+const {McpClient,HttpTransport}=await import("tiny-mcp-client");
 
 async function listen(server,host='127.0.0.1'){
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,host,resolve);});

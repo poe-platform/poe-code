@@ -5,7 +5,7 @@ import type { BuildOptions, BuildResult } from "esbuild";
 import { beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import { resolveConsumerGraph } from "./bundle-graph.mjs";
 
-type PublicFs = typeof import("../packages/safe-fs/src/index.js");
+type PublicFs = typeof import("@poe-platform/safe-fs");
 const outdir = "/isolated/dist/shared/safe-js";
 let load: (filename: string) => PublicFs;
 let publicFs: PublicFs, bash: PublicFs, duplicated: PublicFs;
@@ -28,13 +28,13 @@ beforeAll(async () => {
     splitting: true,
     outdir,
     entryPoints: {
-      "safe-fs": path.join(root, "packages/safe-fs/src/index.ts"),
-      core: path.join(root, "packages/safe-fs/src/fs/memory/index.ts"),
-      cli: path.join(root, "packages/safe-fs/src/fs/readonly/index.ts")
+      "safe-fs": "@poe-platform/safe-fs",
+      core: "@poe-platform/safe-fs/fs/memory",
+      cli: "@poe-platform/safe-fs/fs/readonly"
     }
   });
   const sourceGraph = {
-    alias: { "@poe-code/safe-fs": path.join(root, "packages/safe-fs/src/index.ts") },
+    alias: { "@poe-code/safe-fs": "@poe-platform/safe-fs" },
     external: ["node:*"]
   };
   consumer = await esbuild.build({

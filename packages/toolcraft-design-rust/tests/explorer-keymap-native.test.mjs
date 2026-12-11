@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as reference from "../../toolcraft-design/dist/explorer/keymap.js";
+const reference = await import(new URL("./explorer/keymap.js", import.meta.resolve("toolcraft-design")));
 
 const action=(id,accelerator,label=id)=>({id,label,accelerator,handler(){}});
 const config=(overrides={})=>({title:"Plans",rows:async()=>[],detail:{items:async()=>[]},actions:[],...overrides});

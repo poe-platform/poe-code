@@ -11,14 +11,14 @@
     "test:unit": "cd ../.. && vitest run packages/agent-eval/src"
   },
   "dependencies": {
-    "@poe-code/agent-spawn": "*",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
     "@poe-code/experiment-loop": "*",
     "@poe-code/pipeline": "*",
-    "@poe-code/process-runner": "*",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.3",
     "@poe-code/superintendent": "*",
-    "toolcraft-design": "*",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "toolcraft": "*",
-    "toolcraft-schema": "*",
+    "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
     "simple-git": "^3.36.0",
     "vitest": "4.1.11",
     "yaml": "^2.8.2"

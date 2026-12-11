@@ -8,7 +8,7 @@ it.each(["sync", "async"].flatMap(kind => [false, true].map(cleanupFails => ({ki
 ("retires an EPUB $kind source cancelled by its factory in workerd, cleanupFails=$cleanupFails", async ({kind, cleanupFails}) => {
   const bundle = await build({stdin: {resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
-    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
@@ -46,7 +46,7 @@ it.each([16385, 262145])("rejects a %i-byte EPUB mimetype without a whole-member
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
     export {createZipCodec} from "@poe-code/office-package/zip";
     export {createCompressionCodec} from "@poe-code/compression";
-    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `
@@ -96,7 +96,7 @@ it.each(["sdk", "command"].flatMap(mode => ["plain", "html5"].map(to => ({mode, 
     export {createPandocCommand} from "./packages/safe-bash-command-pandoc/dist/command.js";
     export {createZipCodec} from "@poe-code/office-package/zip";
     export {createCompressionCodec} from "@poe-code/compression";
-    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundle, `

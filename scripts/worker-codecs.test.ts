@@ -2,6 +2,8 @@ import { build } from "esbuild";
 import { decode } from "jpeg-js";
 import { createContext, runInContext } from "node:vm";
 import { expect, it } from "vitest";
+import path from "node:path";
+import { installedPackage } from "./safe-bash-published.fixture.js";
 import { wasmVmFixture } from "./wasm-vm.fixture.js";
 
 async function worker(entry: string) {
@@ -15,7 +17,7 @@ async function worker(entry: string) {
 }
 
 it("encodes a JPEG without Buffer or any Node globals", async () => {
-  const realm = await worker("packages/spreadsheet-engine/src/rendering/images/codecs.ts");
+  const realm = await worker(path.join(installedPackage("@poe-code/spreadsheet-engine"), "dist/rendering/images/codecs.js"));
   const bytes = await runInContext(`sdk.encodeGraphImage({ width: 4, height: 4, commands: [],
     raster: { width: 4, height: 4, rgba: new Uint8Array(64) } }, "jpeg", {
     signal: new AbortController().signal, limits: { outputBytes: Infinity, imageWidth: Infinity,
@@ -28,7 +30,7 @@ it("encodes a JPEG without Buffer or any Node globals", async () => {
 });
 
 it.each(["loader", "reader"])("bundles and executes genuine Lua through the %s capability without Node globals", async mode => {
-  const realm = await worker("packages/safe-bash-command-pandoc/src/lua-filters.ts");
+  const realm = await worker(path.join(installedPackage("safe-bash-command-pandoc"), "dist/lua-filters.js"));
   realm.reader = mode === "reader";
   const result = await runInContext(`(async () => {
     const load = async () => new TextEncoder().encode('assert(io == nil and os == nil and package == nil and debug == nil); function Str(el) el.text = string.upper(el.text); return el end');
@@ -40,6 +42,6 @@ it.each(["loader", "reader"])("bundles and executes genuine Lua through the %s c
 });
 
 it.each(["pandoc", "ssconvert"])("initializes the public %s package in a Worker without Node modules or globals", async name => {
-  const realm = await worker(`packages/safe-bash-command-${name}/dist/index.js`);
+  const realm = await worker(path.join(installedPackage(`safe-bash-command-${name}`), "dist/index.js"));
   expect(runInContext(`typeof sdk.${name === "pandoc" ? "createPandocCommand" : "createSsconvertCommand"}`, realm)).toBe("function");
 });

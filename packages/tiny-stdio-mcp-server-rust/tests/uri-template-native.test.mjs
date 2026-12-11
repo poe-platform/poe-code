@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseUriTemplate } from "../dist/index.js";
-import { parseUriTemplate as referenceParse } from "../../tiny-stdio-mcp-server/dist/uri-template.js";
+const { parseUriTemplate: referenceParse } = await import(new URL("./uri-template.js", import.meta.resolve("tiny-stdio-mcp-server")));
 
 const root = new URL("../../tiny-stdio-mcp-server/test/uritemplate-test/", import.meta.url);
 for (const fixture of [

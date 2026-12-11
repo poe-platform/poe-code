@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/theme.js';
-import * as originalState from '../../toolcraft-design/dist/internal/theme-state.js';
-import {getTheme as originalTheme} from '../../toolcraft-design/dist/internal/theme-detect.js';
+const reference = await import(new URL("./explorer/theme.js", import.meta.resolve("toolcraft-design")));
+const originalState = await import(new URL("./internal/theme-state.js", import.meta.resolve("toolcraft-design")));
+const { getTheme: originalTheme } = await import(new URL("./internal/theme-detect.js", import.meta.resolve("toolcraft-design")));
 import * as nativeState from '../dist/theme-state.js';
 import {getTheme as nativeTheme} from '../dist/theme.js';
 

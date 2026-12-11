@@ -9,6 +9,12 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/office-xml-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   pull_request:
     paths:
       - packages/office-xml/**
@@ -16,6 +22,12 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/office-xml-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

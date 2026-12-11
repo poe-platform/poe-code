@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {escapeTerminalText as reference} from "../../toolcraft-design/dist/escape-terminal-text.js";
+import {escapeTerminalText as reference} from "toolcraft-design/escape-terminal-text";
 const outcome=fn=>{try{return {value:fn()};}catch(error){return {error:[error?.constructor?.name,error?.message]};}};
 
 test("terminal escaping exposes every control and directional mark while preserving Unicode",async()=>{

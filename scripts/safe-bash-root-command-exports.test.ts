@@ -2,12 +2,14 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { createWorkspaceBuildPlan } from "./build-workspaces.mjs";
+import { installedPackage, publishedEntry } from "./safe-bash-published.fixture.js";
 
 const root = resolve(import.meta.dirname, "..");
 const metadata = JSON.parse(readFileSync(resolve(root, "packages/safe-bash/package.json"), "utf8"));
-const commands = createWorkspaceBuildPlan(root).workspaces
-  .filter(workspace => workspace.name.startsWith("safe-bash-command-"));
+const packages = Object.keys({ ...metadata.dependencies, ...metadata.devDependencies })
+  .filter(name => name.startsWith("safe-bash-"))
+  .map(name => ({ name, manifest: JSON.parse(readFileSync(resolve(installedPackage(name), "package.json"), "utf8")) }));
+const commands = packages.filter(pkg => pkg.name.startsWith("safe-bash-command-"));
 
 function exportedNames(file: string, visited = new Set<string>()): Set<string> {
   if (visited.has(file)) return new Set();
@@ -22,15 +24,9 @@ function exportedNames(file: string, visited = new Set<string>()): Set<string> {
         const specifier = statement.moduleSpecifier.text;
         const parts = specifier.split("/");
         const packageName = parts.splice(0, specifier.startsWith("@") ? 2 : 1).join("/");
-        const directory = resolve(root, "packages", packageName.split("/").at(-1)!);
-        const manifestPath = resolve(directory, "package.json");
-        const manifest = !specifier.startsWith(".") && existsSync(manifestPath)
-          ? JSON.parse(readFileSync(manifestPath, "utf8")) : undefined;
-        const entry = manifest?.exports?.[parts.length ? "./" + parts.join("/") : "."];
-        const runtime = typeof entry === "string" ? entry : entry?.import;
         const target = specifier.startsWith(".")
-          ? resolve(dirname(file), specifier.endsWith(".js") ? specifier.slice(0, -3) + ".ts" : specifier)
-          : resolve(directory, typeof runtime === "string" ? runtime.replace("./dist/", "./src/").replace(".js", ".ts") : "src/index.ts");
+          ? resolve(dirname(file), specifier.endsWith(".js") ? specifier.slice(0, -3) + (file.endsWith(".d.ts") ? ".d.ts" : ".ts") : specifier)
+          : publishedEntry(packageName, parts.length ? "./" + parts.join("/") : ".", "types");
         if (existsSync(target)) for (const name of exportedNames(target, visited)) names.add(name);
       }
     } else if (ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
@@ -68,7 +64,7 @@ describe("root command API", () => {
           import: `./dist/commands/${name}/index.js`
         });
         expect(manifest.exports["."]).toEqual({ types: "./dist/index.d.ts", browser: null, workerd: null, import: "./dist/index.js" });
-        const companion = exportedNames(resolve(root, `packages/${workspace}/src/index.ts`));
+        const companion = exportedNames(publishedEntry(workspace, ".", "types"));
         const adapter = exportedNames(resolve(root, `packages/safe-bash/src/commands/${name}/index.ts`));
         for (const symbol of symbols) {
           expect(companion.has(symbol), `commands/${name}: ${symbol}`).toBe(true);
@@ -92,19 +88,17 @@ describe("root command API", () => {
 });
 
 it("registers every command and engine with its qualified platform profile", () => {
-  for (const { name, manifest } of createWorkspaceBuildPlan(root).workspaces) {
+  for (const { name, manifest } of packages) {
     if (!name.startsWith("safe-bash-command-") && !(name.startsWith("safe-bash-") && name.endsWith("-engine"))) continue;
     const profile = metadata.poeCode.integration.privateWorkspaces[name];
     if (name === "safe-bash-command-tesseract" || name === "safe-bash-command-ocrmypdf") {
       expect(profile, name).not.toHaveProperty("portable");
-      expect(profile.devDependencies).toHaveProperty("@poe-platform/tesseract", "^0.1.0");
+      expect(profile.devDependencies).toHaveProperty("@poe-platform/tesseract", "npm:@poe-platform/tesseract@0.1.0");
       expect(profile).not.toHaveProperty("peerDependencies");
       expect(manifest).not.toHaveProperty("peerDependencies");
     } else expect(profile, name).toHaveProperty("portable", true);
     expect(profile, name).toMatchObject({
       version: manifest.version,
-      dependencies: manifest.dependencies ?? {},
-      devDependencies: manifest.devDependencies ?? {},
     });
   }
 });

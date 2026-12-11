@@ -17,7 +17,7 @@ const originalArgv = [...process.argv];
 const originalRefresh = process.env.TOOLCRAFT_MCP_REFRESH;
 
 const testServerCli = fileURLToPath(
-  new URL("../../tiny-stdio-mcp-test-server/dist/cli.js", import.meta.url)
+  new URL("../../../node_modules/.bin/tiny-stdio-mcp-test-server", import.meta.url)
 );
 const indexModuleUrl = pathToFileURL(
   fileURLToPath(new URL("../dist/index.js", import.meta.url))

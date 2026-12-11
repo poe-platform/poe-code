@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Worker } from "node:worker_threads";
 import { compileJsonSchema, formatIssues } from "../dist/index.js";
-import {
-  compileJsonSchema as referenceCompile,
-  formatIssues as referenceFormat
-} from "../../toolcraft-schema/dist/json-schema/index.js";
+const { compileJsonSchema: referenceCompile, formatIssues: referenceFormat } = await import(new URL("./json-schema/index.js", import.meta.resolve("toolcraft-schema")));
 
 test("numeric diagnostics use JavaScript number spelling for bounds and divisors", () => {
   for (const [schema, input] of [

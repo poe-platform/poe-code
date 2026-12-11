@@ -7,6 +7,8 @@ export function createR2PagedFixture(namespace, bucket) {
   const retained = new Map();
   function check(value, message) {if (!value) throw new Error(message);}
   const fs = new Proxy(namespace, {get(target, key) {
+    // Namespace snapshots cannot read payload pages owned by this adapter.
+    if (key === "openReadRange" || key === "openSnapshot") return undefined;
     if (key === "readFile" || key === "writeFile" || key === "readStream")
       return () => {throw new Error("Payload must use retained native files");};
     if (key === "createAnonymous") return async (parent, mode, options) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { summarizeToolAction as own } from "../dist/tool-summary.js";
-import { summarizeToolAction as original } from "../../agent-spawn/dist/acp/tool-summary.js";
+const { summarizeToolAction: original } = await import(new URL("./acp/tool-summary.js", import.meta.resolve("@poe-code/agent-spawn")));
 test("owned summaries preserve private input receivers, cyclic extras and UTF-16 paths", () => {
   class Input {
     #command = "cat \ud800/readme";

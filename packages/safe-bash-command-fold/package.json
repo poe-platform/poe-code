@@ -5,7 +5,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "test:unit": "node --import tsx --test src/*.test.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "main": "dist/index.js",
   "exports": {
@@ -25,7 +26,7 @@
   "name": "safe-bash-command-fold",
   "devDependencies": {
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.2",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
@@ -39,5 +40,10 @@
     "COPYING.LESSER"
   ],
   "dependencies": {},
-  "private": true
+  "private": true,
+  "poeCode": {
+    "scriptTests": [
+      "scripts/fold-cooperation.test.ts"
+    ]
+  }
 }

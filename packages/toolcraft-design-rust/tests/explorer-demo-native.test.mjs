@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/explorer/demo.js";
-import {createInitialState as originalState} from "../../toolcraft-design/dist/explorer/state.js";
+const original = await import(new URL("./explorer/demo.js", import.meta.resolve("toolcraft-design")));
+const { createInitialState: originalState } = await import(new URL("./explorer/state.js", import.meta.resolve("toolcraft-design")));
 import {createInitialState as nativeState} from "../dist/explorer-state.js";
 
 function outcome(fn){try{return {value:fn()};}catch(error){return {error:[error.name,error.message]};}}

@@ -9,6 +9,17 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/esds-source-worker.test.ts
+      - scripts/mp4-box-source-worker.test.ts
+      - scripts/mp4-fragment-source-worker.test.ts
+      - scripts/mp4-sample-source-worker.test.ts
+      - scripts/hls-rust-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-bundle.fixture.ts
+      - tests/fixtures/media/hls-missing.json
+      - scripts/pandoc-r2-storage.fixture.mjs
   pull_request:
     paths:
       - packages/mp4-ast/**
@@ -16,6 +27,17 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/esds-source-worker.test.ts
+      - scripts/mp4-box-source-worker.test.ts
+      - scripts/mp4-fragment-source-worker.test.ts
+      - scripts/mp4-sample-source-worker.test.ts
+      - scripts/hls-rust-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-bundle.fixture.ts
+      - tests/fixtures/media/hls-missing.json
+      - scripts/pandoc-r2-storage.fixture.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

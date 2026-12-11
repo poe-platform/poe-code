@@ -2,7 +2,7 @@ import {runInNewContext} from "node:vm";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {expect, it} from "vitest";
-import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
+import {readFileSync, existsSync} from "node:fs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const source = `
@@ -40,13 +40,15 @@ it.each(["browser", "workerd"] as const)("shares truncate size parsing in %s", a
   ]);
 });
 
-it("keeps the truncate Wasm loader conditional in the shared shell bundle", async () => {
-  const options = resolveBrowserShellBuild(process.cwd());
+it("keeps the truncate Wasm loader conditional in the command package", async () => {
+  const options = {bundle: true, platform: "browser" as const, format: "esm" as const, write: false, metafile: true, external: ["#truncate-wasm"]};
   const bundle = await build({...options, entryPoints: undefined, outdir: undefined,
     outfile: "/memory/truncate.js", splitting: false,
     stdin: {contents: source, resolveDir: process.cwd()}});
   expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports))
     .toEqual([{path: "#truncate-wasm", kind: "import-statement", external: true}]);
-  expect(options.entryPoints["truncate/module"]).toContain("safe-bash-command-truncate/dist/module.js");
-  expect(options.entryPoints["truncate/module.workerd"]).toContain("safe-bash-command-truncate/dist/module.workerd.js");
+  const manifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-truncate/package.json", import.meta.url), "utf8"));
+  expect(manifest.imports["#truncate-wasm"]).toEqual({workerd: "./dist/module.workerd.js", default: "./dist/module.js"});
+  for (const target of Object.values(manifest.imports["#truncate-wasm"]) as string[])
+    expect(existsSync(new URL("../packages/safe-bash-command-truncate/" + target, import.meta.url))).toBe(true);
 });

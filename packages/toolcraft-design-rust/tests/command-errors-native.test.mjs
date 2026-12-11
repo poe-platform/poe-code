@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as native from "../dist/index.js";
-import * as reference from "../../toolcraft-design/dist/index.js";
+import * as reference from "toolcraft-design";
 
 test("command diagnostics preserve text, suggestions and panel defaults in every format", async () => {
   const subpath = await import("toolcraft-design-rust/components/command-errors");

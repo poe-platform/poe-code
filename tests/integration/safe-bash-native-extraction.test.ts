@@ -11,7 +11,7 @@ import { loadNativeSeekBinding } from "@poe-code/safe-fs/testing/native";
 import { nativeRealBinding } from "./helpers/native-real-binding.js";
 
 
-vi.mock("@poe-code/safe-fs/testing/native", () => ({ loadNativeSeekBinding: vi.fn() }));
+
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -96,21 +96,25 @@ it.each(["file", "directory", "symlink"])("preserves a competing %s during CLI p
 it("refuses archive extraction on a native workspace before creating a host entry", async () => {
   const { backing } = await archiveFixture();
   const binding = nativeRealBinding();
-  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
-  const fs = await openRealFuseFileSystem("/machine");
-  const mount = createMountFuseFileSystem([
-    { path: "/", core: backing, readOnly: false }, { path: "/host", core: fs, readOnly: false },
-  ]);
+  const installedBinding = await loadNativeSeekBinding();
+  const originalBinding = { ...installedBinding };
+  Object.assign(installedBinding, binding);
   try {
-    let stderr = "";
-    const code = await runSafeBashCli(["-c", "tar -xzf archive.tgz -C /host"], {
-      workspaceRoot: "/", cwd: "/", fs: mount,
-      stdout: () => {}, stderr: chunk => { stderr += new TextDecoder().decode(chunk); },
-    });
-    expect(code).not.toBe(0);
-    expect(stderr).toContain("filesystem does not support atomic file publication");
-    expect(binding.realLookup).not.toHaveBeenCalled();
-  } finally { await mount.destroy(); await fs.destroy(); await backing.destroy(); }
+    const fs = await openRealFuseFileSystem("/machine");
+    const mount = createMountFuseFileSystem([
+      { path: "/", core: backing, readOnly: false }, { path: "/host", core: fs, readOnly: false },
+    ]);
+    try {
+      let stderr = "";
+      const code = await runSafeBashCli(["-c", "tar -xzf archive.tgz -C /host"], {
+        workspaceRoot: "/", cwd: "/", fs: mount,
+        stdout: () => {}, stderr: chunk => { stderr += new TextDecoder().decode(chunk); },
+      });
+      expect(code).not.toBe(0);
+      expect(stderr).toContain("filesystem does not support atomic file publication");
+      expect(binding.realLookup).not.toHaveBeenCalled();
+    } finally { await mount.destroy(); await fs.destroy(); await backing.destroy(); }
+  } finally { Object.assign(installedBinding, originalBinding); }
 });
 
 

@@ -81,7 +81,7 @@ fn owned_merge_matches_current_sdk_for_generated_priority_null_array_and_provena
         ]));
     }
     let input = mcp_protocol_rust::json::stringify(&json(&Value::Array(cases)));
-    let script = "import {mergeLayers} from '../config-extends/dist/merge.js';let input='';for await(const chunk of process.stdin)input+=chunk;console.log(JSON.stringify(JSON.parse(input).map(mergeLayers)));";
+    let script = "import {mergeLayers} from '@poe-code/config-extends';let input='';for await(const chunk of process.stdin)input+=chunk;console.log(JSON.stringify(JSON.parse(input).map(mergeLayers)));";
     let mut child = Command::new("node")
         .args(["--input-type=module", "-e", script])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -187,7 +187,7 @@ fn document_admission_matches_sdk_formats_bom_extends_and_markdown_prompts() {
             }
         }
     }
-    let script = "import {parseDocument} from '../config-extends/dist/parse.js';let input='';for await(const chunk of process.stdin)input+=chunk;console.log(JSON.stringify(JSON.parse(input).map(args=>{try{return parseDocument(...args)}catch{return 'error'}})));";
+    let script = "import {parseDocument} from '@poe-code/config-extends';let input='';for await(const chunk of process.stdin)input+=chunk;console.log(JSON.stringify(JSON.parse(input).map(args=>{try{return parseDocument(...args)}catch{return 'error'}})));";
     let mut child = Command::new("node")
         .args(["--input-type=module", "-e", script])
         .current_dir(env!("CARGO_MANIFEST_DIR"))

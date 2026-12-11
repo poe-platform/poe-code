@@ -23,7 +23,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/safe-bash-command-sips",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-sips"
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-sips",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
@@ -33,5 +34,10 @@
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "miniflare": "4.20260708.1"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "poeCode": {
+    "scriptTests": [
+      "scripts/workerd-safe-bash-command-sips.test.ts"
+    ]
+  }
 }

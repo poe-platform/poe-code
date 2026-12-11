@@ -9,6 +9,16 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/safe-js-sharded-unit-tests.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/record-fs-conformance.test.ts
+      - scripts/package-safe-js-portable.test.ts
+      - scripts/workerd-safe-js.test.ts
+      - scripts/record-fs-conformance.ts
+      - scripts/workerd-package.fixture.ts
+      - tests/helpers/config-filesystem.ts
   pull_request:
     paths:
       - packages/safe-js/**
@@ -16,6 +26,16 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/safe-js-sharded-unit-tests.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/record-fs-conformance.test.ts
+      - scripts/package-safe-js-portable.test.ts
+      - scripts/workerd-safe-js.test.ts
+      - scripts/record-fs-conformance.ts
+      - scripts/workerd-package.fixture.ts
+      - tests/helpers/config-filesystem.ts
   workflow_dispatch: {}
 permissions:
   contents: read

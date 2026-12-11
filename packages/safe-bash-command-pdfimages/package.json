@@ -23,12 +23,18 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/safe-bash-command-pdfimages",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-pdfimages"
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-pdfimages",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "poeCode": {
+    "scriptTests": [
+      "scripts/workerd-safe-bash-command-pdfimages.test.ts"
+    ]
+  }
 }

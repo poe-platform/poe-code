@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {unicodeLength as original} from "../../toolcraft-schema/dist/index.js";
+import {unicodeLength as original} from "toolcraft-schema";
 import {unicodeLength as native} from "../dist/index.js";
 function outcome(operation){try{return {value:operation()};}catch(error){return {error:{name:error?.name,message:error?.message}};}}
 

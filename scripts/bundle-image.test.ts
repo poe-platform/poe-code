@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readFile } from "node:fs/promises";
 import { createFsFromVolume, Volume } from "memfs";
 import { expect, it } from "vitest";
@@ -7,12 +8,12 @@ import { publishRootImagePackage } from "./bundle-image.mjs";
 
 const codecManifests = Object.fromEntries(await Promise.all(
   ["safe-bash-checksum-engine", "safe-bash-byte-codec-engine", "safe-bash-compression-engine"].map(async name =>
-    [`/repo/packages/${name}/package.json`, await readFile(new URL(`../packages/${name}/package.json`, import.meta.url), "utf8")])
+    [`/repo/packages/${name}/package.json`, await readFile(new URL(`../node_modules/${name}/package.json`, import.meta.url), "utf8")])
 ));
 
 it("ships built image and PDF entrypoints without private codec or filesystem imports", async () => {
   const data: Record<string, string> = {...codecManifests};
-  for (const name of ["image-ast", "pdf-ast"]) data[`/repo/packages/${name}/dist/index.js`] = await readFile(new URL(`../packages/${name}/dist/index.js`, import.meta.url), "utf8");
+  for (const name of ["image-ast", "pdf-ast"]) data[`/repo/packages/${name}/dist/index.js`] = await readFile(new URL(`../node_modules/@poe-code/${name}/dist/index.js`, import.meta.url), "utf8");
   const volume = Volume.fromJSON(data);
   await publishRootImagePackage("/repo", createFsFromVolume(volume).promises);
   for (const name of ["image-ast", "pdf-ast"]) {
@@ -22,18 +23,20 @@ it("ships built image and PDF entrypoints without private codec or filesystem im
 });
 
 it("keeps PDF encryption independent of shell command helpers", async () => {
-  const result = await build({stdin: {contents: 'export {CipherTransformFactory} from "./packages/pdf-ast/src/vendor/pdfjs-fonts.mjs";', resolveDir: process.cwd()},
+  const result = await build({stdin: {contents: `export {CipherTransformFactory} from ${JSON.stringify(fileURLToPath(new URL("../node_modules/@poe-code/pdf-ast/dist/vendor/pdfjs-fonts.mjs", import.meta.url)))};`, resolveDir: process.cwd()},
     bundle: true, write: false, platform: "browser", format: "esm", metafile: true});
   expect(Object.keys(result.metafile!.inputs).filter(name => name.includes("safe-bash-contracts/") || name.includes("safe-bash-io-engine/") || name.includes("moment-timezone/"))).toEqual([]);
 });
 
 it.each(["image-ast", "pdf-ast"])("routes %s Rust checksum imports to shipped runtime files", async name => {
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  expect(manifest.files).toContain("packages/safe-bash-checksum-engine/dist");
-  expect(manifest.imports["#checksum-wasm"]).toEqual({
-    workerd: "./packages/safe-bash-checksum-engine/dist/module.workerd.js",
-    default: "./packages/safe-bash-checksum-engine/dist/module.js",
-  });
+  expect(manifest.files).not.toContain("packages/safe-bash-checksum-engine/dist");
+  expect(manifest.imports["#checksum-wasm"]).toBeUndefined();
+  const checksum = JSON.parse(codecManifests["/repo/packages/safe-bash-checksum-engine/package.json"]!);
+  expect(checksum.imports["#checksum-wasm"]).toEqual({workerd: "./dist/module.workerd.js", default: "./dist/module.js"});
+  for (const target of Object.values(checksum.imports["#checksum-wasm"]) as string[]) {
+    expect(await readFile(new URL("../node_modules/safe-bash-checksum-engine/" + target, import.meta.url), "utf8")).toContain("loadWasm");
+  }
   const source = 'import {createHasher} from "safe-bash-checksum-engine"; import {RustAes} from "safe-bash-checksum-engine/aes"; export {crc32} from "safe-bash-checksum-engine/crc32"; const label = "safe-bash-checksum-engine/aes";';
   const volume = Volume.fromJSON({...codecManifests,
     "/repo/packages/image-ast/dist/index.js": "export {};",
@@ -93,11 +96,13 @@ it("ships the PDF image reader and its filesystem imports through public root ex
 
 it("routes private compression exports to their declared shipped files", async () => {
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  expect(manifest.files).toContain("packages/safe-bash-compression-engine/dist");
-  expect(manifest.imports["#compression-wasm"]).toEqual({
-    workerd: "./packages/safe-bash-compression-engine/dist/module.workerd.js",
-    default: "./packages/safe-bash-compression-engine/dist/module.js",
-  });
+  expect(manifest.files).not.toContain("packages/safe-bash-compression-engine/dist");
+  expect(manifest.imports["#compression-wasm"]).toBeUndefined();
+  const compression = JSON.parse(codecManifests["/repo/packages/safe-bash-compression-engine/package.json"]!);
+  expect(compression.imports["#compression-wasm"]).toEqual({workerd: "./dist/module.workerd.js", default: "./dist/module.js"});
+  for (const target of Object.values(compression.imports["#compression-wasm"]) as string[]) {
+    expect(await readFile(new URL("../node_modules/safe-bash-compression-engine/" + target, import.meta.url), "utf8")).toContain("loadWasm");
+  }
   const source = 'import bz2 from "safe-bash-compression-engine/native/generated/bz2"; export {loadZstdDecoder} from "safe-bash-compression-engine/zstd-decode"; const label = "safe-bash-compression-engine/native/generated/bz2";';
   const volume = Volume.fromJSON({...codecManifests,
     "/repo/packages/image-ast/dist/index.js": source,

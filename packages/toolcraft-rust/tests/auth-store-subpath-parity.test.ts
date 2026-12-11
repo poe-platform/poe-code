@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "vitest";
-import { createFsFromVolume, Volume } from "memfs";
+import { statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
 import * as own from "auth-store-rust";
 
 it("Native credential store subpath matches public exports and own identities", async () => {
@@ -20,7 +21,7 @@ it("Native credential store subpath shares encrypted documents with the referenc
     import("toolcraft-rust/auth-store"),
     import("toolcraft/auth-store")
   ]);
-  const fs = createFsFromVolume(new Volume()).promises;
+  const fs = await createFs({}, "/credentials");
   const input = {
     fs,
     filePath: "/credentials/secret.enc",
@@ -34,10 +35,10 @@ it("Native credential store subpath shares encrypted documents with the referenc
   assert.equal(writer.store instanceof own.EncryptedFileStore, true);
   await writer.store.set("fixture credential 雪");
   assert.equal(await reader.get(), "fixture credential 雪");
-  const document = await fs.readFile(input.filePath, "utf8");
+  const document = await readText(fs, input.filePath);
   await reader.set("fixture credential 雪");
-  assert.equal(await fs.readFile(input.filePath, "utf8"), document);
-  assert.equal((await fs.stat(input.filePath)).mode & 0o777, 0o600);
+  assert.equal(await readText(fs, input.filePath), document);
+  assert.equal((await statFusePath(fs, input.filePath)).mode & 0o777, 0o600);
   await writer.store.delete();
   assert.equal(await reader.get(), null);
 });

@@ -578,18 +578,22 @@ export async function loadWorkspace(
   } catch {
     dirents = [];
   }
+  const { workspaces } = JSON.parse(await fs.readFile(path.join(rootDir, "package.json"))) as { workspaces?: string[] };
   const dirs = dirents.filter((d) => d.isDirectory()).map((d) => d.name);
   const [loaded, releaseWorkflows] = await Promise.all([
     Promise.all(dirs.map((d) => loadPackage(fs, rootDir, `packages/${d}`, false))),
     loadReleaseWorkflows(fs, rootDir)
   ]);
   const packages = loaded
-    .filter((p): p is PackageInfo => p !== undefined)
+    .filter((p): p is PackageInfo => p !== undefined
+      && (!workspaces || workspaces.includes("packages/*") || workspaces.includes(p.dir)))
     .sort((a, b) => a.name.localeCompare(b.name));
 
   const byName = new Map(packages.map((p) => [p.name, p]));
   const byDir = new Map<string, PackageInfo>([[root.dir, root]]);
-  for (const p of packages) byDir.set(p.dir, p);
+  // Release workflows also target independent packages; their manifests remain
+  // available for target validation without scanning their sources or outputs.
+  for (const p of loaded) if (p) byDir.set(p.dir, p);
 
   const { shippedDirs, binTargets } = deriveShipped(root);
   const rootEntryPoints = deriveRootEntryPoints(root);

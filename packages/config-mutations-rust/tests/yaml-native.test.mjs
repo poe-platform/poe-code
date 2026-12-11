@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {yamlFormat as original} from '../../config-mutations/dist/formats/yaml.js';
+const { yamlFormat: original } = await import(new URL("./formats/yaml.js", import.meta.resolve("@poe-code/config-mutations")));
 import {yamlFormat} from '../dist/yaml.js';
 
 test('YAML native codec preserves nested configuration and Date aliases',()=>{

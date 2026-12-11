@@ -20,8 +20,8 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/task-list": "*",
-    "mcp-protocol-rust": "*",
+    "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.3",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
     "memfs": "4.56.10",
@@ -45,6 +45,6 @@
     "directory": "packages/task-list-rust"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

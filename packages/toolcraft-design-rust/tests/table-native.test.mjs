@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderTable, loggerTableWidth } from "../dist/table.js";
 import { withOutputFormat } from "../dist/logging.js";
-import { renderTable as reference, loggerTableWidth as referenceWidth } from "../../toolcraft-design/dist/components/table.js";
-import { withOutputFormat as referenceFormat } from "../../toolcraft-design/dist/internal/output-format.js";
+const { renderTable: reference, loggerTableWidth: referenceWidth } = await import(new URL("./components/table.js", import.meta.resolve("toolcraft-design")));
+const { withOutputFormat: referenceFormat } = await import(new URL("./internal/output-format.js", import.meta.resolve("toolcraft-design")));
 
 const theme = { header: value => value, muted: value => value };
 const columns = [

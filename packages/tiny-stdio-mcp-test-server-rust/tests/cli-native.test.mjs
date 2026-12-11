@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createRequire} from 'node:module';
 import {Command} from 'commander';
-import {isServeToolName,SERVE_TOOL_NAMES} from '../../tiny-stdio-mcp-test-server/dist/cli-support.js';
+const { isServeToolName, SERVE_TOOL_NAMES } = await import(new URL("./cli-support.js", import.meta.resolve("tiny-stdio-mcp-test-server")));
 const own=fileURLToPath(new URL('../dist/cli.js',import.meta.url)),native=createRequire(import.meta.url)('../dist/tiny-stdio-mcp-test-server-rust.node');
 const testEnv={...process.env};for(const name of Object.keys(testEnv))if(name.startsWith('TOOLCRAFT_TEST_'))delete testEnv[name];
 function oracle(args){

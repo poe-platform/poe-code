@@ -4,7 +4,7 @@ import { posix as path } from 'node:path';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/fs/memory';
 import { mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, resolveFusePath, statFusePath, symlinkFusePath, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import * as own from '../dist/workspace-transfer.js';
-import * as sdk from '../../process-runner/dist/workspace-transfer.js';
+import * as sdk from "@poe-code/process-runner/workspace-transfer";
 
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 async function fixture(t) {

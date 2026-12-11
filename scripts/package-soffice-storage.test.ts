@@ -1,168 +1,34 @@
-import {readFileSync, readdirSync, existsSync} from "node:fs";
 import path from "node:path";
-import {fileURLToPath} from "node:url";
 import {createContext, runInContext} from "node:vm";
-import {createFsFromVolume, Volume} from "memfs";
 import {build} from "esbuild";
 import ts from "typescript";
-import {beforeAll, expect, it, onTestFinished} from "vitest";
-import {packageSafeLibraries} from "./package-safe.mjs";
+import {expect, it, onTestFinished} from "vitest";
+import {manifest, packageRoot, publishedOptions} from "./safe-bash-published.fixture.js";
+import {wasmVmFixture} from "./wasm-vm.fixture.js";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-
-async function createPackedSofficeFixture() {
-  const volume = new Volume();
-  const write = (filename: string, bytes: string | Uint8Array) => {
-    volume.mkdirSync(path.dirname(filename), {recursive: true});
-    volume.writeFileSync(filename, bytes);
-  };
-  const copy = (source: string, target: string): void => {
-    for (const entry of readdirSync(source, {withFileTypes: true})) {
-      if (entry.isDirectory()) copy(path.join(source, entry.name), path.join(target, entry.name));
-      else write(path.join(target, entry.name), readFileSync(path.join(source, entry.name)));
-    }
-  };
-  const rootManifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-  write("/repo/package.json", JSON.stringify({license: "MIT", dependencies: rootManifest.dependencies, devDependencies: rootManifest.devDependencies}));
-  // Root shell/interpreter entries are fixtures; Soffice and its dependency closure are built artifacts.
-  for (const name of ["safe-js", "safe-bash"]) {
-    const exports: Record<string, {types: string; import: string}> = {".": {types: "./dist/index.d.ts", import: "./dist/index.js"}};
-    if (name === "safe-bash") exports["./commands/soffice"] = {types: "./dist/commands/soffice/index.d.ts", import: "./dist/commands/soffice/index.js"};
-    write(`/repo/packages/${name}/package.json`, JSON.stringify({name: `@poe-code/${name}`, private: true, type: "module", exports, devDependencies: name === "safe-bash" ? {"safe-bash-command-soffice": "*"} : {}}));
-    write(`/repo/packages/${name}/README.md`, `# ${name}\n`);
-    for (const extension of ["js", "d.ts"]) {
-      write(`/repo/packages/${name}/dist/index.${extension}`, "export {};\n");
-      if (name === "safe-bash") write(`/repo/packages/${name}/dist/commands/soffice/index.${extension}`,
-        'export * from "safe-bash-command-soffice";\n');
-    }
-  }
-  const workspaces = new Map<string, {directory: string; manifest: Record<string, unknown>}>();
-  for (const name of readdirSync(path.join(root, "packages"))) {
-    const filename = path.join(root, "packages", name, "package.json");
-    if (!existsSync(filename)) continue;
-    const manifest = JSON.parse(readFileSync(filename, "utf8"));
-    workspaces.set(manifest.name, {directory: name, manifest});
-  }
-  const pendingWorkspaces = ["safe-bash-command-soffice"], copied = new Set<string>();
-  while (pendingWorkspaces.length) {
-    const workspace = pendingWorkspaces.shift()!;
-    if (copied.has(workspace)) continue;
-    copied.add(workspace);
-    const selected = workspaces.get(workspace)!;
-    for (const dependency of Object.keys({...selected.manifest.dependencies as object, ...selected.manifest.devDependencies as object}))
-      if (workspaces.has(dependency)) pendingWorkspaces.push(dependency);
-    const name = selected.directory;
-    const directory = path.join(root, "packages", name);
-    const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
-    if (name === "safe-fs") manifest.exports = Object.fromEntries(["./contracts", "./storage", "./core", "./xml"].map(route => [route, manifest.exports[route]]));
-    write(`/repo/packages/${name}/package.json`, JSON.stringify(manifest));
-    write(`/repo/packages/${name}/README.md`, readFileSync(path.join(directory, "README.md")));
-    copy(path.join(directory, "dist"), `/repo/packages/${name}/dist`);
-    if (existsSync(path.join(directory, "src"))) copy(path.join(directory, "src"), `/repo/packages/${name}/src`);
-    if (name === "safe-fs") {
-      copy(path.join(directory, "native"), `/repo/packages/${name}/native`);
-      copy(path.join(directory, "src/native"), `/repo/packages/${name}/src/native`);
-    }
-    for (const notice of manifest.poeCode?.safeLibraryNotices?.["safe-bash"] ?? []) write(`/repo/packages/${name}/${notice}`, readFileSync(path.join(directory, notice)));
-  }
-  await packageSafeLibraries({rootDir: "/repo", outDir: "/output", version: "0.1.0", files: createFsFromVolume(volume).promises, bundle: async () => ({outputFiles: []})});
-  const manifests = Object.fromEntries(["safe-fs", "safe-bash"].map(name => [name, JSON.parse(volume.readFileSync(`/output/${name}/package.json`, "utf8").toString())]));
-  volume.mkdirSync("/node_modules/@poe-platform", {recursive: true});
-  for (const name of ["safe-fs", "safe-bash"]) volume.symlinkSync(`/output/${name}`, `/node_modules/@poe-platform/${name}`);
-  return {volume, write, copy, manifests};
-}
-
-let fixture: Awaited<ReturnType<typeof createPackedSofficeFixture>>;
-beforeAll(async () => {
-  fixture = await createPackedSofficeFixture();
-});
-
-it("packs the retained Soffice SDK with canonical filesystem types for an isolated consumer", () => {
-  const {volume, write, manifests} = fixture;
-  for (const manifest of Object.values(manifests)) expect(Object.keys(manifest.dependencies)).not.toContain("@poe-code/safe-fs");
-  write("/consumer.mts", 'import {runSofficeFileCli} from "@poe-platform/safe-bash/commands/soffice"; import type {FuseFileSystem} from "@poe-platform/safe-fs/contracts"; import {createEngine} from "@poe-platform/safe-bash/ssconvert/core"; createEngine().transcode({input: {kind: "stream", source: []}, destination: {kind: "stream", sink: {async write(bytes: Uint8Array) {}}}, exportType: "csv"}, {signal: new AbortController().signal}); declare const filesystem: FuseFileSystem; runSofficeFileCli(["--cat", "/input.txt"], {filesystem, stdout: {async write(bytes: Uint8Array) {}}, stderr: {async write(bytes: Uint8Array) {}}});');
+it("accepts canonical public filesystem types through the published soffice API", () => {
+  expect(Object.keys(manifest.dependencies)).not.toContain("@poe-code/safe-fs");
+  const filename = path.join(packageRoot, "script-storage-consumer.mts");
+  const source = 'import {runSofficeFileCli} from "@poe-platform/safe-bash/commands/soffice"; import type {FuseFileSystem} from "@poe-platform/safe-fs/contracts"; import {createEngine} from "@poe-platform/safe-bash/commands/ssconvert/core"; createEngine().transcode({input: {kind: "stream", source: []}, destination: {kind: "stream", sink: {async write(bytes: Uint8Array) {}}}, exportType: "csv"}, {signal: new AbortController().signal}); declare const filesystem: FuseFileSystem; runSofficeFileCli(["--cat", "/input.txt"], {filesystem, stdout: {async write(bytes: Uint8Array) {}}, stderr: {async write(bytes: Uint8Array) {}}});';
   const compilerOptions: ts.CompilerOptions = {strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext, customConditions: ["workerd"]};
   const host = ts.createCompilerHost(compilerOptions);
-  // Only TypeScript standard libraries may escape the published in-memory installation.
-  const standardRead = host.readFile;
-  const standardExists = host.fileExists;
-  const libraries = path.dirname(ts.getDefaultLibFilePath(compilerOptions)) + path.sep;
-  host.readFile = filename => filename.startsWith(libraries) ? standardRead(filename) : volume.existsSync(filename) ? volume.readFileSync(filename, "utf8").toString() : undefined;
-  host.fileExists = filename => filename.startsWith(libraries) ? standardExists(filename) : volume.existsSync(filename);
-  host.directoryExists = filename => volume.existsSync(filename) && volume.statSync(filename).isDirectory();
-  host.realpath = filename => volume.realpathSync(filename).toString();
-  host.getCurrentDirectory = () => "/";
-  const program = ts.createProgram(["/consumer.mts"], compilerOptions, host);
+  const read = host.readFile, exists = host.fileExists;
+  host.readFile = file => file === filename ? source : read(file);
+  host.fileExists = file => file === filename || exists(file);
+  const program = ts.createProgram([filename], compilerOptions, host);
   expect(ts.getPreEmitDiagnostics(program).map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))).toEqual([]);
+  expect(program.getSourceFiles().some(file => file.fileName.includes("/packages/") && !file.fileName.includes("/node_modules/") && file.fileName.includes("/src/"))).toBe(false);
 });
 
-it("runs retained Soffice conversions from a portable bundle with no private runtime imports", async () => {
-  const {volume, write, copy, manifests} = fixture;
-  const pending = Object.values(manifests).flatMap(manifest => Object.keys(manifest.dependencies ?? {}));
-  const installed = new Set<string>();
-  while (pending.length) {
-    const name = pending.shift()!;
-    if (name.startsWith("@poe-platform/") || installed.has(name)) continue;
-    installed.add(name);
-    const directory = path.join(root, "node_modules", name);
-    const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
-    copy(directory, "/installed/" + name);
-    pending.push(...Object.keys(manifest.dependencies ?? {}));
-  }
-  write("/consumer.js", 'export {runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries} from "@poe-platform/safe-bash/commands/soffice"; export {createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory} from "@poe-platform/safe-fs/core";');
-  const select = (value: unknown, kind: string): string => {
-    if (typeof value === "string") return value;
-    for (const condition of ["workerd", "browser", kind === "require-call" ? "require" : "import", "default"]) {
-      const target = (value as Record<string, unknown>)[condition];
-      if (target !== undefined) return select(target, kind);
-    }
-    throw new Error("No portable export: " + JSON.stringify(value));
-  };
-  const result = await build({entryPoints: ["/consumer.js"], bundle: true, write: false, platform: "browser", format: "cjs", metafile: true,
-    plugins: [{name: "published-soffice-only", setup(builder) {
-      builder.onResolve({filter: /.*/}, args => {
-        let target: string;
-        if (args.path.startsWith(".") || args.path.startsWith("/")) target = path.resolve(args.resolveDir, args.path);
-        else if (args.path.startsWith("#")) {
-          let directory = args.resolveDir;
-          while (!volume.existsSync(path.join(directory, "package.json"))) {
-            const parent = path.dirname(directory);
-            if (parent === directory) throw new Error("Missing package for import: " + args.path);
-            directory = parent;
-          }
-          const manifest = JSON.parse(volume.readFileSync(path.join(directory, "package.json"), "utf8").toString());
-          target = path.resolve(directory, select(manifest.imports[args.path], args.kind));
-        }
-        else {
-          const segments = args.path.split("/");
-          const name = segments.splice(0, args.path.startsWith("@") ? 2 : 1).join("/");
-          let directory = name.startsWith("@poe-platform/") ? "/output/" + name.split("/")[1] : "/installed/" + name;
-          for (let parent = args.resolveDir; parent.startsWith("/installed/"); parent = path.dirname(parent)) {
-            const nested = path.join(parent, "node_modules", name);
-            if (volume.existsSync(path.join(nested, "package.json"))) {
-              directory = nested;
-              break;
-            }
-          }
-          const manifest = JSON.parse(volume.readFileSync(directory + "/package.json", "utf8").toString());
-          const route = segments.length ? "./" + segments.join("/") : ".";
-          if (manifest.exports !== undefined) target = path.resolve(directory, select(route === "." && !Object.keys(manifest.exports).some(key => key.startsWith(".")) ? manifest.exports : manifest.exports[route], args.kind));
-          else target = path.resolve(directory, segments.length ? segments.join("/") : manifest.main ?? "index.js");
-        }
-        const resolved = [target, target + ".js", path.join(target, "index.js")].find(filename => volume.existsSync(filename) && volume.statSync(filename).isFile());
-        if (resolved === undefined) throw new Error("Missing installed package entry: " + args.path);
-        return {path: resolved, namespace: "packed"};
-      });
-      builder.onLoad({filter: /.*/, namespace: "packed"}, args => ({
-        contents: args.path.endsWith(".wasm")
-          ? `export default new WebAssembly.Module(Uint8Array.from(atob(${JSON.stringify(volume.readFileSync(args.path).toString("base64"))}), byte => byte.charCodeAt(0)));`
-          : volume.readFileSync(args.path, "utf8").toString(),
-        resolveDir: path.dirname(args.path), loader: args.path.endsWith(".json") ? "json" : "js"
-      }));
-    }}]});
+it("runs retained Soffice conversions from the portable package without host capabilities", async () => {
+  const wasm = wasmVmFixture();
+  const options = publishedOptions("workerd");
+  const result = await build({...options, format: "cjs", plugins: [...options.plugins!, wasm.plugin],
+    stdin: {resolveDir: packageRoot, contents: 'export {runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries} from "@poe-platform/safe-bash/commands/soffice"; export {createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory} from "@poe-platform/safe-fs/core";'}});
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports)).toEqual([]);
-  const module = {exports: {} as {createStoredZipArchive: typeof import("../packages/safe-bash-command-soffice/src/index.js").createStoredZipArchive; runSofficeFileCli: typeof import("../packages/safe-bash-command-soffice/src/index.js").runSofficeFileCli; readZipArchiveEntries: typeof import("../packages/safe-bash-command-soffice/src/index.js").readZipArchiveEntries} & Pick<typeof import("@poe-code/safe-fs/core"), "createMemoryFuseFileSystem" | "readFuseFile" | "writeFuseFile" | "readFuseDirectory">};
-  runInContext("(function(module, exports) {\n" + result.outputFiles[0]!.text + "\n})(module, module.exports);", createContext({module, exports: module.exports, Uint8Array, ArrayBuffer, TextEncoder, TextDecoder, AbortSignal, AbortController, structuredClone, ReadableStream, WritableStream, TransformStream, queueMicrotask, setTimeout, clearTimeout, crypto: globalThis.crypto, atob, btoa}));
+  expect(Object.keys(result.metafile!.inputs).some(file => file.startsWith("node:") || file.includes("/packages/") && !file.includes("/node_modules/") && file.includes("/src/"))).toBe(false);
+  const module = {exports: {} as {createStoredZipArchive: typeof import("@poe-platform/safe-bash/commands/soffice").createStoredZipArchive; runSofficeFileCli: typeof import("@poe-platform/safe-bash/commands/soffice").runSofficeFileCli; readZipArchiveEntries: typeof import("@poe-platform/safe-bash/commands/soffice").readZipArchiveEntries} & Pick<typeof import("@poe-platform/safe-fs/core"), "createMemoryFuseFileSystem" | "readFuseFile" | "writeFuseFile" | "readFuseDirectory">};
+  runInContext("(function(module, exports) {\n" + result.outputFiles[0]!.text + "\n})(module, module.exports);", createContext({module, exports: module.exports, Uint8Array, ArrayBuffer, TextEncoder, TextDecoder, AbortSignal, AbortController, structuredClone, ReadableStream, WritableStream, TransformStream, queueMicrotask, setTimeout, clearTimeout, crypto: globalThis.crypto, atob, btoa, wasmModules: wasm.wasmModules}));
   const {runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries, createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory} = module.exports;
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());

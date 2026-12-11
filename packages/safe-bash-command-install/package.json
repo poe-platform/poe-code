@@ -37,12 +37,18 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "test:unit": "node --import tsx --test src/*.test.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6"
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/install-ownership.test.ts"
+    ]
   }
 }

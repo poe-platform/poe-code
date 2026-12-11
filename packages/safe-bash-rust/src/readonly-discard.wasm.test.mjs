@@ -3,9 +3,9 @@ import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
-import {arraysExtension} from "../../safe-bash/dist/shell/extensions/arrays/index.js";
-import {readExtension} from "../../safe-bash/dist/shell/extensions/read/index.js";
-import {trapExtension} from "../../safe-bash/dist/shell/extensions/trap/index.js";
+const {arraysExtension} = await import(new URL("./shell/extensions/arrays/index.js", import.meta.resolve("@poe-platform/safe-bash")));
+const {readExtension} = await import(new URL("./shell/extensions/read/index.js", import.meta.resolve("@poe-platform/safe-bash")));
+const {trapExtension} = await import(new URL("./shell/extensions/trap/index.js", import.meta.resolve("@poe-platform/safe-bash")));
 
 // GNU Bash 5.3, including child bash and sh invocations of that same version.
 // TypeScript uses its maintained indexed-declaration extension profile.

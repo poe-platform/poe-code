@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {PassThrough, Writable} from "node:stream";
-import {Prompt as OriginalPrompt} from "../../toolcraft-design/dist/prompts/interactive/core.js";
-import {selectPrompt as originalSelect, findNonDisabled as originalFind} from "../../toolcraft-design/dist/prompts/interactive/select.js";
+const { Prompt: OriginalPrompt } = await import(new URL("./prompts/interactive/core.js", import.meta.resolve("toolcraft-design")));
+const { selectPrompt: originalSelect, findNonDisabled: originalFind } = await import(new URL("./prompts/interactive/select.js", import.meta.resolve("toolcraft-design")));
 
 test("select prompts preserve initial selection, disabled navigation and terminal frames", async () => {
   const {selectPrompt} = await import("toolcraft-design-rust/prompts/interactive/select");

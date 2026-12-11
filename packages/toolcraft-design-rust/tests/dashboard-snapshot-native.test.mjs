@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {renderDashboardSnapshot as reference} from "../../toolcraft-design/dist/dashboard/snapshot.js";
+const { renderDashboardSnapshot: reference } = await import(new URL("./dashboard/snapshot.js", import.meta.resolve("toolcraft-design")));
 
 const stats={status:"paused",iterations:7,iterationsTotal:12,tokensIn:1234,tokensOut:500,elapsedMs:65000,currentAction:"Review 项目 👩‍💻"};
 const items=[{kind:"info",text:"First\nsecond",ts:0},{kind:"error",text:"\u001b[31mFailure\u001b[0m é",ts:500},{kind:"success",text:"Ready 项目 👩‍💻",ts:1000}];

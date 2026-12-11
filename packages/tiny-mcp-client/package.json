@@ -1,6 +1,6 @@
 {
   "name": "tiny-mcp-client",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -13,7 +13,8 @@
     "build": "node scripts/build.mjs",
     "typecheck:contracts": "node scripts/check-http-headers-type-contract.mjs",
     "test:unit": "cd ../.. && vitest run packages/tiny-mcp-client/src",
-    "test:slow": "cd ../.. && vitest run packages/tiny-mcp-client/tests"
+    "test:slow": "cd ../.. && vitest run packages/tiny-mcp-client/tests",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "repository": {
     "type": "git",
@@ -33,6 +34,9 @@
   "poeCode": {
     "inlinedDependencies": [
       "tiny-stdio-mcp-server"
+    ],
+    "scriptTests": [
+      "scripts/workerd-tiny-mcp-client.test.ts"
     ]
   },
   "exports": {

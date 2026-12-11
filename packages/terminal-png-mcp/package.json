@@ -41,7 +41,7 @@
     "ansi"
   ],
   "dependencies": {
-    "terminal-png": "*",
-    "tiny-stdio-mcp-server": "^0.1.0"
+    "terminal-png": "npm:@poe-platform/terminal-png@0.1.0",
+    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30"
   }
 }

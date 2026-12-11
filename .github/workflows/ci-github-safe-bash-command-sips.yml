@@ -9,6 +9,13 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/workerd-safe-bash-command-sips.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/wasm-vm.fixture.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
   pull_request:
     paths:
       - packages/safe-bash-command-sips/**
@@ -16,6 +23,13 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/workerd-safe-bash-command-sips.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/wasm-vm.fixture.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read

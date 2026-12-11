@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as own from "../dist/index.js";
-import * as reference from "../../providers/dist/index.js";
+import * as reference from "@poe-code/providers";
 test("declarative provider exports and deep freezes match original definitions", () => {
   assert.deepEqual(own.allAuthProviders, reference.allAuthProviders);
   assert.equal(Object.isFrozen(own.allAuthProviders), true);

@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
-import { createMemoryFuseFileSystem, createOverlayFuseFileSystem, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, createOverlayFuseFileSystem, readFuseFile, statFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { Shell } from "../../packages/safe-bash/src/shell/shell.js";
 import { standardCommands } from "../../packages/safe-bash/src/commands/index.js";
 import { byteCommands } from "../../packages/safe-bash/src/commands/bytes/index.js";
 import { textProgramCommands } from "../../packages/safe-bash/src/commands/text-programs/index.js";
-import { ssconvertCommands } from "safe-bash-command-ssconvert";
+import { ssconvertCommands } from "@poe-platform/safe-bash/commands/ssconvert";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
 for (const layer of ["upper", "lower"] as const) {

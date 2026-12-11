@@ -91,7 +91,8 @@
     "build": "node scripts/generate-providers.mjs && node ../../scripts/guard-package-dist.mjs && tsc && node scripts/bundle.mjs",
     "test:unit": "cd ../.. && vitest run --config packages/safe-bash-command-ssconvert/vitest.config.ts packages/safe-bash-command-ssconvert/",
     "test": "cd ../.. && vitest run --config packages/safe-bash-command-ssconvert/vitest.config.ts packages/safe-bash-command-ssconvert/",
-    "lint": "node scripts/generate-providers.mjs && eslint src && tsc --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.consumer.json && tsc -p tsconfig.consumer.json --customConditions node --types node"
+    "lint": "node scripts/generate-providers.mjs && eslint src && tsc --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.consumer.json && tsc -p tsconfig.consumer.json --customConditions node --types node",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "engines": {
     "node": ">=22"
@@ -130,7 +131,10 @@
       "safe-bash": {
         "./ssconvert/commands": "./commands"
       }
-    }
+    },
+    "scriptTests": [
+      "scripts/workerd-safe-bash-command-ssconvert.test.ts"
+    ]
   },
   "sideEffects": [
     "./dist/formats/*.js"

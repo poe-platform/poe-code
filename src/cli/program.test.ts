@@ -363,7 +363,7 @@ describe("createProgram", () => {
     const usageLineOf = (help: string): string =>
       help.split("\n").find((line) => line.startsWith("Usage:")) ?? "";
 
-    it.each(["skill", "utils", "usage", "ralph", "worktree",  "provider", "runtime"])(
+    it.each(["skill", "utils", "usage", "ralph", "worktree",  "provider"])(
       "advertises the required subcommand in the %s usage line",
       async (command) => {
         const usageLine = usageLineOf(await renderHelp([command, "--help"]));
@@ -372,7 +372,7 @@ describe("createProgram", () => {
       }
     );
 
-    it.each(["provider", "runtime",  "skill"])(
+    it.each(["provider", "skill"])(
       "omits commander's implicit help subcommand from %s help",
       async (command) => {
         const output = await renderHelp([command, "--help"]);
@@ -506,10 +506,10 @@ describe("createProgram", () => {
       expect(output).not.toMatch(/^COMMANDS$/m);
     });
 
-    it("collapses forwarded command rows instead of dumping every flag inline", async () => {
+    it("shows the current forwarded command options without removed runner flags", async () => {
       const output = await renderHelp(["superintendent", "--help"]);
 
-      expect(output).toContain("run [docs...] [+9 options]");
+      expect(output).toContain("run [--doc <value>] [docs...] [--agent <value>] [--tui] [--after-plan <value...>] [--worktree]");
       expect(output).not.toContain("--runner-sync");
     });
 

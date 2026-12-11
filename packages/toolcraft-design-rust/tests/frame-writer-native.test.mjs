@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {createFrameWriter as original} from "../../toolcraft-design/dist/terminal/output.js";
+const { createFrameWriter: original } = await import(new URL("./terminal/output.js", import.meta.resolve("toolcraft-design")));
 const load=async()=>(await import("toolcraft-design-rust/terminal/output")).createFrameWriter;
 
 function withProcess(callback){

@@ -209,7 +209,7 @@ describe("readSection", () => {
     const unreadable = createReadSection({
       fs: {
         ...await createMemFs({}),
-        async getattr() {
+        async lookup() {
           const error = Object.assign(new Error("EACCES: permission denied, open '/repo/docs/secret.md'"), {
             code: "EACCES"
           });

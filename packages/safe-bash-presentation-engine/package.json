@@ -385,7 +385,8 @@
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
     "test": "cd ../.. && vitest run packages/safe-bash-presentation-engine",
     "test:unit": "cd ../.. && vitest run packages/safe-bash-presentation-engine",
-    "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
+    "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "repository": {
     "type": "git",
@@ -404,5 +405,10 @@
   "devDependencies": {
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
     "@noble/hashes": "2.4.0"
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/package-presentation-declarations.test.ts"
+    ]
   }
 }

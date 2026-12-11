@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/components/footer.js";
-import {configureTheme as configureOriginal,resetTheme as resetOriginal} from "../../toolcraft-design/dist/internal/theme-state.js";
+const original = await import(new URL("./dashboard/components/footer.js", import.meta.resolve("toolcraft-design")));
+const { configureTheme: configureOriginal, resetTheme: resetOriginal } = await import(new URL("./internal/theme-state.js", import.meta.resolve("toolcraft-design")));
 import {configureTheme,resetTheme} from "../dist/theme-state.js";
-import {ScreenBuffer as OriginalBuffer} from "../../toolcraft-design/dist/dashboard/buffer.js";
+const { ScreenBuffer: OriginalBuffer } = await import(new URL("./dashboard/buffer.js", import.meta.resolve("toolcraft-design")));
 
 test("dashboard footer keeps fresh default hints and all complete fitting hints",async()=>{
   const native=await import("toolcraft-design-rust/dashboard/components/footer");

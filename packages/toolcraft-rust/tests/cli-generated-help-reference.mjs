@@ -1,5 +1,5 @@
 import path from "node:path";
-import * as design from "../../toolcraft-design/dist/index.js";
+import * as design from "toolcraft-design";
 import {loadCLIReference} from "./cli-reference.mjs";
 import {original as fields} from "./cli-help-reference.mjs";
 import {original as commands} from "./cli-commands-reference.mjs";

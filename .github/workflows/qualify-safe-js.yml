@@ -9,6 +9,7 @@ on:
         default: ""
 permissions:
   contents: read
+  packages: read
 jobs:
   unit:
     name: Complete SafeJS unit suite (Node LTS)
@@ -16,6 +17,7 @@ jobs:
     env:
       VITEST_MAX_WORKERS: "1"
       POE_CHECK_CACHE: "0"
+      GH_PACKAGES_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,11 +26,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: npm ci
+      - name: Authenticate GitHub package reads
+        run: >-
+          npm config set @poe-platform:registry https://npm.pkg.github.com
+          --location=user
+
+          npm config set '//npm.pkg.github.com/:_authToken'
+          '${GH_PACKAGES_TOKEN}' --location=user
+      - name: Select package and published dependencies
+        run: node scripts/isolated-package.mjs prepare safe-js
+      - run: npm install --ignore-scripts --no-audit --no-fund
       - name: Install Linux FUSE build headers
         run: |
           sudo apt-get update
           sudo apt-get install --yes libfuse3-dev
-      - name: Run the complete SafeJS workspace and npm lifecycle hooks serially
+      - name: Run the complete SafeJS package and lifecycle hooks
         # The maintained route discovers the build closure and all unit files.
-        run: npm test -- --workspace=@poe-code/safe-js --concurrency=1 --no-cache
+        run: npx --no-install turbo run build test:unit --filter="./packages/safe-js"
+          --force

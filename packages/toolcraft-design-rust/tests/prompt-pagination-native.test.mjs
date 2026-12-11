@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {limitOptions as reference} from "../../toolcraft-design/dist/prompts/interactive/pagination.js";
+const { limitOptions: reference } = await import(new URL("./prompts/interactive/pagination.js", import.meta.resolve("toolcraft-design")));
 
 test("prompt pagination preserves physical-row budgets, wrapping and cursor windows", async () => {
   const {limitOptions} = await import("toolcraft-design-rust/prompts/interactive/pagination");

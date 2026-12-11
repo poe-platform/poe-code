@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import * as native from "../dist/index.js";
-import * as reference from "../../toolcraft-design/dist/event-groups.js";
+const reference = await import(new URL("./event-groups.js", import.meta.resolve("toolcraft-design")));
 const outcome=fn=>{try{return {value:fn()};}catch(error){return {error:[error?.constructor?.name,error?.message]};}};
 
 test("event groups retain bounded children, insertion order, snapshots and visible windows",()=>{

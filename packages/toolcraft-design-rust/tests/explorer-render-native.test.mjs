@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/render/index.js';
-import {createInitialState} from '../../toolcraft-design/dist/explorer/state.js';
+const reference = await import(new URL("./explorer/render/index.js", import.meta.resolve("toolcraft-design")));
+const { createInitialState } = await import(new URL("./explorer/state.js", import.meta.resolve("toolcraft-design")));
 
 function state(cols=100,rows=12){
   const value=createInitialState({title:'Plans',actions:[],rows:async()=>[],detail:{items:async()=>[]},multiSelect:true},{cols,rows});

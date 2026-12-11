@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/render/header.js';
+const reference = await import(new URL("./explorer/render/header.js", import.meta.resolve("toolcraft-design")));
 
 function state(overrides={}){
   return {title:'Plans',focused:'list',paneDefinitions:[{kind:'list'},{kind:'detail'}],filter:'auth',filtered:[1,2],rows:[1,2,3],multiSelect:true,selected:new Set([1]),detail:{filter:'local',items:[1,2],allItems:[1,2,3,4],loading:false},...overrides};

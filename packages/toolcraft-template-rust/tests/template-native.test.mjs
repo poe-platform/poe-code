@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as reference from "../../toolcraft-design/dist/index.js";
+import * as reference from "toolcraft-design";
 const load=()=>import("../dist/index.js");
 
 test("standalone template engine preserves rendering, partials and UTF-16 diagnostics",async()=>{

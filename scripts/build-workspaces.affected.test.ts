@@ -1,6 +1,6 @@
 import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it } from "vitest";
-import { affectedWorkspaceNames, createWorkspaceTestPlan, parseWorkspaceArguments } from "./build-workspaces.mjs";
+import { affectedUnitWorkspaces, affectedWorkspaceNames, createWorkspaceTestPlan, parseWorkspaceArguments } from "./build-workspaces.mjs";
 
 const plan = { root: "/repo", workspaces: [{ name: "leaf", path: "packages/leaf" }, { name: "consumer", path: "packages/consumer" }, { name: "other", path: "packages/other" }], edges: [{ from: "consumer", to: "leaf" }] };
 
@@ -38,4 +38,19 @@ describe("affected workspace selection", () => {
     expect(selected.testStages.map(stage => stage.name)).toEqual(["root", "consumer"]);
     expect(selected.buildStages.map(stage => stage.name)).toEqual(["leaf"]);
   });
+});
+
+it("keeps independent package changes outside root unit selection while honoring explicit native inputs", () => {
+  const isolated = {
+    ...plan,
+    rootManifest: { workspaces: ["packages/leaf", "packages/consumer", "packages/other"], scripts: { "test:unit": "vitest run" } },
+    configuration: { tasks: { build: {}, "test:unit": {} } },
+    workspaces: plan.workspaces.map(workspace => ({ ...workspace, manifest: { scripts: { build: "tsc", "test:unit": "vitest run" } } })),
+  };
+  expect(affectedUnitWorkspaces(isolated, ["packages/safe-bash/src/core.ts"])).toEqual([]);
+  expect(affectedUnitWorkspaces(isolated, ["packages/safe-bash/src/core.ts", "packages/other/src/index.ts"])).toEqual([".", "other"]);
+  const native = { ...isolated, configuration: { tasks: { ...isolated.configuration.tasks,
+    "leaf#build": { inputs: ["$TURBO_ROOT$/packages/safe-bash/src/**"] },
+  } } };
+  expect(affectedUnitWorkspaces(native, ["packages/safe-bash/src/core.ts"])).toEqual([".", "leaf", "consumer"]);
 });

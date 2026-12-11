@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as reference from "../../toolcraft-design/dist/explorer/layout.js";
+const reference = await import(new URL("./explorer/layout.js", import.meta.resolve("toolcraft-design")));
 
 test("explorer layout matches responsive boundaries and nonfinite sizes",async()=>{
   const native=await import('toolcraft-design-rust/explorer/layout');

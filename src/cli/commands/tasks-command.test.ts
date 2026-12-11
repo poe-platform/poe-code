@@ -74,8 +74,8 @@ vi.mock("@poe-code/safe-fs/node", async (importOriginal) => ({
   openRealFuseFileSystem: async () => (await import("./testing/filesystem.js")).core
 }));
 
-vi.mock("../../../packages/task-list/src/default-host.ts", () => ({
-  openDefaultFileSystem: async () => (await import("./testing/filesystem.js")).core
+vi.mock("@poe-platform/safe-fs/fs/real", () => ({
+  openRealFuseFileSystem: async () => (await import("./testing/filesystem.js")).core
 }));
 const { registerTasksCommand } = await import("./tasks.js");
 const { createCliMain } = await import("../bootstrap.js");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as own from "../dist/index.js";
-import * as original from "../../toolcraft-design/dist/index.js";
+import * as original from "toolcraft-design";
 function capture(api, format, operation) {
   const lines = [];
   api.acp.withAcpWriter(

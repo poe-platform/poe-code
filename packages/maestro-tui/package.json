@@ -21,9 +21,9 @@
   ],
   "dependencies": {
     "@poe-code/maestro": "*",
-    "toolcraft-design": "*",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/plan-browser": "*",
-    "@poe-code/task-list": "*",
+    "@poe-code/task-list": "npm:@poe-platform/task-list@0.0.3",
     "yaml": "^2.8.2"
   }
 }

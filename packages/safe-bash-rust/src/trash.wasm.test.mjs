@@ -4,7 +4,7 @@ import test from 'node:test';
 import {RustWasmBash} from './index.js';
 
 test('ordinary removal stays separate from explicit Trash through mount and device views', {skip:!WebAssembly.Suspending}, async()=>{
- const {createMemoryFuseFileSystem,createMountFuseFileSystem,createDeviceFuseFileSystem}=await import('../../safe-fs/dist/core.js');
+ const {createMemoryFuseFileSystem,createMountFuseFileSystem,createDeviceFuseFileSystem}=await import('@poe-code/safe-fs/core');
  const backing=createMemoryFuseFileSystem();await mkdirFusePath(backing, '/folder');await writeFuseFile(backing, '/folder/note',new TextEncoder().encode('saved'));
  await writeFuseFile(backing, '/file',new Uint8Array([1]));
  let stored=false;const puts=[];const backend=new Proxy(backing,{get(target,key){

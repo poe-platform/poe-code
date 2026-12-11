@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/keymap.js";
+const original = await import(new URL("./dashboard/keymap.js", import.meta.resolve("toolcraft-design")));
 
 test("dashboard keymap preserves canonical aliases, modifiers and Unicode sequences", async () => {
   const native = await import("toolcraft-design-rust/dashboard/keymap");

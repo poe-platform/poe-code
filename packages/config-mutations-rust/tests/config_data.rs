@@ -189,7 +189,7 @@ fn owned_data_matches_current_sdk_on_generated_merge_and_prune_shapes() {
         .unwrap();
     let script = r#"
 import {readFileSync} from 'node:fs';
-import {jsonFormat} from './packages/config-mutations/dist/formats/json.js';
+const {jsonFormat}=await import(new URL('./formats/json.js',import.meta.resolve('@poe-code/config-mutations')));
 const output=JSON.parse(readFileSync(0,'utf8')).map(([base,patch])=>{
  const current=JSON.parse(base),shape=JSON.parse(patch);
  return {merged:jsonFormat.merge(current,shape),pruned:jsonFormat.prune(current,shape)};

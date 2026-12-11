@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as native from "../dist/index.js";
-import { renderCatalog } from "../../toolcraft-design/dist/components/catalog.js";
-import { renderResourceBrowser } from "../../toolcraft-design/dist/components/resource-browser.js";
-import { withOutputFormat } from "../../toolcraft-design/dist/internal/output-format.js";
+const { renderCatalog } = await import(new URL("./components/catalog.js", import.meta.resolve("toolcraft-design")));
+const { renderResourceBrowser } = await import(new URL("./components/resource-browser.js", import.meta.resolve("toolcraft-design")));
+const { withOutputFormat } = await import(new URL("./internal/output-format.js", import.meta.resolve("toolcraft-design")));
 
 const styles=["header","muted","accent","success","warning","error","info"];
 const theme=Object.fromEntries(styles.map(name=>[name,value=>`[${name}:${value}]`]));

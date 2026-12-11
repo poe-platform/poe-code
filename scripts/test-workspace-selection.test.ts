@@ -55,15 +55,13 @@ describe("explicit maintained unit selection", () => {
     expect(plan.selectedWorkspaces).toEqual(["safe-bash-docx-engine"]);
   });
 
-  it("rebuilds the actual DOCX public package used by child-process consumer tests", () => {
+  it("requires independent DOCX checks to use its package pipeline", () => {
     const root = path.resolve(import.meta.dirname, "..");
-    const plan = createWorkspaceTestPlan(root, { workspaces: ["safe-bash-docx-engine"] });
-    expect(plan.buildStages.some(stage => stage.name === "safe-bash-docx-engine")).toBe(true);
-    // Shared checksum dependencies require the normal filesystem build as well.
-    expect(plan.buildStages.filter(stage => stage.name === "@poe-code/safe-fs")
-      .map(stage => stage.event ?? "build")).toEqual(["build"]);
-    expect(plan.buildStages.map(stage => stage.name)).not.toContain("virtual-bash");
-    expect(plan.buildStages.map(stage => stage.name)).not.toContain("@poe-code/safe-js");
+    expect(() => createWorkspaceTestPlan(root, { workspaces: ["safe-bash-docx-engine"] }))
+      .toThrow("Unknown literal workspace: safe-bash-docx-engine");
+    const plan = createWorkspaceTestPlan(root);
+    for (const name of ["safe-bash-docx-engine", "@poe-platform/safe-bash", "@poe-code/safe-js", "@poe-code/safe-fs"])
+      expect(plan.buildStages.map(stage => stage.name)).not.toContain(name);
   });
 
   it("keeps the complete suite when selection is omitted", () => {

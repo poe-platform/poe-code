@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {ansiToCells as original} from "../../toolcraft-design/dist/screen/ansi-text.js";
+const { ansiToCells: original } = await import(new URL("./screen/ansi-text.js", import.meta.resolve("toolcraft-design")));
 
 test("ANSI cells retain terminal controls, line boundaries and grapheme styles",async()=>{
   const {ansiToCells}=await import("toolcraft-design-rust/screen/ansi-text");

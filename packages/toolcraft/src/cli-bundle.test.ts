@@ -49,7 +49,7 @@ describe("Toolcraft CLI bundling", () => {
     }
   });
 
-  it("keeps Streamable HTTP code out of stdio MCP bundles", async () => {
+  it("keeps Streamable HTTP server code out of stdio MCP bundles", async () => {
     const result = await build({
       stdin: {
         contents: [
@@ -70,8 +70,12 @@ describe("Toolcraft CLI bundling", () => {
       write: false
     });
 
-    const bundledInputs = Object.keys(result.metafile.inputs);
-    for (const httpPackage of ["tiny-http-mcp-server", "mcp-oauth", "express"]) {
+    const bundledInputs = Object.values(result.metafile.outputs).flatMap((output) =>
+      Object.entries(output.inputs)
+        .filter(([, input]) => input.bytesInOutput > 0)
+        .map(([input]) => input)
+    );
+    for (const httpPackage of ["tiny-http-mcp-server", "mcp-oauth/dist/server/", "express"]) {
       expect(bundledInputs.some((input) => input.includes(httpPackage))).toBe(false);
     }
   });

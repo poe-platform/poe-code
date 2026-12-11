@@ -3,7 +3,7 @@ import {Miniflare} from "miniflare";
 import {generateKeyPairSync, sign, verify, webcrypto, X509Certificate} from "node:crypto";
 import {runInNewContext} from "node:vm";
 import {expect, it} from "vitest";
-import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
+import {readFileSync, existsSync} from "node:fs";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
 
 const commands = [
@@ -78,15 +78,17 @@ it.each(["browser", "workerd"] as const)("OpenSSL reuses Rust crypto and certifi
 
 const signatureSource = 'export {RustSigningKey} from "./packages/safe-bash-command-openssl/src/signatures.ts";';
 
-it("keeps the OpenSSL Wasm loader conditional in the shared shell bundle", async () => {
-  const options = resolveBrowserShellBuild(process.cwd());
+it("keeps the OpenSSL Wasm loader conditional in the command package", async () => {
+  const options = {bundle: true, platform: "browser" as const, format: "esm" as const, write: false, metafile: true, external: ["#openssl-wasm"]};
   const bundle = await build({...options, entryPoints: undefined, outdir: undefined,
     outfile: "/memory/openssl.js", splitting: false,
     stdin: {contents: signatureSource, resolveDir: process.cwd()}});
   expect(Object.values(bundle.metafile!.outputs).flatMap(output => output.imports))
     .toEqual([{path: "#openssl-wasm", kind: "import-statement", external: true}]);
-  expect(options.entryPoints["openssl/module"]).toContain("safe-bash-command-openssl/dist/module.js");
-  expect(options.entryPoints["openssl/module.workerd"]).toContain("safe-bash-command-openssl/dist/module.workerd.js");
+  const manifest = JSON.parse(readFileSync(new URL("../packages/safe-bash-command-openssl/package.json", import.meta.url), "utf8"));
+  expect(manifest.imports["#openssl-wasm"]).toEqual({workerd: "./dist/module.workerd.js", default: "./dist/module.js"});
+  for (const target of Object.values(manifest.imports["#openssl-wasm"]) as string[])
+    expect(existsSync(new URL("../packages/safe-bash-command-openssl/" + target, import.meta.url))).toBe(true);
 });
 
 it.each(["browser", "workerd"])("signs and verifies with shared Rust in %s", async condition => {

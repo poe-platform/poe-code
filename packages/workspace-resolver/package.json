@@ -20,7 +20,7 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/user-error": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

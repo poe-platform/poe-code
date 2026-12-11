@@ -123,3 +123,16 @@ it("admits native Cloudflare modules only through a workerd export", async () =>
   });
   expect(await scanPortableRuntime(fs, "/repo")).toEqual([]);
 });
+
+it("resolves excluded packages from installed artifacts without auditing their source tree", async () => {
+  const fs = memLintFs({
+    "/repo/package.json": pkgJson({ name: "root", workspaces: ["packages/consumer"] }),
+    "/repo/packages/consumer/package.json": pkgJson({ name: "safe-playwright-consumer", exports: { ".": { browser: "./dist/index.js" } } }),
+    "/repo/packages/consumer/dist/index.js": 'import "safe-bash-independent";',
+    "/repo/packages/independent/package.json": pkgJson({ name: "safe-bash-independent", exports: { ".": { browser: "./dist/index.js" } } }),
+    "/repo/packages/independent/dist/index.js": 'import "node:fs";',
+    "/repo/node_modules/safe-bash-independent/package.json": pkgJson({ name: "safe-bash-independent", exports: { ".": { browser: "./dist/index.js" } } }),
+    "/repo/node_modules/safe-bash-independent/dist/index.js": "export const value = 1;"
+  });
+  expect(await scanPortableRuntime(fs, "/repo")).toEqual([]);
+});

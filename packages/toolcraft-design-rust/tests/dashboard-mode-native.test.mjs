@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/index.js";
+import * as original from "toolcraft-design";
 
 test("dashboard eligibility exports preserve strict enablement and output-format scopes", async () => {
   const native = await import("toolcraft-design-rust");

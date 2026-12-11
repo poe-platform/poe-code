@@ -25,13 +25,13 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "mcp-protocol-rust": "*",
-    "terminal-png": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
+    "terminal-png": "npm:@poe-platform/terminal-png@0.1.0",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
     "jetbrains-mono": "1.0.6",
     "@resvg/resvg-js": "2.6.2",
-    "safe-bash-byte-codec-engine": "*"
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
   },
   "files": [
     "dist",

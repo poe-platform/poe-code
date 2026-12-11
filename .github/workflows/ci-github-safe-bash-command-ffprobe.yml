@@ -9,6 +9,34 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/flac-probe-worker.test.ts
+      - scripts/flac-tags-worker.test.ts
+      - scripts/ffprobe-opus-granule.test.ts
+      - scripts/ffprobe-source-records-worker.test.ts
+      - scripts/ffprobe-source-text-worker.test.ts
+      - scripts/mp3-probe-worker.test.ts
+      - scripts/mp3-tags-worker.test.ts
+      - scripts/mp4-frames-worker.test.ts
+      - scripts/mp4-full-source-worker.test.ts
+      - scripts/mp4-metadata-source-worker.test.ts
+      - scripts/mp4-packets-worker.test.ts
+      - scripts/ogg-index-worker.test.ts
+      - scripts/ogg-media-worker.test.ts
+      - scripts/ogg-tags-worker.test.ts
+      - scripts/wav-audio-source-worker.test.ts
+      - scripts/wav-automatic-stream-worker.test.ts
+      - scripts/wav-probe-worker.test.ts
+      - scripts/wav-records-worker.test.ts
+      - scripts/wav-source-worker.test.ts
+      - scripts/wav-stream-worker.test.ts
+      - scripts/wav-tags-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/fixtures/flac-probe/native.json
+      - scripts/fixtures/flac-probe/noise.flac
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-ffprobe/**
@@ -16,6 +44,34 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/flac-probe-worker.test.ts
+      - scripts/flac-tags-worker.test.ts
+      - scripts/ffprobe-opus-granule.test.ts
+      - scripts/ffprobe-source-records-worker.test.ts
+      - scripts/ffprobe-source-text-worker.test.ts
+      - scripts/mp3-probe-worker.test.ts
+      - scripts/mp3-tags-worker.test.ts
+      - scripts/mp4-frames-worker.test.ts
+      - scripts/mp4-full-source-worker.test.ts
+      - scripts/mp4-metadata-source-worker.test.ts
+      - scripts/mp4-packets-worker.test.ts
+      - scripts/ogg-index-worker.test.ts
+      - scripts/ogg-media-worker.test.ts
+      - scripts/ogg-tags-worker.test.ts
+      - scripts/wav-audio-source-worker.test.ts
+      - scripts/wav-automatic-stream-worker.test.ts
+      - scripts/wav-probe-worker.test.ts
+      - scripts/wav-records-worker.test.ts
+      - scripts/wav-source-worker.test.ts
+      - scripts/wav-stream-worker.test.ts
+      - scripts/wav-tags-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/fixtures/flac-probe/native.json
+      - scripts/fixtures/flac-probe/noise.flac
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

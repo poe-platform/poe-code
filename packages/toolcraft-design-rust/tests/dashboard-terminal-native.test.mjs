@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {EventEmitter} from "node:events";
-import * as original from "../../toolcraft-design/dist/dashboard/terminal.js";
+const original = await import(new URL("./dashboard/terminal.js", import.meta.resolve("toolcraft-design")));
 
 function streams(trace) {
   class Input extends EventEmitter {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as original from '../../toolcraft-design/dist/components/template.js';
+const original = await import(new URL("./components/template.js", import.meta.resolve("toolcraft-design")));
 import * as rust from '../dist/index.js';
 test('embeddable template adapter isolates render state and retains foreign failures',async()=>{
  const {createRequire}=await import('node:module');

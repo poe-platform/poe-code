@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/render/detail.js';
+const reference = await import(new URL("./explorer/render/detail.js", import.meta.resolve("toolcraft-design")));
 
 function state(items,overrides={}){
   return {rows:[{id:'one',title:'Row one'}],paneDefinitions:[{title:'Items'},{title:'Preview'}],focused:'detail',emptyHint:'Nothing to preview',multiSelect:true,selected:new Set(['a']),detail:{rowId:'one',items,scroll:0,cursor:1,loading:false},...overrides};
@@ -65,7 +65,7 @@ test('detail drawing retains arbitrary failures and supports nested rendering',a
 test('detail rendering closes prepared cell iterators on clipping and arbitrary screen errors',async()=>{
   const native=await import('toolcraft-design-rust/explorer/render/detail');
   const nativeContent=await import('toolcraft-design-rust/explorer/detail-content');
-  const referenceContent=await import('../../toolcraft-design/dist/explorer/detail-content.js');
+  const referenceContent=await import(new URL("./explorer/detail-content.js", import.meta.resolve("toolcraft-design")));
   for(const fail of [false,true]){
     function run(api,contentApi){
       const trace=[],failure=Symbol('screen'),text=`iterator detail ${fail}`,content=contentApi.prepareDetailContent(text,18),lines=content.lines;

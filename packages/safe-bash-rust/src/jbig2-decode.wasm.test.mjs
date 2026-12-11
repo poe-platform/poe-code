@@ -2,14 +2,14 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { decodeJbig2ToRgba } from "../../pdf-ast/dist/extract/images.js";
+const { decodeJbig2ToRgba } = await import(new URL("./extract/images.js", import.meta.resolve("@poe-code/pdf-ast")));
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Shell } from "@poe-platform/safe-bash";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, decodePng } from "@poe-code/pdf-ast";
-import { pdftoppmCommands } from "safe-bash-command-pdftoppm";
+import { pdftoppmCommands } from "@poe-platform/safe-bash/commands/pdftoppm";
 import { RustWasmBash } from "./index.js";
-import { pdfimagesCommands } from "safe-bash-command-pdfimages";
+import { pdfimagesCommands } from "@poe-platform/safe-bash/commands/pdfimages";
 
 const fixture = (name) => new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
 

@@ -1,14 +1,13 @@
-import path from "node:path";
+import { findPackageJSON } from "node:module";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { McpClient, createSdkTestPair } from "tiny-mcp-client";
 import { defineCommand, defineGroup, S } from "toolcraft";
 import { createMCPServer } from "toolcraft/mcp";
 
-const root = process.cwd();
-const tinyStdioEntry = pathToFileURL(
-  path.join(root, "packages/tiny-stdio-mcp-server/dist/index.js"),
-).href;
+const tinyStdioManifest = findPackageJSON("tiny-stdio-mcp-server", import.meta.url)!;
+const tinyStdioEntry = new URL(JSON.parse(readFileSync(tinyStdioManifest, "utf8")).exports["."].import, pathToFileURL(tinyStdioManifest)).href;
 async function connectToServerScript(source: string): Promise<{
   client: McpClient;
   cleanup: () => Promise<void>;

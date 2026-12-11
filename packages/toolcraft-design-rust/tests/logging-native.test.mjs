@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, mock } from "node:test";
-import * as original from "../../toolcraft-design/dist/index.js";
+import * as original from "toolcraft-design";
 import * as own from "../dist/index.js";
 
 function capture(api, format, operation) {

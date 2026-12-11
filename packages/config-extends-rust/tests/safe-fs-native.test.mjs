@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import * as own from "../dist/index.js";
-import * as sdk from "../../config-extends/dist/index.js";
+import * as sdk from "@poe-code/config-extends";
 
 test("SafeFS base discovery decodes UTF-8 and strips its BOM", async (t) => {
   const fs = createMemoryFuseFileSystem();

@@ -9,7 +9,7 @@ it.each([["json", "json"], ["csv", "html"], ["json", "odt"]])("retains %s metada
   const source = from === "csv" ? "head\nbody" : JSON.stringify({"pandoc-api-version": [1,23,1,2], meta: {nested: {t: "MetaMap", c: {keep: {t: "MetaBool", c: true}, remove: {t: "MetaString", c: "old"}}}}, blocks: [{t: "Para", c: [{t: "Str", c: "body"}]}]});
   const bundled = await build({stdin: {resolveDir: root, contents: `
     export {convertToOutput} from "./packages/safe-bash-command-pandoc/dist/index.js";
-    export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
+    export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
     export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
   `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent"});
   const runtime = new Miniflare({compatibilityDate: "2026-07-01", cf: false, r2Buckets: ["PAGES"], ...workerdBundle(bundled, `

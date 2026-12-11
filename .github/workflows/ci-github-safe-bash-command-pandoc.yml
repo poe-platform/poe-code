@@ -9,6 +9,24 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/pandoc-empty-worker.test.ts
+      - scripts/pandoc-epub-worker.test.ts
+      - scripts/pandoc-filter-worker.test.ts
+      - scripts/pandoc-includes-worker.test.ts
+      - scripts/pandoc-lua-resources-worker.test.ts
+      - scripts/pandoc-lua-worker.test.ts
+      - scripts/pandoc-metadata-worker.test.ts
+      - scripts/pandoc-odt-worker.test.ts
+      - scripts/pandoc-reference-worker.test.ts
+      - scripts/pandoc-rtf-reader-worker.test.ts
+      - scripts/pandoc-rtf-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-safe-bash-command-pandoc.test.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-pandoc/**
@@ -16,6 +34,24 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/pandoc-empty-worker.test.ts
+      - scripts/pandoc-epub-worker.test.ts
+      - scripts/pandoc-filter-worker.test.ts
+      - scripts/pandoc-includes-worker.test.ts
+      - scripts/pandoc-lua-resources-worker.test.ts
+      - scripts/pandoc-lua-worker.test.ts
+      - scripts/pandoc-metadata-worker.test.ts
+      - scripts/pandoc-odt-worker.test.ts
+      - scripts/pandoc-reference-worker.test.ts
+      - scripts/pandoc-rtf-reader-worker.test.ts
+      - scripts/pandoc-rtf-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-safe-bash-command-pandoc.test.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

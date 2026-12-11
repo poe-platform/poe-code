@@ -20,9 +20,9 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/config-extends": "*",
+    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.2",
     "@poe-code/frontmatter-rust": "*",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
     "toolcraft-template-rust": "*"
@@ -47,6 +47,6 @@
     "#config-extends-filesystem": "./dist/default-filesystem.js"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

@@ -9,6 +9,11 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/split-ownership.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - docs/plans/safe-bash-command-split.md
   pull_request:
     paths:
       - packages/safe-bash-command-split/**
@@ -16,6 +21,11 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/split-ownership.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - docs/plans/safe-bash-command-split.md
   workflow_dispatch: {}
 permissions:
   contents: read

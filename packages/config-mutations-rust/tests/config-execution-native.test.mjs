@@ -3,7 +3,7 @@ import {symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {runMutations as original} from '../../config-mutations/dist/execution/run-mutations.js';
+import {runMutations as original} from "@poe-code/config-mutations";
 import {runMutations as rust} from '../dist/execution.js';
 const realDate=Date,instant=realDate.parse('2026-09-20T12:34:56.789Z');
 
@@ -46,7 +46,7 @@ test('native configuration getters, resolver options and formatter calls retain 
  for(const kind of ['configMerge','configPrune','configTransform']){const a=await fixture({'/home/k/file.json':'{"enabled":false}\n'}),b=await fixture({'/home/k/file.json':'{"enabled":false}\n'});for(const f of [a,b])Object.defineProperty(f.context,'dryRun',{get(){f.events.push(['dryRun']);return false;}});assert.deepEqual(await rust(mutations(a.events,kind),a.context,{suffix:'context'}),await original(mutations(b.events,kind),b.context,{suffix:'context'}));assert.deepEqual(a.events.map(normalize),b.events.map(normalize));}
 });
 test('native configuration factories retain transforms and guards and match SDK option reads',async()=>{
- const {configMutation}=await import('../dist/execution.js');const {configMutation:reference}=await import('../../config-mutations/dist/mutations/config-mutation.js');
+ const {configMutation}=await import('../dist/execution.js');const {configMutation:reference}=await import("@poe-code/config-mutations");
  const resolver=()=> '~/file.json',transform=doc=>({content:doc,changed:true}),guard=()=>true;
  for(const method of Object.keys(reference)){const events=[],input={get target(){events.push('target');return resolver;},get value(){events.push('value');return resolver;},get shape(){events.push('shape');return resolver;},get format(){events.push('format');return 'json';},get pruneByPrefix(){events.push('prefix');return {servers:'old-'};},get onlyIf(){events.push('onlyIf');return guard;},get transform(){events.push('transform');return transform;},get label(){events.push('label');return 'Managed';},get unknown(){throw Error('unused option');}};const expected=reference[method](input),order=events.splice(0),actual=configMutation[method](input);assert.deepEqual(actual,expected);assert.deepEqual(events,order);assert.equal(actual.target,resolver);if(actual.transform)assert.equal(actual.transform,transform);if(actual.onlyIf)assert.equal(actual.onlyIf,guard);}
  assert.deepEqual(Object.keys(configMutation),Object.keys(reference));

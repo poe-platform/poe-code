@@ -1,4 +1,4 @@
-import {test}from'node:test';import assert from'node:assert/strict';import *as own from'../dist/mock-runner.js';import *as sdk from'../../process-runner/dist/testing/mock-runner.js';
+import {test}from'node:test';import assert from'node:assert/strict';import *as own from'../dist/mock-runner.js';const sdk = await import(new URL("./testing/mock-runner.js", import.meta.resolve("@poe-code/process-runner")));
 test('mock FIFO copies its inputs, consumes failed slots and reads live exit code only once',async()=>{
  for(const api of [sdk,own]){let reads=0;const behavior={exitAfterMs:100,stdout:['first','second'],stdoutInterval:0};Object.defineProperty(behavior,'exitCode',{get(){reads++;return 7;}});const inputs=[undefined,behavior],runner=api.createMockRunner(inputs);assert.throws(()=>runner.exec({command:'failed'}),{message:'No mock run behaviors left'});const handle=runner.exec({command:'once',stdin:'pipe'});assert.ok(handle.stdin);handle.kill();handle.kill();assert.deepEqual(await handle.result,{exitCode:7});assert.equal(reads,1);assert.equal(inputs[1],behavior);assert.throws(()=>runner.exec({command:'exhausted'}),{message:'No mock run behaviors left'});}
 });

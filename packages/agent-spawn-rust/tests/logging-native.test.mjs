@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { Volume, createFsFromVolume } from "memfs";
 const own = await import("../dist/index.js"),
-  original = await import("../../agent-spawn/dist/index.js");
+  original = await import("@poe-code/agent-spawn");
 test("redaction admits cyclic secret inputs and strips raw metadata before serialization", async () => {
   const input = { secret: "secret" };
   input.self = input;

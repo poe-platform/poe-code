@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as reference from "../../toolcraft-design/dist/explorer/actions.js";
-import {createInitialState} from "../../toolcraft-design/dist/explorer/state.js";
+const reference = await import(new URL("./explorer/actions.js", import.meta.resolve("toolcraft-design")));
+const { createInitialState } = await import(new URL("./explorer/state.js", import.meta.resolve("toolcraft-design")));
 
 const action={id:'edit',label:'Edit',accelerator:'e',handler(){}};
 const rows=[{id:'one',title:'One'},{id:'two',title:'Two'}];

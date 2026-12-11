@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/reducer.js';
-import {createInitialState} from '../../toolcraft-design/dist/explorer/state.js';
+const reference = await import(new URL("./explorer/reducer.js", import.meta.resolve("toolcraft-design")));
+const { createInitialState } = await import(new URL("./explorer/state.js", import.meta.resolve("toolcraft-design")));
 
 const rows=[{id:'one',title:'One',subtitle:'First'},{id:'two',title:'Two'},{id:'three',title:'Three'}];
 function initial(overrides={}){return {...createInitialState({title:'Rows',rows:async()=>rows,detail:{items:async()=>[]},actions:[],multiSelect:true},{cols:100,rows:12}),...overrides};}

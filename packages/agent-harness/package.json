@@ -24,11 +24,11 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-harness-tools": "*",
-    "@poe-code/user-error": "*",
-    "toolcraft-schema": "*",
-    "@poe-code/safe-js": "*",
-    "@poe-code/safe-fs": "*",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.5",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
+    "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
+    "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.5",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "@noble/hashes": "2.4.0",
     "lodash-es": "^4.17.21"
   },

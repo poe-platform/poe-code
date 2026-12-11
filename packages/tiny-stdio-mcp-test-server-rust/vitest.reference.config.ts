@@ -12,7 +12,7 @@ export default defineConfig({
   if(!id.startsWith(referenceRoot)||!id.endsWith('.test.ts'))return;
   if(id.endsWith('/cli.test.ts')){
    const file=ts.createSourceFile(id,code,ts.ScriptTarget.Latest,true,ts.ScriptKind.TS),result=ts.transform(file,[context=>root=>ts.visitNode(root,function visit(node){
-    if(ts.isStringLiteral(node)&&node.text==='src/cli.ts')return ts.factory.createStringLiteral(cli);
+    if(ts.isStringLiteral(node)&&node.text==='dist/cli.js')return ts.factory.createStringLiteral(cli);
     return ts.visitEachChild(node,visit,context);
    })]);
    try{return {code:ts.createPrinter().printFile(result.transformed[0]),map:null};}finally{result.dispose();}

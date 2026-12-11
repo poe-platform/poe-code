@@ -956,7 +956,7 @@ export function resolveTools() {
   const npmRequire = createRequire(npmCli);
   const npmRoot = dirname(dirname(npmCli));
   assert.equal(JSON.parse(readRegularInput(npmRoot, "package.json", 100000)).name, "npm");
-  const packages = { typescript: compiler, "@types/node": nodeTypes, "undici-types": undiciTypes };
+  const packages = { typescript: compiler, semver: dirname(realpathSync(require.resolve("semver/package.json"))), "@types/node": nodeTypes, "undici-types": undiciTypes };
   const identities = Object.fromEntries(Object.entries(packages).map(([name, root]) => {
     const bytes = readRegularInput(root, "package.json", 100000);
     const metadata = JSON.parse(bytes);

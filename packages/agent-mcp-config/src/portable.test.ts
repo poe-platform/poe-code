@@ -1,40 +1,25 @@
 import { build } from "esbuild";
-import { createFs, readText } from "../../../tests/helpers/config-filesystem.js";
+import { readText } from "../../../tests/helpers/config-filesystem.js";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 
 async function loadPortableRuntime(entry = "./index.ts") {
   const result = await build({
     entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
     bundle: true,
     write: false,
+    metafile: true,
     platform: "browser",
     conditions: ["workerd"],
     format: "iife",
     globalName: "runtime",
-    logLevel: "silent",
-    alias: {
-      "@poe-code/safe-fs/contracts": fileURLToPath(
-        new URL("../../safe-fs/src/contracts/index.ts", import.meta.url)
-      ),
-      "toolcraft-design/components/template": fileURLToPath(
-        new URL("../../toolcraft-design/src/components/template.ts", import.meta.url)
-      ),
-      "@poe-code/frontmatter": fileURLToPath(
-        new URL("../../frontmatter/src/index.ts", import.meta.url)
-      ),
-      "@poe-code/config-mutations": fileURLToPath(
-        new URL("../../config-mutations/src/index.ts", import.meta.url)
-      ),
-      "@poe-code/agent-defs": fileURLToPath(
-        new URL("../../agent-defs/src/index.ts", import.meta.url)
-      ),
-      "@poe-code/user-error": fileURLToPath(
-        new URL("../../user-error/src/index.ts", import.meta.url)
-      )
-    }
+    logLevel: "silent"
   });
+  expect(Object.keys(result.metafile.inputs).filter(
+    input => input.startsWith("packages/") && !input.startsWith("packages/agent-mcp-config/")
+  )).toEqual([]);
   return runInNewContext(`${result.outputFiles[0].text}; runtime`, {
     crypto: globalThis.crypto,
     Error,
@@ -52,7 +37,10 @@ async function loadPortableRuntime(entry = "./index.ts") {
 describe("portable MCP configuration", () => {
   it("configures idempotently and preserves conflicting servers without Node built-ins", async () => {
     const runtime = await loadPortableRuntime();
-    const fs = await createFs({ "/home/agent/.claude.json": "{}" });
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await mkdirFusePath(fs, "/home/agent", { recursive: true });
+    await writeFuseFile(fs, "/home/agent/.claude.json", new TextEncoder().encode("{}"));
     const options = { fs, homeDir: "/home/agent", platform: "linux" };
     const server = {
       name: "tools",

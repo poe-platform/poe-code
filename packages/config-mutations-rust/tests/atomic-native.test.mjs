@@ -43,8 +43,8 @@ test('native atomic random-path and target stat exceptions do not clean unrelate
  }
 });
 test('native atomic effect traces match the current SDK writer',async()=>{
- const {runMutations}=await import('../../config-mutations/dist/execution/run-mutations.js');
- const {mergePreservingComments}=await import('../../config-mutations/dist/formats/json.js');
+ const {runMutations}=await import("@poe-code/config-mutations");
+ const {mergePreservingComments}=await import(new URL("./formats/json.js", import.meta.resolve("@poe-code/config-mutations")));
  function normalize(value){if(typeof value==='string'&&value.includes('.mutation-tmp-'))return value.slice(0,value.indexOf('.mutation-tmp-'))+'.mutation-tmp-ID';if(Array.isArray(value))return value.map(normalize);return value;}
  const before='{"enabled":false}\n',after=mergePreservingComments(before,{enabled:true});
  for(const method of [null,"write",'rename','unlink'])for(const code of ['EPERM','EEXIST']){
@@ -65,7 +65,7 @@ test('native atomic effect traces match the current SDK writer',async()=>{
 test('native atomic target and generation errors do not inspect collision codes',async()=>{
  const f=await fixture({ '/home/k/target': 'before' }),error=Error('generation');Object.defineProperty(error,'code',{get(){throw Error('unnecessary collision lookup');}});
  await assert.rejects(writeAtomically(f.context,'/home/k/target','after',{temporaryPath(){throw error;}}),e=>e===error);
- const {runMutations}=await import('../../config-mutations/dist/execution/run-mutations.js');
+ const {runMutations}=await import("@poe-code/config-mutations");
  const a=await fixture({ '/home/k/target': 'before' }),b=await fixture({ '/home/k/target': 'before' });for(const g of [a,b]){await writeFuseFile(g.storage,'/home/k/target',new TextEncoder().encode('{}'));const e=Error('target');Object.defineProperty(e,'code',{get(){g.events.push(['code']);return 'EPERM';}});g.context.fs.lookup=async()=>{g.events.push(['lookup']);throw e;};}
  await assert.rejects(writeAtomically(a.context,'/home/k/target','after',temp));await assert.rejects(runMutations([{kind:'configMerge',target:'~/target',format:'json',value:{enabled:true}}],b.context));assert.deepEqual(a.events,b.events.filter(event=>!['start','error','complete'].includes(event[0])));
  for(const g of [a,b])assert.equal(g.events.filter(event=>event[0]==='lookup').length,1);

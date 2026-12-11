@@ -20,8 +20,8 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "mcp-protocol-rust": "*",
-    "@poe-code/poe-acp-client": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
+    "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.1",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
     "memfs": "4.56.10"

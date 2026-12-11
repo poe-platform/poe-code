@@ -3,7 +3,9 @@ import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { parseAudio } from "@poe-code/audio-ast";
-import { encodeOgg } from "../packages/audio-ast/src/ogg.js";
+import { findPackageJSON } from "node:module";
+import { pathToFileURL } from "node:url";
+const { encodeOgg } = await import(/* @vite-ignore */ new URL("dist/ogg.js", pathToFileURL(findPackageJSON("@poe-code/audio-ast", import.meta.url)!)).href);
 import { formatFfprobeResult } from "../packages/safe-bash-command-ffprobe/src/media.js";
 import { oggAst, probeOggStreamMetadata, parseMp4, createSyntheticMp4 } from "@poe-code/mp4-ast";
 
@@ -43,6 +45,7 @@ beforeAll(async()=>{
       async function* input(){try{for(let at=0;at<size;at+=16384)yield await range(at,Math.min(16384,size-at));}finally{inputClosed=true;}}
       const inputs=new Set();
       const fs=new Proxy(backing.fs,{get(target,key){
+        if(key==='openReadRange'||key==='openSnapshot')return undefined;
         if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);if(new TextDecoder().decode(args[1])==='input.ogg')inputs.add(entry.ino);return inputs.has(entry.ino)?{...entry,attr:{...entry.attr,size:BigInt(size)}}:entry;};
         if(key==='getattr')return async(...args)=>{const attr=await target.getattr(...args);return inputs.has(args[0])?{...attr,size:BigInt(size)}:attr;};
         if(key==='open')return async(...args)=>{const fh=await target.open(...args);if(inputs.has(args[0]))inputClosed=false;return fh;};

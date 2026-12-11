@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {openExternal as original} from "../../toolcraft-design/dist/components/browser.js";
+const { openExternal: original } = await import(new URL("./components/browser.js", import.meta.resolve("toolcraft-design")));
 const load=async()=>(await import("toolcraft-design-rust/open-external")).openExternal;
 
 test("browser launch preserves URL normalization, platform selection and child lifecycle",async()=>{

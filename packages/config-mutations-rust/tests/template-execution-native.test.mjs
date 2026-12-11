@@ -5,7 +5,7 @@ import {test} from 'node:test';
 import {createRequire} from 'node:module';
 const tomlReference=createRequire(import.meta.url)('smol-toml');
 
-import {runMutations as original} from '../../config-mutations/dist/execution/run-mutations.js';
+import {runMutations as original} from "@poe-code/config-mutations";
 import {runMutations as rust} from '../dist/execution.js';
 const realDate=Date,instant=realDate.parse('2026-09-20T12:34:56.789Z');
 
@@ -46,13 +46,13 @@ test('native template parse errors preserve cause and do not read current',async
  assert.equal((await readTree(f.storage))['/home/k/file'],'existing');
 });
 test('native template factories match SDK layouts and foreign option identities',async()=>{
- const {templateMutation}=await import('../dist/execution.js'),{templateMutation:reference}=await import('../../config-mutations/dist/mutations/template-mutation.js');
+ const {templateMutation}=await import('../dist/execution.js'),{templateMutation:reference}=await import("@poe-code/config-mutations");
  for(const method of Object.keys(reference)){const events=[],resolver=()=> '~/file',context=()=>({name:'K'}),options={get target(){events.push('target');return resolver;},get templateId(){events.push('templateId');return 'agent';},get context(){events.push('context');return context;},get label(){events.push('label');return 'Managed';},get unknown(){throw Error('unused');}};const expected=reference[method](options),order=events.splice(0),actual=templateMutation[method](options);assert.deepEqual(actual,expected);assert.deepEqual(events,order);assert.equal(actual.context,context);assert.equal(actual.target,resolver);}
  assert.deepEqual(Object.keys(templateMutation),Object.keys(reference));
 });
 test('native canonical template documents suppress writes and root rendering keeps raw variables',async()=>{
  for(const [kind,template,current]of [['templateWrite','',''],['templateMergeJson','{}','{}\n'],['templateMergeToml','','\n']])await compare(()=>[{kind,target:'~/file',templateId:'agent'}],{'/home/k/file':current},{templates:async()=>template});
- const {renderTemplate}=await import('../dist/template.js'),{renderTemplate:reference}=await import('../../config-mutations/dist/template/render.js');
+ const {renderTemplate}=await import('../dist/template.js'),{renderTemplate:reference}=await import("@poe-code/config-mutations");
  const variables={name:'<K>&',items:['🦀','second']},source='{{name}} {{#items}}[{{.}}]{{/items}}';assert.equal(renderTemplate(source,variables),reference(source,variables));
 });
 test('native template callbacks and target write failures preserve original error identity',async()=>{

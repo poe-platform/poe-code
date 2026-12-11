@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { compileFunction } from "node:vm";
 import { describe, expect, it } from "vitest";
-import { resolveBundleGraph } from "../../scripts/bundle-graph.mjs";
+import { canonicalFs } from "../../packages/package-lint/src/bundle-policy.js";
+import { resolveBundleGraph, resolveConsumerGraph } from "../../scripts/bundle-graph.mjs";
 
 const fs = createFsFromVolume(Volume.fromJSON({ [tmpdir()]: null })).promises;
 
@@ -22,7 +23,9 @@ type Scanner = (
   paths: typeof path,
   rootDir: string,
   packageDir: string,
-  resolveGraph: typeof resolveBundleGraph
+  resolveGraph: typeof resolveBundleGraph,
+  resolveConsumer: typeof resolveConsumerGraph,
+  filesystem: typeof canonicalFs
 ) => Promise<WorkspaceScan>;
 
 function loadScanner(script: string, rootBundle: boolean): Scanner {
@@ -43,11 +46,12 @@ function loadScanner(script: string, rootBundle: boolean): Scanner {
   expect(body).not.toContain("copyTerminalPngAssets(");
   return compileFunction(
     `return (async () => {
+${rootBundle ? 'const packageJson = JSON.parse(await readFile(path.join(rootDir, "package.json"), "utf8"));' : ""}
 ${body}
 ${rootBundle ? "const { alias: workspaceAliases, external: externalDeps, workspacePackageNames } = workspaceGraph;" : ""}
-return { aliases: workspaceAliases, names: [...workspacePackageNames], external: ${rootBundle ? "externalDeps" : "external"} };
+return { aliases: workspaceAliases, names: [...workspacePackageNames], external: ${rootBundle ? "externalDeps" : "[...allExternalDeps, \"node:*\"]"} };
 })();`,
-    ["readdir", "readFile", "path", "rootDir", "packageDir", "resolveBundleGraph"]
+    ["readdir", "readFile", "path", "rootDir", "packageDir", "resolveBundleGraph", "resolveConsumerGraph", "canonicalFs"]
   ) as Scanner;
 }
 
@@ -84,6 +88,7 @@ async function withWorkspace(
   const root = await fs.mkdtemp(path.join(tmpdir(), "terminal-pilot-workspaces-"));
   try {
     await fs.writeFile(path.join(root, "package.json"), JSON.stringify({
+      workspaces: ["packages/*"],
       dependencies: { "@poe-code/safe-js": "*", commander: "1" },
       optionalDependencies: { "optional-only": "1" }
     }), { flag: "wx" });
@@ -139,7 +144,8 @@ async function withWorkspace(
           path,
           root,
           path.join(root, "packages", scanner.packageName),
-          (directory, packages) => resolveBundleGraph(directory, packages, { readFile: read })
+          (directory, packages) => resolveBundleGraph(directory, packages, { readFile: read }),
+          resolveConsumerGraph, canonicalFs
         )
     });
   } finally {

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import * as terminal from "../dist/terminal.js";
-import * as referenceTerminal from "../../toolcraft-design/dist/dashboard/terminal-width.js";
-import * as reference from "../../toolcraft-design/dist/explorer/render/text.js";
+const referenceTerminal = await import(new URL("./dashboard/terminal-width.js", import.meta.resolve("toolcraft-design")));
+const reference = await import(new URL("./explorer/render/text.js", import.meta.resolve("toolcraft-design")));
 const outcome=fn=>{try{return {value:fn()};}catch(error){return {error:[error?.constructor?.name,error?.message]};}};
 
 test("terminal widths retain host start-column coercions and grapheme methods",()=>{

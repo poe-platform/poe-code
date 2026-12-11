@@ -4,7 +4,7 @@ import {Command,CommanderError} from "commander";
 import * as nativeDefinitions from "../dist/index.js";
 import * as referenceDefinitions from "../../toolcraft/dist/index.js";
 import * as nativeDesign from "toolcraft-design-rust";
-import * as referenceDesign from "../../toolcraft-design/dist/index.js";
+import * as referenceDesign from "toolcraft-design";
 import {original} from "./cli-errors-reference.mjs";
 import * as api from "../dist/cli-errors.js";
 const initialExitCode=process.exitCode;

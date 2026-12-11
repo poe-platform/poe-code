@@ -9,13 +9,14 @@ on:
         default: ""
 permissions:
   contents: read
+  packages: read
 jobs:
   retained-objects:
     name: Retained native objects (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ ubuntu-24.04, macos-15 ]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -25,14 +26,26 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - run: npm ci --ignore-scripts
+      - name: Authenticate GitHub package reads
+        run: >-
+          npm config set @poe-platform:registry https://npm.pkg.github.com
+          --location=user
+
+          npm config set '//npm.pkg.github.com/:_authToken'
+          '${GH_PACKAGES_TOKEN}' --location=user
+      - name: Select package and published dependencies
+        run: node scripts/isolated-package.mjs prepare safe-fs
+      - run: npm install --ignore-scripts --no-audit --no-fund
       - name: Install Linux FUSE build headers
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install --yes libfuse3-dev
-      - run: npm run build:workspaces -- --workspace=@poe-code/safe-fs
+      - run: npx --no-install turbo run build --filter="./packages/safe-fs" --force
       - name: Verify native errno fixtures and mkdir mode restoration
         run: node_modules/.bin/vitest run packages/safe-fs/tests/fuse-mkdir-mode.test.ts
       - name: Verify retained paths, metadata and cleanup
-        run: node --import tsx --test --test-name-pattern='native retained' packages/safe-fs/tests/integration/fuse-real.test.mjs
+        run: node --import tsx --test --test-name-pattern='native retained'
+          packages/safe-fs/tests/integration/fuse-real.test.mjs
+    env:
+      GH_PACKAGES_TOKEN: ${{ github.token }}

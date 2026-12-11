@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 const own = await import("../dist/index.js"),
-  original = await import("../../agent-spawn/dist/index.js");
+  original = await import("@poe-code/agent-spawn");
 function context(events = [], stream) {
   return {
     sessionId: "unknown",

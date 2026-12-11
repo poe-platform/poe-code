@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as own from "../dist/index.js";
-import * as original from "../../toolcraft-design/dist/index.js";
+import * as original from "toolcraft-design";
 import { plainTerminalText as ownPlain } from "../dist/terminal.js";
-import { plainTerminalText as originalPlain } from "../../toolcraft-design/dist/dashboard/ansi.js";
+const { plainTerminalText: originalPlain } = await import(new URL("./dashboard/ansi.js", import.meta.resolve("toolcraft-design")));
 test("visible terminal rows preserve cursor effects, C1 controls and nonfinite SGR parsing", () => {
   for (const value of [
     "a\rZ",

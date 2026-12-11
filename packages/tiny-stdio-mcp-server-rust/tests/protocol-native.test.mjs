@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createServer, validateProtocolValue } from "../dist/index.js";
 import { createServer as referenceCreateServer } from "tiny-stdio-mcp-server";
-import { validateProtocolValue as referenceValidate } from "../../tiny-stdio-mcp-server/dist/protocol-validation.js";
+const { validateProtocolValue: referenceValidate } = await import(new URL("./protocol-validation.js", import.meta.resolve("tiny-stdio-mcp-server")));
 
 const metadata = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",

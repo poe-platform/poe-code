@@ -31,18 +31,18 @@
     "dist"
   ],
   "devDependencies": {
-    "@poe-code/frontmatter": "*",
-    "@poe-code/agent-defs": "*",
-    "@poe-code/agent-harness-tools": "*",
-    "@poe-code/agent-skill-config": "*",
-    "@poe-code/agent-spawn": "*",
-    "@poe-code/config-extends": "*",
+    "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
+    "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.5",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.3",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
+    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.2",
     "toolcraft": "*",
-    "toolcraft-design": "*",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "@poe-code/poe-agent": "*",
-    "@poe-code/poe-code-config": "*",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.3",
     "@poe-code/worktree": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   },
   "imports": {
     "#superintendent-runner": {

@@ -530,7 +530,7 @@ fn generated_resolution_cases_match_current_sdk_including_reads_and_errors() {
     }
     let input =
         mcp_protocol_rust::json::stringify(&json(&obj(vec![("cases", Value::Array(cases))])));
-    let script = r#"import {resolveDocuments} from '../config-extends/dist/resolve.js';
+    let script = r#"import {resolveDocuments} from '@poe-code/config-extends';
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const results=[];
 for(const {chain,files,options}of JSON.parse(input).cases){
@@ -695,9 +695,9 @@ fn generated_rooted_overlay_optional_and_template_cases_match_sdk_results_and_re
         ]));
     }
     let script = r#"import path from 'node:path';
-import {resolvePromptDocument} from '../config-extends/dist/prompt-document.js';
-import {createMemoryFuseFileSystem} from '../safe-fs/dist/fs/memory/index.js';
-import {mkdirFusePath,writeFuseFile,resolveFusePath} from '../safe-fs/dist/runtime-core.js';
+import {resolvePromptDocument} from '@poe-code/config-extends';
+import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
+import {mkdirFusePath,writeFuseFile,resolveFusePath} from '@poe-code/safe-fs/runtime-core';
 let input='';for await(const chunk of process.stdin)input+=chunk;
 const results=[];
 for(const {input:options,files}of JSON.parse(input).cases){

@@ -3,7 +3,7 @@ import {symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {runMutations as original} from '../../config-mutations/dist/execution/run-mutations.js';
+import {runMutations as original} from "@poe-code/config-mutations";
 import {runMutations as rust} from '../dist/execution.js';
 
 async function compare(mutations,initial,settings){

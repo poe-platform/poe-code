@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import * as native from "../dist/index.js";
-import * as reference from "../../toolcraft-design/dist/task-tree.js";
+const reference = await import(new URL("./task-tree.js", import.meta.resolve("toolcraft-design")));
 const outcome=fn=>{try{return {value:fn()};}catch(error){return {error:[error?.constructor?.name,error?.message]};}};
 
 test("task trees preserve hierarchy, reparenting, insertion order and bounded windows",()=>{

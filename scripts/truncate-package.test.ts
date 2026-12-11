@@ -4,9 +4,9 @@ import {collectPackageFiles, findBundleIssues} from "../packages/package-lint/sr
 import {expect, it} from "vitest";
 
 
-it("ships the truncate runtime import in the root package", async () => {
-  const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  const assets = ["module.js", "module.workerd.js"].map(name => "packages/safe-bash/dist/truncate/" + name);
+it("ships the truncate runtime import in the command package", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../packages/safe-bash-command-truncate/package.json", import.meta.url), "utf8"));
+  const assets = ["module.js", "module.workerd.js"].map(name => "dist/" + name);
   const files = createFsFromVolume(Volume.fromJSON(Object.fromEntries(assets.map(name => ["/repo/" + name, "payload"])))).promises;
   const packed = await collectPackageFiles("/repo", manifest.files, {
     readdir: filename => files.readdir(filename, {withFileTypes: true}),

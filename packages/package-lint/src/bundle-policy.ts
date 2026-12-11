@@ -94,8 +94,8 @@ const safeJsExports = Object.fromEntries(
         browser: entry === "core" ? "./dist/types/safe-js/core.d.ts" : "./dist/types/safe-fs/node-unavailable.d.ts",
         default: `./dist/types/safe-js/${entry}.d.ts`
       },
-      ...(entry === "cli" ? {} : { workerd: "./packages/safe-js/dist/workerd.js" }),
-      browser: entry === "core" ? "./packages/safe-js/dist/core.browser.js" : null,
+      ...(entry === "cli" ? {} : { workerd: "./dist/published/safe-js/workerd.js" }),
+      browser: entry === "core" ? "./dist/published/safe-js/core.browser.js" : null,
       import: `./dist/shared/safe-js/${entry}.js`
     }
   ])

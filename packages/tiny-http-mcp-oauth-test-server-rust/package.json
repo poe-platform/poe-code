@@ -25,14 +25,14 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "tiny-http-mcp-server": "*",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
     "tiny-http-mcp-server-rust": "*",
     "tiny-oauth-test-server-rust": "*",
     "tiny-http-mcp-oauth-test-server": "*",
-    "tiny-mcp-client": "*",
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.2",
     "@modelcontextprotocol/sdk": "1.29.0"
   },
   "files": [
@@ -62,6 +62,6 @@
     }
   },
   "dependencies": {
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

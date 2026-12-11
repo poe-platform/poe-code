@@ -15,9 +15,11 @@ function readJson(filePath: string): Record<string, unknown> {
 function getWorkspacePackagesWithTests(): string[] {
   const dirs = fs.readdirSync(PACKAGES_DIR, { withFileTypes: true });
   const result: string[] = [];
+  const manifest = readJson(path.join(ROOT, "package.json")) as { workspaces: string[] };
 
   for (const dir of dirs) {
     if (!dir.isDirectory()) continue;
+    if (!manifest.workspaces.includes("packages/*") && !manifest.workspaces.includes("packages/" + dir.name)) continue;
     const pkgPath = path.join(PACKAGES_DIR, dir.name, "package.json");
     if (!fs.existsSync(pkgPath)) continue;
 
@@ -49,67 +51,13 @@ function findTestFiles(dir: string): boolean {
 describe("workspace dependency completeness", () => {
   let plan: ReturnType<typeof createWorkspaceTestPlan>;
   beforeAll(() => { plan = createWorkspaceTestPlan(ROOT); });
-  it.each(["safe-bash-command-xz", "safe-bash-compression-engine"])("runs %s only through its declared Node task", name => {
-    expect(rootUnitConfig.test?.exclude).toContain(`packages/${name}/src/*.test.ts`);
-    const stages = sharedVitestStages(plan);
-    expect(stages.filter(stage => stage.name === name)).toEqual([
-      { id: `${name}#test:unit`, name, path: `packages/${name}`, event: "test:unit" }
-    ]);
-    expect(stages.find(stage => stage.event === "test:unit:shared")?.phases.some(phase => phase.name === name)).toBe(false);
-  });
-
-  it("builds truncate's canonical runtime prerequisites before its standalone unit task", () => {
-    const selected = createWorkspaceTestPlan(ROOT, { workspaces: ["safe-bash-command-truncate"] });
-    const builds = selected.buildStages.map(stage => stage.name);
-    const truncate = builds.indexOf("safe-bash-command-truncate");
-    expect(truncate).toBeGreaterThanOrEqual(0);
-    for (const name of ["safe-bash-contracts", "@poe-code/safe-fs", "safe-bash-io-engine", "safe-bash-byte-codec-engine"]) {
-      expect(builds.indexOf(name), name).toBeGreaterThanOrEqual(0);
-      expect(builds.indexOf(name), name).toBeLessThan(truncate);
-    }
-    expect(selected.testStages).toEqual([
-      { id: "safe-bash-command-truncate#test:unit", name: "safe-bash-command-truncate", path: "packages/safe-bash-command-truncate", event: "test:unit" }
-    ]);
-  });
-
-  it("runs csvcut node:test files once through their declared workspace task", () => {
-    expect(rootUnitConfig.test?.exclude).toContain("packages/safe-bash-command-csvcut/src/*.test.ts");
-    expect(plan.testStages.filter(stage => stage.name === "safe-bash-command-csvcut")).toEqual([
-      { id: "safe-bash-command-csvcut#test:unit", name: "safe-bash-command-csvcut", path: "packages/safe-bash-command-csvcut", event: "test:unit" }
-    ]);
-    expect(readJson(path.join(PACKAGES_DIR, "safe-bash-command-csvcut", "package.json"))).toMatchObject({
-      scripts: { "test:unit": "node --import tsx --test src/*.test.ts" }
-    });
-  });
-  it("keeps op node:test files out of Vitest while retaining their maintained workspace task", () => {
-    const config = readJson(path.join(ROOT, "turbo.json")) as { tasks: Record<string, { dependsOn?: string[] }> };
-    expect(config.tasks["safe-bash-command-op#test:unit"]?.dependsOn).toContain("^build");
-    expect(rootUnitConfig.test?.exclude).toContain("packages/safe-bash-command-op/src/*.test.ts");
-    expect(plan.testStages.filter(stage => stage.name === "safe-bash-command-op")).toEqual([
-      { id: "safe-bash-command-op#test:unit", name: "safe-bash-command-op", path: "packages/safe-bash-command-op", event: "test:unit" }
-    ]);
-    expect(readJson(path.join(PACKAGES_DIR, "safe-bash-command-op", "package.json"))).toMatchObject({
-      scripts: { "test:unit": "node --import tsx --test src/*.test.ts" }
-    });
-  });
-
-  it("runs fold node:test suites through their maintained workspace task", () => {
-    expect(rootUnitConfig.test?.exclude).toContain("packages/safe-bash-command-fold/src/*.test.ts");
-    expect(plan.testStages.filter(stage => stage.name === "safe-bash-command-fold")).toEqual([
-      { id: "safe-bash-command-fold#test:unit", name: "safe-bash-command-fold", path: "packages/safe-bash-command-fold", event: "test:unit" }
-    ]);
-    expect(readJson(path.join(PACKAGES_DIR, "safe-bash-command-fold", "package.json"))).toMatchObject({
-      scripts: { "test:unit": "node --import tsx --test src/*.test.ts" }
-    });
-  });
-
-  it("runs htmlq node:test suites only through the maintained private workspace task", () => {
-    expect(rootUnitConfig.test?.exclude).toContain("packages/safe-bash-command-htmlq/src/*.test.ts");
-    expect(plan.testStages.filter(stage => stage.name === "safe-bash-command-htmlq")).toEqual([
-      { id: "safe-bash-command-htmlq#test:unit", name: "safe-bash-command-htmlq", path: "packages/safe-bash-command-htmlq", event: "test:unit" }
-    ]);
-    expect(readJson(path.join(PACKAGES_DIR, "safe-bash-command-htmlq", "package.json"))).toMatchObject({
-      scripts: { "test:unit": "node --import tsx --test src/*.test.ts" }
+  it.each(["safe-bash-command-xz", "safe-bash-compression-engine", "safe-bash-command-truncate", "safe-bash-command-csvcut", "safe-bash-command-op", "safe-bash-command-fold", "safe-bash-command-htmlq"])("leaves %s to its independent package pipeline", name => {
+    expect(plan.buildStages.some(stage => stage.name === name)).toBe(false);
+    expect(plan.testStages.some(stage => stage.name === name)).toBe(false);
+    expect(() => createWorkspaceTestPlan(ROOT, { workspaces: [name] }))
+      .toThrow("Unknown literal workspace: " + name);
+    expect(readJson(path.join(PACKAGES_DIR, name, "package.json"))).toMatchObject({
+      scripts: { "test:unit": expect.any(String) }
     });
   });
 

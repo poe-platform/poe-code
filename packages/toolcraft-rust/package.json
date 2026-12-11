@@ -392,14 +392,14 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "toolcraft": "*",
     "typescript": "5.9.3",
     "vitest": "4.1.11",
     "tsx": "*",
     "@poe-code/agent-mcp-config": "*",
-    "toolcraft-schema": "*",
-    "toolcraft-design": "*",
+    "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "memfs": "4.56.10"
   },
   "files": [
@@ -433,7 +433,7 @@
     "@poe-code/agent-mcp-config-rust": "*",
     "@poe-code/frontmatter-rust": "*",
     "@poe-code/process-runner-rust": "*",
-    "@poe-platform/safe-bash": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-platform/safe-bash": "1.0.5",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

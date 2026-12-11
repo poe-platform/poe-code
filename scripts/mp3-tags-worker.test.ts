@@ -44,6 +44,8 @@ beforeAll(async () => {
       async function* input(){try{for(let offset=0;offset<${size};offset+=16384)yield range(offset,Math.min(16384,${size}-offset));}finally{inputClosed=true;}}
       const inputs=new Map(),scratch=new Set();
       const fs=new Proxy(backing.fs,{get(target,key){
+        // These injected streams own open/read; do not inherit the memory provider's atomic readers.
+        if(key==='openReadRange'||key==='openSnapshot')return undefined;
         if(key==='getattr')return async(ino,...args)=>{const stat=await target.getattr(ino,...args);return stat.type==='file'&&stat.nlink>0n?{...stat,size:BigInt(${size})}:stat;};
         if(key==='open')return async(ino,...args)=>{const fh=await target.open(ino,...args);inputs.set(fh,{iterator:route==='stream'?input():undefined,pending:new Uint8Array()});return fh;};
         if(key==='fileInfo')return async(ino,fh,...args)=>{const info=await target.fileInfo(ino,fh,...args);return inputs.has(fh)&&(route==='stream')?{...info,seekable:false}:info;};

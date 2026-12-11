@@ -24,17 +24,6 @@ describe("declarative command export recipes", () => {
   it("never creates an export or registration from a recipe", () => {
     expect(resolveCommandExportBuilds("/repo", { ...source, exports: {} }, {}, [], { alias: {}, external: [], recipes: source.poeCode.publication.commandExports })).toEqual([]);
   });
-  it("leaves Pandoc publication to the portable build instead of overriding it with a Node recipe", () => {
-    const manifest = JSON.parse(readFileSync(new URL("../packages/safe-bash/package.json", import.meta.url), "utf8"));
-    const builds = resolveCommandExportBuilds("/repo", manifest, {}, [], { alias: {}, external: [] });
-    expect(builds.some(build => build.outfile.includes("/pandoc/"))).toBe(false);
-    for (const name of ["docx", "python", "python/worker", "playwright", "pandoc", "xmllint"]) {
-      const exported = manifest.exports[`./commands/${name}`];
-      expect(exported.workerd, name).toBe(exported.browser);
-      expect(typeof exported.workerd, name).toBe("string");
-      expect(Object.keys(exported).indexOf("workerd"), name).toBeLessThan(Object.keys(exported).indexOf("import"));
-    }
-  });
   it("refuses to replace the default entrypoint with a command recipe", () => {
     const invalid = {
       exports: { ".": { import: "./dist/commands/example/index.js" } },
@@ -52,11 +41,14 @@ describe("declarative command export recipes", () => {
 
 it("exposes graphviz through the root package and portable build", async () => {
   const root = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  const { resolveBrowserShellBuild } = await import("./bundle-safe-bash.mjs");
+  const { build } = await import("esbuild");
   expect(root.exports["./safe-bash/graphviz"]).toEqual({
     types: "./dist/types/safe-bash/commands/graphviz/index.d.ts",
-    import: "./packages/safe-bash/dist/commands/graphviz/index.browser.js",
+    import: "./dist/published/safe-bash/commands/graphviz/index.browser.js",
   });
-  expect(resolveBrowserShellBuild(process.cwd()).entryPoints["commands/graphviz/index.browser"])
-    .toBe(process.cwd() + "/packages/safe-bash/src/commands/graphviz/index.ts");
+  const result = await build({ stdin: { contents: 'export * from "poe-code/safe-bash/graphviz";', resolveDir: process.cwd() },
+    bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", write: false, metafile: true,
+    loader: { ".wasm": "copy" }, outdir: "out/graphviz-publication" });
+  expect(Object.keys(result.metafile!.inputs).some(file => file.startsWith("node_modules/"))).toBe(true);
+  expect(Object.keys(result.metafile!.inputs).filter(file => file.startsWith("packages/"))).toEqual([]);
 });

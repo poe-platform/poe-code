@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {Screen as OriginalScreen} from "../../toolcraft-design/dist/screen/screen.js";
-import {packStyle} from "../../toolcraft-design/dist/screen/style.js";
+const { Screen: OriginalScreen } = await import(new URL("./screen/screen.js", import.meta.resolve("toolcraft-design")));
+const { packStyle } = await import(new URL("./screen/style.js", import.meta.resolve("toolcraft-design")));
 const load=async()=> (await import("toolcraft-design-rust/screen/screen")).Screen;
 
 test("Screen preserves frame diffs, wide-cell invalidation and visible buffer state",async()=>{

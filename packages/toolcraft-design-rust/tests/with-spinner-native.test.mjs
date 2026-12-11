@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {withSpinner as original} from "../../toolcraft-design/dist/prompts/index.js";
-import {withOutputFormat as originalFormat} from "../../toolcraft-design/dist/internal/output-format.js";
+const { withSpinner: original } = await import(new URL("./prompts/index.js", import.meta.resolve("toolcraft-design")));
+const { withOutputFormat: originalFormat } = await import(new URL("./internal/output-format.js", import.meta.resolve("toolcraft-design")));
 import {withOutputFormat} from "../dist/logging.js";
 
 async function run(factory,scope,{format="terminal",tty=true,noSpinner,elapsed=61234,failAt,overrides},result){

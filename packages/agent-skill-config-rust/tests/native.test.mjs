@@ -1,7 +1,7 @@
 import {memory, snapshot} from './native-memory.mjs';
 import {readFuseFile} from '@poe-code/safe-fs/runtime-core';
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import * as native from '../dist/index.js';import * as sdk from '../../agent-skill-config/dist/node.js';
+import * as native from '../dist/index.js';import * as sdk from "@poe-code/agent-skill-config/node";
 test('own skill catalog aliases and independent configuration objects match SDK',()=>{
  assert.deepEqual(native.supportedAgents,sdk.supportedAgents);assert.ok(Object.isFrozen(native.supportedAgents));
  for(const input of ['claude',' CLAUDE ','Codex','goose','poe-agent','missing','constructor','\ud800'])assert.deepEqual(native.resolveAgentSupport(input),sdk.resolveAgentSupport(input));
@@ -39,7 +39,7 @@ test('native skill apply preserves SDK byte output, observers, user files and dr
  }
 });
 test('native template loader retains bundled byte content and missing-template admission',async()=>{
- const own=await import('../dist/templates.js'),reference=await import('../../agent-skill-config/dist/templates.js');
+ const own=await import('../dist/templates.js'),reference=await import(new URL("./templates.js", import.meta.resolve("@poe-code/agent-skill-config")));
  for(const id of ['poe-generate.md','terminal-pilot.md'])assert.equal(await own.loadTemplate(id),await reference.loadTemplate(id));
  for(const api of [own,reference])await assert.rejects(api.loadTemplate('missing.md'),error=>error.message==='Template not found: missing.md');
 });

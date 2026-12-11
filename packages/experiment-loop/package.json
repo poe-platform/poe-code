@@ -24,12 +24,12 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-defs": "*",
-    "@poe-code/agent-harness-tools": "*",
-    "@poe-code/agent-spawn": "*",
-    "@poe-code/config-extends": "*",
-    "@poe-code/frontmatter": "*",
-    "@poe-code/safe-fs": "*",
+    "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
+    "@poe-code/agent-harness-tools": "npm:@poe-platform/agent-harness-tools@0.0.5",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
+    "@poe-code/config-extends": "npm:@poe-platform/config-extends@0.0.2",
+    "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "yaml": "^2.8.1"
   },
   "imports": {

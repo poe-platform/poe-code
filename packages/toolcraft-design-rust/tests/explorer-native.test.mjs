@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/index.js';
+const reference = await import(new URL("./explorer/index.js", import.meta.resolve("toolcraft-design")));
 import * as root from 'toolcraft-design-rust';
 
 test('explorer namespace preserves public exports and shared root identities',async()=>{

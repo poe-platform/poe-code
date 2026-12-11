@@ -32,7 +32,8 @@
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
     "test": "cd ../.. && vitest run packages/office-xml",
     "test:unit": "cd ../.. && vitest run packages/office-xml",
-    "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
+    "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
@@ -46,5 +47,10 @@
   },
   "devDependencies": {
     "@noble/hashes": "2.4.0"
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/office-xml-worker.test.ts"
+    ]
   }
 }

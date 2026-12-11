@@ -22,11 +22,20 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/audio-ast",
-    "test:unit": "cd ../.. && vitest run packages/audio-ast"
+    "test:unit": "cd ../.. && vitest run packages/audio-ast",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "sideEffects": false,
   "devDependencies": {
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/flac-audio-source-worker.test.ts",
+      "scripts/id3-source-worker.test.ts",
+      "scripts/ogg-metadata-worker.test.ts",
+      "scripts/ogg-source-worker.test.ts"
+    ]
   }
 }

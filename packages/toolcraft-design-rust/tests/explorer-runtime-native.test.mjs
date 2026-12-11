@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {EventEmitter} from 'node:events';
 import {runExplorer} from 'toolcraft-design-rust/explorer/runtime';
-import {runExplorer as reference} from '../../toolcraft-design/dist/explorer/runtime.js';
+const { runExplorer: reference } = await import(new URL("./explorer/runtime.js", import.meta.resolve("toolcraft-design")));
 
 test('explorer runtime composes native input, screens and terminal cleanup without driver mocks',async()=>{
   async function capture(run){

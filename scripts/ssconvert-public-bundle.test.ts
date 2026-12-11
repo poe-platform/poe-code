@@ -1,18 +1,14 @@
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { webcrypto } from "node:crypto";
 import { runInNewContext } from "node:vm";
-import glob from "fast-glob";
 import { beforeAll, expect, it } from "vitest";
 import { canonicalFs, collectPackageFiles } from "../packages/package-lint/src/bundle-policy.js";
-import { resolveBundleGraph, resolveConsumerGraph, resolveSharedRuntimeBuilds } from "./bundle-graph.mjs";
-import { resolveSpreadsheetSdkBuilds } from "./bundle-spreadsheets.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const manifest = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
-const artifacts = new Map<string, string>();
 it.each([
   ["public", "poe-code/ssconvert", "poe-code/safe-bash/contracts", "poe-code/safe-fs/core"],
   ["workspace", "safe-bash-command-ssconvert", "safe-bash-contracts", "@poe-code/safe-fs/core"],
@@ -74,20 +70,7 @@ it.each([
       resolveDir: new URL("../", import.meta.url).pathname,
     },
     bundle: true, platform: "browser", format: "iife", write: false,
-    // Root public artifacts are built independently of private workspace outputs.
-    // The VM compiles the same canonical portable filesystem source because a
-    // workspace SafeJS rebuild can remove that root-generated filesystem entry.
-    alias: { [filesystem]: new URL("../packages/safe-fs/src/core.ts", import.meta.url).pathname, "poe-code/safe-fs": resolve(root, "packages/safe-fs/src/core.ts") },
-    plugins: [{ name: "in-memory-publication", setup(builder) {
-      builder.onResolve({ filter: /.*/ }, args => {
-        const exported = args.path.startsWith("poe-code/") ? manifest.exports["./" + args.path.slice("poe-code/".length)]?.import : undefined;
-        const target = exported ? resolve(root, exported) : resolve(artifacts.has(args.importer) ? dirname(args.importer) : args.resolveDir, args.path);
-        return artifacts.has(target) ? { path: target } : undefined;
-      });
-      builder.onLoad({ filter: /\.js$/ }, args => artifacts.has(args.path)
-        ? { contents: artifacts.get(args.path), loader: "js", resolveDir: root }
-        : undefined);
-    } }],
+
   });
   if (selected) {
     for (const marker of ["createXlsxWriter", "createBiffWriter", "createOdfWriter", "PDFDocument", "fontkit"])
@@ -110,23 +93,7 @@ it.each([
 let result: Awaited<ReturnType<typeof build>>;
 let packed: Set<string>;
 beforeAll(async () => {
-  const packages = glob.sync(manifest.workspaces.map((workspace: string) => `${workspace}/package.json`), { cwd: root })
-    .map(file => ({
-      dir: relative(resolve(root, "packages"), dirname(resolve(root, file))),
-      pkg: JSON.parse(readFileSync(resolve(root, file), "utf8"))
-    }));
-  const shared = packages.filter(({ pkg }) => pkg.poeCode?.bundle?.sharedRuntime === true)
-    .map(({ dir, pkg }) => ({ directory: resolve(root, "packages", dir), outdir: resolve(root, "dist/shared", dir), pkg }));
-  const workspaceGraph = await resolveBundleGraph(root, packages);
-  const graph = resolveConsumerGraph(workspaceGraph, canonicalFs, shared);
   const entryPoint = resolve(root, manifest.exports["./ssconvert"].import);
-  const options = resolveSpreadsheetSdkBuilds(root, { ...graph, absWorkingDir: root }, manifest)
-    .find(options => options.outdir === dirname(entryPoint))!;
-  expect(options).toBeDefined();
-  for (const recipe of [...resolveSharedRuntimeBuilds(workspaceGraph, canonicalFs, shared), options]) {
-    const published = await build({ ...recipe, write: false });
-    for (const output of published.outputFiles!) artifacts.set(output.path, output.text);
-  }
   result = await build({
     entryPoints: [entryPoint],
     outfile: entryPoint,
@@ -137,20 +104,7 @@ beforeAll(async () => {
     format: "esm",
     write: false,
     metafile: true,
-    plugins: [{ name: "published-spreadsheet-sdk", setup(builder) {
-      builder.onResolve({ filter: /.*/ }, args => {
-        // The publication directory may exist only in memory. Preserve every
-        // bare import for dependency validation without disk-based resolution.
-        if (args.kind !== "entry-point" && !args.path.startsWith(".") && !isAbsolute(args.path)) {
-          return { path: args.path, external: true };
-        }
-        const target = resolve(args.resolveDir, args.path);
-        return artifacts.has(target) ? { path: target } : undefined;
-      });
-      builder.onLoad({ filter: /\.js$/ }, args => artifacts.has(args.path)
-        ? { contents: artifacts.get(args.path), loader: "js", resolveDir: dirname(args.path) }
-        : undefined);
-    } }],
+
   });
   packed = await collectPackageFiles(root, manifest.files, {
     readdir: directory => readdir(directory, { withFileTypes: true }), stat
@@ -158,7 +112,7 @@ beforeAll(async () => {
 }, 30_000);
 
 it("starts the bundled spreadsheet SDK in a Worker without Node module initialization", () => {
-  const compiled = readFileSync(new URL("../packages/safe-bash-command-ssconvert/dist/testing/worker-runtime-fixture.js", import.meta.url), "utf8");
+  const compiled = readFileSync(new URL("../node_modules/safe-bash-command-ssconvert/dist/testing/worker-runtime-fixture.js", import.meta.url), "utf8");
   const worker: Record<string, unknown> = { TextEncoder, TextDecoder, atob, AbortController, AbortSignal };
   runInNewContext(compiled, worker);
   expect(worker.snapshot).toEqual({});
@@ -189,16 +143,7 @@ it("shares AST errors and preserves CSV fallback bytes across public entrypoints
         } finally { await engine.dispose(); }
       })();`, resolveDir: root },
     bundle: true, platform: "browser", format: "iife", write: false,
-    alias: { "poe-code/safe-fs/core": resolve(root, "packages/safe-fs/src/core.ts"), "poe-code/safe-fs": resolve(root, "packages/safe-fs/src/core.ts") },
-    plugins: [{ name: "modular-sdk-artifacts", setup(builder) {
-      builder.onResolve({ filter: /.*/ }, args => {
-        if (!args.path.startsWith(".") && !isAbsolute(args.path)) return undefined;
-        const target = resolve(args.resolveDir, args.path);
-        return artifacts.has(target) ? { path: target } : undefined;
-      });
-      builder.onLoad({ filter: /\.js$/ }, args => artifacts.has(args.path)
-        ? { contents: artifacts.get(args.path), loader: "js", resolveDir: dirname(args.path) } : undefined);
-    } }]
+
   });
   const sandbox: Record<string, unknown> = { TextEncoder, TextDecoder, Uint8Array, ArrayBuffer, AbortController, AbortSignal, URL, URLSearchParams, atob, crypto: webcrypto, setTimeout, clearTimeout, queueMicrotask };
   runInNewContext(consumer.outputFiles[0]!.text, sandbox);

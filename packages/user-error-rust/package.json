@@ -20,8 +20,8 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "@poe-code/user-error": "*",
-    "mcp-protocol-rust": "*",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "typescript": "5.9.3",
     "vitest": "4.1.11"
   },

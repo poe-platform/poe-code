@@ -3,7 +3,7 @@ import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
-import {trapExtension} from "../../safe-bash/dist/shell/extensions/trap/index.js";
+const {trapExtension} = await import(new URL("./shell/extensions/trap/index.js", import.meta.resolve("@poe-platform/safe-bash")));
 
 // GNU Bash 5.3, with nested bash resolved to the same version.
 const cases = [

@@ -2,26 +2,25 @@ import * as esbuild from "esbuild";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
-import { versionGateSnippet } from "./node-version-gate.mjs";
 import { resolveGithubWorkflowAssetCopies } from "./bundle-assets.mjs";
+import { versionGateSnippet } from "./node-version-gate.mjs";
 import { assertSafeBundleOutputs, assertSafeOutputDirectory } from "./guard-package-dist.mjs";
 import { resolveBundleGraph, resolveConsumerGraph, resolveSharedRuntimeBuilds } from "./bundle-graph.mjs";
 import { publishSafeBashRuntime } from "./safe-bash-runtime.mjs";
 import { publishBundleOutputs } from "./publish-bundle.mjs";
-import { collectPackageFiles, findBundleIssues, canonicalFs, canonicalFsRoutes, collectCanonicalDeclarations } from "../packages/package-lint/dist/bundle-policy.js";
+import { collectPackageFiles, findBundleIssues, canonicalFs, collectCanonicalDeclarations } from "../packages/package-lint/dist/bundle-policy.js";
 import { publishDeclarations } from "./publish-declarations.mjs";
-import { resolveCanonicalFsBuilds, resolveWorkerdRuntimeBuild } from "./bundle-fs.mjs";
-import { resolveBrowserShellBuild, resolvePortableBufferBuild, publishDocumentConverterLicenses } from "./bundle-safe-bash.mjs";
-import { resolveSpreadsheetSdkBuilds } from "./bundle-spreadsheets.mjs";
-import { publishRootImagePackage } from "./bundle-image.mjs";
+import { resolveCanonicalFsBuilds } from "./bundle-fs.mjs";
+import { publishedExportFiles } from "./published-package-exports.mjs";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(currentDir, "..");
 
 await assertSafeBundleOutputs(rootDir);
 
-// Read every workspace package.json once, then compute the shared esbuild
-// graph (source aliases + externals) from the bundle-graph helper.
+const packageJson = JSON.parse(await readFile(path.join(rootDir, "package.json"), "utf8"));
+// Only declared workspaces belong to the root source graph. Independent packages
+// are installed dependencies, even though their source directories remain here.
 const packagesDir = path.join(rootDir, "packages");
 const workspaceDirs = await readdir(packagesDir, { withFileTypes: true });
 const packageJsons = [];
@@ -34,7 +33,8 @@ for (const dir of workspaceDirs.filter((d) => d.isDirectory())) {
     throw error;
   }
   const pkg = JSON.parse(pkgContents);
-  packageJsons.push({ dir: dir.name, pkg });
+  if (packageJson.workspaces.includes("packages/*") || packageJson.workspaces.includes("packages/" + dir.name))
+    packageJsons.push({ dir: dir.name, pkg });
 }
 
 const workspaceGraph = await resolveBundleGraph(rootDir, packageJsons);
@@ -72,27 +72,27 @@ for (const options of resolveSharedRuntimeBuilds(workspaceGraph, canonicalFs, sh
 }
 
 
-// Root package.json is reused below to verify external imports are declared.
-const packageJson = JSON.parse(await readFile(path.join(rootDir, "package.json"), "utf8"));
 const canonicalBuilds = {};
-for (const [profile, options] of Object.entries(resolveCanonicalFsBuilds(rootDir, workspaceGraph, {
-  index: path.join(rootDir, "packages/safe-js/src/index.ts"),
-  core: path.join(rootDir, "packages/safe-js/src/core.ts"),
-  cli: path.join(rootDir, "packages/safe-js/src/cli.ts"),
-}))) {
+for (const [profile, options] of Object.entries(resolveCanonicalFsBuilds(rootDir, workspaceGraph))) {
   const result = await esbuild.build(options);
   await publishBundleOutputs(result, { outdir: options.outdir, entryPoints: Object.values(options.entryPoints), workingDirectory: rootDir });
   canonicalBuilds[profile] = { entryPoints: Object.values(result.metafile.outputs).flatMap(output => output.entryPoint ? [output.entryPoint] : []), metafile: result.metafile };
 }
-const workerdOptions = resolveWorkerdRuntimeBuild(rootDir, portableConsumerGraph);
-const workerdResult = await esbuild.build(workerdOptions);
-await publishBundleOutputs(workerdResult, {
-  outdir: workerdOptions.outdir,
-  entryPoints: Object.values(workerdOptions.entryPoints),
-  workingDirectory: rootDir
-});
-consumerBuilds.push(workerdResult);
 
+const installedExports = [];
+for (const directory of workspaceDirs.filter(directory => directory.isDirectory() && !packageJsons.some(pkg => pkg.dir === directory.name))) {
+  const prefix = "./dist/types/" + directory.name + "/";
+  if (!JSON.stringify(packageJson.exports).includes(prefix)) continue;
+  const source = JSON.parse(await readFile(path.join(packagesDir, directory.name, "package.json"), "utf8"));
+  const name = directory.name === "safe-fs" ? "@poe-platform/safe-fs" : source.name;
+  const installed = path.join(rootDir, "node_modules", name);
+  const pkg = JSON.parse(await readFile(path.join(installed, "package.json"), "utf8"));
+  const files = (await readdir(path.join(installed, "dist"), { recursive: true })).map(filename => "./dist/" + filename.split(path.sep).join("/"));
+  const declarations = Object.fromEntries(await Promise.all(files.filter(filename => filename.endsWith(".d.ts"))
+    .map(async filename => [filename, await readFile(path.join(installed, filename), "utf8")])));
+  installedExports.push({ dir: directory.name, name: directory.name === "safe-bash-contracts" ? "@poe-platform/safe-bash/contracts" : name, pkg, files, declarations });
+}
+const forwarders = publishedExportFiles(packageJson, installedExports);
 
 // Plugin to strip shebangs from source files
 const stripShebangPlugin = {
@@ -168,23 +168,6 @@ await publishBundleOutputs(mainBuild, {
   workingDirectory: rootDir
 });
 consumerBuilds.push(mainBuild);
-const browserShellOptions = resolveBrowserShellBuild(rootDir);
-browserShellOptions.plugins.unshift(...sharedRuntimePlugins);
-browserShellOptions.alias = { ...portableConsumerGraph.alias, ...browserShellOptions.alias };
-browserShellOptions.external = [...new Set([...browserShellOptions.external, ...portableConsumerGraph.external, ...canonicalFsRoutes.map(route => route.specifier)])];
-const browserShellBuild = await esbuild.build(browserShellOptions);
-await publishBundleOutputs(browserShellBuild, {
-  outdir: browserShellOptions.outdir, entryPoints: Object.values(browserShellOptions.entryPoints), workingDirectory: rootDir,
-});
-consumerBuilds.push(browserShellBuild);
-await publishDocumentConverterLicenses(rootDir);
-const portableBufferOptions = resolvePortableBufferBuild(rootDir);
-const portableBufferBuild = await esbuild.build(portableBufferOptions);
-await publishBundleOutputs(portableBufferBuild, {
-  outdir: portableBufferOptions.outdir, entryPoints: Object.values(portableBufferOptions.entryPoints), workingDirectory: rootDir,
-});
-consumerBuilds.push(portableBufferBuild);
-
 for (const platform of ["node", "browser"]) {
   consumerBuilds.push(
     await esbuild.build({
@@ -291,11 +274,6 @@ for (const platform of ["node", "browser"]) {
   );
 }
 
-for (const options of resolveSpreadsheetSdkBuilds(rootDir, consumerBuildOptions, packageJson)) {
-  consumerBuilds.push(await esbuild.build(options));
-}
-await publishRootImagePackage(rootDir);
-
 // The superintendent MCP entry is shipped as a root bin, so inline its
 // private workspace dependencies instead of requiring them from the install.
 consumerBuilds.push(
@@ -314,34 +292,14 @@ consumerBuilds.push(
   })
 );
 
-for (const { entryPoint, outfile } of [
-  {
-    entryPoint: "packages/tiny-oauth-test-server/src/cli.ts",
-    outfile: "packages/tiny-oauth-test-server/dist/cli.js"
-  },
-  {
-    entryPoint: "packages/tiny-stdio-mcp-test-server/src/cli.ts",
-    outfile: "packages/tiny-stdio-mcp-test-server/dist/cli.js"
-  }
-]) {
-  consumerBuilds.push(
-    await esbuild.build({
-      entryPoints: [path.join(rootDir, entryPoint)],
-      bundle: true,
-      platform: "node",
-      target: "node18",
-      format: "esm",
-      outfile: path.join(rootDir, outfile),
-      ...consumerBuildOptions,
-      sourcemap: false,
-      plugins: [...consumerBuildOptions.plugins, stripShebangPlugin],
-      loader: { ".json": "json" },
-      banner: { js: "#!/usr/bin/env node" }
-    })
-  );
+for (const [filename, contents] of forwarders) {
+  if (filename.endsWith(".d.ts")) continue;
+  const target = path.join(rootDir, filename);
+  await assertSafeOutputDirectory(rootDir, target);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, contents);
 }
-
-await publishDeclarations(rootDir, packageJson, packageJsons);
+await publishDeclarations(rootDir, packageJson, packageJsons, { forwarders });
 
 // Generate a CJS entry point with a Node.js version gate.
 // Written in ES5 syntax so even ancient Node versions parse it and
@@ -378,11 +336,11 @@ await Promise.all([
     path.join(distDir, "SYSTEM_PROMPT.md")
   ),
   copyFile(
-    path.join(rootDir, "packages", "agent-skill-config", "src", "templates", "poe-generate.md"),
+    path.join(rootDir, "node_modules", "@poe-code", "agent-skill-config", "dist", "templates", "poe-generate.md"),
     path.join(skillTemplateDir, "poe-generate.md")
   ),
   copyFile(
-    path.join(rootDir, "packages", "agent-skill-config", "src", "templates", "terminal-pilot.md"),
+    path.join(rootDir, "node_modules", "@poe-code", "agent-skill-config", "dist", "templates", "terminal-pilot.md"),
     path.join(skillTemplateDir, "terminal-pilot.md")
   )
 ]);

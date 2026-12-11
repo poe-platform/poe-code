@@ -22,7 +22,7 @@
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
     "@modelcontextprotocol/sdk": "1.29.0",
-    "tiny-stdio-mcp-server": "^0.1.0",
+    "tiny-stdio-mcp-server": "npm:@poe-platform/tiny-stdio-mcp-server@0.1.30",
     "toolcraft-schema-rust": "*",
     "typescript": "5.9.3"
   },
@@ -44,6 +44,6 @@
     "directory": "packages/tiny-stdio-mcp-server-rust"
   },
   "dependencies": {
-    "mcp-protocol-rust": "*"
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0"
   }
 }

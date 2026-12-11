@@ -1,19 +1,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {parseAnsi} from '../dist/index.js';
-import {parseAnsi as oracle} from '../../terminal-png/dist/index.js';
+const { parseAnsi: oracle } = await import(new URL("./index.js", import.meta.resolve("terminal-png")));
 test('native ANSI parsing matches SDK control and Unicode cases',()=>{
  const controls=['\x1b[1m','\x1b[22m','\x1b[31m','\x1b[38;5;256m','\x1b[48:2::12:34:56m','\x1b[2K','\x1b[1J','\x1b[2J','\x1b[3G','\x1b[H','\x1b[s','\x1b[u','\x1b7','\x1b8','\r','\b','\n','\v','\t','\x1b]8;;URL\x07'];
  let state=1729;function pick(n){state=(Math.imul(state,1664525)+1013904223)>>>0;return state%n;}
  for(let run=0;run<1024;run++){let input='';for(let n=0;n<16;n++){input+=['hello','测','Ａ','🙂','e\u0301','\ud800',' '][pick(7)]+controls[pick(controls.length)];}assert.deepEqual(parseAnsi(input),oracle(input));}
 });
 test('native SVG matches SDK layout across styles, colors, Unicode and tabs',async()=>{
- const own=await import('../dist/index.js'),sdk=await import('../../terminal-png/dist/index.js');
+ const own=await import('../dist/index.js'),sdk=await import(new URL("./index.js", import.meta.resolve("terminal-png")));
  for(const input of ['hello','测│','👩‍💻│','🇺🇸│','e\u0301x','\u0301','A\tB','\x1b[1;3;4;9;31;48;5;42m<&>\x1b[0m','\x1b[7mselected\x1b[8mhidden','row\n\nnext'])for(const options of [{},{window:false},{padding:0,window:false},{padding:7}])assert.equal(own.renderSvg(own.parseAnsi(input),options),sdk.renderSvg(sdk.parseAnsi(input),options));
  for(let index=0;index<256;index++)assert.equal(own.renderSvg(own.parseAnsi(`\x1b[38;5;${index}mcolor`),{}),sdk.renderSvg(sdk.parseAnsi(`\x1b[38;5;${index}mcolor`),{}));
 });
 test('fallback glyphs preserve SDK raster output for every text style',async()=>{
- const sdk=await import('../../terminal-png/dist/index.js'),{Resvg}=await import('@resvg/resvg-js'),{createRequire}=await import('node:module'),native=createRequire(import.meta.url)('../dist/terminal-png-rust.node');
+ const sdk=await import(new URL("./index.js", import.meta.resolve("terminal-png"))),{Resvg}=await import('@resvg/resvg-js'),{createRequire}=await import('node:module'),native=createRequire(import.meta.url)('../dist/terminal-png-rust.node');
  for(const style of ['', '\x1b[1m', '\x1b[3m', '\x1b[1;3m']){
   const svg=sdk.renderSvg(sdk.parseAnsi(style+'◐◑◒◓界'),{padding:0,window:false});
   const reference=new Resvg(svg,{font:{defaultFontFamily:'JetBrains Mono',fontFiles:[...sdk.JETBRAINS_MONO_FONT_FILES,sdk.FALLBACK_FONT_PATH],loadSystemFonts:false},fitTo:{mode:'zoom',value:4}}).render().pixels;
@@ -37,7 +37,7 @@ test('portable graphemes match Intl for Indic, emoji and UTF16 cases',async()=>{
  for(let n=0;n<4096;n++){let input='';for(let i=0;i<12;i++){state=(Math.imul(state,1664525)+1013904223)>>>0;input+=parts[state%parts.length];}assert.deepEqual(native.terminalGraphemes(input),Array.from(segmenter.segment(input),value=>value.segment));}
 });
 test('native raster preserves SDK dimensions and font pixels without resvg at runtime',async()=>{
- const own=await import('../dist/index.js'),sdk=await import('../../terminal-png/dist/index.js'),{Resvg}=await import('@resvg/resvg-js'),{createRequire}=await import('node:module'),native=createRequire(import.meta.url)('../dist/terminal-png-rust.node');
+ const own=await import('../dist/index.js'),sdk=await import(new URL("./index.js", import.meta.resolve("terminal-png"))),{Resvg}=await import('@resvg/resvg-js'),{createRequire}=await import('node:module'),native=createRequire(import.meta.url)('../dist/terminal-png-rust.node');
  for(const input of ['Hello │ é','\x1b[1mBold\x1b[3m italic\x1b[4m underline','\x1b[31;48;5;42mERROR\x1b[0m\nnext row']){
   const svg=own.renderSvg(own.parseAnsi(input)),reference=sdk.renderPng(svg),png=own.renderPng(svg);assert.equal(png.readUInt32BE(16),reference.readUInt32BE(16));assert.equal(png.readUInt32BE(20),reference.readUInt32BE(20));
   const baseline=new Resvg(svg,{font:{defaultFontFamily:'JetBrains Mono',fontFiles:[...sdk.JETBRAINS_MONO_FONT_FILES],loadSystemFonts:false,monospaceFamily:'JetBrains Mono'},fitTo:{mode:'zoom',value:4}}).render(),rgba=native.terminalRasterRgba(svg);

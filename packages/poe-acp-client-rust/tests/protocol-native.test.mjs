@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as own from "../dist/index.js";
-import * as reference from "../../poe-acp-client/dist/index.js";
+import * as reference from "@poe-code/poe-acp-client";
 test("packet parser matches original dialect and diagnostic classes", () => {
   const fixtures = [
     "{bad",

@@ -39,11 +39,11 @@
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
     "jsonc-parser": "^3.3.1",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "typescript": "5.9.3",
     "smol-toml": "1.7.1",
     "yaml": "^2.9.0",
-    "@poe-code/config-mutations": "*",
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.3",
     "vitest": "4.1.11",
     "toolcraft-template-rust": "*"
   },
@@ -66,6 +66,6 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "dependencies": {
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

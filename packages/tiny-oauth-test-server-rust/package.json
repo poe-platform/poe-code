@@ -25,9 +25,9 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "mcp-oauth-rust": "*",
-    "tiny-oauth-test-server": "*",
+    "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1",
     "tiny-http-mcp-server": "*",
     "jose": "6.2.3",
     "typescript": "5.9.3",

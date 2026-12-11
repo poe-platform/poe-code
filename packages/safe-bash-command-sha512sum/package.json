@@ -23,7 +23,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "test:unit": "node --import tsx --test src/*.test.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0"
@@ -32,5 +33,10 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/sha512sum-cooperation.test.ts"
+    ]
   }
 }

@@ -3,7 +3,7 @@ import {symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-import {runMutations as original} from '../../config-mutations/dist/execution/run-mutations.js';
+import {runMutations as original} from "@poe-code/config-mutations";
 import {runMutations as rust} from '../dist/execution.js';
 const realDate=Date,iso='2026-09-20T12:34:56.789Z',time=realDate.parse(iso);
 function clock(){globalThis.Date=class extends realDate{constructor(...args){super(...args.length?args:[time]);}static now(){return time;}};return ()=>{globalThis.Date=realDate;};}
@@ -46,7 +46,7 @@ test('native backup controls and date predicates stay lazy and keep callback ord
  for(const fn of [rust,original]){const f=await fixture({'/home/k/keep.backup-2026-09-19T10-20-30-000Z-x':'invalid suffix','/home/k/keep.backup-2026-09-19T10-20-30-000Z':'before'}),dates=[];try{Date.parse=text=>{dates.push(text);return parse(text);};await fn([{kind:'backup',target:'~/keep',once:true}],f.context);assert.equal(dates.length,2);assert.deepEqual(dates,['2026-09-19T10:20:30.000Z','2026-09-19T10:20:30.000Z']);}finally{Date.parse=parse;}}
 });
 test('native file factories retain resolver and guard identity and match SDK option reads',async()=>{
- const {fileMutation}=await import('../dist/execution.js');const {fileMutation:reference}=await import('../../config-mutations/dist/mutations/file-mutation.js');
+ const {fileMutation}=await import('../dist/execution.js');const {fileMutation:reference}=await import("@poe-code/config-mutations");
  const resolver=()=> '~/keep',guard=/value/g;
  for(const method of Object.keys(reference)){
   const events=[];const input={get path(){events.push('path');return resolver;},get target(){events.push('target');return resolver;},get mode(){events.push('mode');return 0o700;},get force(){events.push('force');return true;},get once(){events.push('once');return true;},get whenEmpty(){events.push('whenEmpty');return true;},get whenContentMatches(){events.push('whenContentMatches');return guard;},get label(){events.push('label');return 'Managed';},get unknown(){throw Error('unused option');}};

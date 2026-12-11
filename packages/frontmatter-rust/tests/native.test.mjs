@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as own from '../dist/index.js';
-import * as sdk from '../../frontmatter/dist/index.js';
+import * as sdk from "@poe-code/frontmatter";
 import {Worker} from 'node:worker_threads';
 test('fences match the SDK for BOM, line endings, fence whitespace and UTF-16 bodies',()=>{
  for(const ending of ['\n','\r\n','\r'])for(const bom of ['','\uFEFF'])for(const opening of ['---','--- \t','----','---#comment'])for(const closing of ['---','--- \t','----']){

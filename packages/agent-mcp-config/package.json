@@ -26,9 +26,9 @@
     "directory": "packages/agent-mcp-config"
   },
   "dependencies": {
-    "@poe-code/agent-defs": "^0.0.1",
-    "@poe-code/config-mutations": "^0.0.3",
+    "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.3",
     "yaml": "^2.8.3",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

@@ -22,7 +22,7 @@
     "@napi-rs/cli": "3.10.4",
     "@poe-code/agent-spawn-rust": "*",
     "@poe-code/poe-agent": "*",
-    "mcp-protocol-rust": "*",
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
     "memfs": "4.56.10",
     "openai": "6.49.0",
     "tiny-mcp-client-rust": "*",
@@ -59,6 +59,6 @@
     }
   },
   "dependencies": {
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

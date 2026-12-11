@@ -9,6 +9,16 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/yq-inplace-worker.test.ts
+      - scripts/yq-output-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-safe-bash-command-yq.test.ts
+      - scripts/wasm-vm.fixture.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-yq/**
@@ -16,6 +26,16 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/yq-inplace-worker.test.ts
+      - scripts/yq-output-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-safe-bash-command-yq.test.ts
+      - scripts/wasm-vm.fixture.ts
+      - scripts/workerd-bundle.fixture.ts
+      - scripts/workerd-package.fixture.ts
+      - scripts/pandoc-r2-storage.fixture.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

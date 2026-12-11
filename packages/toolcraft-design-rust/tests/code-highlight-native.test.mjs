@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {test} from "node:test";
-import {highlightCodeBlock as reference} from "../../toolcraft-design/dist/terminal-markdown/parser/code-highlight.js";
+const { highlightCodeBlock: reference } = await import(new URL("./terminal-markdown/parser/code-highlight.js", import.meta.resolve("toolcraft-design")));
 
 // Read the reference's actual vocabulary so every alias and keyword stays covered.
-const source=readFileSync(new URL("../../toolcraft-design/dist/terminal-markdown/parser/code-highlight.js",import.meta.url),"utf8");
+const source=readFileSync(new URL("./terminal-markdown/parser/code-highlight.js",import.meta.resolve("toolcraft-design")),"utf8");
 const {codeLanguages,lexicalSpecs}=await import(`data:text/javascript;base64,${Buffer.from(`${source}\nexport {codeLanguages,lexicalSpecs};`).toString("base64")}`);
 const load=()=>import("../dist/code-highlight.js");
 

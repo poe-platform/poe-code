@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PdfDocument, cosDict, cosName, cosNumber, cosStream } from "@poe-code/pdf-ast";
 import { Shell } from "@poe-platform/safe-bash";
-import { pdftoppmCommands } from "safe-bash-command-pdftoppm";
+import { pdftoppmCommands } from "@poe-platform/safe-bash/commands/pdftoppm";
 import { RustWasmBash } from "./index.js";
 
 const fixture = readFileSync(new URL("../../pdf-ast/src/fixtures/jbig2-generic-stream.bin", import.meta.url));

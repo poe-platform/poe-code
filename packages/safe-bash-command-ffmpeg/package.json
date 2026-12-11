@@ -24,14 +24,15 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts tests && npm run typecheck",
     "test": "cargo test --locked --tests && node --import tsx --test --test-concurrency=4 src/*.test.ts && cd ../.. && vitest run packages/safe-bash-command-ffmpeg/tests/",
-    "test:unit": "cargo test --locked --tests && node --import tsx --test --test-concurrency=4 src/*.test.ts && cd ../.. && vitest run packages/safe-bash-command-ffmpeg/tests/"
+    "test:unit": "cargo test --locked --tests && node --import tsx --test --test-concurrency=4 src/*.test.ts && cd ../.. && vitest run packages/safe-bash-command-ffmpeg/tests/",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
     "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.2",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.2",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
     "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.2",
     "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.3",
     "@noble/hashes": "2.4.0",
@@ -46,5 +47,12 @@
       "workerd": "./dist/morphology-module.workerd.js",
       "default": "./dist/morphology-module.js"
     }
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/ffmpeg-morphology.test.ts",
+      "scripts/ffmpeg-morphology-package.test.ts",
+      "scripts/ffmpeg-cooperation.test.ts"
+    ]
   }
 }

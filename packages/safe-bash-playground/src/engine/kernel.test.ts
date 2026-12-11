@@ -2,8 +2,8 @@ import { onTestFinished, afterAll, afterEach, beforeAll, describe, expect, it, v
 import { Worker as NodeWorker } from "node:worker_threads";
 import { resolveObjectURL } from "node:buffer";
 import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { resolve } from "node:path";
+import { findPackageJSON } from "node:module";
+import { dirname, resolve } from "node:path";
 import { buildBrowserEngine, safeBashBrowserPlugin } from "./build-plugin.mjs";
 
 describe("real safe-bash browser kernel", () => {
@@ -80,13 +80,24 @@ describe("real safe-bash browser kernel", () => {
     return { fs, shell };
   }
 
-  it("builds the current workspace engine rather than a pinned registry copy", () => {
-    const root = fileURLToPath(new URL("../../../../", import.meta.url));
-    expect(engine.bash).toBe(resolve(root, "packages/safe-bash/dist"));
-    expect(engine.filesystem).toBe(resolve(root, "packages/safe-fs/dist/core.js"));
+  it("builds the installed engine without sibling workspace inputs", () => {
+    expect(engine.bash).toBe(resolve(dirname(findPackageJSON("@poe-platform/safe-bash", import.meta.url)!), "dist"));
+    expect(engine.filesystem).toBe(resolve(dirname(findPackageJSON("@poe-platform/safe-fs", resolve(engine.bash, "index.js"))!), "dist/core.js"));
     expect(inputs.some(input => input.includes("safe-bash-engine"))).toBe(false);
-    expect(inputs.filter(input => input.startsWith("packages/safe-bash-contracts/src/"))).toEqual([]);
-    expect(inputs).toContain("packages/safe-bash-contracts/dist/command.js");
+    expect(inputs.filter(input => ["packages/safe-bash/", "packages/safe-fs/", "packages/safe-bash-contracts/"]
+      .some(workspace => input.startsWith(workspace)))).toEqual([]);
+    expect(inputs.some(input => input.split("/").includes("node_modules") && input.endsWith("/safe-bash-contracts/dist/command.js"))).toBe(true);
+  });
+
+  it("preserves filesystem paths across the worker protocol", async () => {
+    const fs = kernel.createMemoryFuseFileSystem();
+    const host = kernel.createFilesystemHost(fs);
+    onTestFinished(async () => { await host.close(); await fs.destroy(); });
+    const client = kernel.createFilesystemClient(host.data, async (method, args, signal, receive) => {
+      receive(structuredClone(await host.invoke(method, structuredClone(args), signal)));
+    });
+    const path = await client.getpath!(client.root);
+    expect(new TextDecoder().decode(path.bytes())).toBe("/");
   });
 
   it("evaluates predicates beyond the former nesting limit in the browser engine", async () => {

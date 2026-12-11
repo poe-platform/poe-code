@@ -1,21 +1,21 @@
 import { expect, it } from "vitest";
-import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
+import type { CommandDefinition, VirtualShellPlugin } from "@poe-platform/safe-bash";
 import { builtInDirectContextExecutors } from "../../packages/safe-bash/src/commands/internal.js";
-import * as dos2unix from "safe-bash-command-dos2unix";
-import * as csvkit from "safe-bash-command-csvkit";
-import * as ssconvert from "safe-bash-command-ssconvert";
-import * as csvcut from "safe-bash-command-csvcut";
-import * as csvgrep from "safe-bash-command-csvgrep";
-import * as diff3 from "safe-bash-command-diff3";
-import * as htmlq from "safe-bash-command-htmlq";
+import * as dos2unix from "@poe-platform/safe-bash/commands/dos2unix";
+import * as csvkit from "@poe-platform/safe-bash/commands/csvkit";
+import * as ssconvert from "@poe-platform/safe-bash/commands/ssconvert";
+import * as csvcut from "@poe-platform/safe-bash/commands/csvcut";
+import * as csvgrep from "@poe-platform/safe-bash/commands/csvgrep";
+import * as diff3 from "@poe-platform/safe-bash/commands/diff3";
+import * as htmlq from "@poe-platform/safe-bash/commands/htmlq";
 import * as publicHtmlq from "../../packages/safe-bash/src/commands/htmlq/index.js";
-import * as mmdc from "safe-bash-command-mmdc";
-import * as pdftk from "safe-bash-command-pdftk";
-import * as pdftoppm from "safe-bash-command-pdftoppm";
-import * as pdftotext from "safe-bash-command-pdftotext";
-import * as qpdf from "safe-bash-command-qpdf";
-import * as soffice from "safe-bash-command-soffice";
-import * as wkhtmltopdf from "safe-bash-command-wkhtmltopdf";
+import * as mmdc from "@poe-platform/safe-bash/commands/mmdc";
+import * as pdftk from "@poe-platform/safe-bash/commands/pdftk";
+import * as pdftoppm from "@poe-platform/safe-bash/commands/pdftoppm";
+import * as pdftotext from "@poe-platform/safe-bash/commands/pdftotext";
+import * as qpdf from "@poe-platform/safe-bash/commands/qpdf";
+import * as soffice from "@poe-platform/safe-bash/commands/soffice";
+import * as wkhtmltopdf from "@poe-platform/safe-bash/commands/wkhtmltopdf";
 
 it("canonical factories preserve direct-context eligibility only for default limits", () => {
   for (const command of [...htmlq.createHtmlqCommands(), ...dos2unix.createDos2unixCommands()]) {

@@ -1,28 +1,21 @@
 import { expect, it } from "vitest";
 import { build } from "esbuild";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import { Miniflare } from "miniflare";
 import { workerdBundle } from "./workerd-bundle.fixture.js";
 
 const root = resolve(import.meta.dirname, "..");
-const manifest = (name: string) => JSON.parse(readFileSync(resolve(root, `packages/${name}/package.json`), "utf8"));
 
 it.each(["workerd", "browser"])("exposes the S3 HTTP transport through the portable shell under %s", async condition => {
   const result = await build({
     stdin: { contents: `
-      export { createS3HttpTransport } from './packages/safe-bash/src/fs/s3/http/index.ts';
+      export { createS3HttpTransport } from '@poe-platform/safe-bash/fs/s3/http';
     `, resolveDir: root },
     bundle: true, write: false, platform: "browser", conditions: [condition], format: "cjs",
-    alias: {
-      "@poe-code/safe-fs/core": resolve(root, "packages/safe-fs/src/core.ts"),
-      "@poe-code/safe-fs": resolve(root, "packages/safe-fs/src/core.ts"),
-      "#safe-fs-s3-request": resolve(root, "packages/safe-fs/src/fs/s3/http/request-fetch.ts"),
-      "#safe-fs-platform-path": resolve(root, "packages/safe-fs/src/platform/browser-path.ts"),
-    },
+
   });
-  const module = { exports: {} as { createS3HttpTransport: typeof import("../packages/safe-fs/src/fs/s3/http/index.js").createS3HttpTransport } };
+  const module = { exports: {} as { createS3HttpTransport: typeof import("@poe-platform/safe-fs/fs/s3/http").createS3HttpTransport } };
   const requests: string[] = [];
   runInNewContext(result.outputFiles[0]!.text, {
     module, exports: module.exports, TextEncoder, TextDecoder, setTimeout, clearTimeout,
@@ -63,17 +56,11 @@ it.each(["workerd", "browser"])("exposes the S3 HTTP transport through the porta
 });
 
 it.each(["workerd", "browser"])("exposes portable root APIs under %s without Node globals", async condition => {
-  const fs = manifest("safe-fs");
-  const js = manifest("safe-js");
-  const entry = condition === "workerd" ? "workerd" : "core";
-  expect(js.exports["."][condition]).toBe(`./dist/${entry}.js`);
-  expect(js.exports["."].types[condition]).toBe(`./dist/${entry}.d.ts`);
-  expect(fs.exports["."][condition]).toBe("./dist/core.js");
   const result = await build({
     stdin: { contents: `
-      import { createS3FuseFileSystem, MockS3Client, createS3Transport, readFuseFile, writeFuseFile, removeFusePath } from './packages/safe-fs/src/core.ts';
-      import * as js from './packages/safe-js/src/${entry}.ts';
-      import { joinPath } from './packages/safe-fs/src/contracts/index.ts';
+      import { createS3FuseFileSystem, MockS3Client, createS3Transport, readFuseFile, writeFuseFile, removeFusePath } from '@poe-platform/safe-fs/core';
+      import * as js from '@poe-code/safe-js';
+      import { joinPath } from '@poe-platform/safe-fs/core';
       export async function verify() {
         if (['Buffer', 'process', 'require'].some(name => name in globalThis)) throw new Error('Unexpected Node globals');
         for (const name of ['makeFsModule', 'makeEnvModule', 'makeTimeModule', 'makeFailModule', 'makeMetricModule', 'makeHarnessModule'])
@@ -87,15 +74,7 @@ it.each(["workerd", "browser"])("exposes portable root APIs under %s without Nod
       }`, resolveDir: root },
     bundle: true, write: false, platform: "browser", conditions: [condition], format: condition === "workerd" ? "esm" : "cjs",
     outdir: "/memory/portable-roots", loader: { ".wasm": "copy" },
-    alias: {
-      "#safe-js-platform": resolve(root, "packages/safe-js/src/platform/workerd.ts"),
-      "#safe-js-atomic-wait": resolve(root, "packages/safe-js/src/platform/atomic-wait-workerd.ts"),
-      "#safe-fs-platform-path": resolve(root, "packages/safe-fs/src/platform/browser-path.ts"),
-      "@poe-code/xml-ast": resolve(root, "packages/xml-ast/src/index.ts"),
-      "@poe-code/safe-fs/runtime-core": resolve(root, "packages/safe-fs/src/runtime-core.ts"),
-      "@poe-code/safe-fs/core": resolve(root, "packages/safe-fs/src/core.ts"),
-      "@poe-code/safe-fs": resolve(root, "packages/safe-fs/src/core.ts"),
-    },
+
   });
   if (condition === "workerd") {
     const runtime = new Miniflare({ cf: false, compatibilityDate: "2026-07-01",

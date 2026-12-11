@@ -1,16 +1,40 @@
 import { beforeAll, expect, it } from "vitest";
 import type { BuildResult } from "esbuild";
-import { textContext, textFixture } from "../packages/safe-bash-docx-engine/tests/fixtures/text.js";
-import { rasterPng } from "../packages/safe-bash-docx-engine/tests/fixtures/raster.js";
-import { chartContext, chartFixture, chartSpace, series } from "../packages/safe-bash-docx-engine/tests/fixtures/charts.js";
-import { diagramContext, diagramFixture, diagramCarrier } from "../packages/safe-bash-docx-engine/tests/fixtures/diagrams.js";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
 
 let runtime: typeof import("../packages/safe-bash-command-docx/src/sdk.js");
+let fixtures: typeof import("../packages/safe-bash-docx-engine/tests/fixtures/text.js")
+  & typeof import("../packages/safe-bash-docx-engine/tests/fixtures/raster.js")
+  & typeof import("../packages/safe-bash-docx-engine/tests/fixtures/charts.js")
+  & typeof import("../packages/safe-bash-docx-engine/tests/fixtures/diagrams.js");
 
 let result: BuildResult;
 beforeAll(async () => {
   const { build } = await import("esbuild");
+  const owner = new URL("../packages/safe-bash-command-docx/", import.meta.url).pathname;
+  const engineSource = new URL("../packages/safe-bash-docx-engine/src/", import.meta.url).pathname;
+  const fixtureBundle = await build({
+    stdin: { resolveDir: import.meta.dirname, contents: ["text", "raster", "charts", "diagrams"].map(name => `export * from "../packages/safe-bash-docx-engine/tests/fixtures/${name}.ts";`).join("\n") },
+    bundle: true, platform: "node", format: "esm", write: false,
+    plugins: [{ name: "published-docx-fixture-dependencies", setup(builder) {
+      builder.onResolve({ filter: /.*/ }, async args => {
+        if (args.pluginData?.publishedFixture) return;
+        const filename = path.resolve(args.resolveDir, args.path);
+        let specifier = args.path;
+        if (filename.startsWith(engineSource)) {
+          const route = filename.slice(engineSource.length, -3);
+          specifier = "safe-bash-docx-engine" + (route === "index" ? "" : "/" + route);
+        }
+        if (!specifier.startsWith(".") && !path.isAbsolute(specifier)) {
+          const resolved = await builder.resolve(specifier, { kind: "import-statement", resolveDir: owner, pluginData: { publishedFixture: true } });
+          return { ...resolved, namespace: "", path: path.isAbsolute(resolved.path) ? pathToFileURL(resolved.path).href : resolved.path, external: true };
+        }
+      });
+    } }],
+  });
+  fixtures = await import(/* @vite-ignore */ `data:text/javascript;base64,${Buffer.from(fixtureBundle.outputFiles[0]!.contents).toString("base64")}`);
   result = await build({
     entryPoints: [new URL("../packages/safe-bash-command-docx/src/sdk.ts", import.meta.url).pathname],
     bundle: true,
@@ -29,6 +53,7 @@ beforeAll(async () => {
 });
 
 it("closes the document runtime over portable ZIP and XML implementations", async () => {
+  const { textContext, textFixture, rasterPng, chartContext, chartFixture, chartSpace, series, diagramContext, diagramFixture, diagramCarrier } = fixtures;
   expect(runtime.parseDocumentXml(new TextEncoder().encode('<note label="Coastal survey"/>')).root.localName).toBe("note");
   const modelInput = await textFixture('<w:p><w:r><w:t>Coastal survey</w:t></w:r></w:p>');
   const modelAdmission = runtime.Document(modelInput, { ...textContext, timestamp: new Date("2025-01-02T03:04:06Z") });

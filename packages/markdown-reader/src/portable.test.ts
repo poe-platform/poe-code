@@ -9,19 +9,17 @@ it("reads Unicode sections from byte filesystems without Node built-ins or Buffe
   const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
   const bundle = await build({
     entryPoints: [source("./core/read-section.ts")],
-    bundle: true, write: false, platform: "browser", conditions: ["workerd"],
+    bundle: true, write: false, metafile: true, platform: "browser", conditions: ["workerd"],
     format: "iife", globalName: "runtime", logLevel: "silent",
     alias: {
       "#markdown-reader-filesystem": source("./default-filesystem.workerd.ts"),
-      "@poe-code/safe-fs/contracts": source("../../safe-fs/src/contracts/index.ts"),
-      "@poe-code/safe-fs/runtime-core": source("../../safe-fs/src/runtime-core.ts"),
-      "@poe-code/frontmatter": source("../../frontmatter/src/index.ts"),
-      "toolcraft-design": source("../../toolcraft-design/src/index.ts"),
-      "toolcraft-design/terminal-markdown/parser": source("../../toolcraft-design/src/terminal-markdown/parser.ts"),
       "toolcraft/user-error": source("../../toolcraft/src/user-error.ts"),
       "toolcraft": source("../../toolcraft/src/index.ts")
     }
   });
+  expect(Object.keys(bundle.metafile.inputs).filter(input =>
+    input.startsWith("packages/") && !input.startsWith("packages/markdown-reader/") && !input.startsWith("packages/toolcraft/")
+  )).toEqual([]);
   const runtime = runInNewContext(`${bundle.outputFiles[0].text}; runtime`, { Error, TextEncoder, TextDecoder, Uint8Array });
   const fs = createMemoryFuseFileSystem();
   try {

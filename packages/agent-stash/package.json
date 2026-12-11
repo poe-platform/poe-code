@@ -29,9 +29,9 @@
     "README.md"
   ],
   "dependencies": {
-    "@poe-code/agent-defs": "*",
-    "@poe-code/agent-hook-config": "*",
-    "@poe-code/agent-skill-config": "*",
+    "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
+    "@poe-code/agent-hook-config": "npm:@poe-platform/agent-hook-config@0.0.2",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.3",
     "commander": "^13.1.0",
     "fast-string-width": "^3.0.2",
     "fast-wrap-ansi": "^0.2.0",
@@ -40,7 +40,7 @@
     "sisteransi": "^1.0.5",
     "smol-toml": "^1.7.1",
     "tar": "^7.5.22",
-    "toolcraft-design": "*",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
     "yaml": "^2.8.2"
   },
   "bundleDependencies": [
@@ -59,8 +59,8 @@
     "yaml"
   ],
   "optionalDependencies": {
-    "@poe-code/config-mutations": "*",
-    "@poe-code/frontmatter": "*"
+    "@poe-code/config-mutations": "npm:@poe-platform/config-mutations@0.0.3",
+    "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1"
   },
   "devDependencies": {
     "memfs": "^4.17.0",

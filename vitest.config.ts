@@ -64,7 +64,8 @@ function workspaceImportsPlugin(): Plugin {
 
 function getPackageAliases(): Record<string, string> {
   const packagesDir = path.resolve(__dirname, "packages");
-  const workspaces: string[] = JSON.parse(fs.readFileSync(path.resolve(__dirname, "package.json"), "utf8")).workspaces;
+  const rootManifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, "package.json"), "utf8"));
+  const workspaces: string[] = rootManifest.workspaces;
   const packages = fs
     .readdirSync(packagesDir, { withFileTypes: true })
     .filter((dirent) => dirent.isDirectory())
@@ -174,7 +175,7 @@ function getPackageAliases(): Record<string, string> {
   }
 
   // Longer subpaths must precede their parent aliases (including nested exports).
-  return Object.fromEntries(Object.entries({
+  const aliases = Object.fromEntries(Object.entries({
     "#markdown-reader-filesystem": path.resolve(packagesDir, "markdown-reader/src/default-filesystem.ts"),
     "#cached-resource-filesystem": path.resolve(packagesDir, "cached-resource/src/default-filesystem.ts"),
     "#git-wasm": path.resolve(packagesDir, "safe-bash-command-git/dist/runtime.js"),
@@ -189,6 +190,12 @@ function getPackageAliases(): Record<string, string> {
     ...mainAliases
   }).filter(([, target]) => packages.some(pkg => target.startsWith(path.resolve(packagesDir, pkg) + path.sep)))
     .sort(([left], [right]) => right.length - left.length));
+  // Published root consumers share the same filesystem authority as the root bundle.
+  if (!workspaces.includes("packages/*") && !workspaces.includes("packages/safe-fs")
+      && rootManifest.dependencies?.["@poe-platform/safe-fs"]) {
+    aliases["@poe-code/safe-fs"] = "@poe-platform/safe-fs";
+  }
+  return aliases;
 }
 
 export default defineConfig({
@@ -198,6 +205,7 @@ export default defineConfig({
     alias: getPackageAliases()
   },
   test: {
+    server: { deps: { inline: ["@poe-code/task-list", "toolcraft-design"] } },
     testTimeout: 30000,
     hookTimeout: 60000,
     silent: "passed-only",

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as native from "../dist/index.js";
-import { normalizeLegacyNullability as reference } from "../../toolcraft-schema/dist/json-schema/normalize-nullability.js";
-import { compileJsonSchema as referenceCompile } from "../../toolcraft-schema/dist/json-schema/index.js";
+const { normalizeLegacyNullability: reference } = await import(new URL("./json-schema/normalize-nullability.js", import.meta.resolve("toolcraft-schema")));
+const { compileJsonSchema: referenceCompile } = await import(new URL("./json-schema/index.js", import.meta.resolve("toolcraft-schema")));
 
 test("legacy nullable normalization preserves identities and remaps relocated reference targets", () => {
   const schemas = [

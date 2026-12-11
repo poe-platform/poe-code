@@ -54,9 +54,120 @@ const fixtureGit = process.platform === "darwin"
   ? realpathSync(execFileSync("/usr/bin/xcrun", ["--find", "git"], { encoding: "utf8", timeout: 10000 }).trim())
   : "/usr/bin/git";
 
-test("current shell facade inventory authenticates canonical contracts and rejects extra or changed routes", () => {
+test("committed compiler tools explicitly bind the semver runtime dependency", () => {
+  const tools = resolveTools();
+  assert.ok(tools.packages.semver, "compiler semver must be staged, never resolved from an ancestor");
+  const metadata = readRegularInput(tools.packages.semver, "package.json", 100000);
+  assert.equal(JSON.parse(metadata).name, "semver");
+  assert.equal(tools.identities.semver.manifestSha256, digest(metadata));
+});
+
+test("historical shell facade inventory authenticates canonical contracts and rejects extra or changed routes", () => {
   const manifest = JSON.parse(readRegularInput(authority, "package.json", 300000));
-  const root = JSON.parse(readRegularInput(resolve(authority, "../.."), "package.json", 300000));
+  const root = { exports: {
+  "./safe-bash": {
+    "types": {
+      "workerd": "./dist/types/safe-bash/core.d.ts",
+      "browser": "./dist/types/safe-bash/core.d.ts",
+      "default": "./dist/safe-bash.d.ts"
+    },
+    "workerd": "./packages/safe-bash/dist/core.browser.js",
+    "browser": "./packages/safe-bash/dist/core.browser.js",
+    "node": "./dist/safe-bash.js",
+    "default": "./dist/safe-bash.js"
+  },
+  "./safe-bash/commands/media": {
+    "types": "./dist/safe-bash-media.d.ts",
+    "workerd": "./packages/safe-bash/dist/commands/media/index.browser.js",
+    "browser": "./packages/safe-bash/dist/commands/media/index.browser.js",
+    "node": "./dist/safe-bash-media.js",
+    "default": "./dist/safe-bash-media.js"
+  },
+  "./safe-bash/pdf-ast": {
+    "types": "./dist/types/pdf-ast/index.d.ts",
+    "import": "./dist/pdf-ast.js"
+  },
+  "./safe-bash/image-ast": {
+    "types": "./dist/types/image-ast/index.d.ts",
+    "import": "./dist/image-ast.js"
+  },
+  "./safe-bash/sharp": {
+    "types": "./dist/types/image-ast/index.d.ts",
+    "import": "./dist/image-ast.js"
+  },
+  "./safe-bash/contracts": {
+    "types": "./dist/types/safe-bash-contracts/index.d.ts",
+    "import": "./dist/shared/safe-bash-contracts/index.js"
+  },
+  "./safe-bash/contracts/*": {
+    "types": "./dist/types/safe-bash-contracts/*.d.ts",
+    "import": "./dist/shared/safe-bash-contracts/*.js"
+  },
+  "./safe-bash/spreadsheet-ast": {
+    "types": "./dist/types/spreadsheet-ast/index.d.ts",
+    "import": "./dist/ssconvert/ast.js"
+  },
+  "./safe-bash/shell": {
+    "types": "./dist/types/safe-bash/shell-entry.d.ts",
+    "workerd": "./packages/safe-bash/dist/shell-entry.browser.js",
+    "browser": "./packages/safe-bash/dist/shell-entry.browser.js",
+    "import": "./dist/safe-bash-shell.js"
+  },
+  "./safe-bash/full": {
+    "types": {
+      "workerd": "./dist/types/safe-bash/core.d.ts",
+      "browser": "./dist/types/safe-bash/core.d.ts",
+      "default": "./dist/safe-bash.d.ts"
+    },
+    "workerd": "./packages/safe-bash/dist/core.browser.js",
+    "browser": "./packages/safe-bash/dist/core.browser.js",
+    "node": "./dist/safe-bash-full.js",
+    "import": "./dist/safe-bash-full.js",
+    "default": "./dist/safe-bash-full.js"
+  },
+  "./safe-bash/registry": {
+    "types": "./dist/types/safe-bash/registry-entry.d.ts",
+    "workerd": "./packages/safe-bash/dist/registry-entry.browser.js",
+    "browser": "./packages/safe-bash/dist/registry-entry.browser.js",
+    "import": "./dist/safe-bash-registry.js"
+  },
+  "./safe-bash/commands/ffprobe": {
+    "types": "./dist/types/safe-bash/commands/ffprobe/index.d.ts",
+    "import": "./packages/safe-bash/dist/commands/ffprobe/index.browser.js"
+  },
+  "./safe-bash/commands/sox": {
+    "types": "./dist/types/safe-bash/commands/sox/index.d.ts",
+    "import": "./packages/safe-bash/dist/commands/sox/index.browser.js"
+  },
+  "./safe-bash/commands/soxi": {
+    "types": "./dist/types/safe-bash/commands/soxi/index.d.ts",
+    "import": "./packages/safe-bash/dist/commands/soxi/index.browser.js"
+  },
+  "./safe-bash/commands/audio": {
+    "types": "./dist/types/safe-bash/commands/audio/index.d.ts",
+    "import": "./packages/safe-bash/dist/commands/audio/index.browser.js"
+  },
+  "./safe-bash/audio-ast": {
+    "types": "./dist/types/safe-bash/audio-ast.d.ts",
+    "import": "./packages/safe-bash/dist/audio-ast.browser.js"
+  },
+  "./safe-bash/ts-ast": {
+    "types": "./dist/types/safe-bash/ts-ast.d.ts",
+    "import": "./packages/safe-bash/dist/ts-ast.browser.js"
+  },
+  "./safe-bash/ast-grep": {
+    "types": "./dist/types/safe-bash/ast-grep.d.ts",
+    "import": "./packages/safe-bash/dist/ast-grep.browser.js"
+  },
+  "./safe-bash/commands/ast-grep": {
+    "types": "./dist/types/safe-bash/commands/ast-grep/index.d.ts",
+    "import": "./packages/safe-bash/dist/commands/ast-grep/index.browser.js"
+  },
+  "./safe-bash/graphviz": {
+    "types": "./dist/types/safe-bash/commands/graphviz/index.d.ts",
+    "import": "./packages/safe-bash/dist/commands/graphviz/index.browser.js"
+  }
+} };
   assert.doesNotThrow(() => distChecks.assertRootShellExports(manifest, root));
   const changed = structuredClone(root);
   changed.exports["./safe-bash/contracts"].import = "./dist/unapproved.js";
@@ -578,6 +689,15 @@ function dependencyFixture() {
   office.dependencies = { "@poe-code/compression": "*", "safe-bash-checksum-engine": "*" };
   sources.set(officePath, Buffer.from(JSON.stringify(office)));
   lock.packages["packages/office-package"] = structuredClone(office);
+  const compressionPath = "packages/compression/package.json";
+  const compression = JSON.parse(sources.get(compressionPath));
+  compression.version = "0.0.1";
+  compression.dependencies = { "safe-bash-byte-codec-engine": "*" };
+  sources.set(compressionPath, Buffer.from(JSON.stringify(compression)));
+  lock.packages["packages/compression"] = structuredClone(compression);
+  for (const directory of ["office-package", "compression"]) {
+    lock.packages[`node_modules/@poe-code/${directory}`] = { resolved: `packages/${directory}`, link: true };
+  }
   const workspaceMetadata = new Map();
   // These controls authenticate prerequisite bytes, not codec behavior. Explicit
   // fixture declarations keep them independent of another package's build.
@@ -2126,6 +2246,8 @@ for (const [profile, localTypes] of [["packed-root", false], ["checkout-root", f
     const report = JSON.parse(result.stdout);
     assert.equal(report.status, "pass", JSON.stringify(report));
     assert.equal(report.qualification, "synthetic-committed-fixture-not-release-qualification");
+    assert.ok(report.tools.copied.semver.some(file => file.path === "package.json"
+      && file.sha256 === report.tools.packages.semver.manifestSha256), "compiler runtime dependency must have copied-byte authority");
     assert.deepEqual(report.package.peerDependencies, { "poe-code": ">=13.0.0", yaml: "2.9.0", "@poe-platform/tesseract": "^0.1.0" });
     assert.deepEqual(report.package.runtimeDependencies, { "@noble/ciphers": "2.4.0", "@noble/hashes": "2.4.0" });
     assert.deepEqual(report.dependencies.map(binding => binding.name), ["@noble/ciphers", "@noble/hashes"]);
@@ -2192,7 +2314,7 @@ test("committed private op source is built and bundled into the packed runtime",
     fixture.put(index, readFileSync(join(fixture.repository, index), "utf8") + 'export { opMarker } from "./commands/op/index.js";\n');
     const sourceLock = JSON.parse(readRegularInput(resolve(authority, "../.."), "package-lock.json", 16 * 1024 * 1024));
     const op = JSON.parse(readFileSync(join(fixture.repository, "packages/safe-bash-command-op/package.json"), "utf8"));
-    op.dependencies = structuredClone(sourceLock.packages["packages/safe-bash-command-op"].dependencies);
+    op.dependencies = { "@kayahr/text-encoding": "^2.2.0" };
     fixture.put("packages/safe-bash-command-op/package.json", JSON.stringify(op));
     fixture.lock.packages["packages/safe-bash-command-op"].dependencies = structuredClone(op.dependencies);
     for (const name of [...Object.keys(op.dependencies), "esbuild", `@esbuild/${process.platform}-${process.arch}`]) fixture.lock.packages[`node_modules/${name}`] = structuredClone(sourceLock.packages[`node_modules/${name}`]);

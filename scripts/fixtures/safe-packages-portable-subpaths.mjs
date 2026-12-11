@@ -23,12 +23,13 @@ export async function verifyPortableSubpaths() {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, '/input', new TextEncoder().encode('héllo\n'));
   const shell = new Shell({ fs });
-  for (const factory of [createSearchCommands, createMetadataCommands, createArchiveCommands,
+  for (const [name, factory] of Object.entries({createSearchCommands, createMetadataCommands, createArchiveCommands,
     createTableTextCommands, createStreamInspectionCommands, createStreamFormatCommands,
     createSplitCommands, createTimeEnvCommands, createTreeCommands, createFileCommands,
     createGrepAliasCommands, createColumnCommands, createHtmlToMarkdownCommands,
-    createDuCommands, createExprCommands, createApplyPatchCommands, createPandocCommands, createCsvkitCommands, createSsconvertCommands]) {
-    for (const command of factory()) shell.commands.register(command);
+    createDuCommands, createExprCommands, createApplyPatchCommands, createPandocCommands, createCsvkitCommands, createSsconvertCommands})) {
+    try { for (const command of factory()) shell.commands.register(command); }
+    catch (error) { throw new Error(name + ": " + error.message, {cause: error}); }
   }
   try {
     await writeFuseFile(fs, '/table.csv', new TextEncoder().encode('name,value\nhéllo,2\n'));

@@ -156,8 +156,8 @@ describe("primary command help examples", () => {
     expect(infrastructure).toContain("--log-dir");
     expect(infrastructure).toContain("--log-content");
     expect(infrastructure).toContain("--capture-otel");
-    expect(infrastructure).toContain("--runtime <runtime>");
-    expect(infrastructure).toContain("--detach");
+    expect(help).not.toContain("--runtime");
+    expect(help).not.toContain("--detach");
   });
 
   it("documents --mcp-servers with an example instead of a raw JSON schema", async () => {

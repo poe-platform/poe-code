@@ -20,7 +20,7 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/agent-spawn": "*"
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3"
   },
   "devDependencies": {
     "vitest": "4.1.11"

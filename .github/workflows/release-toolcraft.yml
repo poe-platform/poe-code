@@ -15,6 +15,7 @@ concurrency:
 permissions:
   contents: read
   id-token: write
+  packages: read
 env:
   CARGO_BUILD_JOBS: "2"
 jobs:
@@ -34,7 +35,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           # Packing also runs native OCR build hooks; only the finished CLI uses the matrix runtime.
-          node-version: 22.23.3
+          node-version-file: .nvmrc
+      - name: Authenticate GitHub package reads
+        run: >-
+          npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
+
+          npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
       - name: Install dependencies
         run: npm clean-install
       - name: Install Rust WebAssembly target
@@ -68,6 +74,8 @@ jobs:
         env:
           TOOLCRAFT_TEST_NODE: ${{ steps.runtime.outputs.node }}
         run: npm run smoke:toolcraft-bundle
+    env:
+      GH_PACKAGES_TOKEN: ${{ github.token }}
   publish:
     needs:
       - standalone-bundle
@@ -133,10 +141,15 @@ jobs:
             turbo.json
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.23.3
           registry-url: https://registry.npmjs.org
+          node-version-file: .nvmrc
       - name: Upgrade npm for trusted publishing
         run: npm install --global npm@^11.5.1
+      - name: Authenticate GitHub package reads
+        run: >-
+          npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
+
+          npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
       - name: Install dependencies
         run: npm clean-install
       - name: Install Rust WebAssembly target
@@ -175,8 +188,10 @@ jobs:
         with:
           version: ${{ steps.version.outputs.next }}
           packages: '["packages/toolcraft-schema", "packages/toolcraft", "packages/toolcraft-openapi"]'
-      - name: Build toolcraft packages and dependencies
-        run: npx turbo build --filter=toolcraft-design --filter=toolcraft --filter=toolcraft-openapi
+      - name: Build schema release artifact
+        run: npm --prefix packages/toolcraft-schema run build
+      - name: Build Toolcraft consumers
+        run: npx turbo build --filter=toolcraft --filter=toolcraft-openapi
       - name: Verify standalone install resolves all bundled imports
         env:
           EXPECTED_TINY_HTTP_MCP_SERVER_VERSION: ${{ steps.http-version.outputs.version }}
@@ -258,3 +273,5 @@ jobs:
       queue: single
       group: release-toolcraft
       cancel-in-progress: false
+    env:
+      GH_PACKAGES_TOKEN: ${{ github.token }}

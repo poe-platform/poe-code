@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {PassThrough, Writable} from "node:stream";
-import {Prompt as OriginalPrompt} from "../../toolcraft-design/dist/prompts/interactive/core.js";
-import {textPrompt as originalText} from "../../toolcraft-design/dist/prompts/interactive/text.js";
-import {passwordPrompt as originalPassword} from "../../toolcraft-design/dist/prompts/interactive/password.js";
+const { Prompt: OriginalPrompt } = await import(new URL("./prompts/interactive/core.js", import.meta.resolve("toolcraft-design")));
+const { textPrompt: originalText } = await import(new URL("./prompts/interactive/text.js", import.meta.resolve("toolcraft-design")));
+const { passwordPrompt: originalPassword } = await import(new URL("./prompts/interactive/password.js", import.meta.resolve("toolcraft-design")));
 
 test("text and password prompts preserve Unicode editing, validation, cancellation and piped input", async () => {
   const {textPrompt} = await import("toolcraft-design-rust/prompts/interactive/text");

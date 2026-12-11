@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/composer-layout.js";
+const original = await import(new URL("./dashboard/composer-layout.js", import.meta.resolve("toolcraft-design")));
 
 test("composer layout preserves wrapping, UTF-16 offsets and end carets",async()=>{
  const native=await import("toolcraft-design-rust/dashboard/composer-layout");

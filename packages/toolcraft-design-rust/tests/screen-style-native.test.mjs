@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as reference from "../../toolcraft-design/dist/screen/style.js";
+const reference = await import(new URL("./screen/style.js", import.meta.resolve("toolcraft-design")));
 const load=()=>import("toolcraft-design-rust/screen/style");
 
 test("screen style root and subpath contracts preserve flags, channels and SGR transitions",async()=>{

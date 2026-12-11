@@ -1,5 +1,5 @@
 import {loadMCPMetadataReference} from "./mcp-metadata-reference.mjs";
-import {cloneDefaultValue,formatIssues,isPlainRecord,nativeJsonSchema,toJsonSchema,unicodeLength,validate} from "../../toolcraft-schema/dist/index.js";
+import {cloneDefaultValue,formatIssues,isPlainRecord,nativeJsonSchema,toJsonSchema,unicodeLength,validate} from "toolcraft-schema";
 import {ToolError,JSON_RPC_ERROR_CODES} from "tiny-stdio-mcp-server";
 import {suggest} from "../../toolcraft/dist/suggest.js";
 import {getExpectedNumberDescription,isValidNumberSchemaValue} from "../../toolcraft/dist/number-schema.js";

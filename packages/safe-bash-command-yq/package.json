@@ -127,7 +127,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "test:unit": "node --import tsx --test src/*.test.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
@@ -143,5 +144,12 @@
     "yaml": {
       "optional": true
     }
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/yq-inplace-worker.test.ts",
+      "scripts/yq-output-worker.test.ts",
+      "scripts/workerd-safe-bash-command-yq.test.ts"
+    ]
   }
 }

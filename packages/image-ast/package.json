@@ -43,7 +43,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json && tsc -p tsconfig.browser.json --emitDeclarationOnly false --noEmit",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/image-ast",
-    "test:unit": "cd ../.. && vitest run packages/image-ast"
+    "test:unit": "cd ../.. && vitest run packages/image-ast",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
@@ -74,6 +75,9 @@
         "./LICENSE.jpeg",
         "./LICENSE.webp"
       ]
-    }
+    },
+    "scriptTests": [
+      "scripts/workerd-image-ast.test.ts"
+    ]
   }
 }

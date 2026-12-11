@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { decodePng } from "@poe-code/pdf-ast";
-import { runPdftoppmCli, runPdftocairoCli } from "../../safe-bash-command-pdftoppm/dist/index.js";
+import { runPdftoppmCli, runPdftocairoCli } from "safe-bash-command-pdftoppm";
 import { RustWasmBash } from "./index.js";
 
 const input = readFileSync(new URL("../tests/fixtures/cid-truetype.pdf", import.meta.url));

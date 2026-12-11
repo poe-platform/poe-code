@@ -35,9 +35,11 @@ export function isolatedPackage(root, packages, directory, configuration) {
   installation.scripts = {};
   delete installation.peerDependencies;
   delete installation.peerDependenciesMeta;
+  const internalNames = new Set([...packages.values()].flatMap(pkg => [pkg.manifest.name,
+    pkg.manifest.name.startsWith("@poe-platform/") ? pkg.manifest.name : "@poe-platform/" + pkg.directory]));
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
     if (installation[field]) installation[field] = Object.fromEntries(
-      Object.entries(installation[field]).filter(([name, version]) => !packages.has(name) && !version.startsWith("file:")));
+      Object.entries(installation[field]).filter(([name, version]) => !internalNames.has(name) && !version.startsWith("file:")));
   }
   const tasks = {};
   for (const task of ["build", "lint", "test:unit"]) {
@@ -52,6 +54,10 @@ export function isolatedPackage(root, packages, directory, configuration) {
   tasks.lint.cache = false;
   tasks["test:unit"].inputs = [...(tasks["test:unit"].inputs ?? ["$TURBO_DEFAULT$"]),
     "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/tests/setup.ts", "$TURBO_ROOT$/tests/test-env.ts"];
+  if (manifest.poeCode?.scriptTests?.length) tasks["test:unit"].inputs.push(
+    "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+    ...manifest.poeCode.scriptTests.flatMap(filename => ["$TURBO_ROOT$/" + filename,
+      "$TURBO_ROOT$/" + filename.slice(0, -".test.ts".length) + ".ts"]));
   return { root: installation, manifest, turbo: { ...configuration, tasks } };
 }
 

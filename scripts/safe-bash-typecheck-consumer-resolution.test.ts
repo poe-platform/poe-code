@@ -5,6 +5,10 @@ import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { afterEach, test, vi } from "vitest";
 
+vi.mock("./package-safe.mjs", async () => ({
+  ...await import("./module-specifiers.mjs"),
+  packageSafeLibraries() { throw new Error("Legacy package publication is outside this binding fixture"); }
+}));
 afterEach(() => { vi.restoreAllMocks(); syncBuiltinESMExports(); });
 import { createFsFromVolume, Volume } from "memfs";
 import ts from "typescript";

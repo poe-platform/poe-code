@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stripAnsi } from "../dist/index.js";
-import { stripAnsi as reference } from "../../toolcraft-design/dist/internal/strip-ansi.js";
+const { stripAnsi: reference } = await import(new URL("./internal/strip-ansi.js", import.meta.resolve("toolcraft-design")));
 
 test("native ANSI cleanup accepts changing non-string values like the reference", () => {
   const outcome=(fn,value)=>{try{return {value:fn(value)};}catch(error){return {error:[error.constructor.name,error.message]};}};

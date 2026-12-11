@@ -1,26 +1,14 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import glob from "fast-glob";
+import { pathToFileURL } from "node:url";
+import { manifest, publishedEntry } from "../../scripts/safe-bash-published.fixture.js";
 import { describe, expect, it, vi } from "vitest";
-import { CommandRegistry, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { CommandRegistry, type CommandDefinition, type VirtualShellPlugin } from "@poe-platform/safe-bash";
 
-const root = resolve(import.meta.dirname, "../..");
-const { workspaces } = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")) as {
-  workspaces: string[];
-};
-const entries = glob
-  .sync(
-    workspaces.map((workspace) => `${workspace}/package.json`),
-    { cwd: root }
-  )
-  .map((file) => ({
-    file,
-    name: JSON.parse(readFileSync(resolve(root, file), "utf8")).name as string
-  }))
-  .filter(({ name }) => name.startsWith("safe-bash-command-"));
+const entries = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies })
+  .filter(name => name.startsWith("safe-bash-command-"))
+  .map(name => ({ name }));
 const commands = await Promise.all(entries.map(async entry => ({
   ...entry,
-  api: await import(entry.name)
+  api: await import(/* @vite-ignore */ pathToFileURL(publishedEntry(entry.name, ".", "node")).href)
 })));
 
 const documentEngines: Record<string, { replace?: boolean; engine: { execute(): Promise<{ exitCode: number; stdout: Uint8Array; stderr: Uint8Array }> } }> = Object.fromEntries(

@@ -5,7 +5,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "test:unit": "node --import tsx --test src/*.test.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "main": "dist/index.js",
   "exports": {
@@ -98,6 +99,9 @@
   "poeCode": {
     "bundle": {
       "prebuilt": true
-    }
+    },
+    "scriptTests": [
+      "scripts/html-to-markdown-ownership.test.ts"
+    ]
   }
 }

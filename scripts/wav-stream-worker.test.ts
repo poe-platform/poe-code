@@ -33,6 +33,8 @@ beforeAll(async () => {
       await api.writeFuseFile(base,'/input.wav',head);
       let input;
       const fs=new Proxy(base,{get(target,key){
+        // These injected streams own open/read; do not inherit the memory provider's atomic readers.
+        if(key==='openReadRange'||key==='openSnapshot')return undefined;
         if(key==='lookup')return async(...args)=>{const entry=await target.lookup(...args);return {...entry,attr:{...entry.attr,size:BigInt(payload+44)}};};
         if(key==='getattr')return async(...args)=>{const stat=await target.getattr(...args);return stat.type==='file'?{...stat,size:BigInt(payload+44)}:stat;};
         if(key==='open')return async(...args)=>{const fh=await target.open(...args);input=source();return fh;};

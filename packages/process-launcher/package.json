@@ -24,9 +24,9 @@
     "dist"
   ],
   "dependencies": {
-    "@poe-code/process-runner": "*",
-    "@poe-code/user-error": "*",
+    "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.3",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "@poe-code/workspace-resolver": "*",
-    "@poe-code/safe-fs": "*"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

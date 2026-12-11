@@ -47,7 +47,8 @@
     "build": "node scripts/generate-inventories.mjs && node ../../scripts/guard-package-dist.mjs && node scripts/build-python-worker.mjs && tsc",
     "test": "cd ../.. && vitest run packages/safe-bash-command-csvkit/src",
     "test:unit": "cd ../.. && vitest run packages/safe-bash-command-csvkit/src",
-    "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
+    "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
@@ -69,7 +70,10 @@
       "safe-bash": [
         "./THIRD_PARTY_NOTICES.txt"
       ]
-    }
+    },
+    "scriptTests": [
+      "scripts/csvkit-cooperation.test.ts"
+    ]
   },
   "devDependencies": {
     "@e965/xlsx": "0.20.3",

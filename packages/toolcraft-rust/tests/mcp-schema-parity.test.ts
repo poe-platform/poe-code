@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {it} from "vitest";
 import {reference} from "./mcp-validation-reference.mjs";
-import {S,compileJsonSchema,withJsonSchema} from "../../toolcraft-schema/dist/index.js";
+import {S,compileJsonSchema,withJsonSchema} from "toolcraft-schema";
 import {withJsonSchema as withNativeJsonSchema} from "../../toolcraft-schema-rust/dist/index.js";
 const native=()=>import("../dist/mcp-schema.js");
 const placements=[

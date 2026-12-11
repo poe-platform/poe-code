@@ -48,7 +48,7 @@ fn wire(value: &Value) -> Json {
 fn oracle(cases: &[String]) -> Vec<Json> {
     let script = r#"
 import {createRequire} from 'node:module';import {readFileSync} from 'node:fs';
-const {yamlFormat}=await import(process.cwd()+'/packages/config-mutations/dist/formats/yaml.js');
+const {yamlFormat}=await import(new URL('./formats/yaml.js',import.meta.resolve('@poe-code/config-mutations')));
 function wire(v){
  if(v instanceof Date)return ['date',v.getTime()];
  if(typeof v==='symbol')return ['symbol',v.description];
@@ -290,7 +290,7 @@ fn own_yaml_composition_matches_original_configuration_values_and_admission() {
 fn own_yaml_serialization_matches_original_default_layout() {
     let script = r#"
 import {readFileSync} from 'node:fs';
-const {yamlFormat}=await import(process.cwd()+'/packages/config-mutations/dist/formats/yaml.js');
+const {yamlFormat}=await import(new URL('./formats/yaml.js',import.meta.resolve('@poe-code/config-mutations')));
 function restore(w) {
  const [kind,v]=w;
  switch(kind){case 'null':return null;case 'undefined':return undefined;case 'number':return Number(v);case 'bigint':return BigInt(v);case 'string':case 'boolean':return v;

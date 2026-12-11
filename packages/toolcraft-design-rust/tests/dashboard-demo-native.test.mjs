@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/demo.js";
+const original = await import(new URL("./dashboard/demo.js", import.meta.resolve("toolcraft-design")));
 
 function scenario(api,randomValue,reentrant=false){
   const trace=[],timers=[];let nested=false;

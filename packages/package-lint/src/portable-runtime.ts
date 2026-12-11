@@ -12,6 +12,7 @@ export interface PortableRuntimeIssue {
 }
 interface Manifest {
   name: string;
+  workspaces?: string[];
   exports?: unknown;
   imports?: Record<string, unknown>;
   browser?: unknown;
@@ -92,7 +93,9 @@ export async function scanPortableRuntime(fs: LintFs, rootDir: string): Promise<
   const root = await readOwner(rootDir);
   if (root) owners.set(root.manifest.name, root);
   for (const entry of await fs.readdir(path.join(rootDir, "packages")).catch(() => [])) {
-    if (!entry.isDirectory()) continue;
+    if (!entry.isDirectory() || root?.manifest.workspaces
+      && !root.manifest.workspaces.includes("packages/*")
+      && !root.manifest.workspaces.includes("packages/" + entry.name)) continue;
     const owner = await readOwner(path.join(rootDir, "packages", entry.name));
     if (owner) owners.set(owner.manifest.name, owner);
   }

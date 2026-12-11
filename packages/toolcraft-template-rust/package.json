@@ -20,8 +20,8 @@
   },
   "devDependencies": {
     "@napi-rs/cli": "3.10.4",
-    "mcp-protocol-rust": "*",
-    "toolcraft-design": "*"
+    "mcp-protocol-rust": "npm:@poe-platform/mcp-protocol-rust@0.1.0",
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2"
   },
   "files": [
     "dist",

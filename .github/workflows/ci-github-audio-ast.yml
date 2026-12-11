@@ -9,6 +9,14 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/flac-audio-source-worker.test.ts
+      - scripts/id3-source-worker.test.ts
+      - scripts/ogg-metadata-worker.test.ts
+      - scripts/ogg-source-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-bundle.fixture.ts
   pull_request:
     paths:
       - packages/audio-ast/**
@@ -16,6 +24,14 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/flac-audio-source-worker.test.ts
+      - scripts/id3-source-worker.test.ts
+      - scripts/ogg-metadata-worker.test.ts
+      - scripts/ogg-source-worker.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-bundle.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read

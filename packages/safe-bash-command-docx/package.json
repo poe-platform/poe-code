@@ -33,7 +33,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src tests && npm run typecheck",
     "test": "cd ../.. && vitest run --config packages/safe-bash-command-docx/vitest.config.ts packages/safe-bash-command-docx/",
-    "test:unit": "cd ../.. && vitest run --config packages/safe-bash-command-docx/vitest.config.ts packages/safe-bash-command-docx/"
+    "test:unit": "cd ../.. && vitest run --config packages/safe-bash-command-docx/vitest.config.ts packages/safe-bash-command-docx/",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
@@ -41,5 +42,11 @@
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.6",
     "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/docx-exports.test.ts",
+      "scripts/safe-bash-docx-ownership.test.ts"
+    ]
   }
 }

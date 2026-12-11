@@ -1,15 +1,12 @@
 import path from "node:path";
 import {readFile} from "node:fs/promises";
-import {encodePngImage} from "../packages/image-ast/src/codecs/png.js";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { build, type BuildResult } from "esbuild";
 import { Miniflare } from "miniflare";
 import { beforeAll, expect, it } from "vitest";
-import { resolveBrowserShellBuild } from "./bundle-safe-bash.mjs";
-import type { Document, FilterCapability } from "../packages/safe-bash-command-pandoc/src/types.js";
-import { ExecutionContext } from "../packages/safe-bash-command-pandoc/src/execution.js";
-import * as filesystem from "../packages/safe-fs/src/core.js";
+import { packageRoot, publishedEntry, publishedOptions } from "./safe-bash-published.fixture.js";
+import type { Document, FilterCapability } from "safe-bash-command-pandoc";
 import { wasmVmFixture } from "./wasm-vm.fixture.js";
 import { workerdBundle } from "./workerd-bundle.fixture.js";
 
@@ -17,16 +14,15 @@ let result: BuildResult;
 let script: string;
 let published: BuildResult;
 const wasm = wasmVmFixture();
+const root = fileURLToPath(new URL("../", import.meta.url));
 beforeAll(async () => {
-  const root = fileURLToPath(new URL("../", import.meta.url));
-  const options = resolveBrowserShellBuild(root);
+  const options = publishedOptions("workerd");
   result = await build({
     ...options, entryPoints: undefined, splitting: false, sourcemap: false,
-    external: options.external.filter((name: string) => name !== "#document-converter-wasm" && name !== "#checksum-wasm" && name !== "#byte-codec-wasm" && name !== "#ffmpeg-morphology-wasm" && name !== "#openssl-wasm" && name !== "#gpg-wasm" && name !== "#awk-wasm" && name !== "#numfmt-wasm" && name !== "#printf-wasm"),
-    plugins: [...options.plugins, wasm.plugin],
+    plugins: [...options.plugins!, wasm.plugin],
     format: "cjs", logLevel: "silent",
     stdin: {
-      contents: 'export * from "./src/commands/pandoc/index.js";',
+      contents: 'export * from "@poe-platform/safe-bash/commands/pandoc";',
       resolveDir: path.join(root, "packages/safe-bash")
     }
   });
@@ -41,8 +37,6 @@ beforeAll(async () => {
     ].join("\n")},
     bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", write: false, metafile: true,
     logLevel: "silent", loader: {".wasm": "copy"},
-    alias: {"poe-code/safe-fs/core": path.join(root, "packages/safe-fs/src/core.ts"),
-      "@poe-platform/safe-fs/core": path.join(root, "packages/safe-fs/src/core.ts")},
     outdir: path.join(root, "out/pandoc-qualification"),
   });
   expect([...new Set(Object.values(published.metafile!.outputs).flatMap(output =>
@@ -52,17 +46,13 @@ beforeAll(async () => {
 
 it("uses prepared Pandoc adapters in the standalone browser shell build", async () => {
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect([...new Set(imports.filter(entry => entry.external).map(entry => entry.path))]).toEqual(["poe-code/safe-fs/core"]);
+  expect([...new Set(imports.filter(entry => entry.external).map(entry => entry.path))]).toEqual([]);
   const module = { exports: {} as {
     createLuaFilterCapability: (load: () => Promise<Uint8Array>) => FilterCapability;
     createPandocCommand: () => { name: string };
   } };
   runInNewContext(script, {
     module, Uint8Array, TextEncoder, TextDecoder, AbortController, AbortSignal, wasmModules: wasm.wasmModules,
-    require(name: string) {
-      expect(name).toBe("poe-code/safe-fs/core");
-      return filesystem;
-    }
   }, { contextCodeGeneration: { strings: false, wasm: false } });
   expect(module.exports.createPandocCommand().name).toBe("pandoc");
   const filter = module.exports.createLuaFilterCapability(async () => new TextEncoder().encode(
@@ -70,17 +60,19 @@ it("uses prepared Pandoc adapters in the standalone browser shell build", async 
   ));
   const document: Document = { metadata: {}, resources: [], blocks: [{ t: "Para", c: [{ t: "Str", c: "Hello" }] }] };
   const filtered = await filter.apply(document, { kind: "lua", path: "filter.lua" },
-    Object.assign(new ExecutionContext("convert", {}), { to: "html" }));
+    { to: "html", checkpoint() {}, charge() {}, bound() {}, async cooperate() {} });
   expect(filtered.blocks).toEqual([{ t: "Para", c: [{ t: "Str", c: "HELLO" }] }]);
 });
 
 it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc public bundles in workerd without Node compatibility (%s)", async tableScenario => {
-  const root = fileURLToPath(new URL("../", import.meta.url));
   const fsBuild = await build({
-    entryPoints: [path.join(root, "packages/safe-fs/src/core.ts")],
+    entryPoints: [publishedEntry("@poe-platform/safe-fs", "./core", "workerd")],
     bundle: true, platform: "browser", format: "cjs", write: false,
   });
-  const png = encodePngImage({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255), channels: 4, format: "png", space: "srgb", depth: "uchar", density: 72, hasAlpha: true});
+  const image = await build({ ...publishedOptions(), stdin: { contents: 'export { encodePngImage } from "@poe-code/image-ast";', resolveDir: packageRoot }, format: "cjs" });
+  const imageModule = { exports: {} as { encodePngImage(image: unknown): Uint8Array } };
+  runInNewContext(image.outputFiles![0]!.text, { module: imageModule, Uint8Array, TextEncoder, TextDecoder, atob });
+  const png = imageModule.exports.encodePngImage({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255), channels: 4, format: "png", space: "srgb", depth: "uchar", density: 72, hasAlpha: true});
   const runtime = new Miniflare({
     compatibilityDate: "2026-07-01", cf: false,
     ...workerdBundle(published, `
@@ -331,9 +323,8 @@ it.each(["tables", "json-tables"])("runs composed Sips, Shuf and streamed Pandoc
 }, 120_000);
 
 it.each([["csv", "html"], ["csv", "json"], ["json", "json"]])("uses caller-supplied R2 pages and cleans them on success, failure and cancellation (%s to %s)", async (from, target) => {
-  const root = fileURLToPath(new URL("../", import.meta.url));
   const fixture = await build({
-    stdin: {resolveDir: root, contents: 'export * from "./packages/safe-fs/src/core.js"; export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";'},
+    stdin: {resolveDir: root, contents: `export * from ${JSON.stringify(publishedEntry("@poe-platform/safe-fs", "./core", "workerd"))}; export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";`},
     bundle: true, platform: "browser", format: "cjs", write: false,
   });
   const runtime = new Miniflare({

@@ -39,7 +39,7 @@ for (const [name, api] of Object.entries({ sed, awk, diff, patch, tar, zip, unzi
 }
 
 import * as media from "@poe-platform/safe-bash/commands/media";
-import * as mcp from "@poe-platform/safe-bash/commands/mcp";
+import * as mcp from "@poe-platform/safe-bash";
 for (const [name, api] of Object.entries({ media, mcp })) {
   const title = name[0].toUpperCase() + name.slice(1);
   const primary = api[`create${title}Command`]();

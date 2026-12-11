@@ -9,6 +9,12 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/node-crypto-wasm.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/package-safe-node-portable.test.ts
+      - scripts/workerd-bundle.fixture.ts
   pull_request:
     paths:
       - packages/safe-bash-command-node/**
@@ -16,6 +22,12 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/node-crypto-wasm.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/package-safe-node-portable.test.ts
+      - scripts/workerd-bundle.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read

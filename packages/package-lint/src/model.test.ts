@@ -242,3 +242,28 @@ it("does not inspect private native assets for public filesystem re-exports", as
   expect(build?.metafile.canonicalNativeAssets).toBeUndefined();
   expect(lstat.mock.calls.some(([file]) => file.includes("/native"))).toBe(false);
 });
+
+it("checks only declared workspaces without reading excluded package sources", async () => {
+  const fs = memLintFs({
+    "/repo/package.json": pkgJson({ name: "root", workspaces: ["packages/consumer"] }),
+    "/repo/packages/consumer/package.json": pkgJson({ name: "consumer" }),
+    "/repo/packages/independent/package.json": pkgJson({ name: "independent", private: true }),
+    "/repo/packages/independent/src/index.ts": "throw new Error('independent source');"
+  });
+  const readFile = vi.spyOn(fs, "readFile");
+  const model = await loadWorkspace(fs, "/repo");
+  expect(model.packages.map(pkg => pkg.name)).toEqual(["consumer"]);
+  expect(model.byName.has("independent")).toBe(false);
+  expect(model.byDir.get("packages/independent")?.name).toBe("independent");
+  expect(readFile.mock.calls.filter(([filename]) => filename.startsWith("/repo/packages/independent/")
+    && !filename.endsWith("/package.json"))).toEqual([]);
+});
+
+it("preserves the wildcard workspace package set", async () => {
+  const model = await loadWorkspace(memLintFs({
+    "/repo/package.json": pkgJson({ name: "root", workspaces: ["packages/*"] }),
+    "/repo/packages/alpha/package.json": pkgJson({ name: "alpha" }),
+    "/repo/packages/beta/package.json": pkgJson({ name: "beta" })
+  }), "/repo");
+  expect(model.packages.map(pkg => pkg.name)).toEqual(["alpha", "beta"]);
+});

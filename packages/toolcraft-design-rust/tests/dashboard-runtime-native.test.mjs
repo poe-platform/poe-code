@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {PassThrough} from "node:stream";
-import {createDashboard as reference} from "../../toolcraft-design/dist/dashboard/dashboard.js";
-import {withOutputFormat as referenceFormat} from "../../toolcraft-design/dist/internal/output-format.js";
+const { createDashboard: reference } = await import(new URL("./dashboard/dashboard.js", import.meta.resolve("toolcraft-design")));
+const { withOutputFormat: referenceFormat } = await import(new URL("./internal/output-format.js", import.meta.resolve("toolcraft-design")));
 import {createDashboard} from "toolcraft-design-rust/dashboard/dashboard";
 import {withOutputFormat,dashboard,createDashboard as rootCreateDashboard} from "toolcraft-design-rust";
 import * as namespace from "toolcraft-design-rust/dashboard/index";
-import * as originalNamespace from "../../toolcraft-design/dist/dashboard/index.js";
+const originalNamespace = await import(new URL("./dashboard/index.js", import.meta.resolve("toolcraft-design")));
 
 function streams(cols=40,rows=12){
   const trace=[];

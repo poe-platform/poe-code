@@ -15644,7 +15644,7 @@ test("op validates root flags before selecting help or version", async () => {
 
 test("op resolves help for catalog commands, groups and aliases without executing them", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const { opCatalogNodes } = await import("../../safe-bash-command-op/dist/catalog.js");
+  const { opCatalogNodes } = await import(new URL("./catalog.js", import.meta.resolve("safe-bash-command-op")));
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
   try {
@@ -19330,7 +19330,7 @@ import "./pdf-shading.test.mjs";
 test("DeviceCMYK fill/stroke and color-space restoration match TypeScript", async () => {
   const {readFileSync} = await import("node:fs");
   const {decodePng} = await import("@poe-code/pdf-ast");
-  const {runPdftoppmCli, runPdftocairoCli} = await import("../../safe-bash-command-pdftoppm/dist/index.js");
+  const {runPdftoppmCli, runPdftocairoCli} = await import("safe-bash-command-pdftoppm");
   const input = readFileSync(new URL("../../pdf-ast/src/fixtures/device-cmyk.pdf", import.meta.url));
   const red = [255, 46, 23], white = [255, 255, 255], black = [44, 46, 53];
   const colors = [red, white, black, [6, 6, 12], [32, 28, 21], red, white, red,

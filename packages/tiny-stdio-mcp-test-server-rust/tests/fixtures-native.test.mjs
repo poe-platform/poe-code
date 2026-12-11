@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {caesarEncrypt,createTestServer,createEncryptServer,createWordOfTheDayServer} from '../dist/index.js';
-import * as reference from '../../tiny-stdio-mcp-test-server/dist/index.js';
+import * as reference from "tiny-stdio-mcp-test-server";
 import {getNextSpawnCount,isServeToolName,SERVE_TOOL_NAMES} from '../dist/cli-support.js';
 const native=createRequire(import.meta.url)('../dist/tiny-stdio-mcp-test-server-rust.node');
 

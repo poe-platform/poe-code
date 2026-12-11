@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as own from "../dist/index.js";
-import * as reference from "../../agent-spawn/dist/index.js";
-import * as originalMcp from "../../agent-spawn/dist/configs/mcp.js";
+import * as reference from "@poe-code/agent-spawn";
+const originalMcp = await import(new URL("./configs/mcp.js", import.meta.resolve("@poe-code/agent-spawn")));
 test("all builtin launch permutations agree with the original without running an agent", () => {
   const normalize = (callback) => {
     try {
@@ -161,7 +161,7 @@ test("command options getters are read once and UTF-8 streams retain complete te
   }
 });
 test("thread extraction stops before unrelated getters and adapter output preserves UTF-16", async () => {
-  const originalUtils = await import("../../agent-spawn/dist/adapters/utils.js"),
+  const originalUtils = await import(new URL("./adapters/utils.js", import.meta.resolve("@poe-code/agent-spawn"))),
     ownUtils = await import("../dist/adapter-utils.js");
   for (const implementation of [originalUtils, ownUtils]) {
     const value = {
@@ -203,7 +203,7 @@ test("thread extraction stops before unrelated getters and adapter output preser
       ]
     ]
   ]) {
-    const referenceAdapter = (await import("../../agent-spawn/dist/adapters/index.js"))[name];
+    const referenceAdapter = (await import(new URL("./adapters/index.js", import.meta.resolve("@poe-code/agent-spawn"))))[name];
     const collect = async (fn) => {
       const values = [];
       for await (const value of fn({

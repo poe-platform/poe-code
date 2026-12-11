@@ -28,6 +28,30 @@ const packages = new Map<string, { directory: string; manifest: Record<string, u
 ]);
 
 describe("isolated package installation", () => {
+  it("removes canonical published root runtimes without changing the selected package's older filesystem", () => {
+    const catalogue = structuredClone(packages);
+    catalogue.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs", version: "1.0.0" } });
+    catalogue.get("safe-bash-byte-engine")!.manifest.devDependencies = { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" };
+    const prepared = isolatedPackage({ ...root, dependencies: { yaml: "2.9.0", "@poe-platform/safe-fs": "1.0.1" } }, catalogue, "safe-bash-byte-engine", { tasks: {} });
+    expect(prepared.root.dependencies).toEqual({ yaml: "2.9.0" });
+    expect(prepared.manifest.devDependencies["@poe-code/safe-fs"]).toBe("npm:@poe-platform/safe-fs@1.0.0");
+  });
+  it("fingerprints only the selected package's root-located script tests", () => {
+    const selected = structuredClone(packages);
+    selected.get("safe-bash-byte-engine")!.manifest.poeCode = { scriptTests: ["scripts/byte-worker.test.ts"] };
+    selected.get("safe-bash-byte-codec-engine")!.manifest.poeCode = { scriptTests: ["scripts/codec-worker.test.ts"] };
+    const prepared = isolatedPackage(root, selected, "safe-bash-byte-engine", { tasks: {
+      "safe-bash-byte-engine#test:unit": { inputs: ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/byte.fixture.ts"] }
+    } });
+    expect(prepared.turbo.tasks["test:unit"].inputs).toContain("$TURBO_ROOT$/scripts/byte.fixture.ts");
+    for (const input of ["scripts/*.fixture.*", "scripts/fixtures/**", "tests/helpers/**"]) {
+      expect(prepared.turbo.tasks["test:unit"].inputs).not.toContain("$TURBO_ROOT$/" + input);
+    }
+    expect(prepared.turbo.tasks["test:unit"].inputs).toContain("$TURBO_ROOT$/scripts/byte-worker.test.ts");
+    expect(prepared.turbo.tasks["test:unit"].inputs).toContain("$TURBO_ROOT$/vitest.package-scripts.config.ts");
+    expect(prepared.turbo.tasks["test:unit"].inputs).not.toContain("$TURBO_ROOT$/scripts/codec-worker.test.ts");
+    expect(prepared.turbo.tasks["test:unit"].dependsOn).toEqual(["build"]);
+  });
   it("loads before dependencies are installed", async () => {
     const actualFs = await vi.importActual<typeof import("node:fs")>("node:fs");
     const source = actualFs.readFileSync(new URL("./isolated-package.mjs", import.meta.url));

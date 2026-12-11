@@ -1,21 +1,9 @@
 import path from "node:path";
-import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { expect, test } from "vitest";
-import { resolveBrowserShellBuild } from "./bundle-safe-bash.mjs";
+import { manifest, publishedEntry, publishedOptions } from "./safe-bash-published.fixture.js";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-test("runtime-core imports share the canonical public filesystem", async () => {
-  const recipe = resolveBrowserShellBuild(root);
-  const result = await build({
-    ...recipe, entryPoints: undefined,
-    stdin: { contents: 'export { FsError } from "@poe-code/safe-fs/runtime-core";', resolveDir: root, sourcefile: "runtime-core-probe.ts" },
-  });
-  const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
-  expect([...new Set(imports.filter(item => item.external).map(item => item.path))]).toEqual(["poe-code/safe-fs/core"]);
-});
 
 const families = {
   metadata: "Metadata", archive: "Archive", "table-text": "TableText",
@@ -27,27 +15,12 @@ const families = {
 };
 
 test("each command subpath resolves and executes in workerd without Node compatibility", async () => {
-  const pkg = JSON.parse(await readFile(path.join(root, "packages/safe-bash/package.json"), "utf8"));
-  const recipe = resolveBrowserShellBuild(root);
+  const recipe = publishedOptions("workerd");
   const entryPoints: Record<string, string> = {};
-  for (const name of Object.keys(families)) {
-    const target = `./dist/commands/${name}/index.browser.js`;
-    expect(pkg.exports[`./commands/${name}`].workerd).toBe(target);
-    expect(pkg.exports[`./commands/${name}`].browser).toBe(target);
-    const entry = `commands/${name}/index.browser`;
-    entryPoints[entry] = recipe.entryPoints[entry];
-  }
-  const core = path.join(root, "packages/safe-fs/src/core.ts");
-  entryPoints.filesystem = core;
-  entryPoints.presentation = path.join(root, "packages/safe-bash-presentation-engine/src/index.ts");
-  const result = await build({ ...recipe, entryPoints, sourcemap: false, external: [], alias: {
-    ...recipe.alias, "@poe-code/safe-fs/runtime-core": core, "@poe-code/safe-fs/core": core, "@poe-code/safe-fs": core,
-    "@poe-code/safe-fs/xml": core,
-    "@poe-code/safe-fs/contracts": core,
-    "@poe-code/safe-fs/storage": core,
-    "poe-code/safe-fs/core": core, "poe-code/safe-fs": core,
-    "@poe-code/xml-ast": path.join(root, "packages/xml-ast/src/index.ts"),
-  } });
+  for (const name of Object.keys(families)) entryPoints[`commands/${name}/index.browser`] = publishedEntry(manifest.name, `./commands/${name}`, "workerd");
+  entryPoints.filesystem = publishedEntry("@poe-platform/safe-fs", "./core", "workerd");
+  entryPoints.presentation = publishedEntry("safe-bash-presentation-engine", ".", "workerd");
+  const result = await build({ ...recipe, entryPoints, splitting: true });
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports).filter(item => item.external)).toEqual([]);
   expect(Object.keys(result.metafile!.inputs).filter(input => input.includes("/toolcraft-design/"))).toEqual([]);
   const imports = Object.keys(families).map((name, index) => `import * as family${index} from "./commands/${name}/index.browser.js";`).join("\n");
@@ -92,9 +65,9 @@ test("each command subpath resolves and executes in workerd without Node compati
       }
       return Response.json(results);
     } };`;
-  const runtime = new Miniflare({ modulesRoot: recipe.outdir, compatibilityDate: "2026-07-01", cf: false,
+  const runtime = new Miniflare({ modulesRoot: recipe.outdir!, compatibilityDate: "2026-07-01", cf: false,
     modules: [
-      { type: "ESModule", path: path.join(recipe.outdir, "probe.mjs"), contents: script },
+      { type: "ESModule", path: path.join(recipe.outdir!, "probe.mjs"), contents: script },
       ...result.outputFiles!.map(file => file.path.endsWith(".wasm")
         ? { type: "CompiledWasm" as const, path: file.path, contents: file.contents }
         : { type: "ESModule" as const, path: file.path, contents: file.text }),

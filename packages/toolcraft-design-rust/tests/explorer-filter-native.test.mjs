@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as reference from "../../toolcraft-design/dist/explorer/filter.js";
+const reference = await import(new URL("./explorer/filter.js", import.meta.resolve("toolcraft-design")));
 
 test("explorer filter preserves scores, tie order and UTF-16 positions",async()=>{
   const native=await import('toolcraft-design-rust/explorer/filter');

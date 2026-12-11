@@ -145,7 +145,8 @@
     "test:unit": "node --import tsx --test src/*.test.ts",
     "test:integration": "node --import tsx --test src/*.integration.ts",
     "pretest:integration": "node scripts/build-platform.mjs && npm --workspace=@poe-platform/safe-bash-node-libraries run build",
-    "pretest:unit": "node scripts/build-platform.mjs"
+    "pretest:unit": "node scripts/build-platform.mjs",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
     "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
@@ -154,7 +155,7 @@
   "devDependencies": {
     "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.3",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.3",
     "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.3",
@@ -186,7 +187,11 @@
         "src/shell.integration.ts",
         "src/pdfkit.integration.ts"
       ]
-    }
+    },
+    "scriptTests": [
+      "scripts/node-crypto-wasm.test.ts",
+      "scripts/package-safe-node-portable.test.ts"
+    ]
   },
   "imports": {
     "#node-wasm": {

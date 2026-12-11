@@ -163,7 +163,7 @@ export function canonicalBundleFixture() {
           browser: "./dist/types/safe-fs/node-unavailable.d.ts",
           default: "./dist/types/safe-js/index.d.ts"
         },
-        workerd: "./packages/safe-js/dist/workerd.js",
+        workerd: "./dist/published/safe-js/workerd.js",
         browser: null,
         import: "./dist/shared/safe-js/index.js"
       },
@@ -172,8 +172,8 @@ export function canonicalBundleFixture() {
           browser: "./dist/types/safe-js/core.d.ts",
           default: "./dist/types/safe-js/core.d.ts"
         },
-        workerd: "./packages/safe-js/dist/workerd.js",
-        browser: "./packages/safe-js/dist/core.browser.js",
+        workerd: "./dist/published/safe-js/workerd.js",
+        browser: "./dist/published/safe-js/core.browser.js",
         import: "./dist/shared/safe-js/core.js"
       },
       "./safe-js/cli": {
@@ -189,7 +189,7 @@ export function canonicalBundleFixture() {
           browser: "./dist/types/safe-fs/node-unavailable.d.ts",
           default: "./dist/types/safe-js/index.d.ts"
         },
-        workerd: "./packages/safe-js/dist/workerd.js",
+        workerd: "./dist/published/safe-js/workerd.js",
         browser: null,
         import: "./dist/shared/safe-js/index.js"
       },
@@ -198,8 +198,8 @@ export function canonicalBundleFixture() {
           browser: "./dist/types/safe-js/core.d.ts",
           default: "./dist/types/safe-js/core.d.ts"
         },
-        workerd: "./packages/safe-js/dist/workerd.js",
-        browser: "./packages/safe-js/dist/core.browser.js",
+        workerd: "./dist/published/safe-js/workerd.js",
+        browser: "./dist/published/safe-js/core.browser.js",
         import: "./dist/shared/safe-js/core.js"
       },
       "./safejs/cli": {

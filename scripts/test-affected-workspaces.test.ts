@@ -31,8 +31,8 @@ describe("change-based unit scope", () => {
     expect(groups.flatMap(group => group.workspaces).sort()).toEqual(expected.sort());
     expect(groups.length).toBeLessThanOrEqual(17);
     expect(groups.find(group => group.workspaces.includes("."))?.workspaces).toEqual(["."]);
-    expect(full.bash).toBe(true);
-    const focused = packageChecks(plan, ["packages/safe-bash-docx-engine/src/fields.test.ts"]);
+    expect(full.bash).toBe(false);
+    const focused = packageChecks(plan, ["packages/toolcraft/src/index.test.ts"]);
     for (const group of [...focused.packages, ...focused.safe]) {
       const original = groups.find(candidate => candidate.group === group.group)!;
       expect(group.workspaces.every(workspace => original.workspaces.includes(workspace))).toBe(true);
@@ -47,17 +47,13 @@ describe("change-based unit scope", () => {
     expect(checks).toMatchObject({ bash: false, audit: false });
   });
 
-  it("retains actual Bash DOCX integration consumers for source changes only", () => {
+  it("keeps independent package source and test edits out of root consumer checks", () => {
     const root = path.resolve(import.meta.dirname, "..");
-    const source = createWorkspaceTestPlan(root, { changedFiles: ["packages/safe-bash-docx-engine/src/fields.ts"] });
-    const tests = createWorkspaceTestPlan(root, { changedFiles: ["packages/safe-bash-docx-engine/src/fields.test.ts"] });
-    expect(source.testStages.map(stage => stage.name)).toContain("@poe-platform/safe-bash");
-    expect(source.testStages.map(stage => stage.name)).toContain("toolcraft");
-    expect(tests.testStages.map(stage => stage.name)).not.toContain("@poe-platform/safe-bash");
-    expect(tests.testStages.map(stage => stage.name)).not.toContain("toolcraft");
-    expect(tests.testStages.map(stage => stage.name)).not.toContain("@poe-code/safe-js");
-    const shell = createWorkspaceTestPlan(root, { changedFiles: ["packages/safe-bash/src/shell.ts"] });
-    expect(shell.testStages.map(stage => stage.name)).toContain("safe-bash-docx-engine");
+    for (const file of ["packages/safe-bash-docx-engine/src/fields.ts", "packages/safe-bash-docx-engine/src/fields.test.ts", "packages/safe-bash/src/shell.ts"]) {
+      const plan = createWorkspaceTestPlan(root, { changedFiles: [file] });
+      expect(plan.testStages).toEqual([]);
+      expect(plan.buildStages).toEqual([]);
+    }
   });
 
   it("retains declared external task inputs without creating build dependency cycles", () => {

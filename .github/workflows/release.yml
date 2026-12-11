@@ -17,6 +17,7 @@ permissions:
   issues: write
   pull-requests: write
   id-token: write
+  packages: read
 jobs:
   release-stable:
     runs-on: ubuntu-24.04
@@ -35,6 +36,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
       - run: npm clean-install
       - name: Restore cached build archive
         id: build-archive-cache
@@ -201,11 +204,14 @@ jobs:
       group: release-${{ github.ref }}
       cancel-in-progress: false
     if: github.ref == 'refs/heads/main'
+    env:
+      NODE_AUTH_TOKEN: ${{ github.token }}
   validate:
     uses: ./.github/workflows/release-validation.yml
     permissions:
       actions: read
       contents: read
+      packages: read
     with:
       build_only: ${{ inputs.build_only || false }}
       cold_cache: ${{ inputs.cold_cache || false }}

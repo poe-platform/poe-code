@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/components/border.js";
-import {computeDashboardLayout} from "../../toolcraft-design/dist/dashboard/layout.js";
-import {ScreenBuffer as OriginalBuffer} from "../../toolcraft-design/dist/dashboard/buffer.js";
+const original = await import(new URL("./dashboard/components/border.js", import.meta.resolve("toolcraft-design")));
+const { computeDashboardLayout } = await import(new URL("./dashboard/layout.js", import.meta.resolve("toolcraft-design")));
+const { ScreenBuffer: OriginalBuffer } = await import(new URL("./dashboard/buffer.js", import.meta.resolve("toolcraft-design")));
 
 test("dashboard border preserves drawing calls for compact, full and degenerate frames",async()=>{
   const native=await import("toolcraft-design-rust/dashboard/components/border");
@@ -43,7 +43,7 @@ test("dashboard border preserves getter order, reentrant puts and thrown identit
 
 test("dashboard layout subpath exposes the original implementation contract",async()=>{
   const native=await import("toolcraft-design-rust/dashboard/layout");
-  const expected=await import("../../toolcraft-design/dist/dashboard/layout.js");
+  const expected=await import(new URL("./dashboard/layout.js", import.meta.resolve("toolcraft-design")));
   assert.deepEqual(Object.keys(native),Object.keys(expected));
   assert.deepEqual(native.computeDashboardLayout({totalWidth:80,totalHeight:24}),computeDashboardLayout({totalWidth:80,totalHeight:24}));
 });

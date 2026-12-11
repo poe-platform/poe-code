@@ -9,23 +9,16 @@ async function loadPortableRuntime() {
     entryPoints: [fileURLToPath(new URL("./index.ts", import.meta.url))],
     bundle: true,
     write: false,
+    metafile: true,
     platform: "browser",
     conditions: ["workerd"],
     format: "iife",
     globalName: "runtime",
-    logLevel: "silent",
-    alias: {
-      "@poe-code/safe-fs/runtime-core": fileURLToPath(
-        new URL("../../safe-fs/src/runtime-core.ts", import.meta.url)
-      ),
-      "@poe-code/safe-fs/contracts": fileURLToPath(
-        new URL("../../safe-fs/src/contracts/index.ts", import.meta.url)
-      ),
-      "@poe-code/user-error": fileURLToPath(
-        new URL("../../user-error/src/index.ts", import.meta.url)
-      )
-    }
+    logLevel: "silent"
   });
+  expect(Object.keys(result.metafile.inputs).filter(
+    input => input.startsWith("packages/") && !input.startsWith("packages/workspace-resolver/")
+  )).toEqual([]);
   return runInNewContext(`${result.outputFiles[0].text}; runtime`, {
     crypto: globalThis.crypto,
     Error,

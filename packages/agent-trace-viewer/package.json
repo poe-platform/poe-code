@@ -22,9 +22,9 @@
   "dependencies": {
     "@poe-code/agent-traces": "*",
     "@poe-code/cached-resource": "*",
-    "@poe-code/user-error": "*",
+    "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "tokenfill": "*",
-    "toolcraft-design": "*",
-    "@poe-code/safe-fs": "*"
+    "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

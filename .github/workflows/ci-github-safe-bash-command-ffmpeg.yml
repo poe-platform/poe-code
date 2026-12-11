@@ -9,6 +9,16 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/ffmpeg-morphology.test.ts
+      - scripts/ffmpeg-morphology-package.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/ffmpeg-cooperation.test.ts
+      - packages/package-lint/src/**
+      - scripts/package-safe.mjs
+      - scripts/command-cooperation.fixture.ts
+      - scripts/workerd-bundle.fixture.ts
   pull_request:
     paths:
       - packages/safe-bash-command-ffmpeg/**
@@ -16,6 +26,16 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/ffmpeg-morphology.test.ts
+      - scripts/ffmpeg-morphology-package.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/ffmpeg-cooperation.test.ts
+      - packages/package-lint/src/**
+      - scripts/package-safe.mjs
+      - scripts/command-cooperation.fixture.ts
+      - scripts/workerd-bundle.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read

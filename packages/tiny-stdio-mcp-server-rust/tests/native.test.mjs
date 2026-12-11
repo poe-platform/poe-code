@@ -362,7 +362,7 @@ test("invalid tool return objects do not execute getters or serialization hooks"
 
 test("both native addons load and release independently in worker environments", async () => {
   const serverUrl = new URL("../dist/index.js", import.meta.url).href;
-  const protocolUrl = new URL("../../mcp-protocol-rust/dist/index.js", import.meta.url).href;
+  const protocolUrl = import.meta.resolve("mcp-protocol-rust");
   await Promise.all(
     Array.from(
       { length: 3 },

@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { encodeOgg } from "../packages/audio-ast/src/ogg.js";
+import { findPackageJSON } from "node:module";
+import { pathToFileURL } from "node:url";
+const { encodeOgg } = await import(/* @vite-ignore */ new URL("dist/ogg.js", pathToFileURL(findPackageJSON("@poe-code/audio-ast", import.meta.url)!)).href);
 import { oggAst } from "@poe-code/mp4-ast";
 import { evalSyncFfprobe } from "../packages/safe-bash-command-ffprobe/src/media.js";
 

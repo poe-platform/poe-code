@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as reference from "../../toolcraft-design/dist/terminal-markdown/index.js";
-import {extractFrontmatter as referenceFrontmatter} from "../../toolcraft-design/dist/terminal-markdown/parser/frontmatter.js";
+const reference = await import(new URL("./terminal-markdown/index.js", import.meta.resolve("toolcraft-design")));
+const { extractFrontmatter: referenceFrontmatter } = await import(new URL("./terminal-markdown/parser/frontmatter.js", import.meta.resolve("toolcraft-design")));
 const load=()=>import("../dist/index.js");
 
 test("Markdown demo subpath preserves every named fixture and absent unknown-name result",async()=>{
   const {getMarkdownDemo}=await import("toolcraft-design-rust/terminal-markdown/demo-content");
-  const {getMarkdownDemo:original}=await import("../../toolcraft-design/dist/terminal-markdown/demo-content.js");
+  const {getMarkdownDemo:original}=await import(new URL("./terminal-markdown/demo-content.js", import.meta.resolve("toolcraft-design")));
   for(const name of [undefined,"default","minimal","code-blocks","blockquotes","lists","tables","alerts","unknown",null,42,{},new String("minimal")])assert.equal(getMarkdownDemo(name),original(name));
   assert.equal(getMarkdownDemo.name,original.name);assert.equal(getMarkdownDemo.length,original.length);
 });

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import * as native from "../dist/index.js";
-import {renderPlaintext as reference} from "../../toolcraft-design/dist/terminal-markdown/plaintext-renderer.js";
-import {parse} from "../../toolcraft-design/dist/terminal-markdown/parser.js";
+const { renderPlaintext: reference } = await import(new URL("./terminal-markdown/plaintext-renderer.js", import.meta.resolve("toolcraft-design")));
+const { parse } = await import(new URL("./terminal-markdown/parser.js", import.meta.resolve("toolcraft-design")));
 const text=value=>({type:"text",value});
 const paragraph=value=>({type:"paragraph",children:[text(value)]});
 const outcome=fn=>{try{return {value:fn()};}catch(error){return {error:[error?.constructor?.name,error?.message]};}};

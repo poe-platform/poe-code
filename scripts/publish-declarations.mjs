@@ -44,10 +44,11 @@ function exportTarget(pkg, key) {
   return nodeTarget(target);
 }
 
-export async function publishDeclarations(rootDir, manifest, workspaces, { files = fileSystem } = {}) {
+export async function publishDeclarations(rootDir, manifest, workspaces, { files = fileSystem, forwarders = new Map() } = {}) {
   const root = path.resolve(rootDir);
   const pending = [];
-  const outputs = new Map();
+  const outputs = new Map([...forwarders].filter(([filename]) => filename.endsWith(".d.ts"))
+    .map(([filename, contents]) => [path.resolve(root, filename), contents]));
   const visited = new Set();
   const admissions = new Map();
   const inspect = async filename => {
@@ -63,6 +64,7 @@ export async function publishDeclarations(rootDir, manifest, workspaces, { files
     catch (error) { if (error.code === "ENOENT" || error.code === "ENOTDIR") return false; throw error; }
   };
   const resolveDeclaration = async filename => {
+    if (outputs.has(filename)) return filename;
     const source = declarationSource(root, filename);
     const extension = ["js", "mjs", "cjs"].find(extension => source.endsWith("." + extension));
     const candidates = typeTargets(source).length ? [source]
@@ -72,6 +74,9 @@ export async function publishDeclarations(rootDir, manifest, workspaces, { files
     throw new Error(`Missing public declaration: ${source}`);
   };
   const enqueueTarget = async target => {
+    const partsOfTarget = path.resolve(root, target).split("*");
+    if ([...outputs.keys()].some(filename => partsOfTarget.length === 1 ? filename === partsOfTarget[0]
+      : partsOfTarget.length === 2 && filename.startsWith(partsOfTarget[0]) && filename.endsWith(partsOfTarget[1]))) return;
     const absolute = declarationSource(root, path.resolve(root, target));
     const parts = absolute.split("*");
     if (parts.length === 1) { pending.push(await resolveDeclaration(absolute)); return; }
@@ -92,6 +97,7 @@ export async function publishDeclarations(rootDir, manifest, workspaces, { files
     const filename = pending.pop();
     if (visited.has(filename)) continue;
     visited.add(filename);
+    if (outputs.has(filename)) continue;
     const output = declarationOutput(root, filename);
     if (!output.startsWith(path.join(root, "dist") + path.sep))
       throw new Error(`Public declaration must be owned by root dist: ${output}`);

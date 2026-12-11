@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import ts from "typescript";
 
-const url=new URL("../../toolcraft-design/dist/terminal-markdown/parser/block.js",import.meta.url);
+const url=new URL("./terminal-markdown/parser/block.js",import.meta.resolve("toolcraft-design"));
 let source=readFileSync(url,"utf8");
 const syntax=ts.createSourceFile(url.pathname,source,ts.ScriptTarget.Latest,true,ts.ScriptKind.JS);
 for(const declaration of syntax.statements.filter(ts.isImportDeclaration).reverse()){

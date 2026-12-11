@@ -32,7 +32,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/safe-bash-command-imagemagick",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-imagemagick"
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-imagemagick",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
     "yaml": "2.9.0"
@@ -48,5 +49,11 @@
     "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.2",
     "@cloudflare/workers-types": "4.20260415.1"
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "poeCode": {
+    "scriptTests": [
+      "scripts/imagemagick-rust-worker.test.ts",
+      "scripts/workerd-safe-bash-command-imagemagick.test.ts"
+    ]
+  }
 }

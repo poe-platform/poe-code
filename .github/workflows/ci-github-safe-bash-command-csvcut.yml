@@ -9,6 +9,11 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/csvcut-cooperation.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/command-cooperation.fixture.ts
   pull_request:
     paths:
       - packages/safe-bash-command-csvcut/**
@@ -16,6 +21,11 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/csvcut-cooperation.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/command-cooperation.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read

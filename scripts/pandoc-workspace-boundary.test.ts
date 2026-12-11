@@ -2,19 +2,23 @@ import { expect, it } from "vitest";
 import * as core from "@poe-platform/safe-bash/core";
 import * as node from "@poe-platform/safe-bash";
 import * as command from "@poe-platform/safe-bash/commands/pandoc";
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
 import * as engine from "safe-bash-command-pandoc";
 
 it("preserves the conversion SDK on the public Pandoc command entrypoint", async () => {
-  expect(command).toHaveProperty("convert", engine.convert);
-  expect(command).toHaveProperty("createFormatRegistry", engine.createFormatRegistry);
-  expect(command).toHaveProperty("createLuaFilterCapability", engine.createLuaFilterCapability);
+  for (const name of ["convert", "createFormatRegistry", "createLuaFilterCapability"] as const) {
+    expect(command[name]).toBeTypeOf("function");
+    expect(engine[name]).toBeTypeOf("function");
+  }
   const result = await command.convert([{ bytes: new TextEncoder().encode("**Bold**") }], {
     from: "markdown", to: "gfm"
   }, {});
   expect(result).toMatchObject({ kind: "text" });
   if (result.kind !== "text") throw new Error("Expected text conversion");
   expect(result.text).toContain("**Bold**");
+  expect(result).toEqual(await engine.convert([{ bytes: new TextEncoder().encode("**Bold**") }], {
+    from: "markdown", to: "gfm"
+  }, {}));
 });
 
 it("exports the same Pandoc factories from both public entrypoints", () => {

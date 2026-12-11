@@ -12,10 +12,12 @@ test('the adapter graph bundles for workerd without Node builtins', async () => 
     format: 'esm', target: 'es2022', external: ['cloudflare:workers'], logLevel: 'silent',
     loader: { '.wasm': 'copy' }, outdir: path.join(root, 'out/cloudflare-portability'),
     alias: {
-      '@poe-platform/safe-bash/playwright': path.join(root, 'packages/safe-bash/src/playwright/index.ts'),
       '#safe-playwright-provider': path.join(root, 'packages/safe-playwright-cloudflare/src/browser-provider.generated.js'),
     },
   });
+  expect(Object.keys(result.metafile!.inputs).filter(input =>
+    input.startsWith("packages/") && !input.startsWith("packages/safe-playwright-cloudflare/")
+  )).toEqual([]);
   const imports = Object.values(result.metafile!.outputs).flatMap(output => output.imports);
   expect([...new Set(imports.filter(entry => entry.external).map(entry => entry.path))]).toEqual(['cloudflare:workers']);
   expect(Object.keys(result.metafile!.inputs).some(input => input.includes('browser-trace-archive.ts'))).toBe(true);

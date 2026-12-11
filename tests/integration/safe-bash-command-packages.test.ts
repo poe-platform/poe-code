@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
+import { installedPackage } from "../../scripts/safe-bash-published.fixture.js";
 import { describe, expect, it } from "vitest";
 import { adapterStatements } from "../../scripts/fixtures/command-adapter-statements.js";
 
@@ -17,15 +18,15 @@ const commands = [
 const manifest = JSON.parse(readFileSync(path.join(root, "packages/safe-bash/package.json"), "utf8"));
 
 describe("standalone Safe Bash command packaging", () => {
-  it.each(commands)("keeps %s private, portable and available to public consumers", command => {
+  it.each(commands)("keeps %s published, portable and available to public consumers", command => {
     const name = `safe-bash-command-${command}`;
-    const directory = path.join(root, "packages", name);
+    const directory = installedPackage(name);
     const pkg = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
-    expect(pkg.name).toBe(name);
-    expect(pkg.private).toBe(true);
-    expect(manifest.devDependencies[name]).toBe("*");
+    expect(pkg.name).toBe(`@poe-platform/${name}`);
+    expect(pkg.private).not.toBe(true);
+    expect((manifest.dependencies ?? {})[name] ?? manifest.devDependencies[name]).toBe(`npm:${pkg.name}@${pkg.version}`);
     expect(manifest.poeCode.integration.privateWorkspaces[name].portable).toBe(true);
-    expect(pkg.devDependencies["safe-bash-contracts"]).toBe("*");
+    expect(pkg.devDependencies["safe-bash-contracts"]).toMatch(/^npm:@poe-platform\/safe-bash-contracts@\d+\.\d+\.\d+$/);
     expect(existsSync(path.join(directory, "README.md"))).toBe(true);
     expect(manifest.exports[`./commands/${command}`]).toBeDefined();
   });

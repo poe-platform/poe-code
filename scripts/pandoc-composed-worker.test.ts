@@ -1,13 +1,13 @@
 import { workerdBundle } from "./workerd-bundle.fixture.js";
-import {fileURLToPath} from "node:url";
 import {builtinModules} from "node:module";
+import path from "node:path";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {expect,it} from "vitest";
 
 it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mode,fault}))))("shares external VFS across Sips, Shuf and Lua Pandoc in workerd ($mode, $fault)",async ({mode,fault})=>{
   const builtins=new Set(builtinModules.flatMap(name=>[name,`node:${name}`]));
-  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../",import.meta.url)),contents:`
+  const bundle=await build({stdin:{resolveDir:path.resolve("packages/safe-bash"),contents:`
     export * as pandoc from "safe-bash-command-pandoc";
     export {createPandocCommand} from "safe-bash-command-pandoc/command";
     export * as sips from "safe-bash-command-sips";
@@ -15,7 +15,7 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
     export {createCommandArguments} from "safe-bash-contracts/command";
     export {statFusePath,resolveFusePath,readFuseFileStream} from "@poe-code/safe-fs/runtime-core";
     export {createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseDirectory, removeFusePath} from "@poe-code/safe-fs/core";
-    export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
+    export {createR2PagedFixture} from "${path.resolve("scripts/pandoc-r2-storage.fixture.mjs")}";
   `},bundle:true,platform:"browser",conditions:["workerd"],format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture",write:false,metafile:true,logLevel:"silent",
     plugins:[{name:"reject-node-builtins",setup(builder){builder.onResolve({filter:/.*/},args=>{
       if(builtins.has(args.path)||args.path.startsWith("node:"))return {errors:[{text:"Forbidden Node import: "+args.path}]};
@@ -39,6 +39,7 @@ it.each(["sdk","command"].flatMap(mode=>["none","sink","cancel"].map(fault=>({mo
       const inputs=new Map(),handles=new Map();
       for(const path of Object.keys(files)){const entry=await api.resolveFusePath(backing,path);inputs.set(entry.ino,{path,entry,meta:await env.PAGES.head(path)});}
       const fs=new Proxy(backing,{get(target,key){
+        if(key==='openReadRange'||key==='openSnapshot')return undefined;
         if(key==='open')return async(ino,options)=>{const fh=await target.open(ino,options),input=inputs.get(ino);if(input){handles.set(fh,input);opened.push(input.path);}return fh;};
         if(key==='getattr')return async(ino,fh,options)=>{const stat=await target.getattr(ino,fh,options),input=inputs.get(ino);return input?{...stat,size:BigInt(input.meta.size)}:stat;};
         if(key==='seekEnd')return (ino,fh,options)=>{const input=handles.get(fh);return input?Promise.resolve(BigInt(input.meta.size)):target.seekEnd(ino,fh,options);};

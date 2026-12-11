@@ -17,6 +17,7 @@ on:
 permissions:
   actions: read
   contents: read
+  packages: read
 jobs:
   test:
     name: ${{ inputs.group }}
@@ -24,6 +25,7 @@ jobs:
     permissions:
       actions: read
       contents: read
+      packages: read
     env:
       TZ: UTC
       LANG: C.UTF-8
@@ -33,6 +35,7 @@ jobs:
       # Native test binaries otherwise exhaust the hosted runner disk while linking.
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
+      NODE_AUTH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -47,6 +50,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
         id: node
       - name: Verify WebAssembly Promise Integration
         run: node -e 'const assert = require("node:assert/strict"); assert.equal(typeof WebAssembly.Suspending, "function"); assert.equal(typeof WebAssembly.promising, "function");'

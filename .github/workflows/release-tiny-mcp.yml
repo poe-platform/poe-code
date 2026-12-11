@@ -9,6 +9,7 @@ concurrency:
 permissions:
   contents: read
   id-token: write
+  packages: read
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -28,10 +29,17 @@ jobs:
           node-version-file: .nvmrc
       - name: Upgrade npm for trusted publishing
         run: npm install --global npm@^11.5.1
+      - name: Authenticate GitHub package reads
+        run: >-
+          npm config set @poe-platform:registry https://npm.pkg.github.com
+          --location=user
+
+          npm config set '//npm.pkg.github.com/:_authToken'
+          '${GH_PACKAGES_TOKEN}' --location=user
+      - name: Select package and published dependencies
+        run: node scripts/isolated-package.mjs prepare tiny-stdio-mcp-server
       - name: Install dependencies
-        run: npm clean-install
-      - name: Build toolcraft-schema dependency
-        run: npm run build --workspace toolcraft-schema
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Build
         working-directory: packages/tiny-stdio-mcp-server
         run: npm run build
@@ -45,3 +53,5 @@ jobs:
         working-directory: packages/tiny-stdio-mcp-server
         run: npm publish --provenance --access public
         if: steps.release-admission.outputs.publish == 'true'
+    env:
+      GH_PACKAGES_TOKEN: ${{ github.token }}

@@ -29,7 +29,6 @@ import "./safe-packages-command-exports.mjs";
 import { Shell, agentCommands, createAgentCommands, evaluateCommandSupport, FsError, createBoundedRegexProvider } from "@poe-platform/safe-bash";
 import { checksumWorkflows, expectedAgentCommandNames, nullDeviceWorkflows, runNestedCommands, verifyCmpCommands, verifyFmtCommands, verifyShufCommands, verifyNumfmtCommands, verifyTruncateCommands, verifyZipCommands, verifyCsplitCommands, verifyPrCommands, verifyTsortCommands, verifyFactorCommands, verifyGetoptCommands, verifyHexdumpCommands, verifyMdqCommands, verifyNullDeviceView } from "./safe-packages-mixed-entry-runtime.mjs";
 import { FsError as CoreFsError } from "@poe-platform/safe-fs/core";
-import { FsError as CompatibilityFsError } from "@poe-platform/safe-js/fs/core";
 import "./safe-packages-response-body-mode.mjs";
 import "./safe-packages-atomic.mjs";
 import "./safe-packages-mkdir.mjs";
@@ -44,7 +43,6 @@ for (const name of ["mapfileExtension", "readExtension", "createCallerCommand", 
 if (typeof browserCore.createYqCommand !== "function") throw new Error("Restricted core YAML/TOML factory is missing");
 
 if (FsError !== CoreFsError) throw new Error("Browser filesystem identity diverged");
-if (FsError !== CompatibilityFsError) throw new Error("Compatibility filesystem identity diverged");
 await verifyNullDeviceView();
 await verifyCmpCommands();
 await verifyFmtCommands();

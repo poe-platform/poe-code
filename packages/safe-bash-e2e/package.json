@@ -14,12 +14,12 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@poe-platform/safe-bash": "*",
-    "@poe-code/safe-fs": "*",
-    "@poe-platform/safe-fs": "file:../safe-fs",
+    "@poe-platform/safe-bash": "1.0.5",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
+    "@poe-platform/safe-fs": "1.0.1",
     "@poe-code/safe-bash-rust": "*",
-    "safe-bash-command-pandoc": "*",
-    "safe-bash-command-qpdf": "*"
+    "safe-bash-command-pandoc": "npm:@poe-platform/safe-bash-command-pandoc@0.0.1",
+    "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.3"
   },
   "exports": {
     ".": {

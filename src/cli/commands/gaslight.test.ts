@@ -37,6 +37,12 @@ const {
   createDashboardMock: vi.fn()
 }));
 
+vi.mock("@poe-code/agent-harness-tools", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@poe-code/agent-harness-tools")>();
+  return { ...actual, createHarnessDashboard: (options: Parameters<typeof actual.createHarnessDashboard>[0]) =>
+    actual.createHarnessDashboard({ ...options, dashboardFactory: createDashboardMock }) };
+});
+
 vi.mock("../../sdk/gaslight.js", () => ({
   GASLIGHT_CONFIG_EXAMPLE: "prompt: Implement\nfollowups:\n  - Check it",
   ingestGaslight: ingestGaslightMock,

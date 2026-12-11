@@ -25,7 +25,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "test:unit": "node --import tsx --test src/*.test.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.19",
@@ -54,6 +55,13 @@
         "./LICENSE.Liberation",
         "./LICENSE.DejaVu"
       ]
-    }
+    },
+    "scriptTests": [
+      "scripts/soffice-conversion-worker.test.ts",
+      "scripts/soffice-ods-worker.test.ts",
+      "scripts/soffice-text-worker.test.ts",
+      "scripts/soffice-portable-bundle.test.ts",
+      "scripts/workerd-safe-bash-command-soffice.test.ts"
+    ]
   }
 }

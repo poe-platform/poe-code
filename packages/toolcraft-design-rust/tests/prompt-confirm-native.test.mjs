@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {PassThrough, Writable} from "node:stream";
-import {Prompt as OriginalPrompt} from "../../toolcraft-design/dist/prompts/interactive/core.js";
-import {confirmPrompt as originalConfirm} from "../../toolcraft-design/dist/prompts/interactive/confirm.js";
-import * as originalGlyphs from "../../toolcraft-design/dist/prompts/interactive/glyphs.js";
-import {color as originalColor} from "../../toolcraft-design/dist/components/color.js";
+const { Prompt: OriginalPrompt } = await import(new URL("./prompts/interactive/core.js", import.meta.resolve("toolcraft-design")));
+const { confirmPrompt: originalConfirm } = await import(new URL("./prompts/interactive/confirm.js", import.meta.resolve("toolcraft-design")));
+const originalGlyphs = await import(new URL("./prompts/interactive/glyphs.js", import.meta.resolve("toolcraft-design")));
+const { color: originalColor } = await import(new URL("./components/color.js", import.meta.resolve("toolcraft-design")));
 
 test("interactive glyphs preserve live mutable symbols and colors", async () => {
   const native = await import("toolcraft-design-rust/prompts/interactive/glyphs");
@@ -36,7 +36,7 @@ test("interactive glyph selection preserves platform and environment short circu
     Object.defineProperty(process, "platform", {configurable: true, value: platformValue});
     process.env = new Proxy(values, {get(target, name) {trace.push(name); return target[name];}});
     try {
-      const api = await import(new URL(`../../${module}/dist/${module.endsWith("rust") ? "prompt-glyphs" : "prompts/interactive/glyphs"}.js?case=${serial++}`, import.meta.url));
+      const api = await import(new URL(`./${module.endsWith("rust") ? "prompt-glyphs" : "prompts/interactive/glyphs"}.js?case=${serial++}`, import.meta.resolve(module)));
       return {unicode: api.UNICODE, glyphs: api.GLYPHS, trace: trace.filter(name => ["TERM", "CI", "WT_SESSION", "TERMINUS_SUBLIME", "ConEmuTask", "TERM_PROGRAM", "TERMINAL_EMULATOR"].includes(name))};
     } finally {process.env = env; Object.defineProperty(process, "platform", platform);}
   }

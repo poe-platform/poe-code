@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import {Shell, agentCommands} from "../../safe-bash/dist/index.js";
+import {Shell, agentCommands} from "@poe-platform/safe-bash";
 import {createRustWasmBash} from "./index.js";
 
 const paragraphs = Array.from({length: 40}, (_, index) =>

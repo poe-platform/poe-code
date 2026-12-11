@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/render/list.js';
+const reference = await import(new URL("./explorer/render/list.js", import.meta.resolve("toolcraft-design")));
 
 function state(overrides={}){
   const rows=[{id:'one',title:'Plans',group:'Active',subtitle:'First item',badge:{text:'ready',tone:'success'}},{id:'two',title:'修复🚀流程abcdef',group:'Active'},{id:'three',title:'e\u0301\tthird',group:'Saved',badge:{text:'new'}}];

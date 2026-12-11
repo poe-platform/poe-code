@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/components/stats-pane.js";
-import {ScreenBuffer as OriginalBuffer} from "../../toolcraft-design/dist/dashboard/buffer.js";
+const original = await import(new URL("./dashboard/components/stats-pane.js", import.meta.resolve("toolcraft-design")));
+const { ScreenBuffer: OriginalBuffer } = await import(new URL("./dashboard/buffer.js", import.meta.resolve("toolcraft-design")));
 const base={status:"running",iterations:2,tokensIn:100,tokensOut:200,elapsedMs:5000};
 
 test("dashboard stats retains number formatting, elapsed identity and visual lines",async()=>{

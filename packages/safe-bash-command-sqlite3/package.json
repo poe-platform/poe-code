@@ -23,7 +23,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts"
+    "test:unit": "node --import tsx --test src/*.test.ts",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {},
   "devDependencies": {
@@ -36,6 +37,12 @@
       "sourceExclude": [
         "src/fixtures/fsdir"
       ]
-    }
+    },
+    "scriptTests": [
+      "scripts/sqlite-import-worker.test.ts",
+      "scripts/sqlite-output-worker.test.ts",
+      "scripts/sqlite-query-worker.test.ts",
+      "scripts/sqlite-script-worker.test.ts"
+    ]
   }
 }

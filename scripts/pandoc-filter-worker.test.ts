@@ -12,7 +12,7 @@ it.each(["odt", "transformed-odt", "csv-odt", "rtf", "transformed-rtf", "csv-rtf
   const bundled = await build({
     stdin: {resolveDir: root, contents: `
       export {convertToOutput, createJsonFilterCapability} from "./packages/safe-bash-command-pandoc/dist/index.js";
-      export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "./packages/safe-fs/src/core.ts";
+      export {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
       export {createR2PagedFixture} from "./scripts/pandoc-r2-storage.fixture.mjs";
     `}, bundle: true, platform: "browser", conditions: ["workerd"], format: "esm", loader: { ".wasm": "copy" }, outdir: "out/workerd-fixture", write: false, logLevel: "silent",
   });

@@ -1,3 +1,5 @@
+import childProcess from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 import {
   spawn as spawnChildProcess,
   type ChildProcessWithoutNullStreams
@@ -12,7 +14,6 @@ import { createLoggerFactory } from "../cli/logger.js";
 import type { ProviderContext } from "../cli/service-registry.js";
 import { geminiCliService } from "./gemini-cli.js";
 
-vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
 
 type JsonRpcMessage = { id?: number; method?: string; params?: unknown };
 
@@ -126,12 +127,15 @@ function createProviderContext(): ProviderContext {
 }
 
 beforeEach(() => {
+  vi.spyOn(childProcess, "spawn");
+  syncBuiltinESMExports();
   process.env = { PATH: "/bin" };
 });
 
 afterEach(() => {
   process.env = { ...originalEnv };
-  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  syncBuiltinESMExports();
 });
 
 describe("geminiCliService ACP spawn", () => {

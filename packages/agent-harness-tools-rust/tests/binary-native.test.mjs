@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBinaryExistsDetectors as own } from "../dist/index.js";
-import { createBinaryExistsDetectors as original } from "../../agent-harness-tools/dist/index.js";
+import { createBinaryExistsDetectors as original } from "@poe-code/agent-harness-tools";
 test("binary probes preserve exact names, programs and validation semantics", () => {
   for (const name of [
     "echo",

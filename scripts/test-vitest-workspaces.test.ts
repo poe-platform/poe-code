@@ -27,6 +27,7 @@ vi.mock("vitest/node", () => ({
 
 function fixture() {
   const fileSystem = createFsFromVolume(Volume.fromJSON({
+    "/repo/package.json": JSON.stringify({ workspaces: ["packages/*"] }),
     "/repo/packages/alpha/package.json": JSON.stringify({ scripts: { "test:unit": "cd ../.. && vitest run packages/alpha/src" } }),
     "/repo/packages/alpha/src/unit.test.ts": "",
     "/repo/packages/beta/package.json": JSON.stringify({ scripts: { "test:unit": "cd ../.. && vitest run --passWithNoTests packages/beta/src" } }),
@@ -697,6 +698,7 @@ describe("batched shared Vitest execution", () => {
 
   it("prewarms uncached node --import tsx --test workspaces in a single serial --experimental-test-isolation=none batch", () => {
     const fileSystem = createFsFromVolume(Volume.fromJSON({
+    "/repo/package.json": JSON.stringify({ workspaces: ["packages/*"] }),
       "/repo/packages/one/package.json": JSON.stringify({ name: "one", scripts: { "test:unit": "node --import tsx --test src/*.test.ts" } }),
       "/repo/packages/one/src/a.test.ts": "export {};",
       "/repo/packages/two/package.json": JSON.stringify({ name: "two", scripts: { "test:unit": "node --import tsx --test src/*.test.ts" } }),

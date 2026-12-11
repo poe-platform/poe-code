@@ -1,5 +1,5 @@
 import {CommanderError} from "commander";
-import * as design from "../../toolcraft-design/dist/index.js";
+import * as design from "toolcraft-design";
 import {formatDebugStack} from "../../toolcraft/dist/stack-trim.js";
 import {redactHttpBody,redactHttpHeaderValue} from "../../toolcraft/dist/redaction.js";
 import {summarizeHttpError} from "../../toolcraft/dist/api-error-summary.js";

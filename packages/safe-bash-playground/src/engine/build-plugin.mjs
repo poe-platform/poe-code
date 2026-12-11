@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
+import { createRequire, findPackageJSON } from "node:module";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,19 +36,8 @@ function resolveBrowserBuiltin(id, worker, polyfillsRoot, importer) {
 }
 
 export async function buildBrowserEngine(options = {}) {
-  const engineRoot = options.engineRoot ?? resolve(directory, "../../../..");
-  const manifest = JSON.parse(await readFile(resolve(engineRoot, "package.json"), "utf8"));
-  const bashManifest = JSON.parse(await readFile(resolve(engineRoot, "packages/safe-bash/package.json"), "utf8"));
-  const filesystemManifest = JSON.parse(await readFile(resolve(engineRoot, "packages/safe-fs/package.json"), "utf8"));
-  if (manifest.name !== "poe-code" || bashManifest.name !== "@poe-platform/safe-bash" || bashManifest.private !== true ||
-      filesystemManifest.name !== "@poe-code/safe-fs" || filesystemManifest.private !== true) {
-    throw new Error("Browser adapters require the current SafeBash and SafeFS workspaces");
-  }
-  const bash = resolve(engineRoot, "packages/safe-bash/dist");
-  const filesystem = resolve(engineRoot, "packages/safe-fs/dist/core.js");
-  if (!existsSync(resolve(bash, "index.js")) || !existsSync(filesystem)) {
-    throw new Error("Build the current engine with npm run build:workspaces -- --workspace=safe-bash-playground");
-  }
+  const bash = resolve(dirname(findPackageJSON("@poe-platform/safe-bash", import.meta.url)), "dist");
+  const filesystem = resolve(dirname(findPackageJSON("@poe-platform/safe-fs", resolve(bash, "index.js"))), "dist/core.js");
   const polyfillsRoot = resolve(require.resolve("@jspm/core/nodelibs/buffer"), "../../..");
   const sources = {};
   const inputs = new Set();
@@ -102,7 +91,7 @@ export async function buildBrowserEngine(options = {}) {
     write: false,
     platform: "browser",
     target: "es2022",
-    // Compiled workspaces must share runtime identities without source-only TS aliases.
+    // Installed packages must share runtime identities without source-only TS aliases.
     tsconfigRaw: { compilerOptions: { paths: {} } },
     minify: options.minify ?? false,
     metafile: true,
@@ -141,7 +130,7 @@ export async function buildBrowserEngine(options = {}) {
     adapters,
     workerSources: sources,
     inputs: [...inputs],
-    license: await readFile(resolve(engineRoot, "LICENSE"), "utf8"),
+    license: await readFile(resolve(directory, "../../../../LICENSE"), "utf8"),
     platformLicense: await readFile(resolve(polyfillsRoot, "LICENSE"), "utf8"),
     hashesLicense: await readFile(resolve(dirname(require.resolve("@noble/hashes/sha2.js")), "LICENSE"), "utf8")
   };

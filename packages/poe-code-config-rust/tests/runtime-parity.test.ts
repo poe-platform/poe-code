@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as own from "../dist/runtime.js";
-import * as reference from "../../poe-code-config/dist/runtime.js";
+import * as reference from "@poe-code/poe-code-config/runtime";
 
 for (const [name, api] of [["native companion", own], ["reference", reference]] as const) describe(name, () => {
   it("returns promises for host resolution and invalid config", async () => {

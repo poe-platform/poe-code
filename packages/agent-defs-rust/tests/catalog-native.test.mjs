@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {createRequire} from 'node:module';
-import * as own from '../dist/index.js';import * as reference from '../../agent-defs/dist/index.js';
+import * as own from '../dist/index.js';import * as reference from "@poe-code/agent-defs";
 const native=createRequire(import.meta.url)('../dist/agent-defs-rust.node');
 function snapshot(api){return api.allAgents.map(agent=>({...agent,otelCapture:agent.otelCapture===undefined?undefined:{...agent.otelCapture,args:typeof agent.otelCapture.args==='function'?'function':undefined}}));}
 test('actual native catalog matches all original metadata, export identities and freeze boundaries',()=>{

@@ -6,6 +6,17 @@ import { publishDeclarations } from "./publish-declarations.mjs";
 vi.mock("../packages/package-lint/dist/source-files.js", () => import("../packages/package-lint/src/source-files.js"));
 vi.mock("../packages/package-lint/dist/bundle-policy.js", () => import("../packages/package-lint/src/bundle-policy.js"));
 
+it("publishes installed-package forwarders without requiring sibling build output", async () => {
+  const volume = Volume.fromJSON({ "/repo/dist/index.d.ts": 'export * from "@poe-platform/safe-bash";' });
+  await publishDeclarations("/repo", {
+    exports: { ".": { types: "./dist/index.d.ts" }, "./safe-bash/contracts/*": { types: "./dist/types/safe-bash-contracts/*.d.ts" } },
+  }, [], { files: createFsFromVolume(volume).promises,
+    forwarders: new Map([["dist/types/safe-bash-contracts/command.d.ts", 'export * from "@poe-platform/safe-bash/contracts/command";\n']]) });
+  expect(volume.readFileSync("/repo/dist/types/safe-bash-contracts/command.d.ts", "utf8"))
+    .toBe('export * from "@poe-platform/safe-bash/contracts/command";\n');
+  expect(volume.existsSync("/repo/packages")).toBe(false);
+});
+
 it("shares the public SafeFS declarations with installed consumers", async () => {
   const volume = Volume.fromJSON({
     "/repo/dist/index.d.ts": 'export type { FuseFileSystem } from "@poe-code/safe-fs/contracts";',

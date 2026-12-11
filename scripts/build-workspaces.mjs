@@ -335,7 +335,10 @@ export function affectedUnitWorkspaces(plan, changedFiles) {
     if (filename === "README.md") continue;
     if (filename.startsWith("packages/")) {
       const workspace = plan.workspaces.find(candidate => filename === candidate.path + "/package.json" || filename.startsWith(candidate.path + "/"));
-      if (!workspace) return undefined;
+      if (!workspace) {
+        if (plan.rootManifest.workspaces && !plan.rootManifest.workspaces.includes("packages/*")) continue;
+        return undefined;
+      }
       if (!isTest(filename) && filename.split("/").some(part => part === "tests" || part === "test")) return undefined;
       changed.add(workspace.name);
       if (!isTest(filename)) propagate.add(workspace.name);

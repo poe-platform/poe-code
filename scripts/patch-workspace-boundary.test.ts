@@ -9,17 +9,15 @@ it("owns patch regressions and canonical dependencies in the private workspace",
   expect(manifest.devDependencies).not.toHaveProperty("@poe-platform/safe-bash");
   expect(manifest.devDependencies).toHaveProperty("safe-bash-contracts");
   expect(manifest.devDependencies).toHaveProperty("safe-bash-diff-engine");
-  expect(read("packages/safe-bash/src/commands/patch/index.ts").trim()).toBe('export * from "safe-bash-command-patch";');
-  const parent = JSON.parse(read("packages/safe-bash/package.json"));
-  expect(parent.poeCode.integration.privateWorkspaces[manifest.name].devDependencies).toEqual(manifest.devDependencies);
+  for (const dependency of ["safe-bash-contracts", "safe-bash-diff-engine"])
+    expect(manifest.devDependencies[dependency]).toMatch(/^npm:@poe-platform\//);
   expect(existsSync(new URL("../packages/safe-bash-command-patch/src/patch-parser.test.ts", import.meta.url))).toBe(true);
 });
 
-it("builds patch's canonical contracts and shared engine before workspace unit tests", async () => {
-  const { createWorkspaceTestPlan } = await import("./build-workspaces.mjs");
-  const { fileURLToPath } = await import("node:url");
-  const plan = createWorkspaceTestPlan(fileURLToPath(new URL("../", import.meta.url)), { workspaces: ["safe-bash-command-patch"] });
-  for (const name of ["safe-bash-contracts", "safe-bash-diff-engine", "safe-bash-io-engine", "@poe-code/safe-fs"]) {
-    expect(plan.buildStages.some((stage: { name: string }) => stage.name === name), name).toBe(true);
-  }
+it("checks patch against published dependencies without scheduling their builds or suites", () => {
+  const read = (name: string) => JSON.parse(readFileSync(new URL("../" + name, import.meta.url), "utf8"));
+  expect(read("package.json").workspaces).toEqual(["packages/safe-bash-command-patch"]);
+  const turbo = read("turbo.json");
+  expect(turbo.tasks.build.dependsOn).toEqual([]);
+  expect(turbo.tasks["test:unit"].dependsOn).toEqual(["build"]);
 });

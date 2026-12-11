@@ -7,7 +7,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { Volume, createFsFromVolume } from "memfs";
 const own = await import("../dist/index.js"),
-  original = await import("../../agent-spawn/dist/index.js");
+  original = await import("@poe-code/agent-spawn");
 const memory = createFsFromVolume(new Volume()),
   launches = [];
 for (const name of ["existsSync", "readFileSync", "mkdirSync"])

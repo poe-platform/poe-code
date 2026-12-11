@@ -1,6 +1,6 @@
 {
   "name": "mcp-oauth",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -20,7 +20,8 @@
   },
   "scripts": {
     "build": "tsc",
-    "test:unit": "cd ../.. && vitest run packages/mcp-oauth/src"
+    "test:unit": "cd ../.. && vitest run packages/mcp-oauth/src",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "dependencies": {
     "auth-store": "npm:@poe-platform/auth-store@0.0.2",
@@ -39,5 +40,10 @@
     "type": "git",
     "url": "git+https://github.com/poe-platform/poe-code.git",
     "directory": "packages/mcp-oauth"
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/workerd-mcp-oauth.test.ts"
+    ]
   }
 }

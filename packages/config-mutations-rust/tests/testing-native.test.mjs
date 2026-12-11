@@ -1,7 +1,7 @@
 import {readFuseFile,writeFuseFile,readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../config-mutations/dist/testing/index.js';
+import * as reference from "@poe-code/config-mutations/testing";
 test('testing export matches SDK codecs and symbols with no production SDK',async()=>{
  const rust=await import('@poe-code/config-mutations-rust/testing');assert.deepEqual(Object.keys(rust).sort(),Object.keys(reference).sort());
  for(const [parse,serialize,source]of [['parseJson','serializeJson','{ // comment\n"enabled":true}'],['parseToml','serializeToml','enabled=true\n'],['parseYaml','serializeYaml','enabled: true\n']]){assert.deepEqual(rust[parse](source),reference[parse](source));assert.equal(rust[serialize]({enabled:true,nested:{keep:'🦀'}}),reference[serialize]({enabled:true,nested:{keep:'🦀'}}));}

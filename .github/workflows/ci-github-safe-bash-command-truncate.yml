@@ -9,6 +9,14 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/truncate-wasm.test.ts
+      - scripts/truncate-package.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - packages/package-lint/src/**
+      - scripts/package-safe.mjs
+      - scripts/workerd-bundle.fixture.ts
   pull_request:
     paths:
       - packages/safe-bash-command-truncate/**
@@ -16,6 +24,14 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
+      - scripts/truncate-wasm.test.ts
+      - scripts/truncate-package.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - packages/package-lint/src/**
+      - scripts/package-safe.mjs
+      - scripts/workerd-bundle.fixture.ts
   workflow_dispatch: {}
 permissions:
   contents: read

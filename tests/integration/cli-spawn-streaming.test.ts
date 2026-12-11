@@ -1,19 +1,12 @@
 import { createFs } from "../helpers/config-filesystem.js";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { spawn as spawnChildProcess } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import childProcess, { spawn as spawnChildProcess } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { EventEmitter } from "node:events";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createProgram } from "../../src/cli/program.js";
-
-vi.mock("node:child_process", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:child_process")>();
-  return {
-    ...actual,
-    spawn: vi.fn(),
-  };
-});
 
 vi.mock("toolcraft-design", async (importOriginal) => {
   const actual = await importOriginal<typeof import("toolcraft-design")>();
@@ -86,6 +79,8 @@ describe("CLI spawn streaming integration", () => {
   const originalEnv = { ...process.env };
 
   beforeEach(() => {
+    vi.spyOn(childProcess, "spawn");
+    syncBuiltinESMExports();
     vi.clearAllMocks();
     process.env = {
       ...originalEnv,
@@ -95,6 +90,8 @@ describe("CLI spawn streaming integration", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
     process.env = { ...originalEnv };
   });
 

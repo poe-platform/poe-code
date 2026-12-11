@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as native from "../dist/index.js";
-import { renderDetailCard } from "../../toolcraft-design/dist/components/detail-card.js";
-import { renderInspectorCard } from "../../toolcraft-design/dist/components/inspector-card.js";
-import { widths as referenceWidths } from "../../toolcraft-design/dist/tokens/widths.js";
+const { renderDetailCard } = await import(new URL("./components/detail-card.js", import.meta.resolve("toolcraft-design")));
+const { renderInspectorCard } = await import(new URL("./components/inspector-card.js", import.meta.resolve("toolcraft-design")));
+const { widths: referenceWidths } = await import(new URL("./tokens/widths.js", import.meta.resolve("toolcraft-design")));
 
 const theme={header:value=>`<${value}>`,muted:value=>`[${value}]`};
 const outcome=fn=>{try{return {value:fn()};}catch(error){return {error:[error?.constructor?.name,error?.message]};}};

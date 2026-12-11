@@ -37,12 +37,91 @@
         "src/**",
         "tests/**",
         "scripts/**",
-        "packages/**/*.test.ts",
         "package.json",
         "tsconfig.json",
         "vitest.config.ts",
         "vitest.root.config.ts",
-        "!packages/safe-bash/**"
+        "packages/acp-telemetry/**/*.test.ts",
+        "packages/agent-child-process/**/*.test.ts",
+        "packages/agent-code-review/**/*.test.ts",
+        "packages/agent-defs-rust/**/*.test.ts",
+        "packages/agent-eval/**/*.test.ts",
+        "packages/agent-gaslight/**/*.test.ts",
+        "packages/agent-harness/**/*.test.ts",
+        "packages/agent-harness-tools-rust/**/*.test.ts",
+        "packages/agent-hook-config-rust/**/*.test.ts",
+        "packages/agent-human-in-loop/**/*.test.ts",
+        "packages/agent-human-in-loop-rust/**/*.test.ts",
+        "packages/agent-mcp-config/**/*.test.ts",
+        "packages/agent-mcp-config-rust/**/*.test.ts",
+        "packages/agent-skill-config-rust/**/*.test.ts",
+        "packages/agent-spawn-rust/**/*.test.ts",
+        "packages/agent-stash/**/*.test.ts",
+        "packages/agent-trace-viewer/**/*.test.ts",
+        "packages/agent-traces/**/*.test.ts",
+        "packages/auth-store-rust/**/*.test.ts",
+        "packages/cached-resource/**/*.test.ts",
+        "packages/config-extends-rust/**/*.test.ts",
+        "packages/config-mutations-rust/**/*.test.ts",
+        "packages/experiment-loop/**/*.test.ts",
+        "packages/frontmatter-rust/**/*.test.ts",
+        "packages/github-review/**/*.test.ts",
+        "packages/github-workflows/**/*.test.ts",
+        "packages/maestro/**/*.test.ts",
+        "packages/maestro-tui/**/*.test.ts",
+        "packages/markdown-reader/**/*.test.ts",
+        "packages/mcp-oauth-rust/**/*.test.ts",
+        "packages/mcp-oauth-server/**/*.test.ts",
+        "packages/mcp-oauth-server-rust/**/*.test.ts",
+        "packages/memory/**/*.test.ts",
+        "packages/opencode-poe-auth/**/*.test.ts",
+        "packages/package-lint/**/*.test.ts",
+        "packages/pipeline/**/*.test.ts",
+        "packages/plan-browser/**/*.test.ts",
+        "packages/poe-acp-client-rust/**/*.test.ts",
+        "packages/poe-agent/**/*.test.ts",
+        "packages/poe-agent-rust/**/*.test.ts",
+        "packages/poe-code-config-rust/**/*.test.ts",
+        "packages/poe-oauth/**/*.test.ts",
+        "packages/process-launcher/**/*.test.ts",
+        "packages/process-runner-rust/**/*.test.ts",
+        "packages/providers-rust/**/*.test.ts",
+        "packages/py-poe-spawn/**/*.test.ts",
+        "packages/ralph/**/*.test.ts",
+        "packages/safe-bash-e2e/**/*.test.ts",
+        "packages/safe-bash-playground/**/*.test.ts",
+        "packages/safe-bash-rust/**/*.test.ts",
+        "packages/safe-playwright-cloudflare/**/*.test.ts",
+        "packages/superintendent/**/*.test.ts",
+        "packages/task-list-rust/**/*.test.ts",
+        "packages/terminal-name/**/*.test.ts",
+        "packages/terminal-pilot/**/*.test.ts",
+        "packages/terminal-pilot-mcp/**/*.test.ts",
+        "packages/terminal-pilot-mcp-rust/**/*.test.ts",
+        "packages/terminal-pilot-rust/**/*.test.ts",
+        "packages/terminal-png-mcp/**/*.test.ts",
+        "packages/terminal-png-mcp-rust/**/*.test.ts",
+        "packages/terminal-png-rust/**/*.test.ts",
+        "packages/tiny-http-mcp-oauth-test-server/**/*.test.ts",
+        "packages/tiny-http-mcp-oauth-test-server-rust/**/*.test.ts",
+        "packages/tiny-http-mcp-server/**/*.test.ts",
+        "packages/tiny-http-mcp-server-rust/**/*.test.ts",
+        "packages/tiny-mcp-client-rust/**/*.test.ts",
+        "packages/tiny-oauth-test-server-rust/**/*.test.ts",
+        "packages/tiny-stdio-mcp-server-rust/**/*.test.ts",
+        "packages/tiny-stdio-mcp-test-server-rust/**/*.test.ts",
+        "packages/tokenfill/**/*.test.ts",
+        "packages/toolcraft/**/*.test.ts",
+        "packages/toolcraft-codemode/**/*.test.ts",
+        "packages/toolcraft-design-rust/**/*.test.ts",
+        "packages/toolcraft-landing-page/**/*.test.ts",
+        "packages/toolcraft-openapi/**/*.test.ts",
+        "packages/toolcraft-rust/**/*.test.ts",
+        "packages/toolcraft-schema-rust/**/*.test.ts",
+        "packages/toolcraft-template-rust/**/*.test.ts",
+        "packages/user-error-rust/**/*.test.ts",
+        "packages/workspace-resolver/**/*.test.ts",
+        "packages/worktree/**/*.test.ts"
       ]
     },
     "lint": {
@@ -128,7 +207,74 @@
         "!tests/commands/regex-execution/continuation/artifacts/native/**",
         "!src/commands/xan/design-evidence/**",
         "!src/commands/xan/design-evidence/migrated-source-docs/DESIGN.md",
-        "!src/commands/xan/design-evidence/migrated-source-docs/README.md"
+        "!src/commands/xan/design-evidence/migrated-source-docs/README.md",
+        "$TURBO_ROOT$/packages/safe-bash-docx-engine/tests/fixtures/**",
+        "$TURBO_ROOT$/packages/safe-bash-presentation-engine/tests/fixtures/**",
+        "$TURBO_ROOT$/scripts/*.mjs",
+        "$TURBO_ROOT$/packages/safe-bash-checksum-engine/tests/fixtures/**",
+        "$TURBO_ROOT$/packages/mp4-ast/src/fixtures/**",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/scripts/checksum-wasm.test.ts",
+        "$TURBO_ROOT$/scripts/lzw-wasm.test.ts",
+        "$TURBO_ROOT$/scripts/worker-codecs.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-composed-worker.test.ts",
+        "$TURBO_ROOT$/scripts/portable-ere.test.ts",
+        "$TURBO_ROOT$/scripts/portable-roots.test.ts",
+        "$TURBO_ROOT$/scripts/portable-runtime-bindings.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-command-boundaries.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-command-exports.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-compression-portable.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-portable-subpaths.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-root-command-exports.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-optional-build.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-optional-lifecycle.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-sharded-unit-tests.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-typecheck-consumers.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-typecheck-consumer-resolution.test.ts",
+        "$TURBO_ROOT$/scripts/safe-command-factories.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash-ast-grep.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash-audio.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash-dedup.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash-package-imports.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash-pandoc.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash-pdf.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash-private.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash-subpaths.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash-yq.test.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-workspace-boundary.test.ts",
+        "$TURBO_ROOT$/scripts/package-soffice-storage.test.ts",
+        "$TURBO_ROOT$/tests/integration/command-package-contract-matrix.test.ts",
+        "$TURBO_ROOT$/tests/integration/command-package-factories.test.ts",
+        "$TURBO_ROOT$/tests/integration/document-command-plugins.test.ts",
+        "$TURBO_ROOT$/tests/integration/media-commands.test.ts",
+        "$TURBO_ROOT$/tests/integration/overlay-file-commands.test.ts",
+        "$TURBO_ROOT$/tests/integration/safe-bash-command-exports.test.ts",
+        "$TURBO_ROOT$/tests/integration/safe-bash-command-packages.test.ts",
+        "$TURBO_ROOT$/scripts/package-safe-bash-consumers.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/build-workspaces.mjs",
+        "$TURBO_ROOT$/scripts/check-cache.mjs",
+        "$TURBO_ROOT$/scripts/fixtures/command-adapter-statements.ts",
+        "$TURBO_ROOT$/scripts/fixtures/safe-packages-*",
+        "$TURBO_ROOT$/scripts/fixtures/safe-packages-browser-probes.mjs",
+        "$TURBO_ROOT$/scripts/fixtures/safe-packages-mixed-entry-runtime.mjs",
+        "$TURBO_ROOT$/scripts/fixtures/safe-packages-wget.mjs",
+        "$TURBO_ROOT$/scripts/module-specifiers.mjs",
+        "$TURBO_ROOT$/scripts/package-export-target.mjs",
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs",
+        "$TURBO_ROOT$/scripts/prepare-safe-bash-unit-build.mjs",
+        "$TURBO_ROOT$/scripts/run-vitest-batch.mjs",
+        "$TURBO_ROOT$/scripts/safe-bash-published.fixture.ts",
+        "$TURBO_ROOT$/scripts/safe-command-publication.mjs",
+        "$TURBO_ROOT$/scripts/test-vitest-workspaces.mjs",
+        "$TURBO_ROOT$/scripts/vitest-batch-worker.mjs",
+        "$TURBO_ROOT$/scripts/vitest-immediate-reporter.mjs",
+        "$TURBO_ROOT$/scripts/wasm-vm.fixture.ts",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
       ],
       "outputs": [],
       "cache": false
@@ -173,6 +319,19 @@
     "@poe-code/safe-js#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-js.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/scripts/safe-js-sharded-unit-tests.test.ts",
+        "$TURBO_ROOT$/scripts/record-fs-conformance.test.ts",
+        "$TURBO_ROOT$/scripts/package-safe-js-portable.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/record-fs-conformance.ts",
+        "$TURBO_ROOT$/tests/helpers/config-filesystem.ts"
       ]
     },
     "@poe-code/process-runner-rust#test:unit": {
@@ -228,11 +387,27 @@
     "safe-bash-command-fold#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/fold-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts"
       ]
     },
     "safe-bash-command-diff3#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/diff3-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts"
       ]
     },
     "safe-bash-command-unrtf#test:unit": {
@@ -248,11 +423,27 @@
     "safe-bash-command-csvcut#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/csvcut-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts"
       ]
     },
     "safe-bash-command-htmlq#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/htmlq-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts"
       ]
     },
     "safe-bash-csv-engine#test:unit": {
@@ -284,6 +475,19 @@
     "safe-bash-command-yq#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-yq.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/scripts/yq-inplace-worker.test.ts",
+        "$TURBO_ROOT$/scripts/yq-output-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/wasm-vm.fixture.ts",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs"
       ]
     },
     "safe-bash-query-engine#test:unit": {
@@ -300,21 +504,58 @@
       "dependsOn": [
         "build"
       ],
-      "outputs": []
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-image-ast.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/wasm-vm.fixture.ts",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
     },
     "@poe-code/mp4-ast#test:unit": {
       "dependsOn": [
         "^build"
       ],
       "outputs": [],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/esds-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/mp4-box-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/mp4-fragment-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/mp4-sample-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/hls-rust-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/tests/fixtures/media/hls-missing.json",
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs"
+      ]
     },
     "safe-bash-command-ffmpeg#test:unit": {
       "dependsOn": [
         "build"
       ],
       "outputs": [],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/package-lint/src/**",
+        "$TURBO_ROOT$/scripts/package-safe.mjs",
+        "$TURBO_ROOT$/scripts/ffmpeg-morphology.test.ts",
+        "$TURBO_ROOT$/scripts/ffmpeg-morphology-package.test.ts",
+        "$TURBO_ROOT$/scripts/ffmpeg-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
     },
     "safe-bash-command-ffmpeg#build": {
       "dependsOn": [
@@ -326,7 +567,15 @@
       "dependsOn": [
         "build"
       ],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/gzip-reader-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
     },
     "safe-bash-compression-engine#build": {
       "dependsOn": [
@@ -337,6 +586,16 @@
     "safe-bash-command-xz#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-xz.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/scripts/xz-list-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
       ]
     },
     "safe-bash-command-bc#test:unit": {
@@ -347,6 +606,17 @@
     "safe-bash-command-exiftool#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/exiftool-wasm.test.ts",
+        "$TURBO_ROOT$/scripts/exiftool-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts",
+        "$TURBO_ROOT$/scripts/wasm-vm.fixture.ts",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
       ]
     },
     "safe-bash-command-fd#test:unit": {
@@ -362,6 +632,14 @@
     "safe-bash-command-mmdc#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/mmdc-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts"
       ]
     },
     "safe-bash-command-od#test:unit": {
@@ -372,21 +650,59 @@
     "safe-bash-command-pdfinfo#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-pdfinfo.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-pdftotext#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-pdftotext.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-qpdf#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-qpdf.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-soffice#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-soffice.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/scripts/soffice-conversion-worker.test.ts",
+        "$TURBO_ROOT$/scripts/soffice-ods-worker.test.ts",
+        "$TURBO_ROOT$/scripts/soffice-text-worker.test.ts",
+        "$TURBO_ROOT$/scripts/soffice-portable-bundle.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs"
       ]
     },
     "safe-bash-command-sponge#test:unit": {
@@ -397,6 +713,14 @@
     "safe-bash-command-wkhtmltopdf#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-wkhtmltopdf.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-xxd#test:unit": {
@@ -434,6 +758,27 @@
     "safe-bash-command-pandoc#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-pandoc.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/scripts/pandoc-empty-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-epub-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-filter-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-includes-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-lua-resources-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-lua-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-metadata-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-odt-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-reference-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-rtf-reader-worker.test.ts",
+        "$TURBO_ROOT$/scripts/pandoc-rtf-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs"
       ]
     },
     "terminal-png-mcp-rust#test:unit": {
@@ -481,6 +826,13 @@
     "safe-bash-command-patch#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/patch-workspace-boundary.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-diff-engine#test:unit": {
@@ -496,6 +848,14 @@
     "safe-bash-zip-engine#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-zip-engine.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-unzip#test:unit": {
@@ -526,6 +886,13 @@
     "safe-bash-command-find#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/find-ownership.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-gzip#test:unit": {
@@ -541,6 +908,15 @@
     "safe-bash-command-node#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/node-crypto-wasm.test.ts",
+        "$TURBO_ROOT$/scripts/package-safe-node-portable.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
       ]
     },
     "safe-bash-command-jq#test:unit": {
@@ -560,7 +936,15 @@
       "dependsOn": [
         "^build"
       ],
-      "outputs": []
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/python-module-tree-shaking.test.ts",
+        "$TURBO_ROOT$/scripts/generate-python-programs.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
     },
     "safe-bash-command-playwright-cli#test:unit": {
       "dependsOn": [
@@ -583,13 +967,28 @@
     "safe-bash-command-html-to-markdown#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/html-to-markdown-ownership.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-numfmt#test:unit": {
       "dependsOn": [
         "build"
       ],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/numfmt-wasm.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
     },
     "safe-bash-command-column#test:unit": {
       "dependsOn": [
@@ -618,7 +1017,14 @@
       "dependsOn": [
         "^build"
       ],
-      "outputs": []
+      "outputs": [],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/install-ownership.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
     },
     "safe-bash-command-zstd#test:unit": {
       "dependsOn": [
@@ -635,7 +1041,18 @@
       "dependsOn": [
         "build"
       ],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/package-lint/src/**",
+        "$TURBO_ROOT$/scripts/package-safe.mjs",
+        "$TURBO_ROOT$/scripts/truncate-wasm.test.ts",
+        "$TURBO_ROOT$/scripts/truncate-package.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
     },
     "safe-bash-command-timeout#test:unit": {
       "dependsOn": [
@@ -651,26 +1068,62 @@
     "safe-bash-command-du#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/du-ownership.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-split#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/split-ownership.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/docs/plans/safe-bash-command-split.md"
       ]
     },
     "safe-bash-command-tree#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/tree-ownership.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-hexdump#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/hexdump-ownership.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-file#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/file-ownership.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-command-op#test:unit": {
@@ -691,12 +1144,26 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/packages/safe-bash-docx-engine/tests/**",
-        "$TURBO_ROOT$/packages/safe-bash/src/**"
+        "$TURBO_ROOT$/packages/safe-bash/src/**",
+        "$TURBO_ROOT$/packages/safe-bash-docx-engine/tests/fixtures/**",
+        "$TURBO_ROOT$/scripts/docx-exports.test.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-docx-ownership.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/packages/safe-bash-docx-engine/tests/plain-byte-equality.ts"
       ]
     },
     "safe-bash-presentation-engine#test:unit": {
       "dependsOn": [
         "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/package-presentation-declarations.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-pptx-engine#test:unit": {
@@ -773,7 +1240,18 @@
       "dependsOn": [
         "^build"
       ],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-imagemagick.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/scripts/imagemagick-rust-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/wasm-vm.fixture.ts",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
     },
     "@poe-code/document-converter-rust#build": {
       "dependsOn": [
@@ -847,7 +1325,11 @@
         "$TURBO_ROOT$/packages/poe-agent-rust/Cargo.toml",
         "$TURBO_ROOT$/packages/poe-agent-rust/build.rs",
         "$TURBO_ROOT$/packages/poe-agent-rust/src/**",
-        "$TURBO_ROOT$/packages/poe-agent-rust/assets/**"
+        "$TURBO_ROOT$/packages/poe-agent-rust/assets/**",
+        "$TURBO_ROOT$/scripts/package-document-converter-notices.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ],
       "outputs": []
     },
@@ -932,7 +1414,14 @@
       ]
     },
     "@poe-platform/tesseract#test:unit": {
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/tesseract-private-binding.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
     },
     "@poe-platform/tesseract#build": {
       "cache": false,
@@ -1055,7 +1544,15 @@
       "dependsOn": [
         "build"
       ],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/gpg-wasm.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
     },
     "safe-bash-command-ssh#test:unit": {
       "dependsOn": [
@@ -1072,7 +1569,15 @@
       "dependsOn": [
         "build"
       ],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/openssl-wasm.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
     },
     "safe-bash-command-gpg#build": {
       "cache": false,
@@ -1090,7 +1595,15 @@
       "dependsOn": [
         "build"
       ],
-      "cache": false
+      "cache": false,
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/printf-wasm.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
     },
     "safe-bash-command-numfmt#build": {
       "cache": false,
@@ -1276,6 +1789,14 @@
     "safe-bash-command-csvkit#test:unit": {
       "dependsOn": [
         "build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/csvkit-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts"
       ]
     },
     "@poe-code/git-rust#test:unit": {
@@ -1293,14 +1814,10 @@
       "outputs": []
     },
     "agent-code-review#test:unit": {
-      "dependsOn": [
-        "@poe-code/safe-fs#build"
-      ]
+      "dependsOn": []
     },
     "@poe-code/github-workflows#test:unit": {
-      "dependsOn": [
-        "@poe-code/safe-fs#build"
-      ]
+      "dependsOn": []
     },
     "@poe-code/agent-eval#test:unit": {
       "dependsOn": [
@@ -1309,8 +1826,6 @@
     },
     "@poe-code/plan-browser#test:unit": {
       "dependsOn": [
-        "@poe-code/safe-fs#build",
-        "@poe-code/agent-skill-config#build",
         "@poe-code/superintendent#build"
       ]
     },
@@ -1318,6 +1833,14 @@
       "dependsOn": [
         "tiny-mcp-client#build",
         "mcp-oauth#build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-mcp.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "safe-bash-media-engine#test:unit": {
@@ -1332,7 +1855,239 @@
     },
     "toolcraft-template-rust#test:unit": {
       "dependsOn": [
-        "toolcraft-design#build"
+        "build"
+      ]
+    },
+    "safe-bash-command-pdftoppm#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-pdftoppm.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
+    },
+    "safe-bash-command-pdfimages#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-pdfimages.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
+    },
+    "@poe-code/audio-ast#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/flac-audio-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/id3-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/ogg-metadata-worker.test.ts",
+        "$TURBO_ROOT$/scripts/ogg-source-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
+    },
+    "auth-store#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-auth-store.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
+    },
+    "safe-bash-command-pdftk#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-pdftk.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
+    },
+    "@poe-code/compression#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/compression-reader-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
+    },
+    "@poe-code/pdf-ast#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/safe-bash-command-pandoc/scripts/portable-lua.mjs",
+        "$TURBO_ROOT$/packages/package-lint/src/bundle-policy.ts",
+        "$TURBO_ROOT$/packages/package-lint/src/node-builtins.ts",
+        "$TURBO_ROOT$/packages/package-lint/src/native-assets.ts",
+        "$TURBO_ROOT$/packages/package-lint/src/model.ts",
+        "$TURBO_ROOT$/scripts/bundle-safe-bash.mjs",
+        "$TURBO_ROOT$/scripts/private-export-stars.mjs",
+        "$TURBO_ROOT$/scripts/private-runtime-exports.mjs",
+        "$TURBO_ROOT$/scripts/package-export-target.mjs",
+        "$TURBO_ROOT$/scripts/module-specifiers.mjs",
+        "$TURBO_ROOT$/scripts/workerd-pdf-ast.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/scripts/pdf-export-size.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/bundle-fs.mjs",
+        "$TURBO_ROOT$/scripts/bundle-graph.mjs",
+        "$TURBO_ROOT$/scripts/guard-package-dist.mjs",
+        "$TURBO_ROOT$/scripts/package-safe.mjs",
+        "$TURBO_ROOT$/scripts/publish-bundle.mjs",
+        "$TURBO_ROOT$/scripts/publish-declarations.mjs",
+        "$TURBO_ROOT$/scripts/safe-command-publication.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
+    },
+    "@poe-code/safe-fs#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-fs.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/scripts/package-safe-fs-storage.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
+    },
+    "mcp-oauth#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-mcp-oauth.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
+    },
+    "safe-bash-command-ffprobe#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/flac-probe-worker.test.ts",
+        "$TURBO_ROOT$/scripts/flac-tags-worker.test.ts",
+        "$TURBO_ROOT$/scripts/ffprobe-opus-granule.test.ts",
+        "$TURBO_ROOT$/scripts/ffprobe-source-records-worker.test.ts",
+        "$TURBO_ROOT$/scripts/ffprobe-source-text-worker.test.ts",
+        "$TURBO_ROOT$/scripts/mp3-probe-worker.test.ts",
+        "$TURBO_ROOT$/scripts/mp3-tags-worker.test.ts",
+        "$TURBO_ROOT$/scripts/mp4-frames-worker.test.ts",
+        "$TURBO_ROOT$/scripts/mp4-full-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/mp4-metadata-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/mp4-packets-worker.test.ts",
+        "$TURBO_ROOT$/scripts/ogg-index-worker.test.ts",
+        "$TURBO_ROOT$/scripts/ogg-media-worker.test.ts",
+        "$TURBO_ROOT$/scripts/ogg-tags-worker.test.ts",
+        "$TURBO_ROOT$/scripts/wav-audio-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/wav-automatic-stream-worker.test.ts",
+        "$TURBO_ROOT$/scripts/wav-probe-worker.test.ts",
+        "$TURBO_ROOT$/scripts/wav-records-worker.test.ts",
+        "$TURBO_ROOT$/scripts/wav-source-worker.test.ts",
+        "$TURBO_ROOT$/scripts/wav-stream-worker.test.ts",
+        "$TURBO_ROOT$/scripts/wav-tags-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/fixtures/flac-probe/native.json",
+        "$TURBO_ROOT$/scripts/fixtures/flac-probe/noise.flac",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs"
+      ]
+    },
+    "tiny-mcp-client#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-tiny-mcp-client.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
+    },
+    "safe-bash-command-envsubst#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/envsubst-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts"
+      ]
+    },
+    "safe-bash-command-sqlite3#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/sqlite-import-worker.test.ts",
+        "$TURBO_ROOT$/scripts/sqlite-output-worker.test.ts",
+        "$TURBO_ROOT$/scripts/sqlite-query-worker.test.ts",
+        "$TURBO_ROOT$/scripts/sqlite-script-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs"
+      ]
+    },
+    "safe-bash-command-sips#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-sips.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/wasm-vm.fixture.ts",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+      ]
+    },
+    "@poe-code/office-xml#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/office-xml-worker.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs"
+      ]
+    },
+    "safe-bash-command-ssconvert#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-ssconvert.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+      ]
+    },
+    "safe-bash-command-sha512sum#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/sha512sum-cooperation.test.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
+        "$TURBO_ROOT$/scripts/command-cooperation.fixture.ts"
+      ]
+    },
+    "safe-bash-command-shuf#test:unit": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/workerd-safe-bash-command-shuf.test.ts",
+        "$TURBO_ROOT$/scripts/workerd-package.fixture.ts",
+        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
+        "$TURBO_ROOT$/vitest.config.ts",
+        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
       ]
     },
     "@poe-code/poe-code-config-rust#test:unit": {

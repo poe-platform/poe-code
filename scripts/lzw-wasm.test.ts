@@ -1,27 +1,30 @@
+import { readFileSync, existsSync } from "node:fs";
 import {build} from "esbuild";
 import {Miniflare} from "miniflare";
 import {runInNewContext} from "node:vm";
 import {expect, it} from "vitest";
 import {workerdBundle} from "./workerd-bundle.fixture.js";
-import {resolveBrowserShellBuild} from "./bundle-safe-bash.mjs";
+import path from "node:path";
+import {installedPackage} from "./safe-bash-published.fixture.js";
 
 it("preserves conditional LZW loaders through the shared shell bundle", async () => {
-  const options = resolveBrowserShellBuild(process.cwd());
-  const result = await build({...options, entryPoints: undefined, outdir: undefined,
-    outfile: "/memory/lzw.js", splitting: false,
-    stdin: {contents: 'export {RustLzwEncoder} from "safe-bash-byte-codec-engine";', resolveDir: process.cwd()}});
+  const directory = installedPackage("safe-bash-byte-codec-engine");
+  const manifest = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
+  const result = await build({ bundle: true, write: false, metafile: true, platform: "browser", format: "esm",
+    external: ["#byte-codec-wasm"], outfile: "/memory/lzw.js",
+    stdin: {contents: 'export {RustLzwEncoder} from "safe-bash-byte-codec-engine";', resolveDir: path.resolve("packages/safe-bash")}});
   expect(Object.values(result.metafile!.outputs).flatMap(output => output.imports))
     .toEqual([{path: "#byte-codec-wasm", kind: "import-statement", external: true}]);
-  expect(options.entryPoints["byte-codec/module"]).toContain("safe-bash-byte-codec-engine/dist/module.js");
-  expect(options.entryPoints["byte-codec/module.workerd"]).toContain("safe-bash-byte-codec-engine/dist/module.workerd.js");
+  expect(manifest.imports["#byte-codec-wasm"]).toMatchObject({ default: "./dist/module.js", workerd: "./dist/module.workerd.js" });
+  for (const target of ["./dist/module.js", "./dist/module.workerd.js"]) expect(existsSync(path.join(directory, target))).toBe(true);
 });
 
 it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and GIF in %s", async condition => {
   const contents = `import {RustLzwEncoder, RustByteDecoder, RustByteCodec, CodecStatus, CodecFormat, encodeBase64Chunks} from 'safe-bash-byte-codec-engine';
     import {quoteBytes} from "safe-bash-byte-codec-engine/quote";
     import {base64Text} from "safe-bash-byte-engine";
-    import {encodeLzw, encodeRunLength, decodePdfFilter} from './packages/pdf-ast/src/cos/filters.ts';
-    import {createTiffCompressor} from './packages/image-ast/src/codecs/tiff-compression.ts';
+    import {encodeLzw, encodeRunLength, decodePdfFilter} from '${path.join(installedPackage("@poe-code/pdf-ast"), "dist/cos/filters.js")}';
+    import {createTiffCompressor} from '${path.join(installedPackage("@poe-code/image-ast"), "dist/codecs/tiff-compression.js")}';
     export async function result() {
       if (base64Text(Uint8Array.of(0, 128, 255, 1)) !== 'AID/AQ==') throw Error('Binary JSON Base64 mismatch');
       async function* chunks() { yield Uint8Array.of(0); yield Uint8Array.of(128, 255, 1); }
@@ -94,7 +97,7 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and 
         } finally {encoder.close(); tiff.close();}
       });
     }`;
-  const bundle = await build({stdin: {contents, resolveDir: process.cwd()}, bundle: true,
+  const bundle = await build({stdin: {contents, resolveDir: path.resolve("packages/safe-bash")}, bundle: true,
     platform: "browser", conditions: [condition], format: condition === "browser" ? "iife" : "esm",
     ...(condition === "browser" ? {globalName: "lzw"} : {}), outdir: "/memory/lzw",
     loader: {".wasm": "copy"}, write: false, metafile: true});
@@ -113,7 +116,7 @@ it.each(["browser", "workerd"] as const)("shares Rust LZW between PDF, TIFF and 
 });
 
 it("removes unused LZW imports without initializing Wasm", async () => {
-  const result = await build({stdin: {contents: 'import {RustLzwEncoder} from "safe-bash-byte-codec-engine"; export const answer = 42;', resolveDir: process.cwd()},
+  const result = await build({stdin: {contents: 'import {RustLzwEncoder} from "safe-bash-byte-codec-engine"; export const answer = 42;', resolveDir: path.resolve("packages/safe-bash")},
     bundle: true, platform: "browser", format: "esm", write: false});
   expect(result.outputFiles![0]!.text).not.toContain("WebAssembly");
   expect(result.outputFiles![0]!.text.length).toBeLessThan(150);

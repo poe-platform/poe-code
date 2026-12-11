@@ -31,18 +31,18 @@ runMutations([configMutation.merge({target:'~/config.json',value:{enabled:true}}
 import {templateMutation} from '../dist/execution.js';
 runMutations([templateMutation.write({target:'~/config',templateId:'agent',context:ctx=>({name:String(ctx.name)})}),templateMutation.mergeJson({target:'~/config.json',templateId:'agent'}),templateMutation.mergeToml({target:'~/config.toml',templateId:'agent'})],{fs,homeDir:'/home/test',templates:async id=>id});
 
-const rootApi:typeof import('../../config-mutations/dist/index.js')=await import('../dist/index.js');
+const rootApi:typeof import("@poe-code/config-mutations")=await import('../dist/index.js');
 rootApi.renderTemplate('{{name}}',{name:'<K>'});
 const read:Promise<string|null>=rootApi.readFileIfExists(fs,'~/config');
 const exists:Promise<boolean>=rootApi.pathExists(fs,'~/config');
 const timestamp:string=rootApi.createTimestamp();
 void read;void exists;void timestamp;
 
-const testingApi:typeof import('../../config-mutations/dist/testing/index.js')=await import('../dist/testing.js');
+const testingApi:typeof import("@poe-code/config-mutations/testing")=await import('../dist/testing.js');
 const mock=await testingApi.createMockFs({'~/config':'content'});
 const bytes:Promise<Uint8Array>=readFuseFile(mock,'/home/test/config');
 void bytes;
 rootApi.runMutations([rootApi.configMutation.merge({target:'~/agent.json',value:{enabled:true}})],{fs:mock,homeDir:'/home/test'});
 
-declare const paths:NonNullable<import('../../config-mutations/dist/index.js').MutationContext['paths']>;
+declare const paths:NonNullable<import("@poe-code/config-mutations").MutationContext['paths']>;
 runMutations([],{fs,homeDir:'/home/test',paths});

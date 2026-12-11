@@ -1,5 +1,5 @@
 import {test}from'node:test';import assert from'node:assert/strict';
-import *as own from'../dist/index.js';import *as sdk from'../../process-runner/dist/index.js';import {native}from'../dist/native.js';
+import *as own from'../dist/index.js';import *as sdk from"@poe-code/process-runner";import {native}from'../dist/native.js';
 test('host shell avoids unused open-spec facts when explicit shell fields are supplied',async()=>{
  for(const api of [sdk,own]){
   const fault=new Error('unused shell fallback read');

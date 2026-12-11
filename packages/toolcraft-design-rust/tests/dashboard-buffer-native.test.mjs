@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/buffer.js";
+const original = await import(new URL("./dashboard/buffer.js", import.meta.resolve("toolcraft-design")));
 
 test("legacy buffer preserves clipped Unicode, tabs, ANSI, resize and cell copies", async () => {
   const native = await import("toolcraft-design-rust/dashboard/buffer");

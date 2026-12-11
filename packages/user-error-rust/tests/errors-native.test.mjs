@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import vm from 'node:vm';
 import * as own from '../dist/index.js';
-import * as reference from '../../user-error/dist/index.js';
+import * as reference from "@poe-code/user-error";
 const native=createRequire(import.meta.url)('../dist/user-error-rust.node');
 
 test('real native error taxonomy and Node errors match original messages hints and causes',()=>{

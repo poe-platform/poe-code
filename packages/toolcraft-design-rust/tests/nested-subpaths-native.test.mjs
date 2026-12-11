@@ -22,7 +22,7 @@ const modules={
 
 test('nested utility subpaths preserve exact exports, descriptors and existing function identities',async()=>{
   for(const [path,implementation] of Object.entries(modules)){
-    const expected=await import(`../../toolcraft-design/dist/${path}.js`);
+    const expected=await import(new URL(`${path}.js`,import.meta.resolve("toolcraft-design")));
     const actual=await import(`toolcraft-design-rust/${path}`);
     assert.deepEqual(Object.keys(actual),Object.keys(expected),path);
     const backing=implementation?await import(`../dist/${implementation}.js`):Object.assign({},...await Promise.all(['cancel-symbol','prompt-text','prompt-password','prompt-confirm','prompt-select','prompt-multiselect'].map(name=>import(`../dist/${name}.js`))));
@@ -37,7 +37,7 @@ test('nested utility subpaths preserve exact exports, descriptors and existing f
 test('nested utility declarations expose exactly the original names',()=>{
   const manifest=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
   const files=Object.keys(modules).flatMap(path=>[
-    fileURLToPath(new URL(`../../toolcraft-design/src/${path}.ts`,import.meta.url)),
+    fileURLToPath(new URL(`${path}.d.ts`,import.meta.resolve("toolcraft-design"))),
     fileURLToPath(new URL(`../${manifest.exports[`./${path}`].types}`,import.meta.url))
   ]);
   const program=ts.createProgram(files,{module:ts.ModuleKind.NodeNext,moduleResolution:ts.ModuleResolutionKind.NodeNext,target:ts.ScriptTarget.ES2022,types:[]});

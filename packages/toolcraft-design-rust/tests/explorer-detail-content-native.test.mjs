@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import * as reference from '../../toolcraft-design/dist/explorer/detail-content.js';
+const reference = await import(new URL("./explorer/detail-content.js", import.meta.resolve("toolcraft-design")));
 
 test('detail preparation matches Markdown wrapping and styled grapheme cells',async()=>{
   const native=await import('toolcraft-design-rust/explorer/detail-content');

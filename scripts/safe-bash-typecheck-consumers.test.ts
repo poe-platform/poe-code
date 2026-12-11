@@ -1,6 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { createFsFromVolume, Volume } from "memfs";
 
+vi.mock("./package-safe.mjs", async () => ({
+  ...await import("./module-specifiers.mjs"),
+  packageSafeLibraries() { throw new Error("Legacy package publication is outside this binding fixture"); }
+}));
+
 const fixture = vi.hoisted(() => ({ fs: undefined as unknown as ReturnType<typeof createFsFromVolume> }));
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs")>();

@@ -1,8 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { vol } from "memfs";
+import { openTaskList } from "@poe-code/task-list-rust";
+import { createFs, readTree } from "../../../tests/helpers/config-filesystem.js";
 
-vi.mock("node:fs/promises", async () => (await import("memfs")).fs.promises);
-vi.mock("node:fs", async () => (await import("memfs")).fs);
 vi.mock("node:crypto", async original => ({ ...await original<object>(), randomBytes: () => Buffer.from([1, 2, 3]) }));
 const native = await import("../dist/approval-tasks.js");
 const reference = await import("../../toolcraft/src/human-in-loop/approval-tasks.js");
@@ -11,12 +10,12 @@ afterEach(() => vi.useRealTimers());
 
 it("persists the exact approval record using native task-list storage", async () => {
   const run = async (lib: typeof reference) => {
-    vol.reset(); vol.fromJSON({ "/repo/package.json": "{}" });
+    const fs = await createFs({ "/repo/package.json": "{}" }, "/repo");
     vi.useFakeTimers(); vi.setSystemTime(new Date("2026-10-01T12:34:56.789Z"));
-    const { tasks } = await lib.ensureApprovalList({ taskList: { dir: "/repo/approvals.yaml", format: "yaml-file" } });
+    const { tasks } = await lib.ensureApprovalList({ taskList: { dir: "/repo/approvals.yaml", format: "yaml-file" } }, { openTaskList: options => openTaskList({ ...options, fs }) });
     const approval = await lib.enqueueApproval({ tasks, payload: { commandPath: "group.run", params: { value: true }, message: "Approve?", plan: [1, 2], planHash: "sha256:fixture" } });
     const loaded = await lib.loadApproval({ tasks, approvalId: approval.approvalId });
-    return { approval, loaded, files: vol.toJSON() };
+    return { approval, loaded, files: await readTree(fs) };
   };
   expect(await run(native)).toEqual(await run(reference));
 });
@@ -59,15 +58,15 @@ it("matches exact state-machine comparison including the initial state", async (
 
 for (const [name, lib] of [["reference", reference], ["native", native]] as const) {
   it(`${name} rejects a different initial state before enqueueing an approval`, async () => {
-    vol.reset();
-    const { openTaskList } = await import("@poe-code/task-list-rust");
+    const fs = await createFs({}, "/repo");
     const taskList = await openTaskList({
       type: "yaml-file",
       path: "/repo/approvals.yaml",
       create: true,
+      fs,
       stateMachine: { ...structuredClone(approvalStateMachine), initial: "declined" }
     });
-    const before = vol.toJSON();
+    const before = await readTree(fs);
     const enqueue = async () => {
       const { tasks } = await lib.ensureApprovalList({ taskList });
       return lib.enqueueApproval({
@@ -77,16 +76,16 @@ for (const [name, lib] of [["reference", reference], ["native", native]] as cons
     };
 
     await expect(enqueue()).rejects.toThrow("different version of toolcraft");
-    expect(vol.toJSON()).toEqual(before);
+    expect(await readTree(fs)).toEqual(before);
   });
 
   it(`${name} enqueues a cloned matching state machine in the pending state`, async () => {
-    vol.reset();
-    const { openTaskList } = await import("@poe-code/task-list-rust");
+    const fs = await createFs({}, "/repo");
     const taskList = await openTaskList({
       type: "yaml-file",
       path: "/repo/approvals.yaml",
       create: true,
+      fs,
       stateMachine: structuredClone(approvalStateMachine)
     });
     const { tasks } = await lib.ensureApprovalList({ taskList });

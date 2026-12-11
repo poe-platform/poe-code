@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import * as original from "../../toolcraft-design/dist/dashboard/elapsed.js";
+const original = await import(new URL("./dashboard/elapsed.js", import.meta.resolve("toolcraft-design")));
 
 test("elapsed formatting preserves invalid inputs, second boundaries and large numeric hours",async()=>{
  const native=await import("toolcraft-design-rust/dashboard/elapsed");

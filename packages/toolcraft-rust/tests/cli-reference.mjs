@@ -5,7 +5,7 @@ import {Command as CommanderCommand,Option,InvalidArgumentError} from "commander
 import {ToolcraftBugError,UserError,isUserError} from "../../toolcraft/dist/index.js";
 import {LOG_LEVELS,isLogLevel} from "../../toolcraft/dist/runtime-logging.js";
 import {suggest} from "../../toolcraft/dist/suggest.js";
-import {unicodeLength,cloneDefaultValue,validate as validateSchema} from "../../toolcraft-schema/dist/index.js";
+import {unicodeLength,cloneDefaultValue,validate as validateSchema} from "toolcraft-schema";
 import {getExpectedNumberDescription,isValidNumberSchemaValue} from "../../toolcraft/dist/number-schema.js";
 import {renderSourceSnippet} from "../../toolcraft/dist/source-snippet.js";
 

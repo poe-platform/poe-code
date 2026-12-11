@@ -3,7 +3,7 @@ import {it,beforeEach,afterEach,vi} from "vitest";
 import * as nativeDefinitions from "../dist/index.js";
 import * as referenceDefinitions from "../../toolcraft/dist/index.js";
 import * as nativeDesign from "toolcraft-design-rust";
-import * as referenceDesign from "../../toolcraft-design/dist/index.js";
+import * as referenceDesign from "toolcraft-design";
 import {original} from "./cli-generated-help-reference.mjs";
 import * as api from "../dist/cli-generated-help.js";
 beforeEach(()=>{nativeDesign.configureTheme({brand:"blue",label:"Toolcraft"});referenceDesign.configureTheme({brand:"blue",label:"Toolcraft"});});

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import * as native from "../dist/index.js";
-import {createNotices,renderNotice} from "../../toolcraft-design/dist/inline-notice.js";
-import {createMetric} from "../../toolcraft-design/dist/metric.js";
-import {renderProgressGroup} from "../../toolcraft-design/dist/progress-group.js";
+const { createNotices, renderNotice } = await import(new URL("./inline-notice.js", import.meta.resolve("toolcraft-design")));
+const { createMetric } = await import(new URL("./metric.js", import.meta.resolve("toolcraft-design")));
+const { renderProgressGroup } = await import(new URL("./progress-group.js", import.meta.resolve("toolcraft-design")));
 const outcome=fn=>{try{return {value:fn()};}catch(error){return {error:[error?.constructor?.name,error?.message]};}};
 
 test("feedback renderers preserve status marks, clipping, control cleanup and missing progress",()=>{

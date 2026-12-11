@@ -1,6 +1,6 @@
 {
   "name": "@poe-code/safe-js",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "private": true,
   "type": "module",
   "imports": {
@@ -100,7 +100,8 @@
     "typecheck:contracts": "node scripts/check-fs-type-contract.mjs",
     "test:conformance": "tsx test/conformance/command.ts",
     "typecheck:fs": "node scripts/fs-type-contract.mjs",
-    "test:workerd": "node --test scripts/workerd.test.mjs"
+    "test:workerd": "node --test scripts/workerd.test.mjs",
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
   "files": [
     "dist",
@@ -110,5 +111,13 @@
     "cldr-units-full": "48.2.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "miniflare": "4.20260708.1"
+  },
+  "poeCode": {
+    "scriptTests": [
+      "scripts/safe-js-sharded-unit-tests.test.ts",
+      "scripts/record-fs-conformance.test.ts",
+      "scripts/package-safe-js-portable.test.ts",
+      "scripts/workerd-safe-js.test.ts"
+    ]
   }
 }

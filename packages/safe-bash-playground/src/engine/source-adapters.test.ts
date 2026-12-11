@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import ts from "typescript";
+import { findPackageJSON } from "node:module";
+import { dirname, resolve } from "node:path";
 import { instrumentRootState } from "./root-state-adapter.mjs";
 import { selectBrowserWorker } from "./worker-source-adapter.mjs";
 
 describe("pinned browser source adapters", () => {
-  it("adapts the actual current shell source", () => {
-    const source = readFileSync(new URL("../../../safe-bash/src/shell/shell.ts", import.meta.url), "utf8");
-    const compiled = ts.transpileModule(source, {
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext }
-    }).outputText;
-    expect(() => instrumentRootState(compiled)).not.toThrow();
+  it("adapts the installed shell artifact", () => {
+    const source = readFileSync(resolve(dirname(findPackageJSON("@poe-platform/safe-bash", import.meta.url)!), "dist/shell/shell.js"), "utf8");
+    expect(() => instrumentRootState(source)).not.toThrow();
   });
 
   it("replaces the worker URL without changing ownership options", () => {

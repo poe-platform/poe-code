@@ -5,7 +5,7 @@ import { createServer as referenceCreateServer } from "tiny-stdio-mcp-server";
 import {
   getParameterHeaders,
   createParameterHeaders
-} from "../../tiny-stdio-mcp-server/dist/headers.js";
+} from "tiny-stdio-mcp-server/headers";
 
 const metadata = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",

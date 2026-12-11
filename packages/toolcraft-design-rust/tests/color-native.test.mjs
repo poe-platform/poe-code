@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as own from "../dist/index.js";
-import * as original from "../../toolcraft-design/dist/index.js";
+import * as original from "toolcraft-design";
 test("theme precedence preserves lazy environment observation and decimal prefix parsing",()=>{
  const cases=[{}, {POE_CODE_THEME:"DARK",APPLE_INTERFACE_STYLE:"Light"},{POE_CODE_THEME:"",POE_THEME:"light",VSCODE_COLOR_THEME_KIND:"high contrast light"},{APPLE_INTERFACE_STYLE:""},{VSCODE_COLOR_THEME_KIND:"dark light"}];
  for(const value of["0;8","0;7","0;+8tail","0;-8","0;\u00a08","0;0x10","0;","0;"+"9".repeat(400)])cases.push({COLORFGBG:value});

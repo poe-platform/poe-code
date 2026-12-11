@@ -39,7 +39,8 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
       assert.equal(result.exitCode, 0, result.stderr);
       const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
       assert.equal(page.glyphs.map(g => g.unicode).join(""), "Left0Right0Left1Right1After");
-      const geometry = page.glyphs.map(g => [g.unicode, g.matrix, g.fontSize]);
+      const geometry = page.glyphs.map((g, index) => [g.unicode,
+        g.matrix.map((value, coordinate) => coordinate === 4 && index < "Left0Right0Left1Right1".length && borders === green ? value - 1.5 : value), g.fontSize]);
       if (textGeometry) assert.deepEqual(geometry, textGeometry); else textGeometry = geometry;
       const strokes = page.paths.filter(path => path.strokeColor);
       if (borders === green) {
@@ -47,11 +48,11 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
         assert.equal(new Set(strokes.map(path => JSON.stringify(path.segments))).size, strokes.length);
         const lines = strokes.map(path => path.segments.slice(-2));
         assert.deepEqual(lines, [
-          [{kind: "move", x: 54, y: 720}, {kind: "line", x: 558, y: 720}],
-          ...[54, 306, 558].map(x => [{kind: "move", x, y: 698}, {kind: "line", x, y: 720}]),
-          [{kind: "move", x: 54, y: 698}, {kind: "line", x: 558, y: 698}],
-          [{kind: "move", x: 54, y: 676}, {kind: "line", x: 558, y: 676}],
-          ...[54, 306, 558].map(x => [{kind: "move", x, y: 676}, {kind: "line", x, y: 698}])
+          [{kind: "move", x: 55.5, y: 720}, {kind: "line", x: 559.5, y: 720}],
+          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: 698}, {kind: "line", x, y: 720}]),
+          [{kind: "move", x: 55.5, y: 698}, {kind: "line", x: 559.5, y: 698}],
+          [{kind: "move", x: 55.5, y: 676}, {kind: "line", x: 559.5, y: 676}],
+          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: 676}, {kind: "line", x, y: 698}])
         ]);
         for (const path of strokes) {
           assert.equal(path.strokeWidth, 3);

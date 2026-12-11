@@ -2,9 +2,11 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 import { docxTableIndent } from "./docx-table-indent.js";
+import { docxCellMargin } from "./docx-cell-lines.js";
+import { docxTableBorder } from "./docx-table-borders.js";
 import { docxShading } from "./docx-shading.js";
 
-export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext) {
+export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
   const alignments = new IntegerTable(storage);
   const fills = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
@@ -21,6 +23,19 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     let text = "";
     for await (const bytes of owner.xml.value(range, true)) text += new TextDecoder().decode(bytes);
     return text;
+  };
+  let compatibilityMode = 0;
+  if (settings) for await (const setting of settings.elements(0, settings.count, ["compatSetting"], true)) {
+    if (await value(settings, setting, "name") === "compatibilityMode" && await value(settings, setting, "uri") === "http://schemas.microsoft.com/office/word")
+      compatibilityMode = Number(await value(settings, setting, "val"));
+  }
+  const leftBorder = async (owner: OfficeXml, group: OfficeElement) => {
+    let width: number | undefined;
+    for await (const edge of owner.elements(group.open + 1, group.end, ["left", "start"], true)) {
+      width = docxTableBorder(await value(owner, edge, "val"), await value(owner, edge, "sz"), await value(owner, edge, "color"))?.width ?? 0;
+      if (await owner.name(edge.name) === "start") break;
+    }
+    return width;
   };
   let count = 0, fallback: OfficeElement | undefined;
   if (styles) for await (const style of styles.elements(0, styles.count, ["style"])) {
@@ -39,21 +54,26 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
     return undefined;
   };
   const properties = async (owner: OfficeXml, element: OfficeElement) => {
-    let indent: number | undefined, alignment: string | undefined;
+    let indent: number | undefined, alignment: string | undefined, margin: number | undefined, border: number | undefined;
     for await (const group of owner.elements(element.open + 1, element.end, ["tblPr", "tr", "tblStylePr"], true)) {
       if (await owner.name(group.name) !== "tblPr") break;
-      for await (const property of owner.elements(group.open + 1, group.end, ["tblInd", "jc", "tblPrChange"], true)) {
+      for await (const property of owner.elements(group.open + 1, group.end, ["tblInd", "jc", "tblCellMar", "tblBorders", "tblPrChange"], true)) {
         const name = await owner.name(property.name);
         if (name === "tblInd") indent = docxTableIndent(await value(owner, property, "w"), await value(owner, property, "type"));
         if (name === "jc") alignment = await value(owner, property, "val");
+        if (name === "tblBorders") border = await leftBorder(owner, property);
+        if (name === "tblCellMar") for await (const edge of owner.elements(property.open + 1, property.end, ["left", "start"], true)) {
+          margin = docxCellMargin(await value(owner, edge, "w"), 190 * 72 / 2540);
+          if (await owner.name(edge.name) === "start") break;
+        }
       }
       break;
     }
-    return {indent, alignment};
+    return {indent, alignment, margin, border};
   };
   for await (const table of xml.elements(0, xml.count, ["tbl"])) {
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
-    let {indent, alignment} = await properties(xml, table);
+    let {indent, alignment, margin, border} = await properties(xml, table);
     let resolved = false;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
@@ -72,9 +92,25 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       }
       const inherited = await properties(styles, style);
       indent ??= inherited.indent; alignment ??= inherited.alignment;
-      if (resolved && indent !== undefined && alignment !== undefined) break;
+      margin ??= inherited.margin; border ??= inherited.border;
+      if (resolved && indent !== undefined && alignment !== undefined && margin !== undefined && border !== undefined) break;
       style = await lookup(styles, style, "basedOn");
     }
+    // Only the first cell can override the table's left border for its origin.
+    for await (const row of xml.elements(table.open + 1, table.end, ["tr"])) {
+      for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
+        for await (const group of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
+          if (await xml.name(group.name) !== "tcPr") break;
+          for await (const borders of xml.elements(group.open + 1, group.end, ["tcBorders"]))
+            border = await leftBorder(xml, borders) ?? border;
+        }
+        break;
+      }
+      break;
+    }
+    // Writer defaults the table border distance to 0.19 cm when no margin is authored.
+    const halfBorder = (border ?? 0) / 2;
+    indent = (indent ?? 0) + (compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(margin ?? 190 * 72 / 2540, halfBorder) : halfBorder);
     if (alignment === "center" || alignment === "right") await alignments.set(BigInt(table.first), alignment === "center" ? 1n : 2n);
     if (indent && alignment !== "center" && alignment !== "right" && alignment !== "end") {
       const bytes = new Uint8Array(8);

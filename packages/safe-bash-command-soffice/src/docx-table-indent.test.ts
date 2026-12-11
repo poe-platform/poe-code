@@ -41,7 +41,10 @@ function shifted(actual: Awaited<ReturnType<typeof convert>>, control: Awaited<R
       expected[4] = expected[4]! + (outside ? 0 : delta);
       for (const [coordinate, value] of glyph.matrix.entries()) assert.ok(Math.abs(value - expected[coordinate]!) < 0.002, `page ${index}, glyph ${i}, coordinate ${coordinate}: ${value} != ${expected[coordinate]}`);
     }
-    assert.deepEqual(page.paths.map(path => ({...path, segments: path.segments.map(segment => "x" in segment ? {...segment, x: segment.x - delta} : segment)})), baseline.paths);
+    const shiftedPaths = page.paths.map(path => ({...path, segments: path.segments.map(segment => "x" in segment ? {...segment, x: segment.x - delta} : segment)}));
+    // Decimal table origins introduce floating-point noise in PDF rectangle widths.
+    const rounded = (_key: string, value: unknown) => typeof value === "number" ? Math.round(value * 1e6) / 1e6 : value;
+    assert.equal(JSON.stringify(shiftedPaths, rounded), JSON.stringify(baseline.paths, rounded));
   }
 }
 for (const route of ["command", "sync"]) {

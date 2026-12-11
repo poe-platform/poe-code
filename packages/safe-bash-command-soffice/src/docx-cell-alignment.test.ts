@@ -36,8 +36,8 @@ for (const route of ["command", "sync"]) {
     assert.equal(text, 'Cell alignmentLEFTRIGHT');
     const font = await independent.embedFont(StandardFonts.Helvetica);
     const width = [...'RIGHT'].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
-    assert.ok(Math.abs(display.glyphs[text.indexOf('RIGHT')]!.matrix[4] - (522 - 6 - width)) < 0.002);
-    assert.equal(display.glyphs[text.indexOf('LEFT')]!.matrix[4], 96);
+    assert.ok(Math.abs(display.glyphs[text.indexOf('RIGHT')]!.matrix[4] - (522 - 5.4 - 6 - width)) < 0.002);
+    assert.equal(display.glyphs[text.indexOf('LEFT')]!.matrix[4], 90.6);
   });
   for (const margins of [false, true]) for (const multiline of [false, true]) for (const alignment of ['left', 'center', 'right'])
   it(`aligns cell lines within unchanged borders (${route}, ${alignment}, margins=${margins}, multiline=${multiline})`, async () => {

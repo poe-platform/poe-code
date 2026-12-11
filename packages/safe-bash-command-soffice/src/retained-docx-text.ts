@@ -793,10 +793,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         await output.add(await literal(`</li>\n</${list.ordered ? "ol" : "ul"}>\n`));
       }
     };
+    const settingsPart = documentBlocks ? await names.get(await literal("word/settings.xml")) : undefined;
+    let settings: OfficeXml | undefined;
     const theme = documentBlocks && fontTheme ? await open(fontTheme) : undefined;
     try {
+      settings = settingsPart ? await open(settingsPart) : undefined;
       if (documentBlocks && !styles) {
-        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context);
+        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks);
@@ -807,7 +810,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         try {
           if (documentBlocks) {
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context);
-            tableProperties = await retainDocxTableProperties(xml, owner, storage, context);
+            tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme);
@@ -825,7 +828,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           styleFailed = false;
         } finally { await owner.xml.close().catch(error => { if (!styleFailed) throw error; }); }
       }
-    } finally { await theme?.xml.close(); }
+    } finally { try { await theme?.xml.close(); } finally { await settings?.xml.close(); } }
     const heading = async (block: OfficeElement) => {
       if (!markup && !documentBlocks) return false;
       const style = await attributeIn(xml, block, "pstyle", true);

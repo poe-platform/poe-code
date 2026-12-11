@@ -190,7 +190,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
   const paragraphProperties = docxParagraphProperties(styleRoot, root);
-  const tableProperties = docxTableProperties(styleRoot);
+  const settings = entries.get("word/settings.xml");
+  const compatibility = settings && [...pptxElements(parseXml(new TextDecoder().decode(settings)), "compatSetting")].find(element =>
+    element.attributes.some(attribute => attribute.localName === "name" && attribute.value === "compatibilityMode") &&
+    element.attributes.some(attribute => attribute.localName === "uri" && attribute.value === "http://schemas.microsoft.com/office/word"));
+  const tableProperties = docxTableProperties(styleRoot, Number(compatibility ? compatibility.attributes.find(attribute => attribute.localName === "val")?.value : 0));
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;

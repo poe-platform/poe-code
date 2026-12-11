@@ -26,7 +26,7 @@ it("keeps the attached DOCX picture and neighboring text inside the source table
   assert.ok(beside.matrix[4] >= 306, `right cell text at ${beside.matrix[4]}`);
   assert.ok(beside.baselineY >= image.matrix[5] && beside.baselineY <= image.matrix[5] + 36);
   assert.equal(image.matrix[0], 36);
-  assert.equal(image.matrix[4], 96);
+  assert.equal(image.matrix[4], 90.6);
 });
 
 const encode = (value: string) => new TextEncoder().encode(value);
@@ -62,13 +62,13 @@ it(`preserves unequal columns, borders and media with ${pictures} pictures per c
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), Array.from({length: rows}, (_, row) => `Left${row}Right${row}`).join("") + "After");
   const left = display.glyphs.filter(glyph => glyph.unicode === "L"), right = display.glyphs.filter(glyph => glyph.unicode === "R");
   for (let row = 0; row < rows; row++) {
-    assert.equal(left[row]!.matrix[4], 60);
-    assert.equal(right[row]!.matrix[4], 132);
+    assert.equal(left[row]!.matrix[4], 60.5);
+    assert.equal(right[row]!.matrix[4], 132.5);
     assert.equal(left[row]!.baselineY, right[row]!.baselineY - pictures * 36);
     if (row) assert.equal(right[row - 1]!.baselineY - right[row]!.baselineY, pictures * 36 + 22);
     for (let picture = 0; picture < pictures; picture++) {
       const image = display.images[row * pictures + picture]!;
-      assert.equal(image.matrix[4], 60);
+      assert.equal(image.matrix[4], 60.5);
       assert.equal(image.matrix[0], 36);
       assert.equal(image.matrix[5] + 36, right[row]!.baselineY + 10 - picture * 36);
       assert.deepEqual(image.decodedRgba, decodePngImage(media).data);
@@ -76,11 +76,11 @@ it(`preserves unequal columns, borders and media with ${pictures} pictures per c
   }
   const lines = display.paths.filter(path => path.strokeColor);
   assert.ok(lines.length >= rows * 4);
-  assert.ok(lines.some(path => path.segments.some(segment => segment.kind === "move" && segment.x === 126)), "source column divider");
+  assert.ok(lines.some(path => path.segments.some(segment => segment.kind === "move" && segment.x === 126.5)), "source column divider");
 });
 it("fits oversized pictures inside their column", async () => {
   const display = (await convert(fixture(1, 2, 144)))!;
-  for (const image of display.images) {assert.equal(image.matrix[0], 60); assert.equal(image.matrix[4], 60);}
+  for (const image of display.images) {assert.equal(image.matrix[0], 60); assert.equal(image.matrix[4], 60.5);}
 });
 it("rejects corrupt cell media without replacing existing output", async () => {await convert(fixture(1, 2, 36, false), false);});
 for (const failure of ["input limit", "output limit", "cancel"] as const)

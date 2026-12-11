@@ -50,7 +50,7 @@ export interface RetainedTable {
   readonly borders?: DocxTableBorders | undefined;
   readonly columnWidths?: number[] | undefined;
   images?(row: number, column: number): AsyncIterable<RetainedImage & {readonly textOffset: number}>;
-  paragraphs?(row: number, column: number, width: number): AsyncIterable<{left: number; top: number; continuation?: boolean; inset?: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
+  paragraphs?(row: number, column: number, width: number): AsyncIterable<{left: number; top: number; height?: number; continuation?: boolean; inset?: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   cells(row: number): Promise<number>;
   colSpan?(row: number, column: number): Promise<number>;
   vertical?(row: number, column: number): Promise<DocxCellVertical | undefined>;

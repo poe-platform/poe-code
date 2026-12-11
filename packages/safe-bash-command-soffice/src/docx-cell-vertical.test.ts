@@ -34,8 +34,10 @@ for (const route of ['command', 'sync']) {
     assert.equal(frame.kind, 'rect');
     if (frame.kind !== 'rect') throw new Error('Missing cell frame');
     assert.equal(frame.height, 72);
-    assert.equal(top.baselineY, frame.y + frame.height - 16);
-    assert.equal(bottom.baselineY, frame.y + 6);
+    assert.equal(top.fontSize, 11);
+    assert.equal(top.baselineY, frame.y + frame.height - 17);
+    assert.equal(bottom.fontSize, 11);
+    assert.equal(bottom.baselineY, frame.y + 6.5);
   });
   for (const height of [72, undefined, 12]) for (const padding of [false, true]) for (const multiple of [false, true])
   it(`positions cell content without resizing rows (${route}, height=${height}, padding=${padding}, multiple=${multiple})`, async () => {

@@ -414,11 +414,13 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
           const lines = new DocxCellLines(available), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
-          let style = await styles.next(), cursor = 0, lineNumber = 0;
-          const line = (span: {start: number; end: number; width: number}) => {
+          let style = await styles.next(), cursor = 0, lineNumber = 0, lineTop = 0;
+          const line = (span: {start: number; end: number; width: number; size: number}) => {
+            const top = lineTop + span.size - 10;
+            lineTop += span.size * 1.5;
             const alignment = view.getFloat64(64);
-            return {left: 0, continuation: lineNumber > 0, inset: left + (alignment ? (available - span.width) / (alignment === 1 ? 2 : 1) : 0),
-              top: view.getFloat64(8) + extraTop + lineNumber++ * 15,
+            return {left: 0, continuation: lineNumber++ > 0, inset: left + (alignment ? (available - span.width) / (alignment === 1 ? 2 : 1) : 0),
+              top: view.getFloat64(8) + extraTop + top, height: 10 + Math.max(0, (span.size - 10) * 0.5),
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };
           for await (const bytes of read(position, length)) {
@@ -427,12 +429,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               while (!style.done && style.value.start + style.value.length <= cursor) style = await styles.next();
               const active = !style.done && style.value.start <= cursor ? style.value : undefined;
               const point = character.codePointAt(0)!, count = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-              for (const span of lines.add(character, count, docxRunWidth(character, 10, !!active?.bold, !!active?.italic))) yield line(span);
+              for (const span of lines.add(character, count, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic), active?.size ?? 10)) yield line(span);
               cursor += count;
             }
           }
           yield line(lines.finish());
-          extraTop += (lineNumber - 1) * 15;
+          extraTop += lineTop - 15;
         }
       },
       async *images(row, column) {

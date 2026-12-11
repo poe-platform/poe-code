@@ -35,7 +35,7 @@ for (const route of ["command", "sync"]) {
     const text = display.glyphs.map(g => g.unicode).join('');
     assert.equal(text, 'Cell alignmentLEFTRIGHT');
     const font = await independent.embedFont(StandardFonts.Helvetica);
-    const width = [...'RIGHT'].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 10), 0);
+    const width = [...'RIGHT'].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
     assert.ok(Math.abs(display.glyphs[text.indexOf('RIGHT')]!.matrix[4] - (522 - 6 - width)) < 0.002);
     assert.equal(display.glyphs[text.indexOf('LEFT')]!.matrix[4], 96);
   });

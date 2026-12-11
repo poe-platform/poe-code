@@ -324,14 +324,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
             const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
-            const visit = (part: XmlElement, bold = false, italic = false): void => {
+            const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined): void => {
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
               if (run?.localName === "r") {
-                ({bold, italic} = styleFonts(paragraph, run));
+                ({bold, italic, size} = styleFonts(paragraph, run));
                 for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
                   const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
                   if (property.localName === "b") bold = enabled;
                   if (property.localName === "i") italic = enabled;
+                  if (pdf && property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");
                 }
               }
               if (horizontal && (part.localName === "br" || part.localName === "cr")) {text += "\n"; return;}
@@ -339,11 +340,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               const pageField = pdf && (part.localName === "fldSimple" && docxPageField(attribute(part, "instr") ?? "") || part.localName === "fldChar" && fields.marker(attribute(part, "fldCharType")));
               if (pageField || part.localName === "t" && !fields.suppress) {
                 const value = pageField ? "1" : part.text;
-                if (pdf && (bold || italic || pageField)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField});
+                if (pdf && (bold || italic || pageField || size !== undefined)) spans.push({start: text.length, end: text.length + value.length, bold, italic, pageField, size});
                 text += value;
                 return;
               }
-              for (const child of part.children) visit(child, bold, italic);
+              for (const child of part.children) visit(child, bold, italic, size);
             };
             visit(paragraph);
             if (nested || horizontal) {
@@ -1209,38 +1210,49 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
       const tableWidth = block.columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;
       const colWidth = tableWidth / colCount;
-      const cellParagraphs = block.cellParagraphs?.map(row => row.map((paragraphs, column) => {
+      const cellParagraphs = block.rows.map((row, rowIndex) => row.map((text, column) => {
+        const paragraphs: NonNullable<DocBlock["cellParagraphs"]>[number][number] = block.cellParagraphs?.[rowIndex]?.[column]?.length
+          ? block.cellParagraphs[rowIndex]![column]!
+          : block.cellDirections?.[rowIndex]?.[column] || !block.cellStyles?.[rowIndex]?.[column]?.some(style => style.size !== undefined) ? [] : [{left: 0, top: 0, text, styles: block.cellStyles?.[rowIndex]?.[column] ?? [], margins: [6, 6]}];
         let extraTop = 0;
         return paragraphs.flatMap(paragraph => {
           if (!paragraph.margins) return [paragraph];
           const available = Math.max(1, (block.columnWidths?.[column] ?? colWidth) - paragraph.margins[0] - paragraph.margins[1]);
-          const lines = new DocxCellLines(available), spans: {start: number; end: number; width: number}[] = [];
+          const lines = new DocxCellLines(available), spans: {start: number; end: number; width: number; size: number}[] = [];
           let position = 0, styleIndex = 0;
           for (const character of paragraph.text) {
             while (paragraph.styles[styleIndex] && paragraph.styles[styleIndex]!.end <= position) styleIndex++;
             const next = paragraph.styles[styleIndex], active = next && next.start <= position ? next : undefined;
-            spans.push(...lines.add(character, character.length, docxRunWidth(character, 10, !!active?.bold, !!active?.italic)));
+            spans.push(...lines.add(character, character.length, docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic), active?.size ?? 10));
             position += character.length;
           }
           spans.push(lines.finish());
-          const result = spans.map((span, index) => ({...paragraph, continuation: index > 0,
+          let lineTop = 0;
+          const result = spans.map((span, index) => {
+            const top = lineTop + span.size - 10;
+            lineTop += span.size * 1.5;
+            return {...paragraph, continuation: index > 0,
             inset: paragraph.margins![0] + (paragraph.alignment ? (available - span.width) / (paragraph.alignment === "center" ? 2 : 1) : 0),
-            top: paragraph.top + extraTop + index * 15, text: paragraph.text.slice(span.start, span.end),
-            styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))}));
-          extraTop += (spans.length - 1) * 15;
+            top: paragraph.top + extraTop + top, text: paragraph.text.slice(span.start, span.end),
+            styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))};
+          });
+          extraTop += lineTop - 15;
           return result;
         });
       }));
       const cellHeights = block.rows.map((row, rIdx) => row.map((text, cIdx) => {
         let height = 10;
-        for (const paragraph of cellParagraphs?.[rIdx]?.[cIdx] ?? []) height = Math.max(height, paragraph.top + 10);
+        for (const paragraph of cellParagraphs[rIdx]![cIdx]!) {
+          const size = paragraph.styles.reduce((size, style) => Math.max(size, style.size ?? 10), 10);
+          height = Math.max(height, paragraph.top + 10 + (size - 10) * 0.5);
+        }
         if (!block.cellDirections?.[rIdx]?.[cIdx]) return height;
         const styles = block.cellStyles?.[rIdx]?.[cIdx] ?? [];
         let length = 0, offset = 0, styleIndex = 0;
         for (const character of text) {
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
-          length += docxRunWidth(character, 10, !!active?.bold, !!active?.italic);
+          length += docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic);
           offset += character.length;
         }
         return Math.max(height, length);
@@ -1330,8 +1342,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length);
             const value = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : cellText.slice(offset, end), font = doc.embedStandardFont(docxFontName(undefined, active?.bold, active?.italic));
-            page.drawText(value, {x, y: paragraph.top !== undefined ? rowTop - 16 - paragraph.top - offsetY : direction ? 0 : vertical ? rowTop - 16 - offsetY : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6, size: 10, font});
-            x += font.widthOfTextAtSize(value, 10); offset = end; draws++;
+            page.drawText(value, {x, y: paragraph.top !== undefined ? rowTop - 16 - paragraph.top - offsetY : direction ? 0 : vertical ? rowTop - 16 - offsetY : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6, size: active?.size ?? 10, font});
+            x += font.widthOfTextAtSize(value, active?.size ?? 10); offset = end; draws++;
           }
           if ((exact || direction) && draws) {
             const nodes = page.getContentAst(), text = nodes.splice(-draws);

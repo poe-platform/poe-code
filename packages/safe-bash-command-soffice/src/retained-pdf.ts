@@ -179,7 +179,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         let height = 22;
         for (let cell = 0, count = await table.cells(row); cell < count; cell++) {
           let contentHeight = 10;
-          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, table.columnWidths?.[cell] ?? width)) contentHeight = Math.max(contentHeight, paragraph.top + 10);
+          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell, table.columnWidths?.[cell] ?? width))
+            contentHeight = Math.max(contentHeight, paragraph.top + (paragraph.height ?? 10));
           let imageHeight = 0, previousText = 0;
           const cellWidth = table.columnWidths?.[cell] ?? width;
           if (table.images) for await (const image of table.images(row, cell)) {
@@ -200,7 +201,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const active = next && next.start <= position ? next : undefined;
                 const count = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
                 for (const character of decoder.decode(bytes.subarray(offset, offset + count), {stream: true}))
-                  length += docxRunWidth(character, 10, !!active?.bold, !!active?.italic);
+                  length += docxRunWidth(character, active?.size ?? 10, !!active?.bold, !!active?.italic);
                 offset += count; position += count;
               }
               await yieldTurn(signal);
@@ -209,7 +210,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             contentHeight = Math.max(contentHeight, length);
           } else {
             const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal);
-            contentHeight = Math.max(contentHeight, 10 + lines.count * 15);
+            contentHeight = Math.max(contentHeight, lines.height + imageHeight);
           }
           await cellHeights.set(BigInt(row * table.columns + cell), BigInt(Math.ceil(contentHeight * 1000)));
           const vertical = await table.vertical?.(row, cell);
@@ -262,24 +263,28 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (!nested) yield {left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
           const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal) : undefined;
+          if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           for await (const paragraph of contents()) {
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());
           if (pdf.tags) await pdf.append(await pdf.tags.begin(0, undefined, cellTag));
           let line = 0, characterPosition = 0;
-          let nextLine = cellLines?.count ? Number(await cellLines.starts.get(0n)) : Infinity;
-          const paint = async (value: string, bold: boolean, italic = false) => {
+          let baseline = cellLines ? Number(await cellLines.baselines.get(0n)) / 1000 : 10;
+          let nextLine = paragraph.top === undefined && cellLines?.count ? Number(await cellLines.starts.get(0n)) : Infinity;
+          const paint = async (value: string, bold: boolean, italic = false, size = 10) => {
             let chunk = "";
             for (const character of value) {
               if (characterPosition === nextLine) {
-                if (chunk) { await pdf.text(chunk, bold, 10, italic); chunk = ""; }
-                await pdf.append("0 -15 Td\n");
+                if (chunk) { await pdf.text(chunk, bold, size, italic); chunk = ""; }
+                const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
+                await pdf.append(`0 ${baseline - nextBaseline} Td\n`);
+                baseline = nextBaseline;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
               }
               if (character !== "\n") chunk += character;
               const point = character.codePointAt(0)!;
               characterPosition += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
             }
-            if (chunk) await pdf.text(chunk, bold, 10, italic);
+            if (chunk) await pdf.text(chunk, bold, size, italic);
           };
           const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12))} ${y - 16 - paragraph.top - offsetY}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
             : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
@@ -305,7 +310,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               hasPageFields ||= !!active?.pageField;
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, pageNumberFormat)) : value, !!active?.bold, active?.italic);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber, pageNumberFormat)) : value, !!active?.bold, active?.italic, active?.size);
               offset += length; position += length;
             }
           }

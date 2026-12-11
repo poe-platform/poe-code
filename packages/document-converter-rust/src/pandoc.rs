@@ -95,23 +95,23 @@ pub async fn map(
         .map(meta_text)
         .transpose()?
         .unwrap_or_default();
+    if let Some(value) = metadata.get("author") {
+        let values = if tag(value)? == "MetaList" {
+            array(field(value, "c")?)?
+        } else {
+            std::slice::from_ref(value)
+        };
+        options.metadata.author = Some(
+            values
+                .iter()
+                .map(meta_text)
+                .collect::<Result<Vec<_>>>()?
+                .join("; "),
+        );
+    }
     if format == Format::Pdf {
         if metadata.get("title").is_some() {
             options.metadata.title = Some(title.clone());
-        }
-        if let Some(value) = metadata.get("author") {
-            let values = if tag(value)? == "MetaList" {
-                array(field(value, "c")?)?
-            } else {
-                std::slice::from_ref(value)
-            };
-            options.metadata.author = Some(
-                values
-                    .iter()
-                    .map(meta_text)
-                    .collect::<Result<Vec<_>>>()?
-                    .join("; "),
-            );
         }
         if let Some(meta) = input.get("metadata") {
             for key in ["subject", "keywords"] {
@@ -906,6 +906,28 @@ impl Mapper<'_> {
                             }
                         }
                         index += 1;
+                    }
+                }
+                "DefinitionList" if self.format == Format::Docx => {
+                    for entry in array(c)? {
+                        document_ast_rust::cooperate::yield_now().await;
+                        self.account_node()?;
+                        out.push(Block::Paragraph(Paragraph {
+                            inlines: Box::pin(self.inlines(
+                                at(entry, 0)?,
+                                TextStyle { bold: true, ..style.clone() },
+                                child_depth,
+                            )).await?,
+                            keep_with_next: true,
+                            ..Default::default()
+                        }));
+                        for definition in array(at(entry, 1)?)? {
+                            document_ast_rust::cooperate::yield_now().await;
+                            self.account_node()?;
+                            out.extend(Box::pin(self.blocks(
+                                definition, style.clone(), child_depth, list_depth,
+                            )).await?);
+                        }
                     }
                 }
                 "BulletList" | "OrderedList" => {

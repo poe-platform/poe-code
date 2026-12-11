@@ -4,6 +4,7 @@ import { OfficeXml, type OfficeElement, SpanMap } from "./retained-office-xml.js
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import { RetainedSpans } from "./retained-spans.js";
+import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import { retainOdtSizes } from "./retained-odt-sizes.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtAlignment } from "./retained-odt-alignment.js";
@@ -130,13 +131,21 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   async function* elements() {
     for await (const body of index.elements(0, index.count, ["presentation"])) {
       presentation = true;
+      const pageLayout = definitions ? await retainOdfPageLayouts(definitions, storage, signal) : undefined;
+      const defaultSize = {...blocks.pageSize};
       let slides = 0;
       for await (const page of index.elements(body.open + 1, body.end, ["page"], true)) {
         if (await attribute(page, "visibility") === "hidden") continue;
         if (slides++) await blocks.addPageBreak();
+        const range = await index.attribute(page, "master-page-name");
+        const selected = range ? await retainXmlText(storage, xml.read(range), signal, false) : undefined;
+        const layout = await pageLayout?.(selected);
+        blocks.pageSize = {...defaultSize, ...layout?.size};
+        const first = blocks.snapshot().count;
         for await (const element of index.elements(page.open + 1, page.end, ["p", "h", "table", "notes"], true)) {
           if (await index.name(element.name) !== "notes") yield element;
         }
+        if (blocks.snapshot().count === first) await blocks.paragraph({position: storage.allocate(0), size: 0}, false);
       }
       return;
     }

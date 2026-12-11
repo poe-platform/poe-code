@@ -1,3 +1,4 @@
+import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import {odtLength} from "./odt-length.js";
 import type { RetainedXml } from "@poe-code/office-xml";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -10,7 +11,9 @@ import { retainXmlText } from "./retained-xml-text.js";
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header. */
 export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks): Promise<void> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
-  await content.retain(); await styles.retain();
+  await content.retain();
+  for await (const ignoredPresentation of content.elements(0, content.count, ["presentation"], true)) return;
+  await styles.retain();
   const named = new SpanMap(storage, signal);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
@@ -52,19 +55,10 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     }
     break;
   }
-  let master: OfficeElement | undefined;
-  const masters = new SpanMap(storage, signal);
-  for await (const element of styles.elements(0, styles.count, ["master-page"], true)) {
-    master ??= element;
-    const name = await key(styles, element, "name");
-    if (name) await masters.set(name, {position: element.first, size: element.end + 1 - element.first});
-  }
-  if (selected?.size) {
-    const span = await masters.get(selected);
-    master = undefined;
-    if (span) for await (const element of styles.elements(span.position, span.position + span.size, ["master-page"], true)) { master = element; break; }
-  }
-  if (!master) return;
+  const pageLayout = await (await retainOdfPageLayouts(styles, storage, signal))(selected);
+  if (!pageLayout) return;
+  const {master, properties, size} = pageLayout;
+  Object.assign(blocks.pageSize, size);
   const margins = {top: 72 - 11, bottom: 54, left: 54, right: 54, header: 36, footer: 36};
   let hasMargins = false;
   const applyMargins = async (properties: OfficeElement) => {
@@ -85,30 +79,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   };
   for await (const layout of styles.elements(0, styles.count, ["default-page-layout"], true))
     for await (const properties of styles.elements(layout.open + 1, layout.end, ["page-layout-properties"], true)) await applyMargins(properties);
-  const layoutName = await key(styles, master, "page-layout-name");
-  if (layoutName) {
-    const layouts = new SpanMap(storage, signal);
-    for await (const layout of styles.elements(0, styles.count, ["page-layout"], true)) {
-      const name = await key(styles, layout, "name");
-      if (name) await layouts.set(name, {position: layout.first, size: layout.end + 1 - layout.first});
-    }
-    const layout = await layouts.get(layoutName);
-    if (layout) for await (const properties of styles.elements(layout.position, layout.position + layout.size, ["page-layout-properties"], true)) {
-      await applyMargins(properties);
-      for (const dimension of ["width", "height"] as const) {
-        const range = await styles.attribute(properties, `page-${dimension}`);
-        if (!range) continue;
-        if (range.length > 64) throw new Error("Invalid ODT page dimension");
-        let value = "";
-        for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-        const factor = {in: 72, cm: 72 / 2.54, mm: 72 / 25.4, pt: 1, pc: 12}[value.slice(-2)];
-        const points = Number(value.slice(0, -2)) * (factor ?? NaN);
-        if (!Number.isFinite(points) || points <= 0) throw new Error("Invalid ODT page dimension");
-        blocks.pageSize[dimension] = points;
-      }
-      break;
-    }
-  }
+  if (properties) await applyMargins(properties);
   if (hasMargins) blocks.stories = {header: [], footer: [], margins};
   for await (const header of styles.elements(master.open + 1, master.end, ["header"], true)) {
     const display = await styles.attribute(header, "display");

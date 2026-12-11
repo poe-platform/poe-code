@@ -210,7 +210,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
-              if (value) await pdf.text(active?.pageField ? String(page) : value, !!active?.bold, 10, active?.italic);
+              if (value) await pdf.text(active?.pageField ? String(pageNumber) : value, !!active?.bold, 10, active?.italic);
               offset += length; position += length;
             }
           }
@@ -310,7 +310,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         const runSize = active?.size ?? size;
-        const display = active?.pageField ? String(storyPageCount) : active?.smallCaps ? character.toUpperCase() : character;
+        const display = active?.pageField ? String(pageNumber + storyPageCount - 1) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         if (!character.trim()) {
           await finishWord();
@@ -508,7 +508,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-              if (active?.pageField) await draw(String(page));
+              if (active?.pageField) await draw(String(pageNumber));
               else for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                 const value = decoder.decode(bytes, { stream: true });
                 await draw(value);
@@ -559,6 +559,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   }
   }
   await finishPage();
+  // Re-measure fields with enough digits for the complete page span, including numbering restarts.
+  if (hasPageFields && pdf.pageCount > storyPageCount)
+    return retainTextPdf(storage, text, snapshot, title, context, filterOptions, pdf.pageCount);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let page = 1; text.stories && page <= pdf.pageCount; page++) {
     signal.throwIfAborted();

@@ -33,6 +33,13 @@ for (const mode of ["command", "sync"] as const) {
     assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs[0]!.fontName, "Helvetica-Bold");
   });
   for (const complex of [false, true]) {
+    it(`honors section page-number starts in body fields (${mode}, ${complex})`, async () => {
+      const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode('<w:document xmlns:w="w"><w:body><w:p>' + run("Body page: ") + field(complex) + '</w:p><w:p><w:pPr><w:pageBreakBefore/></w:pPr>' + run("Body page: ") + field(complex) + '</w:p><w:sectPr><w:pgNumType w:start="99"/></w:sectPr></w:body></w:document>')});
+      const pdf = await convert(input, mode);
+      assert.equal(pdf.pageCount, 2);
+      assert.equal(pdf.getPage(0).extractText().trim(), "Body page: 99");
+      assert.equal(pdf.getPage(1).extractText().trim(), "Body page: 100");
+    });
     it(`evaluates body table fields on their rendered page (${mode}, ${complex})`, async () => {
       const pdf = await convert(document('<w:p>' + run("First") + '</w:p><w:p><w:r><w:br w:type="page"/></w:r></w:p><w:tbl><w:tr><w:tc><w:p>' + run("Body page: ") + field(complex) + run(" literal 99") + '</w:p></w:tc></w:tr></w:tbl>'), mode);
       assert.equal(pdf.pageCount, 2);

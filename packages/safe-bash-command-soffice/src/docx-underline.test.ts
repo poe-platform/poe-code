@@ -109,7 +109,7 @@ it(`preserves underlined DOCX and existing PDF on ${failure}`, async () => {
   await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
   const reason = new Error("cancel underlined PDF");
   const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
-  await assert.rejects(command.execute({command: "soffice", cwd: "/", env: {},
+  await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},
     fs: {...fs, async publish(...args) { controller.abort(reason); return fs.publish!(...args); }},
     ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
     stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),

@@ -955,14 +955,14 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       for (const link of children(child(source, "hyperlinks"), "hyperlink")) {
         const bounds = range(attr(link, "ref"));
         const location = attr(link, "location"), tooltip = attr(link, "tooltip");
-        const relationId = [...source.namespaces.values()].includes(relationships) ? attr(link, "id", relationships) : undefined;
+        const relationId = attr(link, "id", relationships);
         const relationship = sheetRelations.find(part => part.id === relationId && part.type === relationships + "/hyperlink");
         let target: string | undefined, type: string | undefined;
         if (relationship?.external) { const url = relationship.target.toLowerCase(); type = url.startsWith("mailto:") ? "GnmHLinkEMail" : url.startsWith("http:") || url.startsWith("https:") ? "GnmHLinkURL" : "GnmHLinkExternal"; target = relationship.target + (location === undefined ? "" : "#" + location); }
         else if (relationship?.target.startsWith("#")) { target = relationship.target.slice(1); type = "GnmHLinkCurWB"; }
         else if (location && relationId === undefined) { target = location; type = "GnmHLinkCurWB"; }
         if (!target || !type) { await context.diagnostic?.({ severity: "warning", code: "xlsx-hyperlink",
-          message: `${name}!${formatA1(nextRow, cells.size ? (await cells.get(cells.size - 1))!.column + 1 : 0)} : Unknown type of hyperlink` }); continue; }
+          message: `${name}!${formatA1(bounds.startRow, bounds.startColumn)} : Unknown type of hyperlink` }); continue; }
         const hyperlink: ImportedValue = { name: "HyperLink", namespace: "http://www.gnumeric.org/v10.dtd", text: "", children: [],
           attributes: Object.entries({ type, target, ...(tooltip === undefined ? {} : { tip: tooltip }) }).map(([name, value]) => ({ name, namespace: "", value })) };
         const style: ImportedValue = { name: "Style", namespace: "http://www.gnumeric.org/v10.dtd", text: "", attributes: [], children: [hyperlink] };

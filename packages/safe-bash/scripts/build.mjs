@@ -506,7 +506,7 @@ function compilerInputs(root, tools, fileSystem, optional, checkCancellation) {
           peerMetadata.add(metadataPath);
           const dependency = JSON.parse(read(metadataPath, 64 * 1024));
           assert.equal(dependency.name, name, "PDF SDK dependency identity");
-          assert.equal(dependency.version, "0.0.1", "PDF SDK dependency version");
+          assert.equal(dependency.version, name === "@poe-code/pdf-ast" ? "0.0.2" : "0.0.1", "PDF SDK dependency version");
           assert.equal(dependency.private, true, "PDF SDK implementation must remain private");
           assert.deepEqual(dependency.dependencies ?? {}, dependencies, "PDF SDK dependency closure");
           assert.deepEqual(dependency.exports, packageExports[name], "PDF SDK declaration exports");

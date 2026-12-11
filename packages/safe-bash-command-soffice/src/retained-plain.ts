@@ -64,6 +64,10 @@ export class RetainedPlainText {
   async isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return ((await this.blocks.get(BigInt((snapshot.firstBlock + index) * 3 + 2)) ?? 0n) & 1n) !== 0n;
   }
+  async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
+    const plainText = ((await this.blocks.get(BigInt((snapshot.firstBlock + index) * 3 + 2)) ?? 0n) & 2n) !== 0n;
+    return { before: plainText ? 0 : undefined, after: plainText ? 0 : undefined };
+  }
   async tabStops(snapshot: RetainedTextSnapshot, index: number, width: number): Promise<DocxTabStop[]> {
     if (!((await this.blocks.get(BigInt((snapshot.firstBlock + index) * 3 + 2)) ?? 0n) & 4n)) return [];
     return plainTextTabStops(width);

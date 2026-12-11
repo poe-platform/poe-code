@@ -2305,7 +2305,7 @@ function* runSofficeSteps(
         const isHtml = lowerIn.endsWith(".html") || lowerIn.endsWith(".htm");
         const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText, targetExt === "pdf") : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
           preserveEmptyLines
-            ? { kind: "paragraph", text: l, styles: [{start: 0, end: l.length, bold: false, italic: false, fontFamily: "Courier", size: 10}] }
+            ? { kind: "paragraph", text: l, spaceBefore: 0, spaceAfter: 0, styles: [{start: 0, end: l.length, bold: false, italic: false, fontFamily: "Courier", size: 10}] }
             : lowerIn.endsWith(".md") && l.startsWith("# ")
             ? { kind: "heading", text: l.slice(2).trim() }
             : { kind: "paragraph", text: l }

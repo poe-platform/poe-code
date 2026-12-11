@@ -326,7 +326,7 @@ test("destroy detaches pending kernel requests and retires late acquisitions", {
     assert.equal(mount.destroy(), first);
     let settled = false;
     void first.then(() => { settled = true; });
-    await delay(10);
+    await waitUnmounted(directory);
     assert.equal(settled, false);
     assert.deepEqual(await readdir(directory), []);
     allow.resolve();

@@ -69,11 +69,10 @@ pub(in super::super) struct PageSource<'a> {
     trailer: Value<'a>,
 }
 
-struct Attachment<'a> {
+struct Attachment {
     key: String,
     filename: Vec<u8>,
     stream: ObjectId,
-    spec: Value<'a>,
 }
 
 pub(super) type PageTree<'a> = BTreeMap<ObjectId, Option<Value<'a>>>;
@@ -349,7 +348,7 @@ impl<'a> PageSource<'a> {
         })
     }
 
-    fn attachments(&mut self, qpdf: bool) -> Option<Vec<Attachment<'a>>> {
+    fn attachments(&mut self, qpdf: bool) -> Option<Vec<Attachment>> {
         let names = self
             .catalog
             .get(b"Names")
@@ -439,7 +438,6 @@ impl<'a> PageSource<'a> {
                 key,
                 filename: name,
                 stream,
-                spec,
             });
         }
         Some(files)

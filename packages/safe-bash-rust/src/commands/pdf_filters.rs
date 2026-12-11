@@ -77,12 +77,29 @@ impl<'a> Objects<'a> {
                             decode_lzw(&bytes, early, limit, &mut out).ok()?;
                             out
                         } else {
+                            if self.qpdf {
+                                if bytes.is_empty() { bytes = Cow::Owned(Vec::new()); continue; }
+                                let error = match bytes.as_ref() {
+                                    [cmf, flags, ..] if u16::from_be_bytes([*cmf, *flags]) % 31 != 0 => Some("incorrect header check"),
+                                    [cmf, _, ..] if cmf & 15 != 8 => Some("unknown compression method"),
+                                    [cmf, _, ..] if cmf >> 4 > 7 => Some("invalid window size"),
+                                    [_] => {
+                                        self.decode_error = Some("input stream is complete but output may still be valid".into());
+                                        return None;
+                                    }
+                                    _ => None,
+                                };
+                                if let Some(error) = error {
+                                    self.decode_error = Some(format!("stream inflate: inflate: data: {error}"));
+                                    return None;
+                                }
+                            }
                             flate(&bytes, limit)?
                         };
                         if let Some(parms) = &parms {
                             let inflated = data.len();
                             self.predict(&mut data, parms, limit)?;
-                            self.remaining_bytes -= inflated - data.len();
+                            self.remaining_bytes -= inflated.saturating_sub(data.len());
                         }
                         data
                     }
@@ -96,9 +113,23 @@ impl<'a> Objects<'a> {
                         Err(_) => return None,
                     },
                     b"ASCII85Decode" | b"A85" => byte_filter(&bytes, PdfFilterFormat::Ascii85, limit).ok()?,
-                    b"RunLengthDecode" | b"RL" => byte_filter(&bytes, PdfFilterFormat::RunLength, limit).ok()?,
-                    b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"Identity"
-                    | b"Crypt" => continue,
+                    b"RunLengthDecode" | b"RL" => {
+                        let mut data = bytes.as_ref();
+                        if self.qpdf {
+                            let mut at = 0;
+                            while let Some(&control) = data.get(at) {
+                                if control == 128 { break; }
+                                if control > 128 && at + 1 == data.len() {
+                                    data = &data[..at];
+                                    break;
+                                }
+                                at += if control < 128 { control as usize + 2 } else { 2 };
+                            }
+                        }
+                        byte_filter(data, PdfFilterFormat::RunLength, limit).ok()?
+                    }
+                    b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"Crypt" => continue,
+                    b"Identity" if !self.qpdf => continue,
                     _ => return None,
                 };
                 self.remaining_bytes = self.remaining_bytes.checked_sub(decoded.len())?;
@@ -142,7 +173,13 @@ impl<'a> Objects<'a> {
             return None;
         }
         if predictor == 2 {
-            data.truncate(data.len() / width * width);
+            if self.qpdf {
+                let padded = data.len().div_ceil(width).checked_mul(width)?;
+                if padded > limit { return None; }
+                data.resize(padded, 0);
+            } else {
+                data.truncate(data.len() / width * width);
+            }
             for row in data.chunks_exact_mut(width) {
                 match bits {
                     8 => {

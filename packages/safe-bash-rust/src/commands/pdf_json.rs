@@ -5,6 +5,9 @@ use crate::commands::archive::base64_encode;
 use mcp_protocol_rust::json::{self, Value as J};
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "pdf_json_names.rs"]
+mod pdf_json_names;
+
 const INVALID: &str = "qpdf: invalid PDF object or stream\n";
 const SHELL_ERROR: &str = "shell: line 1: internal error\n";
 type Report = (Vec<u8>, Vec<(String, Vec<u8>)>, Vec<String>);
@@ -79,7 +82,7 @@ impl<'a> Objects<'a> {
     pub(super) fn normalize_json_value(&mut self, value: &mut Value<'a>) -> Option<()> {
         match value {
             Value::Ref(id) => {
-                if !self.xref.contains_key(id) { *value = Value::Word(b"null".as_slice().into()); }
+                if !self.xref.contains_key(id) && !self.repaired.contains_key(id) { *value = Value::Word(b"null".as_slice().into()); }
             }
             Value::Array(items) => for item in items { self.normalize_json_value(item)?; },
             Value::Dict(items) => {
@@ -102,7 +105,7 @@ impl<'a> Objects<'a> {
         let mut id = *id;
         let mut seen = BTreeSet::new();
         loop {
-            if !self.xref.contains_key(&id) || !seen.insert(id) { return Some(true); }
+            if (!self.xref.contains_key(&id) && !self.repaired.contains_key(&id)) || !seen.insert(id) { return Some(true); }
             let (value, _) = self.object(id)?;
             match value {
                 Value::Ref(next) => id = next,
@@ -234,22 +237,35 @@ impl<'a> PageSource<'a> {
         let mut names = BTreeMap::new();
         let mut streams = BTreeMap::new();
         let mut preferred_name = J::Null;
-        let mut preferred_contents = J::Null;
-        for key in [b"UF".as_slice(), b"F", b"DOS", b"Mac", b"Unix"] {
-            let label: Vec<u16> = format!("/{}", std::str::from_utf8(key).unwrap()).encode_utf16().collect();
-            if let Some(Value::String {bytes, ..}) = spec.as_ref().and_then(|s| s.get(key)).and_then(|v| self.objects.resolve(v)) {
+        let mut preferred_contents = string("null");
+        let mut name_priority = usize::MAX;
+        let mut contents_priority = usize::MAX;
+        let mut keys = vec![b"UF".as_slice(), b"F", b"Unix", b"DOS", b"Mac"];
+        if let Some(Value::Dict(entries)) = &embedded {
+            keys.extend(entries.iter().map(|(key, _)| key.as_ref()).filter(|key| !matches!(*key, b"UF" | b"F" | b"Unix" | b"DOS" | b"Mac")));
+        }
+        for key in keys {
+            let decoded_key = pdf_string::name_bytes(key);
+            let priority = match decoded_key.as_slice() {
+                b"UF" => 0, b"F" => 1, b"Unix" => 2, b"DOS" => 3, b"Mac" => 4,
+                _ => usize::MAX,
+            };
+            let standard = priority != usize::MAX;
+            let label: Vec<u16> = [u16::from(b'/')].into_iter().chain(pdf_string::raw_json_units(&decoded_key)).collect();
+            if standard && let Some(Value::String {bytes, ..}) = spec.as_ref().and_then(|s| s.get(key)).and_then(|v| self.objects.resolve(v)) {
                 let name = string(&pdf_string::decode(&bytes));
-                if matches!(preferred_name, J::Null) {preferred_name = name.clone();}
+                if priority < name_priority { preferred_name = name.clone(); name_priority = priority; }
                 names.insert(label.clone(), name);
             }
             let Some(stream_ref) = embedded.as_ref().and_then(|e| e.get(key)) else {continue};
             let Some(stream @ Value::Dict(_)) = self.objects.resolve(stream_ref) else {continue};
-            if matches!(preferred_contents, J::Null) && let Value::Ref((n, g)) = stream_ref {
+            if priority < contents_priority && let Value::Ref((n, g)) = stream_ref {
                 preferred_contents = string(&format!("{n} {g} R"));
+                contents_priority = priority;
             }
             let params = stream.get(b"Params").and_then(|v| self.objects.resolve(v));
             let checksum = match params.as_ref().and_then(|p| p.get(b"CheckSum")).and_then(|v| self.objects.resolve(v)) {
-                Some(Value::String {bytes, ..}) => string(&bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()),
+                Some(Value::String {bytes, ..}) if !bytes.is_empty() => string(&bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()),
                 _ => J::Null,
             };
             let date = match params.as_ref().and_then(|p| p.get(b"CreationDate")).and_then(|v| self.objects.resolve(v)) {
@@ -257,7 +273,7 @@ impl<'a> PageSource<'a> {
                 _ => J::Null,
             };
             let mime = match stream.get(b"Subtype").and_then(|v| self.objects.resolve(v)) {
-                Some(Value::Word(w)) if w.starts_with(b"/") => string(&name(&w[1..])),
+                Some(Value::Word(w)) if w.starts_with(b"/") && w.len() > 1 => string(&name(&w[1..])),
                 _ => J::Null,
             };
             streams.insert(label, record([
@@ -267,14 +283,16 @@ impl<'a> PageSource<'a> {
             ]));
         }
         let description = match spec.as_ref().and_then(|s| s.get(b"Desc")).and_then(|v| self.objects.resolve(v)) {
-            Some(Value::String {bytes, ..}) => string(&pdf_string::decode(&bytes)),
+            Some(Value::String {bytes, ..}) if !bytes.is_empty() => string(&pdf_string::decode(&bytes)),
             _ => J::Null,
         };
+        let mut filespec = String::new();
+        super::pdf_inspect::display(reference, &mut filespec);
         record([
             ("description", description),
-            ("filespec", match reference {Value::Ref((n, g)) => string(&format!("{n} {g} R")), _ => J::Null}),
+            ("filespec", string(&filespec)),
             ("names", J::Object(names.into_iter().collect())),
-            ("preferredcontents", preferred_contents), ("preferredname", preferred_name),
+            ("preferredcontents", preferred_contents), ("preferredname", if matches!(preferred_name, J::Null) { string("") } else { preferred_name }),
             ("streams", J::Object(streams.into_iter().collect())),
         ])
     }
@@ -286,7 +304,7 @@ impl<'a> PageSource<'a> {
         keys: &[String],
         selectors: &[Option<ObjectId>],
         (mode, decode_level): (&str, &str),
-        (prefix, destination): (&str, Option<&str>),
+        (input, prefix, destination): (&str, &str, Option<&str>),
         limit: usize,
     ) -> Result<Report, &'static str> {
         let include = |key: &str| keys.is_empty() || keys.iter().any(|k| k == key);
@@ -300,7 +318,8 @@ impl<'a> PageSource<'a> {
         if include_objects || include_info {
             self.validate_objects().ok_or(INVALID)?;
         }
-        let mut ids: Vec<_> = self.objects.xref.keys().copied().collect();
+        let mut ids: Vec<_> = self.objects.xref.iter().filter_map(|(id, (location, _))|
+            (!matches!(location, super::super::Location::Missing) || self.objects.repaired.contains_key(id) || self.objects.warned_objects.contains(id)).then_some(*id)).collect();
         ids.extend(
             self.pages
                 .iter()
@@ -308,6 +327,7 @@ impl<'a> PageSource<'a> {
         );
         let mut highest = ids.iter().map(|id| id.0).max().unwrap_or(0);
         let mut edits=BTreeMap::new();
+        let mut warnings = Vec::new();
         let mut edited_pages=BTreeSet::new();
         let mut lengths=BTreeMap::new();
         if let Some((minimum,compress))=inline_images{
@@ -321,17 +341,29 @@ impl<'a> PageSource<'a> {
             highest=next-1;
             edited_pages.extend(self.pages.iter().copied());
         }
+        let named_files = if include("attachments") {
+            self.json_named_files(&mut edits, &mut highest, input, &mut warnings).ok_or(INVALID)?
+        } else { Vec::new() };
+        ids.extend(edits.keys().copied());
         let mut pages = Vec::new();
+        // Newly externalized streams and repaired name-tree nodes participate
+        // in reference validation before the serialized edits are consumed.
+        for (&id, bytes) in &edits {
+            if self.objects.xref.get(&id).is_some_and(|row| !matches!(row.0, super::super::Location::Missing)) { continue; }
+            self.objects.remaining_bytes = self.objects.remaining_bytes.checked_sub(bytes.len()).ok_or(SHELL_ERROR)?;
+            let value = super::super::Cursor(bytes).value(0, &mut self.objects.tokens, true).ok_or(INVALID)?.into_owned();
+            self.objects.repaired.insert(id, value);
+        }
         if include("pages") {
             for index in 0..self.pages.len() { pages.push(self.json_page(index, version, &edits).ok_or(INVALID)?); }
         }
         let mut objects = Vec::new();
         let mut object_info = Vec::new();
         let mut files = Vec::new();
-        let mut warnings = Vec::new();
         let mut remaining = limit;
         let mut inline_budget = limit;
         ids.sort_unstable();
+        ids.dedup();
         for id in ids {
             if !include_objects && !include_info { continue; }
             if !selectors.is_empty() && !selectors.contains(&Some(id)) {
@@ -403,10 +435,15 @@ impl<'a> PageSource<'a> {
                             Some(data) => data,
                             None => {
                                 let error = self.objects.decode_error.take().ok_or(SHELL_ERROR)?;
-                                warnings.push(format!("(offset {stream_offset}): error decoding stream data for object {} {}: {error}\n", id.0, id.1));
-                                warnings.push(format!("(offset {stream_offset}): stream will be re-processed without filtering to avoid data loss\n"));
-                                filtered = false;
-                                bytes
+                                if error == "input stream is complete but output may still be valid" {
+                                    warnings.push(format!("WARNING: {input} (offset {stream_offset}): {error}\n"));
+                                    std::borrow::Cow::Owned(Vec::new())
+                                } else {
+                                    warnings.push(format!("WARNING: {input} (offset {stream_offset}): error decoding stream data for object {} {}: {error}\n", id.0, id.1));
+                                    warnings.push(format!("WARNING: {input} (offset {stream_offset}): stream will be re-processed without filtering to avoid data loss\n"));
+                                    filtered = false;
+                                    bytes
+                                }
                             }
                         }
                     } else { bytes };
@@ -489,18 +526,11 @@ impl<'a> PageSource<'a> {
             label.sort_by(|a, b| a.0.cmp(&b.0));
             labels.push(record([("index", J::Number(i)), ("label", J::Object(label))]));
         }
-        let mut attachments = Vec::new();
-        let mut seen = BTreeSet::new();
-        for a in if include("attachments") { self.attachments(true).ok_or(INVALID)? } else { Vec::new() } {
-            self.objects.decoded_stream(a.stream).ok_or(SHELL_ERROR)?;
-            if !seen.insert(a.key.clone()) {
-                continue;
-            }
-            attachments.push((
-                a.key,
-                self.json_attachment(&a.spec),
-            ));
+        let mut attachments = BTreeMap::new();
+        for (key, spec) in named_files {
+            attachments.insert(pdf_string::decode(&key), self.json_attachment(&spec));
         }
+        let mut attachments: Vec<_> = attachments.into_iter().collect();
         attachments.sort_by_key(|(k, _)| {
             k.parse::<u32>()
                 .ok()
@@ -541,7 +571,7 @@ impl<'a> PageSource<'a> {
             sections.push(("qpdf", J::Array(vec![record([
                 ("jsonversion", J::Number(2.)), ("pdfversion", string(&version_text)),
                 ("pushedinheritedpageresources", J::Bool(false)),
-                ("calledgetallpages", J::Bool(["pages", "pagelabels", "acroform", "outlines"].iter().any(|k| include(k)))),
+                ("calledgetallpages", J::Bool(self.objects.recovered_trailer.is_some() || inline_images.is_some() || ["pages", "pagelabels", "acroform", "outlines"].iter().any(|k| include(k)))),
                 ("maxobjectid", J::Number(highest as f64)),
             ]), J::Object(objects)])));
         }
@@ -858,7 +888,7 @@ mod schema_tests {
             let expected = crate::commands::archive::base64_decode(&String::from_utf16_lossy(encoded)).unwrap();
             let mut source = PageSource::open(&bytes, "", true).unwrap();
             let keys = vec![if version == 1 { "objects".into() } else { "qpdf".into() }];
-            let (actual, _, warnings) = source.qpdf_json(version, None, &keys, &[Some((4, 0))], ("none", "generalized"), ("", None), 65536).unwrap();
+            let (actual, _, warnings) = source.qpdf_json(version, None, &keys, &[Some((4, 0))], ("none", "generalized"), ("", "", None), 65536).unwrap();
             assert!(warnings.is_empty());
             assert_eq!(actual, expected, "JSON version {version}");
         }
@@ -889,7 +919,7 @@ mod schema_tests {
         // qpdf 12.4.2 keeps the entire Flate/DCT chain at generalized level.
         let bytes = crate::commands::archive::base64_decode("JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9Db3VudCAwIC9LaWRzIFtdID4+CmVuZG9iagozIDAgb2JqCjw8IC9GaWx0ZXIgWy9GbGF0ZURlY29kZSAvRENURGVjb2RlXSAvTGVuZ3RoIDE2ID4+CnN0cmVhbQp4nEtLzE7NKkhNBwAOgwM+CmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDQKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExMCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9Sb290IDEgMCBSIC9TaXplIDQgPj4Kc3RhcnR4cmVmCjIxMAolJUVPRgo=").unwrap();
         let mut source = PageSource::qpdf_inspection(&bytes, "").unwrap();
-        let (report, files, warnings) = source.qpdf_json(2, None, &["qpdf".into()], &[Some((3, 0))], ("inline", "generalized"), ("", None), 65536).unwrap();
+        let (report, files, warnings) = source.qpdf_json(2, None, &["qpdf".into()], &[Some((3, 0))], ("inline", "generalized"), ("", "", None), 65536).unwrap();
         assert!(files.is_empty() && warnings.is_empty());
         let report = json::parse(&report, json::Limits::default()).unwrap();
         let J::Array(qpdf) = report.get("qpdf").unwrap() else { panic!() };
@@ -909,7 +939,7 @@ mod schema_tests {
             let keys: Vec<String> = keys.iter().map(|v| { let J::String(s) = v else { panic!() }; String::from_utf16_lossy(s) }).collect();
             let mode = match case.get("mode") { Some(J::String(s)) => String::from_utf16_lossy(s), _ => "none".into() };
             let mut source = PageSource::open(bytes, "", false).unwrap();
-            let (report, files, warnings) = source.qpdf_json(*version as u32, None, &keys, &[], (&mode, "generalized"), ("", None), 65536).unwrap();
+            let (report, files, warnings) = source.qpdf_json(*version as u32, None, &keys, &[], (&mode, "generalized"), ("", "", None), 65536).unwrap();
             assert!(files.is_empty());
             assert!(warnings.is_empty());
             let actual = json::parse(&report, json::Limits::default()).unwrap();

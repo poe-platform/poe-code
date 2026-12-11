@@ -942,7 +942,7 @@ pub(super) fn header_version(bytes: &[u8]) -> Option<String> {
     let head = &bytes[..bytes.len().min(1024)];
     let start = head.windows(5).position(|w| w == b"%PDF-")? + 5;
     Some(
-        head[start..head.len().min(start + 3)]
+        bytes[start..bytes.len().min(start + 3)]
             .iter()
             .copied()
             .map(char::from)
@@ -1081,6 +1081,12 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
         let mut visited = BTreeSet::new();
         while let Some(id) = ids.pop_first() {
             visited.insert(id);
+            if matches!(inspection, RecoveryInspection::All { .. })
+                && matches!(objects.xref.get(&id).map(|row| row.0), Some(Location::Missing))
+                && !objects.repaired.contains_key(&id)
+            {
+                continue;
+            }
             let count = objects.xref.len();
             if let Some((node, mut cursor)) = objects.object(id) {
                 cursor.skip();

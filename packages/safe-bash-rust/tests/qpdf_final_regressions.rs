@@ -28,6 +28,50 @@ fn document() -> String {
 }
 
 #[test]
+fn qpdf_reads_the_complete_version_when_the_header_ends_at_the_probe_boundary() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    let source = document();
+    for prefix in [1017, 1018, 1019] {
+        let input = format!("{}{source}", " ".repeat(prefix));
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", input.as_bytes(), &Default::default())).unwrap();
+        let result = shell.exec("qpdf /in --check").unwrap();
+        assert!(matches!(result.exit_code, 0 | 3), "{}", result.stderr);
+        assert!(result.stdout.contains("PDF Version: 1.4\n"), "{prefix}: {}", result.stdout);
+    }
+}
+
+#[test]
+fn qpdf_output_versions_apply_to_rewrites_and_split_pages() {
+    let fs = Arc::new(MemoryVfs::new());
+    let original = document();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", original.as_bytes(), &Default::default())).unwrap();
+    let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions { cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default() });
+    for (flags, version) in [
+        ("--force-version=1.0", "1.0"),
+        ("--min-version=1.7", "1.7"),
+        ("--min-version=1.0", "1.4"),
+        ("--min-version=1.7 --force-version=1.2", "1.2"),
+    ] {
+        for split in [false, true] {
+            let result = shell.exec(&format!("qpdf in {flags} {} out.pdf", if split { "--split-pages" } else { "" })).unwrap();
+            assert!(matches!(result.exit_code, 0 | 3), "{}", result.stderr);
+            let bytes = run_fuse_future(read_fuse_file(&fs.fuse(), if split { b"/out-1.pdf" } else { b"/out.pdf" }, &Default::default())).unwrap();
+            // Split output starts at 1.7; minimum versions never lower it.
+            let expected = if split && !flags.contains("force-version") { "1.7" } else { version };
+            assert_eq!(&bytes[..8], format!("%PDF-{expected}").as_bytes(), "{flags}/{split}");
+        }
+    }
+    let before = run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap();
+    for flag in ["--min-version", "--force-version=", "--min-version=10.0", "--force-version=1.x"] {
+        let result = shell.exec(&format!("qpdf in {flag} out.pdf")).unwrap();
+        assert_eq!(result.exit_code, 2);
+        assert!(result.stderr.contains("requires a PDF version in major.minor form"));
+        assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(), before);
+    }
+    assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(), original.as_bytes());
+}
+
+#[test]
 fn qpdf_distinguishes_repaired_object_offsets_from_rebuilt_cross_references() {
     let fs = Arc::new(MemoryVfs::new());
     let original = document();
@@ -223,4 +267,36 @@ fn qpdf_decryption_prunes_unreferenced_alias_streams() {
         run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
         input
     );
+}
+
+#[test]
+fn qpdf_argument_files_report_input_budget_exhaustion() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/args", b"--empty\n--check\n", &Default::default())).unwrap();
+    shell.set_limits(safe_bash_rust::ShellLimits { max_input_bytes: 4, ..Default::default() });
+    assert!(shell.exec("qpdf @/args").unwrap_err().contains("maxInputBytes"));
+}
+
+#[test]
+fn qpdf_flattens_copied_annotation_appearances() {
+    let fixture = mcp_protocol_rust::json::parse(include_bytes!("fixtures/qpdf-flatten-inspection.json"), Default::default()).unwrap();
+    let mcp_protocol_rust::json::Value::String(pdf) = fixture.get("pdf").unwrap() else { panic!() };
+    let input = safe_bash_rust::commands::archive::base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
+    let (mut shell, fs) = Shell::with_memory_fs();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", &input, &Default::default())).unwrap();
+    let result = shell.exec("qpdf /in --overlay /in -- --flatten-annotations=all --generate-appearances /out").unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    let result = shell.exec("pdftotext /out -").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert_eq!(result.stdout.matches("paint").count(), 2, "{}", result.stdout);
+}
+
+#[test]
+fn qpdf_does_not_decode_hidden_annotation_appearances() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    let input = b"%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /Resources <<>> /MediaBox [0 0 10 10] /Annots [<< /Subtype /Stamp /F 2 /AP << /N 4 0 R >> >>] >> endobj\n4 0 obj << /Filter /Unsupported /Length 1 >> stream\nx\nendstream\nendobj\ntrailer << /Root 1 0 R /Size 5 >>\n%%EOF\n";
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", input, &Default::default())).unwrap();
+    let result = shell.exec("qpdf /in --flatten-annotations=all /out").unwrap();
+    assert!(matches!(result.exit_code, 0 | 3), "{}", result.stderr);
+    assert!(!run_fuse_future(read_fuse_file(&fs.fuse(), b"/out", &Default::default())).unwrap().is_empty());
 }

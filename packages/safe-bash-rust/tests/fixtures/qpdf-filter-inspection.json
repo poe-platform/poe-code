@@ -1,0 +1,173 @@
+{
+  "filters": {
+    "--show-object=4 --raw-stream-data": {
+      "status": 0,
+      "stdout": "Nzg5Y2ZiY2ZjMGM4NTVmZmRmMTEwMDBhZTkwMmNhPmlnbm9yZWQ=",
+      "stderr": ""
+    },
+    "--show-object=4 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "/wABCn//QQ==",
+      "stderr": ""
+    },
+    "--show-object=5 --raw-stream-data": {
+      "status": 0,
+      "stdout": "MGYgMABCIEY+",
+      "stderr": ""
+    },
+    "--show-object=5 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "MGYgMABCIEY+",
+      "stderr": ""
+    },
+    "--show-object=6 --raw-stream-data": {
+      "status": 0,
+      "stdout": "eiA4N2NVUiBEWn4+",
+      "stderr": ""
+    },
+    "--show-object=6 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "AAAAAEhlbGxv",
+      "stderr": ""
+    },
+    "--show-object=7 --raw-stream-data": {
+      "status": 0,
+      "stdout": "AQgJ/QeAAA==",
+      "stderr": ""
+    },
+    "--show-object=7 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "CAkHBwcH",
+      "stderr": ""
+    },
+    "--show-object=8 --raw-stream-data": {
+      "status": 0,
+      "stdout": "/g==",
+      "stderr": ""
+    },
+    "--show-object=8 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "--show-object=9 --raw-stream-data": {
+      "status": 0,
+      "stdout": "/wABCn//QQ==",
+      "stderr": ""
+    },
+    "--show-object=9 --filtered-stream-data": {
+      "status": 2,
+      "stdout": "",
+      "stderr": "WARNING: filters.pdf, stream object 9 0: unable to filter stream data\nqpdf: unable to get object 9,0\n"
+    },
+    "--show-object=10 --raw-stream-data": {
+      "status": 0,
+      "stdout": "N2E=",
+      "stderr": ""
+    },
+    "--show-object=10 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "eg==",
+      "stderr": ""
+    },
+    "--show-object=11 --raw-stream-data": {
+      "status": 0,
+      "stdout": "+8/AyFX/3xEA",
+      "stderr": ""
+    },
+    "--show-object=11 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "+8/AyFX/3xEA",
+      "stderr": ""
+    },
+    "--show-object=12 --raw-stream-data": {
+      "status": 0,
+      "stdout": "H4sIAAAAAAAAA/vPwMhV/98RAIP/1ZAHAAAA",
+      "stderr": ""
+    },
+    "--show-object=12 --filtered-stream-data": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: filters.pdf (offset 868): error decoding stream data for object 12 0: stream inflate: inflate: data: incorrect header check\nqpdf: operation succeeded with warnings\n"
+    }
+  },
+  "predict": {
+    "--show-object=3 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "AAECAwQFBgEBAgMEBQYCCQgHBgUEAwECAwQFBgQBAgMEBQYCBw==",
+      "stderr": ""
+    },
+    "--show-object=5 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "kYABgA==",
+      "stderr": ""
+    },
+    "--show-object=7 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "AQIEBgkMBwgQCBEK",
+      "stderr": ""
+    },
+    "--show-object=9 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "AP8AAgEAAAEBAQAF",
+      "stderr": ""
+    },
+    "--show-object=11 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "oEBg",
+      "stderr": ""
+    },
+    "--show-object=13 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "5ERs",
+      "stderr": ""
+    },
+    "--show-object=15 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "/lBaoA==",
+      "stderr": ""
+    }
+  },
+  "documents": {
+    "filters": "JVBERi0xLjcKJcKBwoHCgcKBCgoxIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFsgMyAwIFIgXQovQ291bnQgMQo+PgplbmRvYmoKCjMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAyIDAgUgo+PgplbmRvYmoKCjQgMCBvYmoKPDwKL0ZpbHRlciAxMyAwIFIKL0xlbmd0aCAzOAo+PgpzdHJlYW0KNzg5Y2ZiY2ZjMGM4NTVmZmRmMTEwMDBhZTkwMmNhPmlnbm9yZWQKZW5kc3RyZWFtCmVuZG9iagoKNSAwIG9iago8PAovRiAvQUh4Ci9MZW5ndGggOQo+PgpzdHJlYW0KMGYgMABCIEY+CmVuZHN0cmVhbQplbmRvYmoKCjYgMCBvYmoKPDwKL0ZpbHRlciAvQVNDSUk4NURlY29kZQovTGVuZ3RoIDEyCj4+CnN0cmVhbQp6IDg3Y1VSIERafj4KZW5kc3RyZWFtCmVuZG9iagoKNyAwIG9iago8PAovRmlsdGVyIC9SdW5MZW5ndGhEZWNvZGUKL0xlbmd0aCA3Cj4+CnN0cmVhbQoBCAn9B4AACmVuZHN0cmVhbQplbmRvYmoKCjggMCBvYmoKPDwKL0ZpbHRlciAvUkwKL0xlbmd0aCAxCj4+CnN0cmVhbQr+CmVuZHN0cmVhbQplbmRvYmoKCjkgMCBvYmoKPDwKL0ZpbHRlciBbIC9EQ1REZWNvZGUgL0lkZW50aXR5IF0KL0xlbmd0aCA3Cj4+CnN0cmVhbQr/AAEKf/9BCmVuZHN0cmVhbQplbmRvYmoKCjEwIDAgb2JqCjw8Ci9GaWx0ZXIgL0FTQ0lJSGV4RGVjb2RlCi9MZW5ndGggMgo+PgpzdHJlYW0KN2EKZW5kc3RyZWFtCmVuZG9iagoKMTEgMCBvYmoKPDwKL0YgL0ZsCi9MZW5ndGggOQo+PgpzdHJlYW0K+8/AyFX/3xEACmVuZHN0cmVhbQplbmRvYmoKCjEyIDAgb2JqCjw8Ci9GaWx0ZXIgL0ZsYXRlRGVjb2RlCi9MZW5ndGggMjcKPj4Kc3RyZWFtCh+LCAAAAAAAAAP7z8DIVf/fEQCD/9WQBwAAAAplbmRzdHJlYW0KZW5kb2JqCgoxMyAwIG9iagpbIDE0IDAgUiAvRmwgXQplbmRvYmoKCjE0IDAgb2JqCi9BSHgKZW5kb2JqCgp4cmVmCjAgMTUKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDIwIDAwMDAwIG4gCjAwMDAwMDAwNzAgMDAwMDAgbiAKMDAwMDAwMDEzMCAwMDAwMCBuIAowMDAwMDAwMTc4IDAwMDAwIG4gCjAwMDAwMDAyODIgMDAwMDAgbiAKMDAwMDAwMDM0OSAwMDAwMCBuIAowMDAwMDAwNDM1IDAwMDAwIG4gCjAwMDAwMDA1MTcgMDAwMDAgbiAKMDAwMDAwMDU4MCAwMDAwMCBuIAowMDAwMDAwNjcwIDAwMDAwIG4gCjAwMDAwMDA3NDcgMDAwMDAgbiAKMDAwMDAwMDgxNCAwMDAwMCBuIAowMDAwMDAwOTE0IDAwMDAwIG4gCjAwMDAwMDA5NDYgMDAwMDAgbiAKdHJhaWxlcgo8PAovU2l6ZSAxNQovUm9vdCAxIDAgUgo+PgoKc3RhcnR4cmVmCjk2OAolJUVPRg==",
+    "predict": "JVBERi0xLjcKJcKBwoHCgcKBCgoxIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9LaWRzIFsgXQovQ291bnQgMAo+PgplbmRvYmoKCjMgMCBvYmoKPDwKL0ZpbHRlciBbIC9GbCBdCi9EUCBbIDQgMCBSIF0KL0xlbmd0aCAzMQo+PgpzdHJlYW0KeJxjYGRiZmFlY4RQTJwc7GysLMwQHgtUkB0ACfoAjwplbmRzdHJlYW0KZW5kb2JqCgo0IDAgb2JqCjw8Ci9QcmVkaWN0b3IgMTUKL0NvbHVtbnMgMwovQ29sb3JzIDIKPj4KZW5kb2JqCgo1IDAgb2JqCjw8Ci9GaWx0ZXIgL0ZsYXRlRGVjb2RlCi9EZWNvZGVQYXJtcyA8PAovUHJlZGljdG9yIDEwCi9Db2x1bW5zIDkKL0JpdHNQZXJDb21wb25lbnQgMQo+PgovTGVuZ3RoIDE0Cj4+CnN0cmVhbQp4nGOa2MBUwAAABc0BhgplbmRzdHJlYW0KZW5kb2JqCgo2IDAgb2JqCjw8Ci9QcmVkaWN0b3IgMTAKL0NvbHVtbnMgOQovQml0c1BlckNvbXBvbmVudCAxCj4+CmVuZG9iagoKNyAwIG9iago8PAovRmlsdGVyIC9GbGF0ZURlY29kZQovRGVjb2RlUGFybXMgPDwKL1ByZWRpY3RvciAyCi9Db2x1bW5zIDMKL0NvbG9ycyAyCj4+Ci9MZW5ndGggMjAKPj4Kc3RyZWFtCnicY2RiZmFlY+fgZGBkAgABPAAxCmVuZHN0cmVhbQplbmRvYmoKCjggMCBvYmoKPDwKL1ByZWRpY3RvciAyCi9Db2x1bW5zIDMKL0NvbG9ycyAyCj4+CmVuZG9iagoKOSAwIG9iago8PAovRmlsdGVyIC9GbGF0ZURlY29kZQovRGVjb2RlUGFybXMgPDwKL1ByZWRpY3RvciAyCi9Db2x1bW5zIDMKL0NvbG9ycyAyCi9CaXRzUGVyQ29tcG9uZW50IDE2Cj4+Ci9MZW5ndGggMjAKPj4Kc3RyZWFtCnicY/jPwMTA+P8/AyMDCwAWFgMGCmVuZHN0cmVhbQplbmRvYmoKCjEwIDAgb2JqCjw8Ci9QcmVkaWN0b3IgMgovQ29sdW1ucyAzCi9Db2xvcnMgMgovQml0c1BlckNvbXBvbmVudCAxNgo+PgplbmRvYmoKCjExIDAgb2JqCjw8Ci9GaWx0ZXIgL0ZsYXRlRGVjb2RlCi9EZWNvZGVQYXJtcyA8PAovUHJlZGljdG9yIDIKL0NvbHVtbnMgMwovQml0c1BlckNvbXBvbmVudCAxCj4+Ci9MZW5ndGggMTEKPj4Kc3RyZWFtCnic+18eCgAEQwHMCmVuZHN0cmVhbQplbmRvYmoKCjEyIDAgb2JqCjw8Ci9QcmVkaWN0b3IgMgovQ29sdW1ucyAzCi9CaXRzUGVyQ29tcG9uZW50IDEKPj4KZW5kb2JqCgoxMyAwIG9iago8PAovRmlsdGVyIC9GbGF0ZURlY29kZQovRGVjb2RlUGFybXMgPDwKL1ByZWRpY3RvciAyCi9Db2x1bW5zIDMKL0JpdHNQZXJDb21wb25lbnQgMgo+PgovTGVuZ3RoIDExCj4+CnN0cmVhbQp4nPtfHgoABEMBzAplbmRzdHJlYW0KZW5kb2JqCgoxNCAwIG9iago8PAovUHJlZGljdG9yIDIKL0NvbHVtbnMgMwovQml0c1BlckNvbXBvbmVudCAyCj4+CmVuZG9iagoKMTUgMCBvYmoKPDwKL0ZpbHRlciAvRmxhdGVEZWNvZGUKL0RlY29kZVBhcm1zIDw8Ci9QcmVkaWN0b3IgMgovQ29sdW1ucyAzCi9CaXRzUGVyQ29tcG9uZW50IDQKPj4KL0xlbmd0aCAxMQo+PgpzdHJlYW0KeJz7Xx4KAARDAcwKZW5kc3RyZWFtCmVuZG9iagoKMTYgMCBvYmoKPDwKL1ByZWRpY3RvciAyCi9Db2x1bW5zIDMKL0JpdHNQZXJDb21wb25lbnQgNAo+PgplbmRvYmoKCnhyZWYKMCAxNwowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMjAgMDAwMDAgbiAKMDAwMDAwMDA3MCAwMDAwMCBuIAowMDAwMDAwMTI0IDAwMDAwIG4gCjAwMDAwMDAyMzYgMDAwMDAgbiAKMDAwMDAwMDI5MyAwMDAwMCBuIAowMDAwMDAwNDQzIDAwMDAwIG4gCjAwMDAwMDA1MTAgMDAwMDAgbiAKMDAwMDAwMDY1NSAwMDAwMCBuIAowMDAwMDAwNzExIDAwMDAwIG4gCjAwMDAwMDA4NzcgMDAwMDAgbiAKMDAwMDAwMDk1NSAwMDAwMCBuIAowMDAwMDAxMTAyIDAwMDAwIG4gCjAwMDAwMDExNjkgMDAwMDAgbiAKMDAwMDAwMTMxNiAwMDAwMCBuIAowMDAwMDAxMzgzIDAwMDAwIG4gCjAwMDAwMDE1MzAgMDAwMDAgbiAKdHJhaWxlcgo8PAovU2l6ZSAxNwovUm9vdCAxIDAgUgo+PgoKc3RhcnR4cmVmCjE1OTcKJSVFT0Y=",
+    "edge": "JVBERi0xLjcKJcKBwoHCgcKBCgoxIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9Db3VudCAwCi9LaWRzIFsgXQo+PgplbmRvYmoKCjMgMCBvYmoKPDwKL0ZpbHRlciAvRmxhdGVEZWNvZGUKL0xlbmd0aCAwCj4+CnN0cmVhbQoKZW5kc3RyZWFtCmVuZG9iagoKNCAwIG9iago8PAovRmlsdGVyIC9GbGF0ZURlY29kZQovTGVuZ3RoIDEKPj4Kc3RyZWFtCngKZW5kc3RyZWFtCmVuZG9iagoKNSAwIG9iago8PAovRmlsdGVyIC9GbGF0ZURlY29kZQovTGVuZ3RoIDIKPj4Kc3RyZWFtCogcCmVuZHN0cmVhbQplbmRvYmoKCjYgMCBvYmoKPDwKL0ZpbHRlciAvRmxhdGVEZWNvZGUKL0xlbmd0aCAyCj4+CnN0cmVhbQp5GAplbmRzdHJlYW0KZW5kb2JqCgo3IDAgb2JqCjw8Ci9GaWx0ZXIgL1J1bkxlbmd0aERlY29kZQovTGVuZ3RoIDIKPj4Kc3RyZWFtCgJBCmVuZHN0cmVhbQplbmRvYmoKCjggMCBvYmoKPDwKL0ZpbHRlciAvUnVuTGVuZ3RoRGVjb2RlCi9MZW5ndGggMwo+PgpzdHJlYW0KAEH+CmVuZHN0cmVhbQplbmRvYmoKCjkgMCBvYmoKPDwKL0ZpbHRlciAvUnVuTGVuZ3RoRGVjb2RlCi9MZW5ndGggMQo+PgpzdHJlYW0K/gplbmRzdHJlYW0KZW5kb2JqCgp4cmVmCjAgMTAKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDIwIDAwMDAwIG4gCjAwMDAwMDAwNzAgMDAwMDAgbiAKMDAwMDAwMDEyNCAwMDAwMCBuIAowMDAwMDAwMTk1IDAwMDAwIG4gCjAwMDAwMDAyNjcgMDAwMDAgbiAKMDAwMDAwMDM0MCAwMDAwMCBuIAowMDAwMDAwNDEzIDAwMDAwIG4gCjAwMDAwMDA0OTAgMDAwMDAgbiAKMDAwMDAwMDU2OCAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDEwCi9Sb290IDEgMCBSCj4+CgpzdGFydHhyZWYKNjQ0CiUlRU9G"
+  },
+  "edge": {
+    "--show-object=3 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    "--show-object=4 --filtered-stream-data": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: edge.pdf (offset 247): input stream is complete but output may still be valid\nqpdf: operation succeeded with warnings\n"
+    },
+    "--show-object=5 --filtered-stream-data": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: edge.pdf (offset 319): error decoding stream data for object 5 0: stream inflate: inflate: data: invalid window size\nqpdf: operation succeeded with warnings\n"
+    },
+    "--show-object=6 --filtered-stream-data": {
+      "status": 3,
+      "stdout": "",
+      "stderr": "WARNING: edge.pdf (offset 392): error decoding stream data for object 6 0: stream inflate: inflate: data: unknown compression method\nqpdf: operation succeeded with warnings\n"
+    },
+    "--show-object=7 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "QQ==",
+      "stderr": ""
+    },
+    "--show-object=8 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "QQ==",
+      "stderr": ""
+    },
+    "--show-object=9 --filtered-stream-data": {
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  }
+}

@@ -1,0 +1,645 @@
+{
+  "pdf": "JVBERi0xLjcKJcKBwoHCgcKBCgoxIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9Db3VudCAyCi9LaWRzIFsgNSAwIFIgNyAwIFIgXQo+PgplbmRvYmoKCjMgMCBvYmoKPDwKL1Byb2R1Y2VyIChAcG9lLWNvZGUvcGRmLWFzdCkKPj4KZW5kb2JqCgo0IDAgb2JqCjw8Ci9GaWx0ZXIgL0ZsYXRlRGVjb2RlCi9MZW5ndGggNTQKPj4Kc3RyZWFtCnicK+QyUADBonQupxAufTdDBUMjhZA0LkOwKJhnaqAQksul4ZRYnKqpEJLF5RrCFQgAOu4LuQplbmRzdHJlYW0KZW5kb2JqCgo1IDAgb2JqCjw8Ci9UeXBlIC9QYWdlCi9QYXJlbnQgMiAwIFIKL01lZGlhQm94IFsgMCAwIDYxMiA3OTIgXQovUmVzb3VyY2VzIDw8Ci9Gb250IDw8Ci9GMSA4IDAgUgo+Pgo+PgovQ29udGVudHMgNCAwIFIKL1JvdGF0ZSA5MAovQW5ub3RzIDE5IDAgUgo+PgplbmRvYmoKCjYgMCBvYmoKPDwKL0ZpbHRlciAvRmxhdGVEZWNvZGUKL0xlbmd0aCA4Cj4+CnN0cmVhbQp4nAMAAAAAAQplbmRzdHJlYW0KZW5kb2JqCgo3IDAgb2JqCjw8Ci9UeXBlIC9QYWdlCi9QYXJlbnQgMiAwIFIKL01lZGlhQm94IFsgMCAwIDYxMiA3OTIgXQovUmVzb3VyY2VzIDw8Ci9Gb250IDw8Cj4+Cj4+Ci9Db250ZW50cyA0IDAgUgo+PgplbmRvYmoKCjggMCBvYmoKPDwKL1R5cGUgL0ZvbnQKL1N1YnR5cGUgL1R5cGUxCi9CYXNlRm9udCAvSGVsdmV0aWNhCi9FbmNvZGluZyAvV2luQW5zaUVuY29kaW5nCi9GaXJzdENoYXIgMzIKL0xhc3RDaGFyIDI1NQovV2lkdGhzIFsgMjc4IDI3OCAzNTUgNTU2IDU1NiA4ODkgNjY3IDE5MSAzMzMgMzMzIDM4OSA1ODQgMjc4IDMzMyAyNzggMjc4IDU1NiA1NTYgNTU2IDU1NiA1NTYgNTU2IDU1NiA1NTYgNTU2IDU1NiAyNzggMjc4IDU4NCA1ODQgNTg0IDU1NiAxMDE1IDY2NyA2NjcgNzIyIDcyMiA2NjcgNjExIDc3OCA3MjIgMjc4IDUwMCA2NjcgNTU2IDgzMyA3MjIgNzc4IDY2NyA3NzggNzIyIDY2NyA2MTEgNzIyIDY2NyA5NDQgNjY3IDY2NyA2MTEgMjc4IDI3OCAyNzggNDY5IDU1NiAzMzMgNTU2IDU1NiA1MDAgNTU2IDU1NiAyNzggNTU2IDU1NiAyMjIgMjIyIDUwMCAyMjIgODMzIDU1NiA1NTYgNTU2IDU1NiAzMzMgNTAwIDI3OCA1NTYgNTAwIDcyMiA1MDAgNTAwIDUwMCAzMzQgMjYwIDMzNCA1ODQgMzUwIDU1NiAzNTAgMjIyIDU1NiAzMzMgMTAwMCA1NTYgNTU2IDMzMyAxMDAwIDY2NyAzMzMgMTAwMCAzNTAgNjExIDM1MCAzNTAgMjIyIDIyMiAzMzMgMzMzIDM1MCA1NTYgMTAwMCAzMzMgMTAwMCA1MDAgMzMzIDk0NCAzNTAgNTAwIDY2NyAyNzggMzMzIDU1NiA1NTYgNTU2IDU1NiAyNjAgNTU2IDMzMyA3MzcgMzcwIDU1NiA1ODQgMzMzIDczNyAzMzMgNDAwIDU4NCAzMzMgMzMzIDMzMyA1NTYgNTM3IDI3OCAzMzMgMzMzIDM2NSA1NTYgODM0IDgzNCA4MzQgNjExIDY2NyA2NjcgNjY3IDY2NyA2NjcgNjY3IDEwMDAgNzIyIDY2NyA2NjcgNjY3IDY2NyAyNzggMjc4IDI3OCAyNzggNzIyIDcyMiA3NzggNzc4IDc3OCA3NzggNzc4IDU4NCA3NzggNzIyIDcyMiA3MjIgNzIyIDY2NyA2NjcgNjExIDU1NiA1NTYgNTU2IDU1NiA1NTYgNTU2IDg4OSA1MDAgNTU2IDU1NiA1NTYgNTU2IDI3OCAyNzggMjc4IDI3OCA1NTYgNTU2IDU1NiA1NTYgNTU2IDU1NiA1NTYgNTg0IDYxMSA1NTYgNTU2IDU1NiA1NTYgNTAwIDU1NiA1MDAgXQo+PgplbmRvYmoKCjkgMCBvYmoKPDwKL0Jhc2VGb250IC9Db3VyaWVyCj4+CmVuZG9iagoKMTAgMCBvYmoKPDwKL0JCb3ggWyAwIDAgMjAgMTAgXQovTWF0cml4IFsgMCAxIC0xIDAgMTAgMCBdCi9SZXNvdXJjZXMgPDwKL0ZvbnQgPDwKL0YxIDkgMCBSCj4+Cj4+Ci9GaWx0ZXIgL0ZsYXRlRGVjb2RlCi9MZW5ndGggMzQKPj4Kc3RyZWFtCniccwpR0HczVDA0UAhJU9AoSMzMK9FUCMlScA0BAFZVBtwKZW5kc3RyZWFtCmVuZG9iagoKMTEgMCBvYmoKPDwKL0FQIDw8Ci9OIDw8Ci9ZZXMgMTAgMCBSCj4+Cj4+Ci9BUyAvWWVzCi9SZWN0IFsgMjAgMzAgNDAgNjAgXQovU3VidHlwZSAvU3RhbXAKPj4KZW5kb2JqCgoxMiAwIG9iago8PAovQ29udGVudHMgKGZsYWcgMCkKL0YgMAovU3VidHlwZSAvU3RhbXAKPj4KZW5kb2JqCgoxMyAwIG9iago8PAovQ29udGVudHMgKGZsYWcgMikKL0YgMgovU3VidHlwZSAvU3RhbXAKPj4KZW5kb2JqCgoxNCAwIG9iago8PAovQ29udGVudHMgKGZsYWcgNCkKL0YgNAovU3VidHlwZSAvU3RhbXAKPj4KZW5kb2JqCgoxNSAwIG9iago8PAovQ29udGVudHMgKGZsYWcgMzIpCi9GIDMyCi9TdWJ0eXBlIC9TdGFtcAo+PgplbmRvYmoKCjE2IDAgb2JqCjw8Ci9Db250ZW50cyAoZmxhZyAzNikKL0YgMzYKL1N1YnR5cGUgL1N0YW1wCj4+CmVuZG9iagoKMTcgMCBvYmoKPDwKL1N1YnR5cGUgL0xpbmsKL0YgMgo+PgplbmRvYmoKCjE4IDAgb2JqCjw8Ci9TdWJ0eXBlIC9Qb3B1cAovRiAyCj4+CmVuZG9iagoKMTkgMCBvYmoKWyAxMSAwIFIgMTIgMCBSIDEzIDAgUiAxNCAwIFIgMTUgMCBSIDE2IDAgUiAxNyAwIFIgMTggMCBSIF0KZW5kb2JqCgp4cmVmCjAgMjAKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDIwIDAwMDAwIG4gCjAwMDAwMDAwNzAgMDAwMDAgbiAKMDAwMDAwMDEzNiAwMDAwMCBuIAowMDAwMDAwMTg4IDAwMDAwIG4gCjAwMDAwMDAzMTQgMDAwMDAgbiAKMDAwMDAwMDQ2OSAwMDAwMCBuIAowMDAwMDAwNTQ4IDAwMDAwIG4gCjAwMDAwMDA2NjcgMDAwMDAgbiAKMDAwMDAwMTcwOCAwMDAwMCBuIAowMDAwMDAxNzQ5IDAwMDAwIG4gCjAwMDAwMDE5NDEgMDAwMDAgbiAKMDAwMDAwMjA0MiAwMDAwMCBuIAowMDAwMDAyMTA1IDAwMDAwIG4gCjAwMDAwMDIxNjggMDAwMDAgbiAKMDAwMDAwMjIzMSAwMDAwMCBuIAowMDAwMDAyMjk2IDAwMDAwIG4gCjAwMDAwMDIzNjEgMDAwMDAgbiAKMDAwMDAwMjQwNCAwMDAwMCBuIAowMDAwMDAyNDQ4IDAwMDAwIG4gCnRyYWlsZXIKPDwKL1NpemUgMjAKL1Jvb3QgMSAwIFIKL0luZm8gMyAwIFIKPj4KCnN0YXJ0eHJlZgoyNTI1CiUlRU9G",
+  "reports": {
+    "--flatten-annotations=all": {
+      "text": "Base\n\npaint\n\nBase",
+      "metadata": {
+        "producer": "@poe-code/pdf-ast"
+      },
+      "pages": [
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 90,
+          "annotations": [
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            }
+          ]
+        },
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 0,
+          "annotations": []
+        }
+      ]
+    },
+    "--flatten-annotations=print": {
+      "text": "Base\n\nBase",
+      "metadata": {
+        "producer": "@poe-code/pdf-ast"
+      },
+      "pages": [
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 90,
+          "annotations": [
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            }
+          ]
+        },
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 0,
+          "annotations": []
+        }
+      ]
+    },
+    "--flatten-annotations=screen": {
+      "text": "Base\n\npaint\n\nBase",
+      "metadata": {
+        "producer": "@poe-code/pdf-ast"
+      },
+      "pages": [
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 90,
+          "annotations": [
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            }
+          ]
+        },
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 0,
+          "annotations": []
+        }
+      ]
+    },
+    "--flatten-rotation --flatten-annotations=all": {
+      "text": "paint\n\nBase\n\nBase",
+      "metadata": {
+        "producer": "@poe-code/pdf-ast"
+      },
+      "pages": [
+        {
+          "box": [
+            0,
+            0,
+            792,
+            612
+          ],
+          "rotation": 0,
+          "annotations": [
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            }
+          ]
+        },
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 0,
+          "annotations": []
+        }
+      ]
+    },
+    "--overlay in -- --flatten-annotations=all --generate-appearances": {
+      "text": "Base\n\npaint\n\npaint\n\nBase",
+      "metadata": {
+        "producer": "@poe-code/pdf-ast"
+      },
+      "pages": [
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 90,
+          "annotations": [
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            },
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            }
+          ]
+        },
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 0,
+          "annotations": []
+        }
+      ]
+    },
+    "--split-pages --flatten-annotations=all": {
+      "text": "Base\n\npaint",
+      "metadata": {},
+      "pages": [
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 90,
+          "annotations": [
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            }
+          ]
+        }
+      ]
+    },
+    "--qdf --flatten-annotations=all": {
+      "text": "Base\n\npaint\n\nBase",
+      "metadata": {
+        "producer": "@poe-code/pdf-ast"
+      },
+      "pages": [
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 90,
+          "annotations": [
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            }
+          ]
+        },
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 0,
+          "annotations": []
+        }
+      ]
+    },
+    "--normalize-content=y --overlay in -- --flatten-annotations=all": {
+      "text": "Base\n\npaint\n\npaint\n\nBase",
+      "metadata": {
+        "producer": "@poe-code/pdf-ast"
+      },
+      "pages": [
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 90,
+          "annotations": [
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            },
+            {
+              "contents": "flag 0",
+              "flags": 0,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 2",
+              "flags": 2,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 4",
+              "flags": 4,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 32",
+              "flags": 32,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": "flag 36",
+              "flags": 36,
+              "subtype": "Stamp",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Link",
+              "appearance": false
+            },
+            {
+              "contents": null,
+              "flags": 2,
+              "subtype": "Popup",
+              "appearance": false
+            }
+          ]
+        },
+        {
+          "box": [
+            0,
+            0,
+            612,
+            792
+          ],
+          "rotation": 0,
+          "annotations": []
+        }
+      ]
+    }
+  }
+}

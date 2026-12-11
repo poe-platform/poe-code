@@ -7123,6 +7123,17 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
         if a == "--version" {
             return ok_out("qpdf version 11.9.1 (@poe-code/pdf-ast)\n");
         }
+        if a.starts_with("--min-version=") || a.starts_with("--force-version=") || matches!(a, "--min-version" | "--force-version") {
+            let (option, version) = a.split_once('=').unwrap_or((a, ""));
+            let bytes = version.as_bytes();
+            if bytes.len() != 3 || !(b'1'..=b'9').contains(&bytes[0]) || bytes[1] != b'.' || !bytes[2].is_ascii_digit() {
+                return err_out(&format!("qpdf: {option} requires a PDF version in major.minor form\n"), 2);
+            }
+            if option == "--min-version" { edits.min_version = Some(version); }
+            else { edits.force_version = Some(version); }
+            i += 1;
+            continue;
+        }
         if let Some(mode) = a.strip_prefix("--normalize-content=") {
             normalize_content = Some(match mode {
                 "y" => true,
@@ -7952,7 +7963,12 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         if show_lin { text.push_str(&source.qpdf_linearization(input, true, &mut warnings)?); }
                         if show_xref { text.push_str(&source.qpdf_xref()?); }
                         if let Some(spec) = &show_object {
-                            let (report, stream) = source.qpdf_object(spec, raw_stream_data, filtered_stream_data, input, &mut warnings)?;
+                            let Some((report, stream)) = source.qpdf_object(spec, raw_stream_data, filtered_stream_data, input, &mut warnings) else {
+                                let (number, generation) = spec.split_once(',').unwrap_or((spec, "0"));
+                                out.stderr.push_str(&format!("qpdf: unable to get object {number},{generation}\n"));
+                                out.exit_code = 2;
+                                return Some(());
+                            };
                             if stream {
                                 if !binary_output && !out.stdout.is_empty() {
                                     out.stderr.push_str("qpdf: QPDFLogger: called setSave on standard output after standard output has already been used\n");
@@ -8291,14 +8307,14 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     &json_keys,
                     &json_objects,
                     (&json_stream_data, decode_level),
-                    (&stream_prefix, out_file.as_deref()),
+                    (primary_arg.as_deref().unwrap_or(""), &stream_prefix, out_file.as_deref()),
                     budget.limits.max_output_bytes,
                 ) {
                     Ok(result) => result,
                     Err(e) => return err_out(e, 1),
                 };
                 for warning in stream_warnings {
-                    warnings.push_str(&format!("WARNING: {} {warning}", primary_arg.as_deref().unwrap_or("")));
+                    warnings.push_str(&warning);
                 }
                 warning_output_bytes.set(warnings.len() + if warnings.is_empty() { 0 } else { summary.len() });
                 let destination = out_file.as_deref().filter(|of| *of != "-");
@@ -8522,7 +8538,6 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                                     | "invalid page rotation"
                                     | "invalid page label"
                                     | "invalid PDF resource stream"
-                                    | "invalid layer source"
                                     | "invalid layer page range"
                                     | pdf_reader::attachments::INVALID_SOURCE
                             ) {
@@ -8626,12 +8641,17 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                                 || edits.normalize_content
                                 || edits.linearize
                                 || edits.generate_object_streams
+                                || edits.min_version.is_some()
+                                || edits.force_version.is_some()
                             {
                                 let options = pdf_reader::PageEdits {
+                                    qpdf: true,
                                     qdf: edits.qdf,
                                     normalize_content: edits.normalize_content,
                                     linearize: edits.linearize,
                                     generate_object_streams: edits.generate_object_streams,
+                                    min_version: edits.min_version,
+                                    force_version: edits.force_version,
                                     ..Default::default()
                                 };
                                 part = match pdf_reader::rewrite(

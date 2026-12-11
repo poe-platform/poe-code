@@ -39,7 +39,12 @@ pub(super) fn expand<'a>(
                     max_bytes: Some(remaining),
                     ..Default::default()
                 })
-        ).map_err(|e| if e.starts_with("ECANCELED:") || e.starts_with("Execution aborted:") {e} else {missing()})?;
+        ).map_err(|e| {
+            if e.starts_with("ECANCELED:") || e.starts_with("Execution aborted:") { e }
+            else if e.starts_with("EFBIG:") {
+                budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limits.max_input_bytes))
+            } else { missing() }
+        })?;
         let stat = &stream.stat().metadata;
         if stat.kind != VfsEntryKind::File || stat.mode & 0o170000 != 0o100000 {
             return Err(missing());

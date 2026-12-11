@@ -1,4 +1,4 @@
-use super::{ObjectId, PageSource, Value, pdf_string};
+use super::{ObjectId, PageSource, Value};
 use std::collections::BTreeMap;
 
 type Pair<'a> = (Vec<u8>, Value<'a>);
@@ -53,26 +53,39 @@ impl<'a> PageSource<'a> {
         let Some(names_ref) = self.catalog.get(b"Names").cloned() else { return Some(vec![]) };
         let Some(mut names @ Value::Dict(_)) = self.objects.resolve(&names_ref) else { return Some(vec![]) };
         let Some(root_ref) = names.get(b"EmbeddedFiles").cloned() else { return Some(vec![]) };
-        let Some(mut root @ Value::Dict(_)) = self.objects.resolve(&root_ref) else { return Some(vec![]) };
+        let Some((_, mut root @ Value::Dict(_), None)) = self.objects.lookup_object(&root_ref) else { return Some(vec![]) };
         let pairs = self.objects.tree_pairs(Some(&root_ref), b"Names")?;
         let mut sorted = BTreeMap::new();
         let mut previous = None;
-        let mut repair = false;
+        let mut repair = None;
         for (key, spec) in pairs {
-            let Some(Value::String { bytes, .. }) = self.objects.resolve(&key) else { continue };
-            repair |= previous.as_ref().is_some_and(|prior| prior >= &bytes);
+            let Some(Value::String { bytes, .. }) = self.objects.resolve(&key) else {
+                repair.get_or_insert("invalid key");
+                continue;
+            };
+            if previous.as_ref().is_some_and(|prior| prior >= &bytes) { repair.get_or_insert("keys are not sorted"); }
+            if !matches!(self.objects.lookup_object(&spec), Some((_, Value::Dict(_), None))) {
+                repair.get_or_insert("invalid value");
+                continue;
+            }
             previous = Some(bytes.clone());
             sorted.insert(bytes, spec);
         }
         let pairs: Vec<_> = sorted.into_iter().collect();
-        if repair {
-            let context = root_ref.reference().map_or_else(|| "Name/Number tree node".to_string(), |id| format!("Name/Number tree node (object {})", id.0));
-            let warning = format!("WARNING: {input} ({context}): attempting to repair after error: {input} ({context}): keys are not sorted in validate\n");
+        let context = root_ref.reference().map_or_else(|| "Name/Number tree node".to_string(), |id| format!("Name/Number tree node (object {})", id.0));
+        if root.get(b"Names").is_none() && root.get(b"Kids").is_none() {
+            let warning = format!("WARNING: {input} ({context}): name/number tree node has neither non-empty /Names nor /Kids\n").repeat(2);
+            self.objects.remaining_bytes = self.objects.remaining_bytes.checked_sub(warning.len())?;
+            warnings.push(warning);
+        }
+        if let Some(reason) = repair {
+            let warning = format!("WARNING: {input} ({context}): attempting to repair after error: {input} ({context}): {reason} in validate\n");
             self.objects.remaining_bytes = self.objects.remaining_bytes.checked_sub(warning.len())?;
             warnings.push(warning);
             let mut nodes = vec![Node::Names(vec![])];
             for pair in &pairs { insert(&mut nodes, 0, pair.clone()); }
             let base = *highest;
+            *highest = base.checked_add(nodes.len() - 1)?;
             for (index, node) in nodes.iter().enumerate() {
                 let Value::Dict(fields) = &mut root else { unreachable!() };
                 let mut dict = if index == 0 { fields.clone() } else { vec![] };
@@ -93,7 +106,6 @@ impl<'a> PageSource<'a> {
                     edits.insert((base + index, 0), bytes);
                 }
             }
-            *highest = base.checked_add(nodes.len() - 1)?;
             let (id, value) = if let Some(id) = root_ref.reference() { (id, root) }
             else {
                 let Value::Dict(fields) = &mut names else { unreachable!() };
@@ -117,10 +129,10 @@ impl<'a> PageSource<'a> {
                 Some((id, super::super::super::Location::File(at))) => {
                     let mut c = super::super::super::Cursor(&self.objects.bytes[at..]);
                     c.object_header()?; c.skip();
-                    format!(", object {} {} at offset {}", id.0, id.1, self.objects.bytes.len() - c.0.len())
+                    format!(", object {} {} at offset {}", id.0, id.1, self.objects.bytes.len() - c.0.len() + if matches!(value, Value::Dict(_)) { 2 } else { 0 })
                 }
                 Some((id, super::super::super::Location::Member { container, ordinal })) => {
-                    let offset = self.objects.streams.get(&container)?.members.get(ordinal)?.1;
+                    let offset = self.objects.streams.get(&container)?.members.get(ordinal)?.1 + if matches!(value, Value::Dict(_)) { 2 } else { 0 };
                     format!(" object stream {container}, object {} {} at offset {offset}", id.0, id.1)
                 }
                 _ => String::new(),

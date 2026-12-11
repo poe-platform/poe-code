@@ -126,6 +126,10 @@ pub(super) fn recover<'a>(
     let mut score = None;
     let mut missing_page_tree = false;
     for t in trailers {
+        if qpdf {
+            selected = Some(t);
+            continue;
+        }
         let Some(id) = t.get(b"Root").and_then(Value::reference) else {
             continue;
         };
@@ -157,7 +161,7 @@ pub(super) fn recover<'a>(
             score = Some(rank);
         }
     }
-    if protected && !score.is_some_and(|rank| rank.0) {
+    if !qpdf && protected && !score.is_some_and(|rank| rank.0) {
         return Err(INVALID);
     }
     let trailer = selected.unwrap_or_else(|| Value::Dict(Vec::new()));

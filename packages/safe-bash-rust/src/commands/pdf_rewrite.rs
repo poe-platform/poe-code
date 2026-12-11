@@ -145,6 +145,8 @@ pub(in super::super) struct PageEdits<'a> {
     pub label_specs: Vec<&'a str>,
     pub generate_object_streams: bool,
     pub normalize_content: bool,
+    pub min_version: Option<&'a str>,
+    pub force_version: Option<&'a str>,
 }
 
 fn page_labels(specs: &[&str], page_count: usize, limit: usize) -> Result<Vec<u8>, String> {
@@ -262,7 +264,7 @@ pub(in super::super) fn rewrite(
         for layer in &edits.layers {
             let bytes = read(layer.path).ok_or_else(|| format!("cannot open {}", layer.path))?;
             let mut source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false)
-                .map_err(|_| "invalid layer source")?;
+                .map_err(|error| format!("{}: {}", layer.path, if error == super::PASSWORD { "invalid password" } else { error }))?;
             let mut available = limit / 8;
             let mut list = |s: &str, count| -> Result<Vec<usize>, String> {
                 let mut indices = Vec::new();
@@ -622,9 +624,13 @@ pub(in super::super) fn rewrite(
         .ok_or(TOO_LARGE)?;
     let generate = !decrypt && edits.generate_object_streams && edits.split_pages.is_none();
     let mut packed = (generate && !edits.normalize_content && !edits.qdf && !linearized).then(Packed::default);
-    let version = if decrypt { "1.7".into() } else { super::header_version(bytes).ok_or(INVALID)? };
+    let original_version = if decrypt { "1.7".into() } else { super::header_version(bytes).ok_or(INVALID)? };
+    let mut version = original_version.as_str();
+    if generate && super::super::parse_float_prefix(version) < 1.5 { version = "1.5"; }
+    if let Some(minimum) = edits.min_version { version = version.max(minimum); }
+    if let Some(forced) = edits.force_version { version = forced; }
     let mut out = b"%PDF-".to_vec();
-    out.extend_from_slice(if generate && super::super::parse_float_prefix(&version) < 1.5 { b"1.5" } else { version.as_bytes() });
+    out.extend_from_slice(version.as_bytes());
     out.extend_from_slice(b"\n%\xc2\x81\xc2\x81\xc2\x81\xc2\x81\n\n");
     if !edits.qdf && next > limit / 20 {
         return Err(TOO_LARGE.into());

@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, fmt::Write};
 #[path = "pdf_linearization_report.rs"]
 mod linearization_report;
 
-fn display(value: &Value<'_>, out: &mut String) {
+pub(super) fn display(value: &Value<'_>, out: &mut String) {
     match value {
         Value::Ref((n, g)) => write!(out, "{n} {g} R").unwrap(),
         Value::Word(w) if w.starts_with(b"/") => out.push_str(&super::super::pdf_string::name(w)),
@@ -86,6 +86,9 @@ impl<'a> PageSource<'a> {
             })
             .collect::<Vec<_>>()
         {
+            // Reconstruction can invalidate later rows in this snapshot. They
+            // remain addressable as null, but are no longer physical objects.
+            if matches!(self.objects.xref.get(&id)?.0, super::super::Location::Missing) && !self.objects.repaired.contains_key(&id) { continue; }
             let (node, mut cursor) = self.objects.object(id)?;
             cursor.skip();
             if cursor.0.starts_with(b"stream") {
@@ -128,7 +131,6 @@ impl<'a> PageSource<'a> {
         }
         let dict = self.validate_objects()?;
         let count = self.len();
-        let before = warnings.len();
         if let Some(values) = &dict { linearization_report::check(self, input, values, false, warnings)?; }
         if check {
             let mut version = if input.is_empty() { "1.3".to_string() } else { super::super::header_version(self.objects.bytes)? };
@@ -144,7 +146,7 @@ impl<'a> PageSource<'a> {
             } else {
                 "not linearized"
             };
-            let clean = if warnings.len() != before || count == 0 || self.objects.recovered_trailer.is_some() || !self.objects.recovered_objects.is_empty() || !self.objects.recovered_streams.is_empty() || !self.objects.recovery_diagnostics.is_empty() { "" }
+            let clean = if !warnings.is_empty() || count == 0 || self.objects.recovered_trailer.is_some() || !self.objects.recovered_objects.is_empty() || !self.objects.recovered_streams.is_empty() || !self.objects.recovery_diagnostics.is_empty() { "" }
                 else { "No syntax or stream encoding errors found; the file may still contain\nerrors that qpdf cannot detect\n" };
             return Some(format!(
                 "checking {input}\nPDF Version: {version}\n{}File is {state}\n{clean}", self.encryption_description()
@@ -212,8 +214,15 @@ impl<'a> PageSource<'a> {
                 let data = match self.objects.decode(&node, bytes) {
                     Some(data) => data,
                     None => {
-                        let error = self.objects.decode_error.take()?;
-                        warnings.push_str(&format!("WARNING: {input} (offset {offset}): error decoding stream data for object {} {}: {error}\n", id.0, id.1));
+                        let Some(error) = self.objects.decode_error.take() else {
+                            warnings.push_str(&format!("WARNING: {input}, stream object {} {}: unable to filter stream data\n", id.0, id.1));
+                            return None;
+                        };
+                        if error == "input stream is complete but output may still be valid" {
+                            warnings.push_str(&format!("WARNING: {input} (offset {offset}): {error}\n"));
+                        } else {
+                            warnings.push_str(&format!("WARNING: {input} (offset {offset}): error decoding stream data for object {} {}: {error}\n", id.0, id.1));
+                        }
                         return Some((String::new(), true));
                     }
                 };

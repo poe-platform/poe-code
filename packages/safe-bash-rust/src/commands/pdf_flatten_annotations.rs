@@ -132,18 +132,6 @@ impl<'a> LayerState<'a> {
                 let state = get(&d, b"AS")
                     .and_then(|v| o.lookup_value(v))
                     .map(|(_, v)| v);
-                let mut normal = get(&d, b"AP")
-                    .and_then(|v| o.lookup_value(v))
-                    .and_then(|(_, v)| v.get(b"N").cloned())
-                    .and_then(|v| o.lookup_object(&v));
-                if let Some((_, Value::Dict(states), None)) = &normal {
-                    normal = state
-                        .as_ref()
-                        .and_then(Value::word)
-                        .and_then(|w| w.strip_prefix(b"/"))
-                        .and_then(|k| get(states, k))
-                        .and_then(|v| o.lookup_object(v));
-                }
                 let f = get(&d, b"F")
                     .and_then(|v| o.lookup_value(v))
                     .and_then(|(_, v)| v.number())
@@ -155,10 +143,32 @@ impl<'a> LayerState<'a> {
                 {
                     continue;
                 }
-                if let Some((Some(n), mut dict, Some(c))) = normal {
+                let mut normal = appearance.and_then(|(_, v)| v.get(b"N").cloned());
+                let mut appearance_stream = None;
+                // /N is either an appearance stream or a dictionary of states.
+                for _ in 0..2 {
+                    let Some(value) = normal.take() else { break };
+                    if let Some(id) = value.reference()
+                        && let Some(body) = bodies.get(&id)
+                        && let Some((dict, data)) = super::pdf_stamp::edited_stream(o, body)?
+                    {
+                        appearance_stream = Some((id, dict, data.into_owned()));
+                        break;
+                    }
+                    if let Some((Some(id), mut dict, Some(cursor))) = o.lookup_object(&value) {
+                        let raw = o.raw_stream(id, &mut dict, cursor).ok_or(BAD)?;
+                        let data = o.decode(&dict, raw).ok_or(BAD)?.into_owned();
+                        appearance_stream = Some((id, dict, data));
+                        break;
+                    }
+                    normal = self.lookup(o, bodies, &value).and_then(|(_, states)| {
+                        state.as_ref().and_then(Value::word)
+                            .and_then(|w| w.strip_prefix(b"/"))
+                            .and_then(|key| states.get(key).cloned())
+                    });
+                }
+                if let Some((n, dict, mut paint)) = appearance_stream {
                     self.decoded.insert(n);
-                    let raw = o.raw_stream(n, &mut dict, c).ok_or(BAD)?;
-                    let mut paint = o.decode(&dict, raw).ok_or(BAD)?.into_owned();
                     if !paint.is_empty() {
                         let bbox = array(o, dict.get(b"BBox"));
                         let b = |i: usize, n: f64| bbox.get(i).copied().flatten().unwrap_or(n);

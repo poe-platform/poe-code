@@ -339,16 +339,17 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
         return mapBinary(node.op, a, evaluate(node.right, position, array, names, undefined, undefined, locals), position, array);
       }
-      if (node.kind === "invoke" || node.name === "REDUCE") {
-        if (node.kind === "call" && node.args.length !== 3) return error("#VALUE!");
-        let callee = node.kind === "invoke" ? node.callee : node.args[2]!;
+      if (node.kind === "invoke" || node.name === "REDUCE" || node.name === "SCAN") {
+        const scan = node.kind === "call" && node.name === "SCAN";
+        if (node.kind === "call" && (scan ? node.args.length < 2 || node.args.length > 3 : node.args.length !== 3)) return error("#VALUE!");
+        let callee = node.kind === "invoke" ? node.callee : node.args[node.args.length - 1]!;
         const args = node.kind === "invoke" ? node.args : node.args.slice(0, -1);
         while (callee.kind === "parentheses") { tick(); callee = callee.child; }
         if (node.kind === "call" && (callee.kind !== "call" || callee.name !== "LAMBDA")) {
           const value = evaluate(callee, position, true, names, true, false, locals);
           return value.kind === "error" ? value : error("#VALUE!");
         }
-        if (callee.kind !== "call" || callee.name !== "LAMBDA" || callee.args.length !== args.length + 1 || args.length > 253) return error("#VALUE!");
+        if (callee.kind !== "call" || callee.name !== "LAMBDA" || callee.args.length !== (scan ? 2 : args.length) + 1 || args.length > 253) return error("#VALUE!");
         const parameters = new Set<string>();
         for (const binding of callee.args.slice(0, -1)) {
           if (binding.kind !== "name" || binding.sheet !== undefined || binding.workbook !== undefined || parameters.has(binding.name.toUpperCase())) return error("#VALUE!");
@@ -356,6 +357,39 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
         const scope = new Map(locals);
         const body = callee.args[callee.args.length - 1]!;
+        if (scan) {
+          let accumulator: Value = args.length === 2 ? evaluate(args[0]!, position, true, names, true, false, locals) : numericResult(0);
+          const source = evaluate(args[args.length - 1]!, position, true, names, true, false, locals);
+          if (source.kind === "error") return source;
+          if (source.kind === "set" || source.kind === "range" && source.sheets.length !== 1) return error("#VALUE!");
+          const input = matrix(source);
+          if (input.rows.length * (input.rows[0]?.length ?? 0) > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+          const [state, item] = [...parameters], output: CellValue[][] = [];
+          let textBytes = 0;
+          for (const row of input.rows) {
+            const values: CellValue[] = [];
+            for (const value of row) {
+              tick();
+              scope.set(state!, accumulator);
+              scope.set(item!, value);
+              accumulator = evaluate(body, position, true, names, true, false, scope);
+              // Each position retains one result; nested arrays cannot spill.
+              if (accumulator.kind === "set" || accumulator.kind === "matrix" && (accumulator.rows.length !== 1 || accumulator.rows[0]?.length !== 1) ||
+                accumulator.kind === "range" && (accumulator.sheets.length !== 1 || accumulator.firstRow !== accumulator.lastRow || accumulator.firstColumn !== accumulator.lastColumn)) accumulator = error("#CALC!");
+              accumulator = scalar(accumulator, position);
+              if (accumulator.kind === "blank") accumulator = numericResult(0);
+              // Bound all retained prefixes, not just the final string.
+              if (accumulator.kind === "string" || accumulator.kind === "byte-string") for (const character of accumulator.value) {
+                tick(); const point = character.codePointAt(0)!;
+                textBytes += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+                if (textBytes > context.limits.outputBytes) throw new SsconvertError("resource-limit", "ssconvert calculation text limit exceeded");
+              }
+              values.push(accumulator);
+            }
+            output.push(values);
+          }
+          return { kind: "matrix", rows: output };
+        }
         if (node.kind === "call" && node.name === "REDUCE") {
           let accumulator = evaluate(args[0]!, position, true, names, true, false, locals);
           const source = evaluate(args[1]!, position, true, names, true, false, locals);

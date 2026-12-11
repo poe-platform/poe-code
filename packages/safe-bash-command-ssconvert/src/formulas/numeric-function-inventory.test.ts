@@ -609,7 +609,7 @@ const released = [
   ],
   [
     "BASE",
-    "Sf|f",
+    "FF|F",
     "GNM_FUNC_SIMPLE",
     "fn-eng"
   ],

@@ -28,7 +28,7 @@ it.each(['=ISPRIME(2147483647)', '=ISPRIME(4503599627370449)'])("tests primality
   expect(calculateNumericFormula(formula)).toEqual({ kind: "boolean", value: true });
 });
 it.each<[string, string]>([
-  ['=BIN2DEC(" 1")', '#NUM!'], ['=DEC2BIN(TRUE)', '#VALUE!'], ['=DEC2BIN(512)', '#NUM!'],
+  ['=BIN2DEC(" 1")', '#NUM!'], ['=DEC2BIN(TRUE)', '#VALUE!'], ['=DEC2BIN(512)', '#NUM!'], ['=BASE(-1,16)', '#NUM!'],
   ['=DEC2BIN(8,3)', '#NUM!'], ['=DEC2BIN(-1,0)', '#NUM!'], ['=HEX2BIN("FFFFFFFFFF")', '#NUM!'],
   ['=FLT.NEXTAFTER(1,"1")', '#VALUE!'], ['=FLT.NEXTAFTER(FLT.MAX(),"+")', '#NUM!'],
   ['=BITXOR()', '#VALUE!'], ['=BITAND(-1,2)', '#VALUE!'], ['=BITLSHIFT(-1,2)', '#NUM!'],
@@ -39,7 +39,7 @@ it.each<[string, string]>([
 });
 it.each<[string, string]>([
   ['=DEC2BIN(-1)', '1111111111'], ['=DEC2HEX(-1)', 'FFFFFFFFFF'], ['=BIN2HEX(101,4)', '0005'],
-  ['=BASE(1295,36)', 'ZZ'], ['=BASE(-1,16)', 'FFFFFFFFFF'], ['=HEX2OCT("FF")', '377'],
+  ['=BASE(1295,36)', 'ZZ'], ['=HEX2OCT("FF")', '377'],
   ['=BIN2HEX("",2)', '00']
 ])("preserves radix conversion text %s", (formula, expected) => {
   expect(calculateNumericFormula(formula)).toEqual({ kind: "string", value: expected });

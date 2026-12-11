@@ -16,12 +16,13 @@ function calculateNumericFormula(formula: string) {
   ] }] }, context).sheets[0]!.cells[0]!.value;
 }
 
+// BASE and DECIMAL follow the published Excel contracts; fixed-width conversions retain their native rules.
 it.each<[string, string | number | boolean]>([
   ['=DECIMAL("",10)', 0],
   ['=DECIMAL("1.5",10)', '#NUM!'],
-  ['=DECIMAL(" 23",10)', '#NUM!'],
-  ['=DECIMAL("00000000001",10)', '#NUM!'],
-  ['=DECIMAL(23.7,10)', 23],
+  ['=DECIMAL(" 23",10)', 23],
+  ['=DECIMAL("00000000001",10)', 1],
+  ['=DECIMAL(23.7,10)', '#NUM!'],
   ['=BITLSHIFT(3,63)', 2 ** 63],
   ['=BITRSHIFT(3,-63)', 2 ** 63],
   ['=BITLSHIFT(3,-0.1)', 1],
@@ -31,13 +32,13 @@ it.each<[string, string | number | boolean]>([
   ['=NT_D(2.9999999999999996)', 2],
   ['=ISPRIME(-1)', false],
   ['=FLT.NEXTAFTER(1,TRUE)', 1],
-  ['=BASE(-4503599627370496,2)', '0000000000'],
-  ['=BASE(-4503599627370496,16)', '0000000000'],
+  ['=BASE(-4503599627370496,2)', '#NUM!'],
+  ['=BASE(-4503599627370496,16)', '#NUM!'],
   ['=DEC2BIN(-1,"3")', '1111111111'],
   ['=HEX2DEC("0xF")', 15],
-  ['=DECIMAL("0XFE",16)', 254],
-  ['=BASE(-1025,2)', '0000000000'],
-  ['=BASE(-1048577,4)', '0000000000'],
+  ['=DECIMAL("0XFE",16)', '#NUM!'],
+  ['=BASE(-1025,2)', '#NUM!'],
+  ['=BASE(-1048577,4)', '#NUM!'],
   ['=DEC2BIN("TRUE")', '#VALUE!'],
   ['=BASE("FALSE",2)', '#VALUE!'],
   ['=BITAND(-1,1/0)', '#DIV/0!'],

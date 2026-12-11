@@ -90,9 +90,9 @@ it("resolves shared strings and custom formats through workbook relationships", 
     { value: { kind: "number", value: 42 }, format: "0.000" }, { value: { kind: "boolean", value: true } }]);
   expect(new TextDecoder().decode(await writeGnumeric(book, [], context))).toContain('bold=1:0:2');
 });
-it("uses the native workbook-member probe rather than extension or content type", async () => {
+it("recognizes XML and binary workbook members without relying on extension or content type", async () => {
   expect(await probeXlsx(await fixture({ "xl/workbook.xml": "garbage" }), context)).toBe(true);
-  expect(await probeXlsx(await fixture({ "xl/workbook.bin": "garbage" }), context)).toBe(false);
+  expect(await probeXlsx(await fixture({ "xl/workbook.bin": "garbage" }), context)).toBe(true);
 });
 it("rejects external workbook relationships, traversal, entities and aggregate inflation", async () => {
   const data = parts('');

@@ -11,7 +11,7 @@ const context: CapabilityContext = {
   environment: { env: {}, locale: "C", timezone: "UTC" }
 };
 
-// Apache-2.0 Excel reference: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
+// MIT-licensed Excel reference: IronCalc cbb40012a4e3a69a989058ce0e24e17438668522,
 // xlsx/tests/calc_tests/MATH_AND_TRIGONOMETRY/SEQUENCE.xlsx.
 it("recalculates every public Excel SEQUENCE array and preserves formulas and bounds", async () => {
   const input = await readFile(new URL("./fixtures/sequence.xlsx", import.meta.url));

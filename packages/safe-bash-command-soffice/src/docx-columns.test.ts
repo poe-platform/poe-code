@@ -41,10 +41,10 @@ for (const route of routes) {
       assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.join(""));
       for (const [index, paragraph] of paragraphs.entries()) {
         const run = glyphs.slice(index * paragraph.length, (index + 1) * paragraph.length);
-        const left = variant === "one" ? 54 : index < 33 ? 72 : 324;
+        const left = variant === "one" || index < 33 ? 72 : 324;
         assert.equal(run[0]!.matrix[4], left);
-        assert.ok(run.every(g => g.baselineY === (variant === "one" ? 720 : 727) - index % 33 * 20));
-        assert.ok(run.every(g => g.bbox[0] >= left && g.bbox[2] <= left + (variant === "one" ? 504 : 216)));
+        assert.ok(run.every(g => g.baselineY === 727 - index % 33 * 20));
+        assert.ok(run.every(g => g.bbox[0] >= left && g.bbox[2] <= left + (variant === "one" ? 468 : 216)));
       }
     }
   });
@@ -103,9 +103,9 @@ for (const route of routes) {
     assert.equal(pdf.pageCount, 3);
     for (let page = 0; page < 3; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
-      assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.slice(page * 33, (page + 1) * 33).join(""));
+      assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.slice(page * 32, (page + 1) * 32).join(""));
       assert.equal(glyphs[0]!.matrix[4], 54);
-      assert.equal(glyphs[0]!.baselineY, 720);
+      assert.equal(glyphs[0]!.baselineY, 709);
     }
   });
   it(`wraps wide text and unbroken words within column boundaries (${route})`, async () => {

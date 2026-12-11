@@ -313,9 +313,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const span = await retainXmlText(storage, owner.xml.read(range), signal, false);
         return new TextDecoder().decode(await storage.read(span.position, span.size));
       };
-      let sectionCount = 0, hasStories = false;
+      let sectionCount = 0, hasStories = false, hasMargins = false;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         sectionCount++;
+        let margins = 0;
+        for await (const ignoredMargin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
+          if (++margins > 1) throw new Error("Invalid duplicate DOCX page margins");
+          hasMargins = true;
+        }
         for await (const ignoredReference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) { hasStories = true; break; }
       }
       let columnGap: number | undefined;
@@ -338,11 +343,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           validateDocxColumnElement(name, await value(xml, element, name === "br" ? "type" : "val"));
         }
       }
-      if (hasStories || columnGap !== undefined) {
-        if (sectionCount !== 1) throw new Error("Unsupported DOCX header/footer in multiple sections");
+      if (hasStories || hasMargins || columnGap !== undefined) {
+        if (sectionCount !== 1) throw new Error("Unsupported DOCX page margins/header/footer in multiple sections");
         const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
-        if (settings) {
+        if (hasStories && settings) {
           const owner = await open(settings);
           try {
             for await (const setting of owner.elements(0, owner.count, ["evenAndOddHeaders"], true)) {
@@ -352,7 +357,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
           for await (const setting of xml.elements(section.open + 1, section.end, ["titlePg"], true)) {
-            if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) throw new Error("Unsupported DOCX first header/footer");
+            if (hasStories && !["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) throw new Error("Unsupported DOCX first header/footer");
           }
           for await (const margin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
             if (columnGap !== undefined && docxStoryMargin(await value(xml, margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
@@ -760,7 +765,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }
                 }
                 if (transforms > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
-                const contentWidth = Math.max(1, documentBlocks.pageSize.width - 108);
+                const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories).contentWidth;
                 if (width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
                 await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing));
               } else if (media) await addBlock({ position: 0, size: 0 }, false, true);

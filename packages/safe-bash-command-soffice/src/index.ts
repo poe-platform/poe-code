@@ -644,7 +644,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const lineSpacing = (block.lineSpacing ?? 240) / 240;
       const text = block.text ?? "", styles = block.styles ?? [];
       const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
-      const columns = stories?.columnGap !== undefined, sized = alignment !== undefined || styles.some(style => style.size !== undefined);
+      const columns = stories?.columnGap !== undefined, sized = !!stories || alignment !== undefined || styles.some(style => style.size !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
       const lineWidths: number[] = [];
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);

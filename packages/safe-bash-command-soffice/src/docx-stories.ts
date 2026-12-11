@@ -95,14 +95,16 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       throw new Error("Unsupported DOCX columns in multiple or paragraph sections");
     for (const element of elements(root)) validateDocxColumnElement(element.localName, attribute(element, element.localName === "br" ? "type" : "val"));
   }
-  if (!references.length && columnGap === undefined) return undefined;
-  if (sections.length !== 1) throw new Error("Unsupported DOCX header/footer in multiple sections");
+  if (!references.length && columnGap === undefined && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
+  if (sections.length !== 1) throw new Error("Unsupported DOCX page margins/header/footer in multiple sections");
   const section = sections[0]!;
   const settings = entries.get("word/settings.xml");
-  if ([...section.children, ...(settings ? elements(parseXml(new TextDecoder().decode(settings))) : [])].some(element =>
+  if (references.length && [...section.children, ...(settings ? elements(parseXml(new TextDecoder().decode(settings))) : [])].some(element =>
     ["titlePg", "evenAndOddHeaders"].includes(element.localName) && !["0", "false", "off"].includes(attribute(element, "val") ?? "")))
     throw new Error("Unsupported DOCX first/even header/footer");
-  const margin = section.children.find(element => element.localName === "pgMar");
+  const margins = section.children.filter(element => element.localName === "pgMar");
+  if (margins.length > 1) throw new Error("Invalid duplicate DOCX page margins");
+  const margin = margins[0];
   const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
   for (const name of Object.keys(stories.margins) as (keyof DocxStories["margins"])[])
     stories.margins[name] = docxStoryMargin(margin && attribute(margin, name), stories.margins[name]);

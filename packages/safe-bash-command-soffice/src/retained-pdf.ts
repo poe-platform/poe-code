@@ -102,7 +102,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const heading = await text.isHeading(snapshot, block), columns = text.stories?.columnGap !== undefined;
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
-    let sized = alignment !== undefined;
+    let sized = !!text.stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.size !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);

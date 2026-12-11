@@ -166,6 +166,8 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return n >= 2147483647 || n < -2147483648 ? error("#NUM!") : numericResult(name === "HOUR" ? Math.floor(seconds / 3600) : name === "MINUTE" ? Math.floor(seconds / 60) % 60 : seconds % 60);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["EDATE", "EOMONTH"].map(name => [name, ((a, h) => {
+    if (name === "EDATE" && (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean"))
+      return error("#VALUE!");
     const n = numberArg(a, 0, h), months = numberArg(a, 1, h), date = serialDate(n, h);
     if (!date) return error(name === "EDATE" ? "#NUM!" : "#VALUE!");
     if (name === "EDATE" && n < 0 || Math.abs(months) > 1073741823) return error("#NUM!");

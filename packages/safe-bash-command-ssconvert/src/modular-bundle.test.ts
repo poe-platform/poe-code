@@ -20,7 +20,7 @@ it("a CSV-only application excludes other file readers, cryptography and PDF ren
     bundle: true, platform: "browser", format: "esm", write: false, metafile: true, logLevel: "silent"
   });
   const included = Object.values(result.metafile!.outputs).flatMap(output =>
-    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name));
+    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name.slice(name.lastIndexOf("/node_modules/") + 1)));
   const unwanted = ["/codecs/xlsx.ts", "/codecs/biff.ts", "/codecs/odf.ts", "/codecs/gnumeric.ts", "/codecs/lotus.ts",
     "/spreadsheet-format-xlsx/", "/spreadsheet-format-xls/", "/spreadsheet-format-ods/", "/pdf-lib/", "/fontkit/", "/@noble/ciphers/"];
   expect(included.filter(name => unwanted.some(part => name.includes(part)))).toEqual([]);
@@ -36,7 +36,7 @@ it("an XLSX and CSV application excludes ODS, BIFF and print rendering", async (
     bundle: true, platform: "browser", format: "esm", write: false, metafile: true, logLevel: "silent"
   });
   const included = Object.values(result.metafile!.outputs).flatMap(output =>
-    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name));
+    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name.slice(name.lastIndexOf("/node_modules/") + 1)));
   expect(included.some(name => name.includes("/spreadsheet-format-xlsx/"))).toBe(true);
   expect(included.some(name => name.includes("/spreadsheet-format-csv/"))).toBe(true);
   expect(included.filter(name => ["/spreadsheet-format-xls/", "/spreadsheet-format-ods/", "/pdf-lib/", "/fontkit/", "/@noble/ciphers/"]
@@ -54,7 +54,7 @@ it("an AST-only application has no engine, format or external runtime dependenci
   const outputs = Object.values(result.metafile!.outputs);
   expect(outputs.flatMap(output => output.imports)).toEqual([]);
   const contributing = outputs.flatMap(output => Object.entries(output.inputs)
-    .filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name));
+    .filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name.slice(name.lastIndexOf("/node_modules/") + 1)));
   expect(contributing.filter(name => !name.includes("/spreadsheet-ast/") && name !== "<stdin>")).toEqual([]);
 });
 
@@ -67,7 +67,7 @@ it("an ODS-only application does not obtain shared rich-text helpers from XLSX",
     bundle: true, platform: "browser", format: "esm", write: false, metafile: true, logLevel: "silent"
   });
   const included = Object.values(result.metafile!.outputs).flatMap(output =>
-    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name));
+    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name.slice(name.lastIndexOf("/node_modules/") + 1)));
   expect(included.some(name => name.includes("/spreadsheet-format-ods/"))).toBe(true);
   expect(included.filter(name => ["/spreadsheet-format-xlsx/", "/spreadsheet-format-xls/", "/spreadsheet-format-csv/", "/pdf-lib/", "/fontkit/"]
     .some(part => name.includes(part)))).toEqual([]);
@@ -82,7 +82,7 @@ it("a SpreadsheetML application uses an independent format owner without shell c
     bundle: true, platform: "browser", format: "esm", write: false, metafile: true, logLevel: "silent"
   });
   const included = Object.values(result.metafile!.outputs).flatMap(output =>
-    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name));
+    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name.slice(name.lastIndexOf("/node_modules/") + 1)));
   expect(included.some(name => name.includes("/spreadsheet-format-spreadsheetml/"))).toBe(true);
   expect(included.filter(name => ["/safe-bash-command-ssconvert/", "/spreadsheet-format-xlsx/", "/spreadsheet-format-xls/",
     "/spreadsheet-format-csv/", "/spreadsheet-format-ods/", "/pdf-lib/", "/fontkit/"]
@@ -99,7 +99,7 @@ it("an HTML spreadsheet application excludes shell commands, other formats and d
     bundle: true, platform: "browser", format: "esm", write: false, metafile: true, logLevel: "silent"
   });
   const included = Object.values(result.metafile!.outputs).flatMap(output =>
-    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name));
+    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name.slice(name.lastIndexOf("/node_modules/") + 1)));
   expect(included.some(name => name.includes("/spreadsheet-format-html/"))).toBe(true);
   expect(included.filter(name => ["/safe-bash-command-ssconvert/", "/spreadsheet-format-xlsx/", "/spreadsheet-format-xls/",
     "/spreadsheet-format-csv/", "/spreadsheet-format-ods/", "/spreadsheet-format-spreadsheetml/", "/pdf-lib/", "/fontkit/"]
@@ -117,7 +117,7 @@ it("a DBF application owns its reader without shell commands or competing format
     bundle: true, platform: "browser", format: "esm", write: false, metafile: true, logLevel: "silent"
   });
   const included = Object.values(result.metafile!.outputs).flatMap(output =>
-    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name));
+    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name.slice(name.lastIndexOf("/node_modules/") + 1)));
   expect(included.some(name => name.includes("/spreadsheet-format-dbf/"))).toBe(true);
   expect(included.filter(name => ["/safe-bash-command-ssconvert/", "/spreadsheet-format-xlsx/", "/xlsx-ast/", "/spreadsheet-format-xls/",
     "/spreadsheet-format-csv/", "/spreadsheet-format-ods/", "/spreadsheet-format-spreadsheetml/", "/spreadsheet-format-html/",
@@ -143,7 +143,7 @@ it.each([
     bundle: true, platform: "browser", format: "esm", write: false, metafile: true, logLevel: "silent"
   });
   const included = Object.values(result.metafile!.outputs).flatMap(output =>
-    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name));
+    Object.entries(output.inputs).filter(([, value]) => value.bytesInOutput > 0).map(([name]) => name.slice(name.lastIndexOf("/node_modules/") + 1)));
   expect(included.some(name => name.includes("/spreadsheet-format-csv/"))).toBe(true);
   expect(included.some(name => name.includes("/spreadsheet-format-xlsx/"))).toBe(includeXlsx);
   expect(included.filter(name => ["/spreadsheet-format-xls/", "/spreadsheet-format-ods/", "/spreadsheet-format-html/",

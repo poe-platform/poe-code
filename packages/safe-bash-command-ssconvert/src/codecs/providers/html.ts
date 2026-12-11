@@ -1,7 +1,7 @@
 import type { FormatProvider } from "../types.js";
 import { htmlFormat } from "../../formats/html.js";
 
-export default {
+const html: FormatProvider = {
   ...htmlFormat,
   services: [
     ...htmlFormat.services,
@@ -54,4 +54,6 @@ export default {
       ]
     }
   ]
-} satisfies FormatProvider;
+};
+
+export default html;

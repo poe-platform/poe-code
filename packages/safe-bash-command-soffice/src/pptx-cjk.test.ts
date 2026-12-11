@@ -41,7 +41,7 @@ for (const mode of ["budget", "cancel"] as const) test(`CJK slide ${mode} preser
     await writeFuseFile(fs, "/input.pptx", fixture);
     await writeFuseFile(fs, "/input.pdf", previous);
     if (mode === "cancel") controller.abort(new Error("cancel CJK slide"));
-    await assert.rejects(() => createSofficeCommand({limits: mode === "budget" ? {maxOutputBytes: 100} : {}}).execute({
+    await assert.rejects(async () => createSofficeCommand({limits: mode === "budget" ? {maxOutputBytes: 100} : {}}).execute({
       command: "soffice", cwd: "/", env: {}, fs, signal: controller.signal,
       ...createCommandArguments(["--convert-to", "pdf", "/input.pptx"]), stdin: toByteSource(""),
       stdout: {async write() {}}, stderr: {async write() {}}

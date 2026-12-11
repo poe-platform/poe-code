@@ -12,10 +12,7 @@ function aggregate(name: string, values: Value, ranges: readonly Value[], condit
     host.tick();
     if (!matrices.every((matrix: Matrix, i) => criterion(matrix.rows[row]![column]!, conditions[i]!, host, true))) continue;
     const cell = actual.rows[row]![column]!;
-    if (name.startsWith("COUNT")) {
-      if (cell.kind === "error" && conditions[0]!.kind !== "error") return cell;
-      count++;
-    }
+    if (name.startsWith("COUNT")) count++;
     else if (cell.kind === "error") return cell;
     else if (cell.kind === "number") numbers.push(cell.value);
   }

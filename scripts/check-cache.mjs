@@ -13,7 +13,7 @@ export function checkCacheDirectory(environment = process.env) {
 }
 
 function defaultCheckFiles(plan, environment, fileSystem, selected, event) {
-  const cached = execFileSync("git", ["ls-files", "--cached", "-z", "--", ".", ":!packages/safe-bash/tests", ":!packages/safe-bash/benchmarks", ":!docs"], { cwd: plan.root, env: environment, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).split("\0").filter(Boolean);
+  const cached = execFileSync("git", ["ls-files", "--cached", "-z", "--", ".", ":!packages/safe-bash/tests", ":!docs"], { cwd: plan.root, env: environment, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).split("\0").filter(Boolean);
   const byName = new Map(plan.workspaces.map(workspace => [workspace.name, workspace]));
   const edges = new Map(plan.workspaces.map(workspace => [workspace.name, []]));
   for (const edge of plan.edges) edges.get(edge.from)?.push(edge.to);

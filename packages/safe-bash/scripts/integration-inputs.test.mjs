@@ -249,7 +249,7 @@ test("integration exclusions retain exact files and directory boundaries", () =>
 
 test("aggregate runner keeps shell composition and leaves command and stress suites opt-in", () => {
   const owned = ["tests/contracts/command.test.ts", "tests/docx/tests/public-shell.test.ts", "tests/plugins/registry.test.ts", "tests/shell/parser.test.ts", "tests/worker/filesystem.test.ts"];
-  const extended = ["tests/commands/python/default-runtime.test.ts", "tests/shell-stress/large.test.ts", "tests/stress/performance.test.ts"];
+  const extended = ["tests/commands/python/default-runtime.test.ts", "tests/shell-stress/large.test.ts", "tests/stress/agent-capabilities-stress.test.ts"];
   const files = [...owned, ...extended].sort();
   const fileSystem = {
     ...fileSystemFor(new Map([["/package/integration-boundaries.json", Buffer.from(JSON.stringify(boundary))], ["/package/" + fixture.owner, Buffer.from(owner)]])),

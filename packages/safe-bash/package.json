@@ -4503,7 +4503,6 @@
   },
   "private": true,
   "scripts": {
-    "benchmark": "node --import tsx benchmarks/run.ts",
     "build": "node ../../scripts/guard-package-dist.mjs && rm -rf dist/opt-in && node scripts/build.mjs",
     "build:optional": "node ../../scripts/guard-package-dist.mjs && tsc -p tsconfig.optional.json",
     "typecheck": "node scripts/typecheck.mjs",

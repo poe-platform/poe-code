@@ -157,7 +157,7 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.3",
-    "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.2",
+    "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.3",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "pdf-lib": "1.17.1",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",

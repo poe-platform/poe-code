@@ -339,10 +339,12 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const separator = args[1] === undefined ? locale.decimal : textArg(args, 1, host);
     const grouping = args[2] === undefined ? locale.thousand : textArg(args, 2, host);
     if (Array.from(separator).length !== 1 || Array.from(grouping).length !== 1 || separator === grouping) return error("#VALUE!");
-    const value = scalarArg(args, 0, host); if (value.kind === "blank" || value.kind === "number" || value.kind === "boolean") return value;
+    const value = scalarArg(args, 0, host); if (value.kind === "number" || value.kind === "boolean") return value;
+    const text = rendered(value).trimStart();
+    if (text.length === 0) return numericResult(0);
     // Excel ignores spaces/tabs and any grouping before the decimal separator.
     let source = "", decimalSeen = false;
-    for (const c of rendered(value).trimStart()) {
+    for (const c of text) {
       host.tick();
       if (c === " " || c === "\t") continue;
       if (c === separator) decimalSeen = true;

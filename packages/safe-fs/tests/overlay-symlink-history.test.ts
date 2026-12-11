@@ -158,3 +158,83 @@ it.each([2, 3, 5].flatMap(names => ["file", "dir", ".", "..", "/file"].map(targe
     await expect(bridge.readFile("/moved/link" + suffix, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
 });
+
+it.each(["file", "dir", ".", "..", "../..", "/file"])(
+  "nested directory cycles with a link to %s keep relocation work bounded", async target => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const low = createNodeFsBridge(lower), overlay = createOverlayFuseFileSystem({ upper, lower });
+  const bridge = createNodeFsBridge(overlay);
+  try {
+    await low.mkdir("/outer/tree/dir", { recursive: true });
+    await low.writeFile("/file", "value");
+    await low.writeFile("/outer/tree/file", "value");
+    await low.writeFile("/outer/tree/dir/file", "value");
+    await low.symlink(target, "/outer/tree/link");
+    const suffix = target.endsWith("file") ? "" : target === ".." ? "/tree/file"
+      : target === "../.." ? "/outer/tree/file" : "/file";
+    const count = 256;
+    let visits = 0, renameVisits: number, readVisits: number;
+    const entries = Array.prototype[Symbol.iterator];
+    Array.prototype[Symbol.iterator] = function (this: unknown[]) {
+      const iterator = entries.call(this), next = iterator.next.bind(iterator);
+      iterator.next = () => {
+        const entry = next(), value: unknown = entry.value;
+        if (!entry.done && value && typeof value === "object" && "source" in value
+          && typeof value.source === "string" && "destination" in value
+          && typeof value.destination === "string") visits++;
+        return entry;
+      };
+      return iterator;
+    };
+    try {
+      for (let index = 0; index < count / 4; index++) {
+        await bridge.rename("/outer/tree", "/outer/moved");
+        await bridge.rename("/outer", "/else");
+        await bridge.rename("/else/moved", "/else/tree");
+        await bridge.rename("/else", "/outer");
+      }
+      renameVisits = visits;
+      visits = 0;
+      expect(await bridge.readFile("/outer/tree/link" + suffix, "utf8")).toBe("value");
+      readVisits = visits;
+    } finally { Array.prototype[Symbol.iterator] = entries; }
+    expect(await low.readFile("/outer/tree/link" + suffix, "utf8")).toBe("value");
+    expect(renameVisits).toBeLessThanOrEqual(16 * count);
+    expect(readVisits).toBeLessThanOrEqual(16);
+    const rename = upper.rename!;
+    upper.rename = async () => { throw new FsError("EACCES"); };
+    try {
+      await expect(bridge.rename("/outer", "/failed")).rejects.toMatchObject({ code: "EACCES" });
+    } finally { upper.rename = rename; }
+    expect(await bridge.readFile("/outer/tree/link" + suffix, "utf8")).toBe("value");
+    await low.unlink("/outer/tree/link");
+    await expect(bridge.readFile("/outer/tree/link" + suffix, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+  } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+it("nested cycles preserve mappings for external suffix operands", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const low = createNodeFsBridge(lower), overlay = createOverlayFuseFileSystem({ upper, lower });
+  const bridge = createNodeFsBridge(overlay);
+  try {
+    await low.mkdir("/outer/tree", { recursive: true });
+    await low.writeFile("/outer/tree/file", "value");
+    await low.symlink("../..", "/outer/tree/link");
+    for (let index = 0; index < 3; index++) {
+      await bridge.rename("/outer/tree", "/outer/moved");
+      await bridge.rename("/outer", "/else");
+      await bridge.rename("/else/moved", "/else/tree");
+      await bridge.rename("/else", "/outer");
+    }
+    for (const path of ["/outer/moved", "/else", "/else/moved", "/else/tree"]) {
+      await bridge.mkdir(path, { recursive: true });
+      await low.mkdir(path, { recursive: true });
+      await low.writeFile(path + "/file", "lower value");
+      await bridge.writeFile(path + "/file", "upper value");
+      expect(await low.readFile("/outer/tree/link" + path + "/file", "utf8")).toBe("lower value");
+      expect(await bridge.readFile(path + "/file", "utf8")).toBe("upper value");
+      await expect(bridge.readFile("/outer/tree/link" + path + "/file", "utf8")).rejects.toMatchObject({ code: "ENOTSUP" });
+    }
+    expect(await bridge.readFile("/outer/tree/link/outer/tree/file", "utf8")).toBe("value");
+  } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+});

@@ -11,6 +11,7 @@ import { resolveFusePath, resolveOwningLayerOperand } from "../fuse-runtime.js";
 import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensuses, registerFuseCensus } from "../fuse-atomic.js";
 import { copyFuseStat } from "../fuse-stat.js";
 import { budgetKey } from "../../platform/transport-budget.js";
+import { appendRelocation, movedPath, type PathRelocation } from "./path-relocation.js";
 
 interface Side { core: FuseFileSystem; ino: FuseInode; copy?: FusePublishedEntry }
 interface WhiteoutBranch { children: Map<string, WhiteoutBranch>; path?: string }
@@ -32,7 +33,7 @@ interface Node {
 interface File { node: Node; side: Side; fh: FuseFileHandle }
 interface DirectoryCursor { ordinal: bigint; phase: 0 | 1 | 2; offset: bigint; anchor: bigint; distance: bigint; window: bigint }
 interface Directory { node: Node; upper?: { side: Side; dh: FuseDirectoryHandle }; lower?: { side: Side; dh: FuseDirectoryHandle }; cursor: DirectoryCursor; highWater: bigint; generation: number }
-interface LinkOrigin { source: ResolvedFusePath; target: string; canonical: string; moves: Array<{ source: string; destination: string }> }
+interface LinkOrigin { source: ResolvedFusePath; target: string; canonical: string; moves: PathRelocation[] }
 interface Revision { side: Side; revision: FuseRevision; generation?: number }
 
 export interface OverlayFuseFileSystemOptions {
@@ -359,10 +360,6 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   const forget = async (entry: Node, count: number): Promise<void> => {
     if (!Number.isSafeInteger(count) || count < 0 || count > entry.references) fail("EINVAL");
     entry.references -= count; await retire(entry);
-  };
-  const movedPath = (path: string, moves: LinkOrigin["moves"]): string => {
-    for (const move of moves) if (isPathWithin(move.source, path)) path = move.destination + path.slice(move.source.length);
-    return path;
   };
   const releaseProvenance = async (removed?: Node): Promise<void> => {
     // Copied proofs retain their ancestors through dependents. Capture children
@@ -1431,24 +1428,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
             const destination = after + link.path.slice(before.length);
             // Renaming a link cannot move a resolved target. Keep directory
             // moves even when only a suffix of the followed operand needs them.
-            let moves = origin.moves;
-            if (directory && !origin.target.startsWith("/")) {
-              // A cycle A -> B -> ... -> A leaves A operands unchanged when
-              // every intermediate name is disjoint from A. Drop only its first
-              // move: the rest must still map external suffix operands back to A.
-              let current = before;
-              for (let index = moves.length - 1; index >= 0; index--) {
-                if (isPathWithin(current, after) || isPathWithin(after, current)) break;
-                const previous = moves[index]!;
-                if (previous.destination !== current) break;
-                if (previous.source === after) {
-                  moves = [...moves.slice(0, index), ...moves.slice(index + 1)];
-                  break;
-                }
-                current = previous.source;
-              }
-              moves = [...moves, { source: before, destination: after }];
-            }
+            const moves = directory && !origin.target.startsWith("/")
+              ? appendRelocation(origin.moves, before, after) : origin.moves;
             if (normalizePath(origin.target, dirname(destination)) !== movedPath(origin.canonical, moves)) fail("ENOTSUP");
             movedOrigins.push({ origin, moves });
           }

@@ -46,7 +46,7 @@ order into one worksheet. HTML without tables exports visible blocks as one colu
 
 HTML `<pre>` blocks preserve spaces and line breaks in `--cat`, TXT, and PDF output.
 
-RTF PDF imports preserve per-run bold and font sizes, including nested groups, `\b0`, and `\plain` resets; plain text defaults to 12 points without becoming a heading.
+RTF PDF imports preserve font-table selections (including Times New Roman, Courier New, and Arial), per-run bold and font sizes, including nested groups, `\b0`, and `\plain` resets; plain text defaults to 12 points without becoming a heading.
 
 DOCX exports to RTF with `--convert-to rtf` or `--convert-to "rtf:Rich Text Format"`, preserving paragraphs, Unicode, bold/italic runs, bullet and numbered lists, and basic tables through the shared document converter. This is body-content conversion: Word page layout, headers/footers, comments, and style definitions are not retained. Features the RTF writer cannot represent, including merged or nested tables, fail explicitly without replacing output; lossy writer projections are disabled. RTF export requires the asynchronous API and currently buffers the document model and encoded output before guarded publication. Other input formats cannot yet export to RTF.
 

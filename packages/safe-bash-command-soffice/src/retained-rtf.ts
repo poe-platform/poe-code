@@ -1,5 +1,6 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { docxFontFamilies } from "./docx-run-font.js";
 import { rtfTextSteps } from "./rtf-text.js";
 
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
@@ -21,16 +22,18 @@ export class RetainedRtfText {
   async retain(position: number, size: number): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
     const margins = {left: 54, right: 54, top: 72, bottom: 54};
+    const fonts = new IntegerTable(storage);
     const firstPage = this.page, firstBlock = this.count;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
-    let runStart = 0, runSize = 12, runBold = false;
+    let runStart = 0, runSize = 12, runBold = false, runFont = 0;
     const finishRun = async () => {
       if (runStart === length) return;
-      const row = BigInt(this.runCount++ * 4);
+      const row = BigInt(this.runCount++ * 5);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
       await runs.set(row + 2n, BigInt(runSize * 2)); await runs.set(row + 3n, runBold ? 1n : 0n);
+      await runs.set(row + 4n, BigInt(runFont));
       runStart = length;
     };
     const flush = async () => {
@@ -65,14 +68,16 @@ export class RetainedRtfText {
       } else if (step.kind === "group-read") next = steps.next(Number(await groups.get(BigInt(step.index)) ?? 0n));
       else if (step.kind === "group-write") { await groups.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
+      else if (step.kind === "font-write") { await fonts.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else {
         if (step.value === "\n") await paragraph();
         else {
           const whitespace = step.value.trim().length === 0;
           if (start !== undefined || !whitespace) {
             start ??= length;
-            if (runSize !== step.size || runBold !== step.bold) {
-              await finishRun(); runSize = step.size; runBold = step.bold;
+            const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
+            if (runFont !== font || runSize !== step.size || runBold !== step.bold) {
+              await finishRun(); runSize = step.size; runBold = step.bold; runFont = font;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -102,10 +107,10 @@ export class RetainedRtfText {
     for (let run = first; run < last; run++) {
       this.signal.throwIfAborted();
       if ((run - first) % 256 === 255) await yieldTurn(this.signal);
-      const at = BigInt(run * 4), from = Number(await this.runs.get(at));
+      const at = BigInt(run * 5), from = Number(await this.runs.get(at));
       const to = Math.min(end, Number(await this.runs.get(at + 1n)));
       if (to > from) yield {start: from - start, length: to - from,
-        size: Number(await this.runs.get(at + 2n)) / 2, bold: !!(await this.runs.get(at + 3n)), italic: false};
+        size: Number(await this.runs.get(at + 2n)) / 2, bold: !!(await this.runs.get(at + 3n)), italic: false, fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
     }
   }
   async *stream(snapshot: RetainedTextSnapshot, separator = "\n"): AsyncGenerator<Uint8Array> {

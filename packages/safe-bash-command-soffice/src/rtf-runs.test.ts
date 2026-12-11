@@ -80,3 +80,42 @@ it("keeps run offsets across retained pages and separates multiple RTF inputs", 
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/${index}.rtf`)), sources[index]);
   }
 });
+
+for (const mode of ["sync", "async", "command"] as const) {
+  for (const [name, body, expected] of [
+    ["serif fixture", String.raw`\f0\fs24 Font marker`, [["Font marker", "Times-Roman"]]],
+    ["mono fixture", String.raw`\f1\fs24 Font marker`, [["Font marker", "Courier"]]],
+    ["scoped selections", String.raw`\f0 Wi{\f1 Wi{\f2 Wi}Wi}Wi\f2 Wi`, [["Wi", "Times-Roman"], ["Wi", "Courier"], ["Wi", "Helvetica"], ["Wi", "Courier"], ["Wi", "Times-Roman"], ["Wi", "Helvetica"]]],
+    ["default and plain reset", String.raw`Wi{\f1 Wi\plain Wi}Wi`, [["Wi", "Times-Roman"], ["Wi", "Courier"], ["WiWi", "Times-Roman"]]]
+  ] as const) it(`preserves RTF font families and advances: ${name} (${mode})`, async () => {
+    const input = new TextEncoder().encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Times New Roman;}{\f1 Courier New;}{\f2 Arial;}}${body}\par}`);
+    let output: Uint8Array;
+    if (mode === "command") {
+      const fs = createMemoryFuseFileSystem();
+      await writeFuseFile(fs, "/input.rtf", input);
+      const command = createSofficeCommand();
+      const result = await command.execute({command: command.name, cwd: "/", env: {}, fs,
+        ...createCommandArguments(["--convert-to", "pdf", "/input.rtf"]), signal: new AbortController().signal,
+        stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+      });
+      assert.equal(result.exitCode, 0);
+      output = await readFuseFile(fs, "/input.pdf");
+      assert.deepEqual(await readFuseFile(fs, "/input.rtf"), input);
+    } else {
+      const files = new Map([["/input.rtf", input]]);
+      const result = await (mode === "sync" ? runSofficeCliSync : runSofficeCli)(["--convert-to", "pdf", "/input.rtf"], files);
+      assert.equal(result.exitCode, 0, result.stderr);
+      output = files.get("/input.pdf")!;
+      assert.deepEqual(files.get("/input.rtf"), input);
+    }
+    const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+    assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => [...text].map(char => [char, font])));
+    // Standard font AFM widths: W/i distinguish proportional serif/sans and fixed pitch.
+    for (let index = 0; index < glyphs.length - 1; index++) {
+      const glyph = glyphs[index]!;
+      if (glyph.unicode !== "W" && glyph.unicode !== "i") continue;
+      const width = glyph.fontName === "Courier" ? 600 : glyph.unicode === "W" ? 944 : glyph.fontName === "Times-Roman" ? 278 : 222;
+      assert.ok(Math.abs(glyphs[index + 1]!.matrix[4] - glyph.matrix[4] - width * 12 / 1000) < 0.02);
+    }
+  });
+}

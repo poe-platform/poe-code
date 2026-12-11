@@ -7,7 +7,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/qpdf-shared-images.pdf", import.meta.url));
 
 for (const path of ["buffered", "sync", "retained"]) {
   const group = 2;

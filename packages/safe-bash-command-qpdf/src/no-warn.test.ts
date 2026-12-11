@@ -6,11 +6,11 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const valid = readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-prefixed-table.pdf", import.meta.url)).subarray(14);
+const valid = readFileSync(new URL("./fixtures/pdf-ast/qpdf-prefixed-table.pdf", import.meta.url)).subarray(14);
 const headerEnd = valid.indexOf("\n") + 1;
 const damaged = Buffer.concat([valid.subarray(0, headerEnd), Buffer.from("%junkjunkjunk\n"), valid.subarray(headerEnd)]);
 const linearized = readFileSync(new URL("./fixtures/linearized-malformed.pdf", import.meta.url));
-const missingRoot = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-issue18986.pdf", import.meta.url));
+const missingRoot = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-issue18986.pdf", import.meta.url));
 const cases = [
   { name: "rewrite", input: damaged, args: ["in.pdf", "out.pdf"], status: 3 },
   { name: "check", input: damaged, args: ["--check", "in.pdf"], status: 3 },

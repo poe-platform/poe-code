@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const xrefs: Record<string, string> = JSON.parse(readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-prefixed-xrefs.json", import.meta.url), "utf8"));
+const xrefs: Record<string, string> = JSON.parse(readFileSync(new URL("./fixtures/pdf-ast/qpdf-prefixed-xrefs.json", import.meta.url), "utf8"));
 
 // qpdf 12.4.2 exits 0 without diagnostics for each fixture; a zero startxref
 // instead requires reconstruction and exits 3. These are independent controls.
@@ -14,7 +14,7 @@ for (const kind of ["table", "stream", "incremental", "unindexed", "linearized"]
   for (const prefixed of [false, true]) for (const damaged of [false, true]) for (const inspection of ["--check", "--show-xref", "--json"]) {
     if (damaged && inspection !== "--check") continue;
     it(`${inspection} ${kind}, prefix=${prefixed}, damaged=${damaged} with native warning semantics`, async () => {
-      const fixture = readFileSync(new URL(`../../pdf-ast/src/fixtures/qpdf-prefixed-${kind}.pdf`, import.meta.url));
+      const fixture = readFileSync(new URL(`./fixtures/pdf-ast/qpdf-prefixed-${kind}.pdf`, import.meta.url));
       let bytes = prefixed ? fixture : fixture.subarray(14);
       if (damaged) bytes = Buffer.concat([bytes.subarray(0, bytes.lastIndexOf("startxref")), Buffer.from("startxref\n0\n%%EOF\n")]);
       const args = ["in.pdf", inspection], code = damaged ? 3 : 0;

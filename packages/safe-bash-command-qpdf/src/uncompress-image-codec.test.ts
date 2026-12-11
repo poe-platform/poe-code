@@ -7,7 +7,7 @@ import { PdfDocument, dictGet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-cmykjpeg.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-cmykjpeg.pdf", import.meta.url));
 function images(bytes: Uint8Array) {
   return [...PdfDocument.load(bytes).cos.objects.values()].flatMap(({ value }) => {
     if (value.kind !== "stream") return [];

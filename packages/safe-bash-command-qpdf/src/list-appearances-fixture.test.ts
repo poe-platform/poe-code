@@ -9,7 +9,7 @@ import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 for (const backend of ["sync", "async", "retained"]) for (const mode of ["original", "list", "combo"]) {
   it(`${mode === "original" ? "rejects unsupported glyphs in" : "generates list-box rows and selection in"} the LibreOffice ${mode} form (${backend})`, async () => {
-    const original = readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-resource-from-dr.pdf", import.meta.url));
+    const original = readFileSync(new URL("./fixtures/pdf-ast/qpdf-resource-from-dr.pdf", import.meta.url));
     const doc = PdfDocument.load(original), form = doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm"))!;
     const fields = doc.cos.resolveArray(dictGet(form, "Fields"))!;
     const ref = fields.items.find(item => {

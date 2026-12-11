@@ -7,7 +7,7 @@ import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, cosArray, cosString, serializeCosDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const fixture = readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/pdf-ast/qpdf-shared-images.pdf", import.meta.url));
 const doc = PdfDocument.create();
 doc.addPage();
 const objects = [...doc.cos.objects.values()];

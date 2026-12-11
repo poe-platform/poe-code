@@ -10,7 +10,7 @@ import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 for (const name of ["empty_protected", "issue17069"]) for (const password of [undefined, "", "wrong"]) {
   it(`recognizes empty user passwords in ${name} with password ${JSON.stringify(password)}`, async () => {
-    const input = readFileSync(new URL(`../../pdf-ast/src/fixtures/pdfjs-${name}.pdf`, import.meta.url));
+    const input = readFileSync(new URL(`./fixtures/pdf-ast/pdfjs-${name}.pdf`, import.meta.url));
     const args = ["--requires-password", ...(password === undefined ? [] : [`--password=${password}`]), "/in.pdf"];
     const expected = { exitCode: password === "wrong" ? 0 : 3, stdout: "", stderr: "" };
     const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);

@@ -9,7 +9,7 @@ import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 const fixtures = ["pdfbox-5250-pattern-reduced3.pdf", "pdfbox-5842-reduced.pdf", "pdfjs-issue11549_reduced.pdf", "pdfjs-xobject-image.pdf"];
 for (const name of fixtures) for (const check of [false, true]) for (const warningExit0 of [false, true]) for (const noWarn of [false, true]) {
   it(`reports recovery for ${name}, check=${check}, warningExit0=${warningExit0}, noWarn=${noWarn}`, async () => {
-    const input = readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url));
+    const input = readFileSync(new URL(`./fixtures/pdf-ast/${name}`, import.meta.url));
     const args = check ? ["--check", "in.pdf"] : ["in.pdf", "out.pdf"];
     if (noWarn) args.push("--no-warn");
     if (warningExit0) args.push("--warning-exit-0");

@@ -7,7 +7,7 @@ import { PdfDocument, cosStream, decodeStreamObject, dictGet } from "@poe-code/p
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/qpdf-shared-images.pdf", import.meta.url));
 const original = PdfDocument.load(input);
 const imagePayloads = [...original.cos.objects.values()].flatMap(object => object.value.kind === "stream" && dictGet(object.value.dict, "Subtype")?.kind === "name" ? [Buffer.from(decodeStreamObject(object.value)).toString("base64")] : []);
 const encodedDocument = PdfDocument.load(input);

@@ -98,6 +98,8 @@ for (const mode of ["slow", "cancel", "write", "input-limit", "output-limit"]) i
     })(), stdout: { async write(bytes) { output += bytes.length; await Promise.resolve(); } }, stderr: { async write() {} } });
   if (mode === "slow") { assert.equal((await execute()).exitCode, 0); assert.ok(output > 90000); }
   else await assert.rejects(execute, error => mode === "cancel" ? error === reason : mode === "write" ? error instanceof FsError && error.code === "EIO" : error instanceof Error && error.message.toLowerCase().includes("limit"));
-  assert.equal(injected, mode === "cancel" || mode === "write"); assert.equal(opened, closed); assert.equal(outstanding, 0); assert.ok(peak <= 65536); assert.ok(writes > 1);
+  assert.equal(injected, mode === "cancel" || mode === "write"); assert.equal(opened, closed); assert.equal(outstanding, 0); assert.ok(peak <= 65536);
+  // Input admission may reject before staging needs a second write.
+  if (mode !== "input-limit") assert.ok(writes > 1);
   assert.deepEqual(await readFuseFile(fs, "/out.pdf"), encode("original")); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

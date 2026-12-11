@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-issue18986.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-issue18986.pdf", import.meta.url));
 for (const args of [["--show-npages", "in.pdf"], ["--check", "in.pdf"], ["in.pdf", "out.pdf"], ["in.pdf", "-"], ["--warning-exit-0", "--check", "in.pdf"], ["--replace-input", "in.pdf"], ["--no-warn", "--check", "in.pdf"], ["--no-warn", "in.pdf", "out.pdf"]]) {
   it(`rejects an unavailable cross-reference root: ${args.join(" ")}`, async () => {
     for (const run of [runQpdfCli, runQpdfCliSync]) {

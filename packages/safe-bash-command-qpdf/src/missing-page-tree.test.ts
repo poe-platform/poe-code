@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-issue9418.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-issue9418.pdf", import.meta.url));
 for (const args of [["--show-npages", "in.pdf"], ["--check", "in.pdf"], ["in.pdf", "-"], ["in.pdf", "out.pdf"], ["in.pdf", "--replace-input"]]) {
   for (const path of ["async", "sync", "retained"]) it(`rejects a missing page tree: ${path} ${args.join(" ")}`, async () => {
     if (path === "retained") {

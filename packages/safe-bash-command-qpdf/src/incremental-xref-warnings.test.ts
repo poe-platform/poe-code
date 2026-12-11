@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const original = readFileSync(new URL("../../pdf-ast/src/fixtures/verapdf-ua-incremental-xref.pdf", import.meta.url));
+const original = readFileSync(new URL("./fixtures/pdf-ast/verapdf-ua-incremental-xref.pdf", import.meta.url));
 const earlier = Buffer.concat([original.subarray(0, original.indexOf("%%EOF") + 5), Buffer.from("\n")]);
 for (const historical of [false, true]) for (const check of [false, true]) {
   it(`warns only for the active deficient xref revision: historical=${historical}, check=${check}`, async () => {
@@ -44,7 +44,7 @@ for (const historical of [false, true]) for (const check of [false, true]) {
 
 // Apache PDFBox sampleForSpec.pdf, revision 289a0b2c5bb15f5657ec8caa12da34532bf72cb9:
 // pdfbox/src/test/resources/input/sampleForSpec.pdf (Apache-2.0).
-const hybrid = readFileSync(new URL("../../pdf-ast/src/fixtures/acrobat-hybrid-xref.pdf", import.meta.url));
+const hybrid = readFileSync(new URL("./fixtures/pdf-ast/acrobat-hybrid-xref.pdf", import.meta.url));
 const missingSelf = Buffer.concat([
   hybrid,
   Buffer.from("\n44 0 obj\n<< /Type /XRef /Size 45 /Root 32 0 R /Prev 116 /Index [32 1] /W [1 4 2] /Length 7 >>\nstream\n"),

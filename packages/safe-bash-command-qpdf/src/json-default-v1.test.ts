@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/qpdf-shared-images.pdf", import.meta.url));
 
 for (const path of ["sync", "buffered", "streaming"]) it(`emits native version 1 default sections (${path})`, async () => {
   const args = ["--json=1", "in.pdf"];

@@ -7,7 +7,7 @@ import { PdfDocument, cosArray, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const document = PdfDocument.load(readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url)));
+const document = PdfDocument.load(readFileSync(new URL("./fixtures/pdf-ast/qpdf-shared-images.pdf", import.meta.url)));
 for (const [index, page] of document.getPages().entries()) {
   page.setContentAst(page.getContentAst(), true);
   if (index % 2) dictSet(page.pageDict, "Contents", cosArray([dictGet(page.pageDict, "Contents")!]));

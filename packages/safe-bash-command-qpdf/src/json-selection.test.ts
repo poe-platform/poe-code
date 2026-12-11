@@ -77,7 +77,7 @@ for (const version of [1, 2]) it(`does not decode omitted JSON ${version} object
 // Native qpdf 2 JSON status for each selected section, including empty summaries.
 for (const [key, calledgetallpages] of [["", false], ["pages", true], ["pagelabels", true], ["acroform", true], ["outlines", true], ["attachments", false], ["encrypt", false]] as const) {
   it(`matches native qpdf status flags with qpdf and ${key || "no other section"}`, async () => {
-    const input = await readFile(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url));
+    const input = await readFile(new URL("./fixtures/pdf-ast/qpdf-shared-images.pdf", import.meta.url));
     const args = ["--json=2", "--json-key=qpdf", ...(key ? [`--json-key=${key}`] : []), "in.pdf"];
     const buffered = await runQpdfCli(args, new Map([["in.pdf", input]]));
     const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);

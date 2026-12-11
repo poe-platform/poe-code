@@ -68,7 +68,7 @@ for (const operation of ["--check", "--decrypt"]) for (const password of [undefi
 
 for (const name of ["issue19484_1", "issue19484_2"]) for (const password of [undefined, "", "wrong"]) {
   it(`rejects unauthenticated ${name} with ${JSON.stringify(password)} password on both paths`, async () => {
-    const input = new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/pdfjs-${name}.pdf`, import.meta.url)));
+    const input = new Uint8Array(readFileSync(new URL(`./fixtures/pdf-ast/pdfjs-${name}.pdf`, import.meta.url)));
     const options = password === undefined ? [] : [`--password=${password}`];
     for (const run of [runQpdfCli, runQpdfCliSync]) {
       for (const args of [["in.pdf", "out.pdf"], ["in.pdf", "-"], ["--check", "in.pdf"]]) {
@@ -108,7 +108,7 @@ for (const name of ["issue19484_1", "issue19484_2"]) for (const password of [und
 }
 
 it("matches the native qpdf encryption report for an unsigned permission mask", async () => {
-  const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pypdf-r5-saslprep.pdf", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/pdf-ast/pypdf-r5-saslprep.pdf", import.meta.url));
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/scratch");
   await writeFuseFile(fs, "/in.pdf", input);

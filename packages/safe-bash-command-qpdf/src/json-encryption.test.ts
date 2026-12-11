@@ -6,7 +6,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
-const plain = readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url));
+const plain = readFileSync(new URL("./fixtures/pdf-ast/qpdf-shared-images.pdf", import.meta.url));
 const encrypted = PdfDocument.load(plain).save({ encrypt: { userPassword: "user", ownerPassword: "owner", revision: 6, permissions: { copy: true, modify: true, assemble: true } } });
 
 for (const path of ["sync", "buffered", "retained"]) {

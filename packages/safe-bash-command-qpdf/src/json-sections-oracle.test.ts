@@ -7,8 +7,8 @@ import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
 // Independently recorded from qpdf 12.4.2, including both default schemas.
 for (const [fixture, oracle, offset] of [["qpdf-prefixed-table.pdf", "qpdf-json-sections.json", 14], ["qpdf-json-pages.pdf", "qpdf-json-pages.json", 0]] as const) {
-const cases: { version: number; keys: string[]; mode?: string; expected: unknown }[] = JSON.parse(readFileSync(new URL(`../../pdf-ast/src/fixtures/${oracle}`, import.meta.url), "utf8"));
-const input = readFileSync(new URL(`../../pdf-ast/src/fixtures/${fixture}`, import.meta.url)).subarray(offset);
+const cases: { version: number; keys: string[]; mode?: string; expected: unknown }[] = JSON.parse(readFileSync(new URL(`./fixtures/pdf-ast/${oracle}`, import.meta.url), "utf8"));
+const input = readFileSync(new URL(`./fixtures/pdf-ast/${fixture}`, import.meta.url)).subarray(offset);
 for (const { version, keys, mode = "none", expected } of cases) it(`matches native ${fixture} JSON ${version} sections ${keys.join(",") || "default"}`, async () => {
   const args = ["in.pdf", `--json=${version}`, `--json-stream-data=${mode}`, ...keys.map(key => `--json-key=${key}`)];
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);

@@ -15,7 +15,7 @@ for (const mode of ["single", "group", "padded", "escaped", "stdin", "encrypted"
   if (mode === "discard-unused") doc.cos.allocateObject(cosStream(new Uint8Array(1048576).fill(65), { compress: false }));
   if (mode === "root-info") doc.cos.infoRef = doc.cos.rootRef;
   if (mode === "page-info-rotate") doc.cos.infoRef = doc.getPage(0).ref;
-  const input = mode === "root-info" || mode === "page-info-rotate" ? serializeCosDocument({ objects: [...doc.cos.objects.values()], rootRef: doc.cos.rootRef, infoRef: doc.cos.infoRef }) : mode.startsWith("fixture") ? new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/qpdf-shared-images.pdf", import.meta.url))) : doc.save(mode === "encrypted" ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : {});
+  const input = mode === "root-info" || mode === "page-info-rotate" ? serializeCosDocument({ objects: [...doc.cos.objects.values()], rootRef: doc.cos.rootRef, infoRef: doc.cos.infoRef }) : mode.startsWith("fixture") ? new Uint8Array(readFileSync(new URL("./fixtures/pdf-ast/qpdf-shared-images.pdf", import.meta.url))) : doc.save(mode === "encrypted" ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : {});
   const name = mode === "stdin" ? "-" : mode === "collision" ? "out-2.pdf" : "in.pdf";
   const target = mode === "padded" ? "out-%03d.pdf" : mode === "escaped" ? "out-%%-%d-%d.pdf" : mode === "collision" ? "out-%d.pdf" : mode === "dash" ? "-" : "out.pdf";
   const selected = mode.includes("selection") || mode === "collate-split";

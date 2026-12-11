@@ -989,7 +989,7 @@ describe("safe-bash-command-qpdf", () => {
     assert.ok(unpackedDoc.getPages()[0]!.extractText().includes("Packed Object Stream Text"));
   });
 
-  for (const fixture of ["./fixtures/compressed-pages.pdf", "../../pdf-ast/src/fixtures/qpdf-shared-images.pdf"]) {
+  for (const fixture of ["./fixtures/compressed-pages.pdf", "./fixtures/pdf-ast/qpdf-shared-images.pdf"]) {
     for (const mode of ["none", "inline", "file"]) {
       it(`describes emitted JSON stream bytes for ${fixture} in ${mode} mode`, async () => {
         const bytes = readFileSync(new URL(fixture, import.meta.url));

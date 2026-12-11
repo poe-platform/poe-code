@@ -42,23 +42,25 @@ for (const route of routes) {
       assert.equal(sheet.width, 595.3); assert.equal(sheet.height, 841.9);
       const expected = variant === "page-break" ? page ? lines.slice(1) : lines.slice(0, 1) : lines;
       assert.equal(glyphs.map(g => g.unicode).join(""), expected.join(""));
-      let offset = 0, y = sheet.height - margin - 11;
+      // The theme resolves to Carlito: 10.45pt paragraph ascent at 11pt.
+      let offset = 0, y = sheet.height - margin - 10.45;
       for (const line of expected) {
         const run = glyphs.slice(offset, offset + line.length); offset += line.length;
         assert.equal(run[0]!.matrix[4], margin);
         assert.ok(run.every(g => Math.abs(g.baselineY - y) < 0.001));
-        assert.ok(run.every(g => g.bbox[0] >= margin && g.bbox[2] <= sheet.width - margin && g.bbox[1] >= margin && g.bbox[3] <= sheet.height - margin));
-        // The fixture defaults specify 276/240 line spacing and 200 twips after each paragraph.
-        y -= 12.65 * 276 / 240 + (line === "Target paragraph" ? 0 : 10);
+        // The font descriptor keeps fractional metrics; Writer rounds ascent to the nearest twip.
+        assert.ok(run.every(g => g.bbox[0] >= margin && g.bbox[2] <= sheet.width - margin && g.bbox[1] >= margin && g.bbox[3] <= sheet.height - margin + 0.025));
+        // Carlito height rounds to 13.45pt; defaults specify 276/240 spacing and 200 twips after.
+        y -= 13.45 * 276 / 240 + (line === "Target paragraph" ? 0 : 10);
       }
     }
   });
   for (const [name, margins, left, top] of [
     ["absent", "", 54, 720],
-    ["empty", "<w:pgMar/>", 72, 709],
-    ["zero", '<w:pgMar w:left="0" w:right="0" w:top="0" w:bottom="0"/>', 0, 781],
-    ["partial", '<w:pgMar w:left="2160"/>', 108, 709],
-    ["asymmetric", '<w:pgMar w:left="1800" w:right="1200" w:top="720" w:bottom="1440"/>', 90, 745]
+    ["empty", "<w:pgMar/>", 72, 709.7],
+    ["zero", '<w:pgMar w:left="0" w:right="0" w:top="0" w:bottom="0"/>', 0, 781.7],
+    ["partial", '<w:pgMar w:left="2160"/>', 108, 709.7],
+    ["asymmetric", '<w:pgMar w:left="1800" w:right="1200" w:top="720" w:bottom="1440"/>', 90, 745.7]
   ] as const) it(`handles ${name} section margins (${route})`, async () => {
     const result = await convert(document(p("Before") + p("Target") + p("After"), margins), route);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -80,7 +82,7 @@ for (const route of routes) {
     for (let page = 0; page < pdf.pageCount; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
       assert.equal(glyphs[0]!.matrix[4], 108);
-      assert.equal(glyphs[0]!.baselineY, 673);
+      assert.equal(glyphs[0]!.baselineY, 673.7);
       for (const g of glyphs) assert.ok(g.bbox[0] >= 108 && g.bbox[2] <= 468 && g.bbox[1] >= 144 && g.bbox[3] <= 684, JSON.stringify(g.bbox));
       painted += glyphs.map(g => g.unicode).join("");
     }

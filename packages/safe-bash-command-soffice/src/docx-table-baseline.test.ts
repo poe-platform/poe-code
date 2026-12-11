@@ -21,7 +21,7 @@ async function convert(input: Uint8Array) {
   } finally {await fs.destroy();}
 }
 
-it("uses the paragraph baseline convention for zero-margin cells before and after a paragraph", async () => {
+it("preserves zero-margin cell geometry when paragraph baselines follow font ascent", async () => {
   const pages = [];
   for (const name of ["paragraph-baseline-control", "table-first-baseline", "table-after-baseline"]) {
     const result = await convert(new Uint8Array(await readFile(new URL(`./fixtures/${name}.docx`, import.meta.url))));
@@ -31,8 +31,12 @@ it("uses the paragraph baseline convention for zero-margin cells before and afte
   const control = pages[0]!, first = pages[1]!, after = pages[2]!;
   assert.equal(first.glyphs.map(g => g.unicode).join(""), "Cell marker");
   assert.equal(after.glyphs.map(g => g.unicode).join(""), "Body markerCell marker");
-  assert.equal(first.glyphs[0]!.baselineY, control.glyphs[0]!.baselineY);
-  assert.equal(after.glyphs[11]!.baselineY, control.glyphs[11]!.baselineY);
+  // Body text uses Arial's 10.3pt ascent; table cells retain their 11pt inset.
+  assert.equal(control.glyphs[0]!.baselineY, 709.7);
+  assert.ok(Math.abs(control.glyphs[11]!.baselineY - 697.05) < 0.001);
+  assert.equal(after.glyphs[0]!.baselineY, control.glyphs[0]!.baselineY);
+  assert.equal(first.glyphs[0]!.baselineY, 709);
+  assert.equal(after.glyphs[11]!.baselineY, 696.35);
   // The WASM oracle advances both ordinary paragraphs and the following table by 12.65pt.
   assert.ok(Math.abs(first.glyphs[0]!.baselineY - after.glyphs[11]!.baselineY - 12.65) < 0.001);
 });

@@ -32,6 +32,45 @@ async function names(fs: FuseFileSystem, path: string) {
 }
 
 describe("lazy GitHub collection", () => {
+  it("keeps catalog entry metadata and directory handles local until contents are requested", async () => {
+    const options = repository();
+    const fs = await openGithubNamespaceFuseFileSystem({ ...options, repositories: [
+      { owner: "owner", repo: "first", description: "First" },
+      { owner: "owner", repo: "second", description: "Second" },
+      { owner: "other", repo: "third", description: "Third" },
+    ], exclude: ({ path }) => path === "/private" });
+    try {
+      const entries = await readFuseDirectory(fs, "/");
+      expect(entries).toHaveLength(4);
+      for (const entry of entries) {
+        const found = await fs.lookup(fs.root, entry.name);
+        expect(await fs.getattr(found.ino)).toEqual(found.attr);
+        expect(found.attr.type).toBe(entry.type);
+        const dh = entry.type === "directory" ? await fs.opendir(found.ino) : undefined;
+        await fs.forget(found.ino, 1);
+        const again = await fs.lookup(fs.root, entry.name);
+        expect(await fs.sameInode!(found.ino, again.ino)).toBe(true);
+        if (dh) await fs.releasedir(found.ino, dh);
+        await fs.forget(again.ino, 1);
+      }
+      const dynamic = await fs.lookup(fs.root, encode("later--repo"));
+      expect((await fs.getattr(dynamic.ino)).type).toBe("directory");
+      const dh = await fs.opendir(dynamic.ino);
+      await fs.forget(dynamic.ino, 1);
+      await expect(fs.lookup(dynamic.ino, encode("private"))).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(fs.mkdir!(dynamic.ino, encode("new"), 0o755)).rejects.toMatchObject({ code: "EROFS" });
+      await expect(fs.access(dynamic.ino, 2)).rejects.toMatchObject({ code: "EROFS" });
+      expect(options.resolveCommit).not.toHaveBeenCalled();
+      expect(options.fetch).not.toHaveBeenCalled();
+      expect((await fs.readdir(dynamic.ino, dh, 0n, 100)).entries.map(entry => new TextDecoder().decode(entry.name))).toContain("AGENTS.md");
+      expect(options.resolveCommit.mock.calls.map(([{ owner, repo }]) => [owner, repo])).toEqual([["later", "repo"]]);
+      expect(options.fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+        `/repos/later/repo/git/commits/${commit}`, `/repos/later/repo/git/trees/${tree}`,
+      ]);
+      await fs.releasedir(dynamic.ino, dh);
+    } finally { await fs.destroy(); }
+  });
+
   it("generates a local immutable guide from configured descriptions and relative repository links", async () => {
     expectTypeOf<NonNullable<GithubNamespaceOptions["repositories"]>[number]>().toEqualTypeOf<{ owner: string; repo: string; description: string }>();
     const options = repository();
@@ -325,7 +364,7 @@ describe("lazy GitHub collection", () => {
     options.resolveCommit.mockResolvedValue(pin);
     options.fetch.mockResolvedValue(Response.json({ sha: commit, tree: { sha: tree } }));
     const fs = await openGithubNamespaceFuseFileSystem(options);
-    await expect(statFusePath(fs, "/owner--repo")).rejects.toMatchObject({ code: "EIO" });
+    await expect(names(fs, "/owner--repo")).rejects.toMatchObject({ code: "EIO" });
     await fs.destroy();
   });
 
@@ -333,7 +372,8 @@ describe("lazy GitHub collection", () => {
     const options = repository();
     options.resolveCommit.mockRejectedValueOnce(new Error("private-token"));
     const fs = await openGithubNamespaceFuseFileSystem(options);
-    const failure = await fs.lookup(fs.root, encode("owner--repo")).catch(error => error);
+    const repo = await fs.lookup(fs.root, encode("owner--repo"));
+    const failure = await fs.lookup(repo.ino, encode("AGENTS.md")).catch(error => error);
     expect(failure.code).toBe("EIO");
     expect(String(failure)).not.toContain("private-token");
     expect(failure.cause).toBeUndefined();
@@ -345,7 +385,7 @@ describe("lazy GitHub collection", () => {
     const options = repository();
     options.fetch.mockResolvedValueOnce(new Response("limited", { status: 429 }));
     const fs = await openGithubNamespaceFuseFileSystem(options);
-    await expect(statFusePath(fs, "/owner--repo")).rejects.toMatchObject({ code: "EIO" });
+    await expect(names(fs, "/owner--repo")).rejects.toMatchObject({ code: "EIO" });
     expect(await readFuseFile(fs, "/owner--repo/AGENTS.md")).toEqual(encode("hello"));
     expect(options.resolveCommit).toHaveBeenCalledOnce();
     await fs.destroy();
@@ -401,9 +441,9 @@ describe("lazy GitHub collection", () => {
     const fs = await openGithubNamespaceFuseFileSystem({ ...options, repositories: [{ owner: "owner", repo: "first", description: "First" }], limits: { maxPendingReads: 1 } });
     const dh = await fs.opendir(fs.root);
     const page = await fs.readdir(fs.root, dh, 0n, 2);
-    const waiting = fs.lookup(fs.root, encode("owner--second"));
+    const waiting = names(fs, "/owner--second");
     await started.promise;
-    await expect(fs.lookup(fs.root, encode("owner--second"))).rejects.toMatchObject({ code: "EBUSY" });
+    await expect(names(fs, "/owner--second")).rejects.toMatchObject({ code: "EBUSY" });
     finish.resolve(commit);
     await waiting;
     const next = await fs.readdir(fs.root, dh, page.entries[1]!.nextOffset, 1);

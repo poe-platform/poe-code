@@ -350,7 +350,10 @@ host's shared pin authority for filesystem, history and blame. Concurrent opens
 share resolution; cancellation of one reader leaves the others running.
 Root directories use flat `owner--repo` names and contain only configured or
 visited repository pairs. There are no owner subdirectories. Configuration and
-root listing make no remote requests and never query GitHub's repository listings.
+root listing and repository-directory metadata lookups make no remote requests
+and never query GitHub's repository listings. A repository is resolved only when
+listing its contents or looking up a child path; opening a directory handle alone
+stays local. Missing remote repositories are reported at that first content access.
 Owner names follow GitHub's 1–39 character alphanumeric/single-hyphen naming rules;
 leading, trailing or consecutive hyphens are rejected. The first `--` separates
 the owner, so repository names may contain further `--` sequences.

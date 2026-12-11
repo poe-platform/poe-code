@@ -80,7 +80,17 @@ const catalog = await openGithubNamespaceFuseFileSystem({
   resolveCommit: async ({ owner, repo }) => { resolutions.push({ owner, repo }); return sha; },
 });
 try {
-  assert.deepEqual((await readFuseDirectory(catalog, '/')).map(entry => new TextDecoder().decode(entry.name)), ['AGENTS.md', 'example--source']);
+  const entries = await readFuseDirectory(catalog, '/');
+  assert.deepEqual(entries.map(entry => new TextDecoder().decode(entry.name)), ['AGENTS.md', 'example--source']);
+  for (const entry of entries) {
+    const found = await catalog.lookup(catalog.root, entry.name);
+    assert.equal(found.attr.type, entry.type);
+    assert.deepEqual(await catalog.getattr(found.ino), found.attr);
+    await catalog.forget(found.ino, 1);
+    const again = await catalog.lookup(catalog.root, entry.name);
+    assert.equal(await catalog.sameInode(found.ino, again.ino), true);
+    await catalog.forget(again.ino, 1);
+  }
   const guide = await readFuseFile(catalog, '/AGENTS.md');
   assert.equal(new TextDecoder().decode(guide), '# Repositories\n\n## [example/source](./example--source/)\n\nApplication source.\n\nStart in `src/`.\n');
   await assert.rejects(writeFuseFile(catalog, '/AGENTS.md', new Uint8Array()), { code: 'EROFS' });

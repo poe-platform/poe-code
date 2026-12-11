@@ -372,11 +372,10 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
       if (!component(spelling)) throw new FsError("EINVAL");
       if (value.children) {
         let ino = value.children.get(spelling);
-        if (!ino || nodes.get(ino)!.entry.type !== "file") {
+        if (!ino) {
           const separator = spelling.indexOf("--");
           if (separator < 0) throw new FsError(repositoryComponent(spelling) ? "ENOENT" : "EINVAL");
           const repository = discover(spelling.slice(0, separator), spelling.slice(separator + 2));
-          await openRepository(repository, settings?.signal);
           ino = repository.root;
         }
         const retained = nodes.get(ino)!;
@@ -388,6 +387,7 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
       const path = value.path + "/" + spelling;
       if (encoder.encode(path).byteLength > 4096) throw new FsError("ENAMETOOLONG");
       if (excluded(repository, path)) throw new FsError("ENOENT");
+      await openRepository(repository, settings?.signal);
       const entry = (await tree(repository, value.entry.sha, settings?.signal)).find(item => item.name === spelling);
       if (!entry) throw new FsError("ENOENT");
       let ino = paths.get(path);
@@ -447,6 +447,7 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
       if (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn || !Number.isSafeInteger(maxEntries) || maxEntries < 0) throw new FsError("EINVAL");
       if (!maxEntries) return { entries: [], eof: false };
       if (value.children && value.children.size > limits.maxTreeEntries) throw new FsError("EFBIG");
+      if (value.repository) await openRepository(value.repository, settings?.signal);
       const entries = value.children ? [...value.children.values()].map(ino => nodes.get(ino)!.entry) :
         await tree(value.repository!, value.entry.sha, settings?.signal);
       if (offset > BigInt(entries.length)) throw new FsError("EINVAL");

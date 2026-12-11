@@ -37,6 +37,7 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: "@poe-platform"
           cache: npm
+      - uses: oven-sh/setup-bun@v2
       - name: Set the release version and published SafeFS dependency
         id: version
         if: inputs.publish
@@ -93,6 +94,8 @@ jobs:
           node scripts/package-public.mjs "$PACKAGE"
           mkdir -p out/npm-package
           npm pack "./packages/$PACKAGE" --ignore-scripts --json --pack-destination out/npm-package > out/npm-package/pack.json
+          npx --no-install vitest run scripts/finalize-public-package.test.ts
+          node scripts/finalize-public-package.mjs out/npm-package/pack.json
       - name: Compress the npm archive without changing its files
         if: steps.version.outputs.publish == 'true'
         run: |-
@@ -112,7 +115,7 @@ jobs:
           records[0].integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
           writeFileSync(file, JSON.stringify(records));
           NODE
-      - name: Verify public npm dependency resolution and runtime
+      - name: Verify credential-free npm and Bun installs and runtime
         if: steps.version.outputs.publish == 'true'
         run: |-
           runtime="$RUNNER_TEMP/npm-package-$PACKAGE"
@@ -121,7 +124,7 @@ jobs:
           cp scripts/fixtures/safe-packages-* "$runtime/consumer/"
           cd "$runtime/consumer"
           printf '%s\n' '{"private":true,"type":"module"}' > package.json
-          printf '%s\n' 'registry=https://registry.npmjs.org/' '@poe-platform:registry=https://registry.npmjs.org/' > .npmrc
+          printf '%s\n' 'registry=https://registry.npmjs.org/' '@poe-platform:registry=https://registry.npmjs.org/' '@poe-code:registry=https://registry.npmjs.org/' > .npmrc
           export NPM_CONFIG_USERCONFIG="$PWD/.npmrc"
           export NPM_CONFIG_GLOBALCONFIG="$PWD/../empty-global.npmrc"
           touch "$NPM_CONFIG_GLOBALCONFIG"
@@ -166,6 +169,21 @@ jobs:
             safe-js) node safe-packages-js-only.mjs ;;
             safe-bash) node safe-packages-bash-only.mjs ;;
           esac
+          mkdir -p "$runtime/bun-consumer"
+          cp package.json .npmrc safe-packages-* "$runtime/bun-consumer/"
+          cd "$runtime/bun-consumer"
+          export BUN_INSTALL_CACHE_DIR="$runtime/fresh-bun-cache"
+          bun install --ignore-scripts --no-cache
+          cp bun.lock ../expected-bun.lock
+          rm -rf node_modules
+          bun install --ignore-scripts --frozen-lockfile --no-cache
+          cmp bun.lock ../expected-bun.lock
+          node "safe-packages-${PACKAGE#safe-}-only.mjs"
+        env:
+          NODE_AUTH_TOKEN: ""
+          NPM_TOKEN: ""
+          GITHUB_TOKEN: ""
+          GH_TOKEN: ""
       - name: Publish with npm provenance
         if: steps.version.outputs.publish == 'true'
         env:

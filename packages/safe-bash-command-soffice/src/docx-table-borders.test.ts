@@ -15,6 +15,7 @@ function document(borders: string | undefined, rows = 2, header = false, styleBo
 }
 
 for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) {
+  const top = mode === "sync" ? 720 : 731;
   async function convert(input: Uint8Array) {
     const previous = new TextEncoder().encode("existing PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]), fs = createMemoryFuseFileSystem();
     for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
@@ -48,11 +49,11 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
         assert.equal(new Set(strokes.map(path => JSON.stringify(path.segments))).size, strokes.length);
         const lines = strokes.map(path => path.segments.slice(-2));
         assert.deepEqual(lines, [
-          [{kind: "move", x: 55.5, y: 720}, {kind: "line", x: 559.5, y: 720}],
-          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: 698}, {kind: "line", x, y: 720}]),
-          [{kind: "move", x: 55.5, y: 698}, {kind: "line", x: 559.5, y: 698}],
-          [{kind: "move", x: 55.5, y: 676}, {kind: "line", x: 559.5, y: 676}],
-          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: 676}, {kind: "line", x, y: 698}])
+          [{kind: "move", x: 55.5, y: top}, {kind: "line", x: 559.5, y: top}],
+          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: top - 22}, {kind: "line", x, y: top}]),
+          [{kind: "move", x: 55.5, y: top - 22}, {kind: "line", x: 559.5, y: top - 22}],
+          [{kind: "move", x: 55.5, y: top - 44}, {kind: "line", x: 559.5, y: top - 44}],
+          ...[55.5, 307.5, 559.5].map(x => [{kind: "move", x, y: top - 44}, {kind: "line", x, y: top - 22}])
         ]);
         for (const path of strokes) {
           assert.equal(path.strokeWidth, 3);
@@ -90,7 +91,7 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
         const strokes = page.paths.filter(path => path.strokeColor);
         assert.equal(strokes.length, visible ? 1 : 0, "absent edges suppress inherited paint and the default grid");
         if (visible) {
-          assert.deepEqual(strokes[0]!.segments.slice(-2), [{kind: "move", x: 54, y: 720}, {kind: "line", x: 558, y: 720}]);
+          assert.deepEqual(strokes[0]!.segments.slice(-2), [{kind: "move", x: 54, y: top}, {kind: "line", x: 558, y: top}]);
           assert.equal(strokes[0]!.strokeWidth, 3);
           assert.deepEqual([strokes[0]!.strokeColor!.r, strokes[0]!.strokeColor!.g, strokes[0]!.strokeColor!.b].map(c => Math.round(c * 255)), [0, 128, 0]);
         }

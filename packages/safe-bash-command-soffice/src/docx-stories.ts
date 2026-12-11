@@ -201,7 +201,7 @@ export class DocxStoryLines<Image = never> {
 }
 
 export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal") {
-  if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
+  if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
   const storyWidth = width - margins.left - margins.right;
   const contentWidth = stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2);
@@ -214,11 +214,12 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat).reduce((sum, line) => sum + line.height, 0);
   const headerY = height - margins.header;
   const footerY = margins.footer - 1 + footer.reduce((sum, line) => sum + line.height, 0);
-  const top = Math.min(height - margins.top - 11, headerHeight ? headerY - headerHeight - 16 : height - 11);
+  const baselineInset = 11;
+  const top = Math.min(height - margins.top - baselineInset, headerHeight ? headerY - headerHeight - 16 : height - baselineInset);
   const bottom = Math.max(margins.bottom, footerHeight ? margins.footer + footerHeight + 8 : 3);
   if (top - bottom < 26 || header.length && headerY > height || footer.length && footerY > height)
     throw new Error("DOCX header/footer leaves no usable body area");
-  return {left: margins.left, contentWidth, top, bottom, headerY, footerY, header, footer};
+  return {left: margins.left, contentWidth, top, baselineInset, bottom, headerY, footerY, header, footer};
 }
 
 const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.localName === name)?.value;

@@ -241,7 +241,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const rowTag = await pdf.tags?.structure("TR", tableTag);
         signal.throwIfAborted();
         const exactHeight = await table.exactRowHeight?.(row), height = await rowHeight(row);
-        const bottom = y - height;
+        // Flow uses a paragraph baseline; cell layout measures from the row top.
+        const top = y + layout.baselineInset, bottom = top - height;
         const cells = await table.cells(row);
         const tableLeft = left + (table.alignment === "center" ? (contentWidth - tableWidth) / 2 :
           table.alignment === "right" ? contentWidth - tableWidth : table.indent ?? 0);
@@ -253,20 +254,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           fillX += cellWidth;
         }
         if (table.borders) {
-          for (const line of docxTableBorderLines(table.borders, tableLeft, y, tableWidth, height, table.columns, first, last, table.columnWidths)) {
+          for (const line of docxTableBorderLines(table.borders, tableLeft, top, tableWidth, height, table.columns, first, last, table.columnWidths)) {
             signal.throwIfAborted();
             await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }
         } else await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${tableLeft} ${bottom} ${tableWidth} ${height} re\nS\nQ\n`);
         let x = tableLeft;
         for (let cell = 0; cell < cells; cell++) {
-          if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
+          if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${top} l\nS\nQ\n`);
           const cellTag = await pdf.tags?.structure("TD", rowTag, await table.colSpan?.(row, cell));
           const direction = await table.direction?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
           const vertical = await table.vertical?.(row, cell);
           const offsetY = vertical && !direction ? docxCellVerticalOffset(vertical, height, Number(await cellHeights.get(BigInt(row * table.columns + cell))) / 1000) : 0;
           const images = table.images?.(row, cell)[Symbol.asyncIterator]();
-          let nextImage = await images?.next(), textY = y - 16 - offsetY, previousText = 0;
+          let nextImage = await images?.next(), textY = top - 16 - offsetY, previousText = 0;
           async function* contents() {
             let nested = false;
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
@@ -296,7 +297,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (chunk) await pdf.text(chunk, bold, size, italic);
           };
-          const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12))} ${y - 16 - paragraph.top - offsetY}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
+          const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12))} ${top - 16 - paragraph.top - offsetY}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${top - 6}`
             : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
             : `1 0 0 1 ${x + 6} ${textY}`;
           await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${bottom} ${cellWidth} ${height} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n`);
@@ -329,7 +330,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append("ET\nQ\n");
           }
           if (pdf.tags) await pdf.append(pdf.tags.end());
-          let imageTop = y - 6 - offsetY;
+          let imageTop = top - 6 - offsetY;
           previousText = 0;
           if (table.images) for await (const image of table.images(row, cell)) {
             signal.throwIfAborted();
@@ -353,7 +354,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           x += table.columnWidths?.[cell] ?? width;
         }
-        y = bottom; await yieldTurn(signal);
+        y = bottom - layout.baselineInset; await yieldTurn(signal);
       };
       for (let row = 0; row < table.rows; row++) {
         signal.throwIfAborted();

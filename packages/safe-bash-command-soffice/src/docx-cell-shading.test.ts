@@ -13,6 +13,7 @@ function document(shading: string, repeated = false, selected = 0, styles = "") 
 const red = '<w:shd w:val="clear" w:fill="FF0000" w:color="auto"/>';
 
 for (const mode of ["sync", "async", "command"] as const) {
+  const top = mode === "sync" ? 720 : 731;
   async function convert(input: Uint8Array) {
     const original = input.slice(), previous = encode("previous PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
     const fs = createMemoryFuseFileSystem();
@@ -65,7 +66,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.deepEqual(display.glyphs, baseline.glyphs, "shading preserves all text, colors and positions");
     const fills = display.paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 0 && path.fillColor.b === 0);
     assert.equal(fills.length, 1, "selected cell has one red background");
-    assert.deepEqual(fills[0]!.segments, [{kind: "rect", x: 54, y: 698, width: 252, height: 22}]);
+    assert.deepEqual(fills[0]!.segments, [{kind: "rect", x: 54, y: top - 22, width: 252, height: 22}]);
     assert.equal(baseline.paths.some(path => path.fillColor?.r === 1 && path.fillColor.g === 0), false);
     assert.deepEqual(display.paths.filter(path => path !== fills[0]), baseline.paths, "neighboring cells and borders are unchanged");
     const paint = display.operations!.findIndex(op => op.kind === "path" && op.value === fills[0]);
@@ -77,10 +78,10 @@ for (const mode of ["sync", "async", "command"] as const) {
     const result = await convert(document(`<w:shd w:fill="${fill}"/>`, false, 3));
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
-    const background = display.paths.find(path => path.segments.some(segment => segment.kind === "rect" && segment.x === 306 && segment.y === 676));
+    const background = display.paths.find(path => path.segments.some(segment => segment.kind === "rect" && segment.x === 306 && segment.y === top - 44));
     assert.ok(background?.fillColor);
     for (const channel of ["r", "g", "b"] as const) assert.ok(Math.abs(background.fillColor[channel] - color[channel]) < 0.00001);
-    assert.deepEqual(background.segments, [{kind: "rect", x: 306, y: 676, width: 252, height: 22}]);
+    assert.deepEqual(background.segments, [{kind: "rect", x: 306, y: top - 44, width: 252, height: 22}]);
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "TargetNeighborBelowOtherAfter");
   });
 

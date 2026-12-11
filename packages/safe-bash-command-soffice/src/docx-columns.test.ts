@@ -81,11 +81,13 @@ for (const route of routes) {
     }
   });
   // Synthetic Pandoc paragraphs; the two-column copy was edited with `docx sections set --columns 2`.
+  // BodyText inherits 12pt, 276/240 auto line spacing and 160 twips after each paragraph.
+  // LibreOffice WASM confirms 25 paragraphs per column; exact font baselines differ.
   for (const variant of ["one", "two"]) it(`preserves native ${variant}-column geometry (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/columns-${variant}.docx`, import.meta.url)));
     const result = await convert(input, route);
     assert.equal(result.exitCode, 0, result.stderr);
-    const pdf = PdfDocument.load(result.output), perPage = variant === "one" ? 33 : 66;
+    const pdf = PdfDocument.load(result.output), perPage = variant === "one" ? 25 : 50;
     assert.equal(pdf.pageCount, Math.ceil(80 / perPage));
     for (let page = 0; page < pdf.pageCount; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
@@ -93,9 +95,10 @@ for (const route of routes) {
       assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.join(""));
       for (const [index, paragraph] of paragraphs.entries()) {
         const run = glyphs.slice(index * paragraph.length, (index + 1) * paragraph.length);
-        const left = variant === "one" || index < 33 ? 72 : 324;
+        const left = variant === "one" || index < 25 ? 72 : 324;
         assert.equal(run[0]!.matrix[4], left);
-        assert.ok(run.every(g => g.baselineY === 727 - index % 33 * 20));
+        assert.ok(run.every(g => g.fontSize === 12));
+        assert.ok(run.every(g => g.baselineY === 726 - index % 25 * 26.6875));
         assert.ok(run.every(g => g.bbox[0] >= left && g.bbox[2] <= left + (variant === "one" ? 468 : 216)));
       }
     }

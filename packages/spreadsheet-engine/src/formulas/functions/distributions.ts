@@ -51,6 +51,11 @@ export const distributionFunctions: Readonly<Record<string, FunctionImplementati
   BINOMDIST:(a,h) => { const x = fakeFloor(numberArg(a,0,h)), n = fakeFloor(numberArg(a,1,h)); return x < 0 || x > n ? error('#NUM!') : numericResult(distributionValue('binom',numberArg(a,3,h) ? 'p' : 'd',x,[n,numberArg(a,2,h)],true,false,h)); },
   'BINOM.DIST.RANGE':(a,h) => { const n = fakeFloor(numberArg(a,0,h)), p = numberArg(a,1,h), lo = fakeFloor(numberArg(a,2,h)), hi = fakeFloor(numberArg(a,3,h,lo)); if (n < 0 || p < 0 || p > 1 || lo < 0 || lo > hi || hi > n) return error('#NUM!'); const terms: number[] = []; for (let i = lo; i <= hi; i++) { h.tick(); terms.push(distributionValue('binom','d',i,[n,p],true,false,h)); } return numericResult(sum(terms,h.tick)); },
   CRITBINOM:(a,h) => numericResult(distributionValue('binom','q',numberArg(a,2,h),[fakeFloor(numberArg(a,0,h)),numberArg(a,1,h)],true,false,h)),
+  'BINOM.INV':(a,h) => {
+    const n = Math.trunc(numberArg(a,0,h)), p = numberArg(a,1,h), alpha = numberArg(a,2,h);
+    return p <= 0 || p >= 1 || alpha <= 0 || alpha >= 1 ? error('#NUM!')
+      : numericResult(distributionValue('binom','q',alpha,[n,p],true,false,h));
+  },
   BERNOULLI:(a,h) => { const x = numberArg(a,0,h), p = numberArg(a,1,h); return x !== 0 && x !== 1 || p < 0 || p > 1 ? error('#NUM!') : numericResult(x ? p : 1 - p); },
   CAUCHY:(a,h) => numericResult(distributionValue('cauchy',numberArg(a,2,h) ? 'p' : 'd',numberArg(a,0,h),[0,numberArg(a,1,h)],false,false,h)),
   CHIDIST:(a,h) => { const df = fakeFloor(numberArg(a,1,h)); return df < 1 ? error('#NUM!') : numericResult(distributionValue('gamma','p',numberArg(a,0,h),[df / 2,2],false,false,h)); },

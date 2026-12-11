@@ -1,5 +1,6 @@
 /** Released XLSX/OpenFormula statistical renames and namespaces. */
 export const excelStatisticsNames: Readonly<Record<string,string>> = {
+  "BINOM.INV": "_xlfn.BINOM.INV",
   "NEGBINOM.DIST": "_xlfn.NEGBINOM.DIST",
   "NORM.S.DIST": "_xlfn.NORM.S.DIST",
   "PROBBLOCK": "_xlfngnumeric.PROBBLOCK",
@@ -193,6 +194,7 @@ export const excelStatisticsImports: Readonly<Record<string,string>> = {
   "Z.TEST": "ZTEST"
 };
 export const odfStatisticsNames: Readonly<Record<string,string>> = {
+  "BINOM.INV": "COM.MICROSOFT.BINOM.INV",
   "PROBBLOCK": "ORG.GNUMERIC.PROBBLOCK",
   "OFFTRAF": "ORG.GNUMERIC.OFFTRAF",
   "DIMCIRC": "ORG.GNUMERIC.DIMCIRC",
@@ -347,7 +349,6 @@ export const odfStatisticsImports: Readonly<Record<string,string>> = {
   "BETA.DIST": "BETA.DIST",
   "BETA.INV": "BETAINV",
   "BINOM.DIST": "BINOMDIST",
-  "BINOM.INV": "CRITBINOM",
   "CHISQ.DIST": "R.PCHISQ",
   "CHISQ.DIST.RT": "CHIDIST",
   "CHISQ.INV": "R.QCHISQ",
@@ -393,7 +394,6 @@ export const odfStatisticsImports: Readonly<Record<string,string>> = {
 /** Last parameter index / probability output index, from XLSX output handlers. */
 export const statisticsQuantileExports: Readonly<Record<string,{readonly parameters:number;readonly probabilityIndex:number;readonly name:string;readonly rightName?:string}>> = {
   'R.QBETA':{parameters:2,probabilityIndex:0,name:'_xlfn.BETA.INV'},
-  'R.QBINOM':{parameters:2,probabilityIndex:2,name:'_xlfn.BINOM.INV'},
   'R.QCHISQ':{parameters:1,probabilityIndex:0,name:'_xlfn.CHISQ.INV',rightName:'_xlfn.CHISQ.INV.RT'},
   'R.QF':{parameters:2,probabilityIndex:0,name:'_xlfn.F.INV',rightName:'_xlfn.F.INV.RT'},
   'R.QGAMMA':{parameters:2,probabilityIndex:0,name:'_xlfn.GAMMA.INV'},

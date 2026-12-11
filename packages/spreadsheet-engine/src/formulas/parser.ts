@@ -518,7 +518,6 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
           const imported = spelling.toUpperCase().slice(6);
           const call = (name: string, args: readonly FormulaNode[]): FormulaNode => node({ kind: "call", start, end: offset, name, spelling: name, args });
           if (imported === "T.INV" && args.length === 2) return call("R.QT", [args[0]!, call("TRUNC", [args[1]!])]);
-          if (imported === "BINOM.INV" && args.length >= 3) return call("R.QBINOM", [args[2]!, ...args.slice(0, 2), ...args.slice(3)]);
           const distributions: Readonly<Record<string, readonly [number, string, string]>> = {
             "CHISQ.DIST": [3, "R.PCHISQ", "R.DCHISQ"],
             "F.DIST": [4, "R.PF", "R.DF"],

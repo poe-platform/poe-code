@@ -23,6 +23,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const initialPageNumber = snapshot.count ? await text.pageNumberStartAt?.(snapshot, 0) ?? 1 : 1;
   const pageNumbers = new IntegerTable(storage);
   let pageNumber = initialPageNumber;
+  let hasPageFields = false;
   let page = 1, layout = docxStoryLayout(width, height, text.stories, 1, storyPageCount, pageNumber);
   let {contentWidth, left} = layout;
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
@@ -192,7 +193,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const active = next && next.start <= position ? next : undefined;
               const length = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
-              if (value) await pdf.text(value, !!active?.bold, 10, active?.italic);
+              if (value) await pdf.text(active?.pageField ? String(page) : value, !!active?.bold, 10, active?.italic);
               offset += length; position += length;
             }
           }
@@ -221,7 +222,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block) ?? [];
     let sized = !!tabStops.length || !!text.stories || alignment !== undefined;
-    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
+    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
@@ -270,8 +271,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         const runSize = active?.size ?? size;
-        const display = active?.smallCaps ? character.toUpperCase() : character;
-        const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (display !== character ? 0.8 : 1);
+        const display = active?.pageField ? String(storyPageCount) : active?.smallCaps ? character.toUpperCase() : character;
+        const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         if (!character.trim()) {
           await finishWord();
           if (character === "\t" && tabStops.length) {
@@ -297,6 +298,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else {
           whitespace = false;
           const math = active?.start === position ? active.math : undefined;
+        hasPageFields ||= !!active?.pageField;
           const units = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
@@ -467,7 +469,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-              for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
+              if (active?.pageField) await draw(String(page));
+              else for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                 const value = decoder.decode(bytes, { stream: true });
                 await draw(value);
               }

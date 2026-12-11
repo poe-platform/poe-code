@@ -1,3 +1,4 @@
+import { DocxBodyFields, isDocxPageField } from "./docx-body-fields.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-page-borders.js";
@@ -274,14 +275,34 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
     let propertiesEnd = -1;
-    for await (const run of xml.elements(element.open + 1, element.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...resolveNotes.keys()], true)) {
+    const fields = new DocxBodyFields();
+    const fieldValue = async (range: XmlRange | undefined) => {
+      let value = range && range.length > 256 ? "\0" : "";
+      if (range && range.length <= 256) for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+      return value;
+    };
+    async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara", "fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+        if (await xml.name(run.name) === "fldSimple" && !isDocxPageField(await fieldValue(await xml.attribute(run, "instr")))) yield* content(run);
+        else yield run;
+      }
+    }
+    for await (const run of content(element)) {
       const name = await xml.name(run.name);
       if (name === "pPr") { propertiesEnd = run.end; continue; }
       if (run.first <= propertiesEnd) continue;
+      let pageField = false;
+      if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
+      if (name === "fldChar") {
+        pageField = fields.marker(await fieldValue(await xml.attribute(run, "fldCharType")));
+        if (!pageField) continue;
+      } else if (fields.suppress) continue;
+      if (name === "fldSimple") pageField = isDocxPageField(await fieldValue(await xml.attribute(run, "instr")));
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
       if (math && (!preserveStyles || await xml.name(element.name) === "tc")) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
-      if (math) span = await literal("\ufffc");
+      if (pageField) span = await literal("1");
+      else if (math) span = await literal("\ufffc");
       else if (name === "noBreakHyphen") span = await literal("\u2011");
       else if (resolveNotes.has(name)) span = await resolveNotes.get(name)!(run);
       else if (name === "t" && run.end !== run.open) span = await retainXmlText(storage, xml.xml.read(run.body), signal, false);
@@ -297,7 +318,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       if (preserveStyles) {
         while (owner && !owner.done && owner.value.end < run.first) owner = await owners.next();
-        const current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
+        let current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
+        if (name === "fldSimple") for await (const cached of xml.elements(run.open + 1, run.end, ["r"], true)) { current = cached; break; }
         if ((current?.first ?? -1) !== styledOwner) {
           bold = false; italic = false; strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
           fontFamily = current && fonts ? docxFontFamilies[Number(await fonts.get(BigInt(current.first))) - 1] : undefined;
@@ -311,10 +333,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
-        if (inherited & 16n || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math) {
+        if (inherited & 16n || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri?.size || math || pageField) {
           const equation = math ? await literal(JSON.stringify(math)) : undefined;
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
+          bytes[91] = Number(pageField);
           bytes[86] = Number(strike);
           bytes[87] = Number(underline);
           bytes[88] = Number(highlight);

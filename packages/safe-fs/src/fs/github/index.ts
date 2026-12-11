@@ -152,7 +152,7 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
     });
   }
 
-  async function request(key: string, signal: AbortSignal): Promise<Record<string, unknown>> {
+  async function request(key: string, signal: AbortSignal, shaOnly = false): Promise<Record<string, unknown>> {
     signal.throwIfAborted();
     if (active >= limits.maxConcurrentRequests) throw new FsError("EBUSY");
     if (requests >= limits.maxRequests) throw new FsError("EFBIG");
@@ -168,7 +168,7 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
       transport = Promise.resolve().then(() => {
         scope.signal.throwIfAborted();
         return fetch(`https://api.github.com/repos/${key}`, { method: "GET", redirect: "error", credentials: "omit", signal: scope.signal,
-          headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
+          headers: { Accept: shaOnly ? "application/vnd.github.sha" : "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
       });
       void transport.then(response => {
         if (scope.signal.aborted) void response.body?.cancel().catch(() => {});
@@ -195,7 +195,10 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
         },
       }, { maxBytes: limits.maxResponseBytes, signal: scope.signal });
       scope.signal.throwIfAborted();
-      try { return record(JSON.parse(decoder.decode(body))); }
+      try {
+        const text = decoder.decode(body);
+        return shaOnly ? { sha: hash(text.trim()) } : record(JSON.parse(text));
+      }
       catch { throw new FsError("EIO"); }
     } finally {
       if (reader) { void reader.cancel().catch(() => {}); reader.releaseLock(); }
@@ -221,11 +224,15 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
         }
         revision = repository.pin;
       }
-      const body = await request(`${key}/commits/${encodeURIComponent(revision)}`, signal);
+      let pin = revision.toLowerCase();
+      if (pin.length !== 40 || ![...pin].every(c => "0123456789abcdef".includes(c))) {
+        pin = hash((await request(`${key}/commits/${encodeURIComponent(revision)}`, signal, true)).sha);
+      }
+      // The Git metadata endpoint has no changed-file patches or source payloads.
+      const body = await request(`${key}/git/commits/${pin}`, signal);
       signal.throwIfAborted();
-      const commit = Object.freeze({ sha: hash(body.sha), tree: hash(record(record(body.commit).tree).sha) });
-      const pin = revision.toLowerCase();
-      if (pin.length === 40 && [...pin].every(c => "0123456789abcdef".includes(c)) && pin !== commit.sha) throw new FsError("EIO");
+      const commit = Object.freeze({ sha: hash(body.sha), tree: hash(record(body.tree).sha) });
+      if (pin !== commit.sha) throw new FsError("EIO");
       repository.commit = commit;
       nodes.get(repository.root)!.entry.sha = commit.tree;
       return commit;

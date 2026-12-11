@@ -292,6 +292,8 @@ Analyze a repository without cloning it. `openGithubFuseFileSystem` resolves `re
 blobs from `api.github.com`. Keep the returned `commit.sha` for evidence or blame;
 later branch changes do not change this view.
 Supplying a full commit SHA also verifies that the response matches that pin.
+Opening fetches commit metadata only, never changed-file patches. Branches and
+tags first resolve through a SHA-only response; supplied pins skip that request.
 
 ```ts
 import { openGithubFuseFileSystem } from "@poe-platform/safe-fs/fs/github";

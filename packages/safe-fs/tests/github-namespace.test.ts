@@ -13,7 +13,7 @@ function repository() {
     expect(init.method).toBe("GET");
     expect(init.signal).toBeInstanceOf(AbortSignal);
     const path = new URL(url).pathname.split("/").slice(4).join("/");
-    if (path === `commits/${commit}`) return Response.json({ sha: commit, commit: { tree: { sha: tree } } });
+    if (path === `git/commits/${commit}`) return Response.json({ sha: commit, tree: { sha: tree } });
     if (path === `git/trees/${tree}`) return Response.json({ sha: tree, truncated: false, tree: [
       ...["web", "artifacts", "pypkgs", "tests", "docs", "unrelated"].map(path => ({ path, mode: "040000", type: "tree", sha: nested })),
       { path: "AGENTS.md", mode: "100644", type: "blob", sha: blob, size: 5 },
@@ -196,7 +196,7 @@ describe("lazy GitHub collection", () => {
   it.each(["main", "e".repeat(40)])("rejects invalid or mismatched authoritative pin %s", async pin => {
     const options = repository();
     options.resolveCommit.mockResolvedValue(pin);
-    options.fetch.mockResolvedValue(Response.json({ sha: commit, commit: { tree: { sha: tree } } }));
+    options.fetch.mockResolvedValue(Response.json({ sha: commit, tree: { sha: tree } }));
     const fs = await openGithubNamespaceFuseFileSystem(options);
     await expect(statFusePath(fs, "/owner/repo")).rejects.toMatchObject({ code: "EIO" });
     await fs.destroy();

@@ -6,7 +6,8 @@ const commit = "a".repeat(40), root = "b".repeat(40), tree = "c".repeat(40), blo
 const bytes = new Uint8Array([0, 128, 255, 10]);
 function repository() {
   const responses = new Map<string, unknown>([
-    ["commits/HEAD", { sha: commit, commit: { tree: { sha: root } } }],
+    ["commits/HEAD", commit],
+    [`git/commits/${commit}`, { sha: commit, tree: { sha: root } }],
     [`git/trees/${root}`, { sha: root, truncated: false, tree: [
       { path: "src", mode: "040000", type: "tree", sha: tree },
       { path: "AGENTS.md", mode: "100644", type: "blob", sha: blob, size: 4 },
@@ -21,6 +22,10 @@ function repository() {
     expect(url.startsWith("https://api.github.com/repos/owner/repo/")).toBe(true);
     const key = url.slice("https://api.github.com/repos/owner/repo/".length);
     expect(responses.has(key)).toBe(true);
+    if (key.startsWith("commits/")) {
+      expect(new Headers(init.headers).get("Accept")).toBe("application/vnd.github.sha");
+      return new Response(responses.get(key) as string);
+    }
     return Response.json(responses.get(key));
   });
   return { responses, fetch };
@@ -31,17 +36,17 @@ describe("pinned GitHub filesystem", () => {
     const { fetch, responses } = repository();
     const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", fetch });
     expect(fs.commit).toEqual({ sha: commit, tree: root });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
     responses.set("commits/HEAD", { sha: "e".repeat(40) });
     const dh = await fs.opendir(fs.root);
     const page = await fs.readdir(fs.root, dh, 0n, 1);
     expect(page.entries.map(e => new TextDecoder().decode(e.name))).toEqual(["src"]);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
     expect((await fs.readdir(fs.root, dh, page.entries[0]!.nextOffset, 5)).entries).toHaveLength(1);
     expect((await fs.readdir(fs.root, dh, 0n, 5)).entries).toHaveLength(2);
     expect(await readFuseFile(fs, "/src/file")).toEqual(bytes);
     expect(await readFuseFile(fs, "/AGENTS.md")).toEqual(bytes);
-    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(fetch).toHaveBeenCalledTimes(5);
     await fs.releasedir(fs.root, dh);
     await fs.destroy();
   });
@@ -65,7 +70,7 @@ describe("pinned GitHub filesystem", () => {
     const dh = await fs.opendir(fs.root);
     expect((await fs.readdir(fs.root, dh, 0n, 10)).entries.map(e => new TextDecoder().decode(e.name))).toEqual(["AGENTS.md"]);
     await expect(readFuseFile(fs, "/src/file")).rejects.toMatchObject({ code: "ENOENT" });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
     await fs.destroy();
   });
 
@@ -126,7 +131,7 @@ describe("GitHub admission and lifecycle", () => {
     responses.set(`git/trees/${root}`, { sha: root, truncated: false, tree: [{ path: "link", sha: blob, mode, type: mode === "160000" ? "commit" : "blob", size: 4 }] });
     const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", fetch });
     await expect(readFuseFile(fs, mode === "160000" ? "/link/file" : "/link")).rejects.toMatchObject({ code: "ENOTSUP" });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
     await fs.destroy();
   });
 
@@ -139,7 +144,7 @@ describe("GitHub admission and lifecycle", () => {
   });
 
   it.each([
-    { maxRequests: 1 }, { maxTreeEntries: 1 }, { maxBlobBytes: 3 }, { maxResponseBytes: 200 },
+    { maxRequests: 2 }, { maxTreeEntries: 1 }, { maxBlobBytes: 3 }, { maxResponseBytes: 200 },
   ])("enforces request/tree/blob/response limits %j", async limits => {
     const { fetch } = repository();
     const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", fetch, limits });
@@ -182,7 +187,7 @@ describe("GitHub admission and lifecycle", () => {
     }
     await expect(fs.open(fs.root, { access: "write" })).rejects.toMatchObject({ code: "EROFS" });
     await expect(fs.access(fs.root, 2)).rejects.toMatchObject({ code: "EROFS" });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
     await fs.destroy();
     await expect(fs.getattr(fs.root)).rejects.toMatchObject({ code: "EBADF" });
   });
@@ -214,7 +219,7 @@ describe("GitHub admission and lifecycle", () => {
     finish.resolve(Response.json({ sha: root, truncated: false, tree: [{ path: "AGENTS.md", mode: "100644", type: "blob", sha: blob, size: 4 }] }));
     await second;
     expect(await readFuseFile(fs, "/AGENTS.md")).toEqual(bytes);
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(4);
     await fs.destroy();
   });
 
@@ -235,7 +240,7 @@ describe("GitHub admission and lifecycle", () => {
     await expect(read).rejects.toMatchObject({ name: "AbortError" });
     expect(transportSignal!.aborted).toBe(true);
     expect(await readFuseFile(fs, "/AGENTS.md")).toEqual(bytes);
-    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(fetch).toHaveBeenCalledTimes(5);
     await fs.destroy();
   });
 
@@ -337,9 +342,9 @@ it.each(["cancel", "succeed"])("allows managed transport waits beyond 30 seconds
 
 it.each([commit, commit.toUpperCase()])("validates an immutable commit pin %s against returned metadata", async ref => {
   const { fetch, responses } = repository();
-  responses.set(`commits/${ref}`, { sha: "e".repeat(40), commit: { tree: { sha: root } } });
+  responses.set(`git/commits/${commit}`, { sha: "e".repeat(40), tree: { sha: root } });
   await expect(openGithubFuseFileSystem({ owner: "owner", repo: "repo", ref, fetch })).rejects.toMatchObject({ code: "EIO" });
-  responses.set(`commits/${ref}`, responses.get("commits/HEAD"));
+  responses.set(`git/commits/${commit}`, { sha: commit, tree: { sha: root } });
   const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", ref, fetch });
   expect(fs.commit).toEqual({ sha: commit, tree: root });
   await fs.destroy();
@@ -367,12 +372,12 @@ it("does not cache malformed blobs and rejects a mismatched immutable object", a
   await expect(readFuseFile(fs, "/AGENTS.md")).rejects.toMatchObject({ code: "EIO" });
   responses.set(`git/blobs/${blob}`, valid);
   expect(await readFuseFile(fs, "/AGENTS.md")).toEqual(bytes);
-  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(fetch).toHaveBeenCalledTimes(5);
   await fs.destroy();
 });
 
 it("owns response bytes when a streaming transport reuses its chunk buffer", async () => {
-  const input = new TextEncoder().encode(JSON.stringify({ sha: commit, commit: { tree: { sha: root } } }));
+  const input = new TextEncoder().encode(JSON.stringify({ sha: commit, tree: { sha: root } }));
   let offset = 0;
   const chunk = new Uint8Array(1);
   const fetch = async () => new Response(new ReadableStream({
@@ -382,7 +387,7 @@ it("owns response bytes when a streaming transport reuses its chunk buffer", asy
       controller.enqueue(chunk);
     },
   }, { highWaterMark: 0 }));
-  const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", fetch });
+  const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", ref: commit, fetch });
   expect(fs.commit.sha).toBe(commit);
   await fs.destroy();
 });

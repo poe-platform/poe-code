@@ -10,7 +10,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly underline: boolean; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly centered: boolean; readonly color: number; readonly font: number; readonly value: string; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly underline: boolean; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -19,7 +19,7 @@ const hex = (byte: number | undefined): number => byte === undefined ? -1 : "012
 export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number | undefined> {
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strike = false, underline = false, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   let color = 0, colorTableDepth = 0, colorIndex = 0, red = 0, green = 0, blue = 0;
-  let unicodeFallback = 1, skip = 0, subscript = false;
+  let unicodeFallback = 1, skip = 0, subscript = false, centered = false;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
   function* text(value: string): Generator<RtfTextStep, void, number | undefined> {
     const unit = value.charCodeAt(0);
@@ -32,7 +32,7 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
       }
       yield previous;
     }
-    const step = { kind: "text", color, font, bold, italic, strike, underline, size: subscript ? Math.round(fontSize * 0.58) / 2 : fontSize / 2, baselineRise: subscript ? -Math.round(fontSize * 0.08) / 2 : 0, value } as const;
+    const step = { kind: "text", centered, color, font, bold, italic, strike, underline, size: subscript ? Math.round(fontSize * 0.58) / 2 : fontSize / 2, baselineRise: subscript ? -Math.round(fontSize * 0.08) / 2 : 0, value } as const;
     if (unit >= 0xd800 && unit <= 0xdbff) pending = step;
     else yield step;
   }
@@ -40,16 +40,17 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
     const byte = yield { kind: "read", position: position++ };
     if (byte === 123) {
       skip = 0;
-      yield { kind: "group-write", index: depth * 10, value: hidden ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 10 + 1, value: bold ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 10 + 2, value: fontSize };
-      yield { kind: "group-write", index: depth * 10 + 3, value: font };
-      yield { kind: "group-write", index: depth * 10 + 4, value: italic ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 10 + 5, value: color };
-      yield { kind: "group-write", index: depth * 10 + 6, value: underline ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 10 + 7, value: unicodeFallback };
-      yield { kind: "group-write", index: depth * 10 + 8, value: strike ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 10 + 9, value: subscript ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 11, value: hidden ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 11 + 1, value: bold ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 11 + 2, value: fontSize };
+      yield { kind: "group-write", index: depth * 11 + 3, value: font };
+      yield { kind: "group-write", index: depth * 11 + 4, value: italic ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 11 + 5, value: color };
+      yield { kind: "group-write", index: depth * 11 + 6, value: underline ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 11 + 7, value: unicodeFallback };
+      yield { kind: "group-write", index: depth * 11 + 8, value: strike ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 11 + 9, value: subscript ? 1 : 0 };
+      yield { kind: "group-write", index: depth * 11 + 10, value: centered ? 1 : 0 };
       depth++;
     } else if (byte === 125) {
       skip = 0;
@@ -57,17 +58,18 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
       if (depth === fontTableDepth) fontTableDepth = 0;
       if (depth) {
         depth--;
-        subscript = Boolean(yield { kind: "group-read", index: depth * 10 + 9 });
-        hidden = Boolean(yield { kind: "group-read", index: depth * 10 });
-        bold = Boolean(yield { kind: "group-read", index: depth * 10 + 1 });
-        fontSize = (yield { kind: "group-read", index: depth * 10 + 2 }) ?? 24;
-        font = (yield { kind: "group-read", index: depth * 10 + 3 }) ?? defaultFont;
-        italic = Boolean(yield { kind: "group-read", index: depth * 10 + 4 });
-        color = (yield { kind: "group-read", index: depth * 10 + 5 }) ?? 0;
-        unicodeFallback = (yield { kind: "group-read", index: depth * 10 + 7 }) ?? 1;
-        underline = Boolean(yield { kind: "group-read", index: depth * 10 + 6 });
-        strike = Boolean(yield { kind: "group-read", index: depth * 10 + 8 });
-      } else { hidden = false; subscript = false; bold = false; italic = false; strike = false; underline = false; fontSize = 24; font = defaultFont; color = 0; unicodeFallback = 1; }
+        centered = Boolean(yield { kind: "group-read", index: depth * 11 + 10 });
+        subscript = Boolean(yield { kind: "group-read", index: depth * 11 + 9 });
+        hidden = Boolean(yield { kind: "group-read", index: depth * 11 });
+        bold = Boolean(yield { kind: "group-read", index: depth * 11 + 1 });
+        fontSize = (yield { kind: "group-read", index: depth * 11 + 2 }) ?? 24;
+        font = (yield { kind: "group-read", index: depth * 11 + 3 }) ?? defaultFont;
+        italic = Boolean(yield { kind: "group-read", index: depth * 11 + 4 });
+        color = (yield { kind: "group-read", index: depth * 11 + 5 }) ?? 0;
+        unicodeFallback = (yield { kind: "group-read", index: depth * 11 + 7 }) ?? 1;
+        underline = Boolean(yield { kind: "group-read", index: depth * 11 + 6 });
+        strike = Boolean(yield { kind: "group-read", index: depth * 11 + 8 });
+      } else { centered = false; hidden = false; subscript = false; bold = false; italic = false; strike = false; underline = false; fontSize = 24; font = defaultFont; color = 0; unicodeFallback = 1; }
     } else if (byte === 92) {
       const symbol = yield { kind: "read", position: position++ };
       if (symbol === 42) { if (skip) skip--; else hidden = true; }
@@ -129,6 +131,8 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
             if (selected === undefined) throw new Error("Invalid RTF color reference");
             color = selected;
           }
+          else if (word === "qc") centered = true;
+          else if (word === "ql" || word === "qr" || word === "qj" || word === "pard") centered = false;
           else if (word === "b") bold = !hasParameter || parameter !== 0;
           else if (word === "strike") strike = !hasParameter || parameter !== 0;
           else if (word === "i") italic = !hasParameter || parameter !== 0;

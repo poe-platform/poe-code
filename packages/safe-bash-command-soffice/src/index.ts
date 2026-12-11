@@ -1734,16 +1734,17 @@ function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length), blocks: DocBlock[] = [];
   const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 0, footer: 0}};
-  let text = "", styles: NonNullable<DocBlock["styles"]> = [];
+  let text = "", styles: NonNullable<DocBlock["styles"]> = [], centered = false;
   const paragraph = () => {
     const value = text.trimEnd();
-    if (value) blocks.push({kind: "paragraph", text: value, pageSize,
+    if (value) blocks.push({kind: "paragraph", text: value, pageSize, alignment: centered ? "center" : undefined,
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };
   let next = steps.next();
   while (!next.done) {
     const step = next.value;
+    if (step.kind === "text") centered = step.centered;
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));

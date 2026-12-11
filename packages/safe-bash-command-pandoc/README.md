@@ -234,7 +234,10 @@ input document’s directory or `resourcePath`; `extractMedia` is optional. SDK 
 can also supply embedded resources or an explicit resolver. PNG/JPEG pictures preserve
 explicit `width` and `height` in `in`, `pt`, `cm`, `mm` or `px`, including DOCX display
 sizes; a single dimension preserves the raster aspect ratio. Unsupported image
-metadata and invalid dimensions fail explicitly. No media is downloaded implicitly. PDF options are `pdf`
+metadata and invalid dimensions fail explicitly. RTF input preserves positive
+`picwgoal`/`pichgoal` display sizes (1440 twips per inch); omitted goals retain
+intrinsic image sizing. Non-default picture crop and scale controls fail explicitly.
+No media is downloaded implicitly. PDF options are `pdf`
 (`pageSize`: `a4` or `letter`; `orientation`: `portrait` or `landscape`; `margin`,
 `font`, `fontSize`, `lineHeight`), `pdfPage` (`width`, `height`, `margin`, in points),
 and `pdfFonts` (ordered supplied font inputs). The packaged named fonts are `sans` (default) and `mono`;

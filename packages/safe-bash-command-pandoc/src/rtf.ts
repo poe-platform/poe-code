@@ -338,6 +338,7 @@ class RtfReader {
     this.context.charge("images", 1);
     let encoding: "png" | "jpeg" | undefined;
     let width: number | undefined, height: number | undefined;
+    let goalWidth: number | undefined, goalHeight: number | undefined;
     const data: number[] = [];
     let nibble: number | undefined;
     for (const token of group.children.slice(1)) {
@@ -348,7 +349,14 @@ class RtfReader {
           encoding = token.name === "pngblip" ? "png" : "jpeg";
         } else if (token.name === "picw") width = this.parameter(token, 1, 100000);
         else if (token.name === "pich") height = this.parameter(token, 1, 100000);
-        else if (["picwgoal", "pichgoal", "picscalex", "picscaley", "piccropl", "piccropr", "piccropt", "piccropb", "bliptag"].includes(token.name)) this.parameter(token, -2147483648);
+        else if (token.name === "picwgoal") goalWidth = this.parameter(token, 1);
+        else if (token.name === "pichgoal") goalHeight = this.parameter(token, 1);
+        else if (["picscalex", "picscaley", "piccropl", "piccropr", "piccropt", "piccropb"].includes(token.name)) {
+          const value = this.parameter(token, -2147483648);
+          const neutral = token.name === "picscalex" || token.name === "picscaley" ? 100 : 0;
+          if (value !== neutral) rtfError(this.context, `Unsupported RTF picture control ${token.name}`, "E_CAPABILITY", token.offset);
+        }
+        else if (token.name === "bliptag") this.parameter(token, -2147483648);
         else rtfError(this.context, `Unsupported RTF picture control ${token.name}`, "E_CAPABILITY", token.offset);
       } else if (token.kind === "binary") {
         if (nibble !== undefined) rtfError(this.context, "Binary picture follows incomplete hex byte");
@@ -380,7 +388,11 @@ class RtfReader {
     this.context.charge("retainedBytes", data.length);
     const id = `rtf-picture-${this.resources.length + 1}.${encoding === "jpeg" ? "jpg" : "png"}`;
     this.resources.push({id, bytes: Uint8Array.from(data)});
-    this.append({t: "Image", c: [empty, [], [id, ""]]});
+    // A point is exactly 20 twips, avoiding repeating fractional inches.
+    const dimensions: [string, string][] = [];
+    if (goalWidth !== undefined) dimensions.push(["width", `${goalWidth / 20}pt`]);
+    if (goalHeight !== undefined) dimensions.push(["height", `${goalHeight / 20}pt`]);
+    this.append({t: "Image", c: [["", [], dimensions], [], [id, ""]]});
   }
   async field(group: RtfGroup, state: State): Promise<void> {
     for (const t of group.children.slice(1)) {

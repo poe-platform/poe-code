@@ -256,6 +256,7 @@ class RetainedRtfReader {
     if (this.flow.literal) rtfError(this.context, "Picture in RTF literal", "E_CAPABILITY");
     this.context.charge("images", 1);
     let encoding: "png" | "jpeg" | undefined, width: number | undefined, height: number | undefined, nibble: number | undefined;
+    let goalWidth: number | undefined, goalHeight: number | undefined;
     const position = this.storage.allocate(0), buffer = new Uint8Array(16384), prefix = new Uint8Array(8);
     let length = 0, used = 0, first = true;
     const byte = async (value: number) => {
@@ -272,7 +273,14 @@ class RetainedRtfReader {
           encoding = token.name === "pngblip" ? "png" : "jpeg";
         } else if (token.name === "picw") width = this.parameter(token, 1, 100000);
         else if (token.name === "pich") height = this.parameter(token, 1, 100000);
-        else if (["picwgoal", "pichgoal", "picscalex", "picscaley", "piccropl", "piccropr", "piccropt", "piccropb", "bliptag"].includes(token.name)) this.parameter(token, -2147483648);
+        else if (token.name === "picwgoal") goalWidth = this.parameter(token, 1);
+        else if (token.name === "pichgoal") goalHeight = this.parameter(token, 1);
+        else if (["picscalex", "picscaley", "piccropl", "piccropr", "piccropt", "piccropb"].includes(token.name)) {
+          const value = this.parameter(token, -2147483648);
+          const neutral = token.name === "picscalex" || token.name === "picscaley" ? 100 : 0;
+          if (value !== neutral) rtfError(this.context, `Unsupported RTF picture control ${token.name}`, "E_CAPABILITY", token.offset);
+        }
+        else if (token.name === "bliptag") this.parameter(token, -2147483648);
         else rtfError(this.context, `Unsupported RTF picture control ${token.name}`, "E_CAPABILITY", token.offset);
       } else if (token.kind === "binary") {
         if (nibble !== undefined) rtfError(this.context, "Binary picture follows incomplete hex byte");
@@ -302,7 +310,11 @@ class RetainedRtfReader {
     [position, length, Number(encoding === "jpeg")].forEach((value, index) => view.setFloat64(index * 8, value, true));
     const number = ++this.pictureCount; await this.pictures.set(BigInt(number), BigInt(await this.storage.append(record)));
     const id = `rtf-picture-${number}.${encoding === "jpeg" ? "jpg" : "png"}`;
-    await this.flow.append(await this.ast.tag("Image", await this.ast.value([["", [], []], [], [id, ""]])));
+    // A point is exactly 20 twips, avoiding repeating fractional inches.
+    const dimensions: [string, string][] = [];
+    if (goalWidth !== undefined) dimensions.push(["width", `${goalWidth / 20}pt`]);
+    if (goalHeight !== undefined) dimensions.push(["height", `${goalHeight / 20}pt`]);
+    await this.flow.append(await this.ast.tag("Image", await this.ast.value([["", [], dimensions], [], [id, ""]])));
   }
   /** Match document-normalization charges using backed lengths, without reading payloads. */
   async reserveResources(usage?: RetainedAstUsage, aggregate = false): Promise<void> {

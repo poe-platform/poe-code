@@ -13,7 +13,7 @@ export { createInstallCommand, createInstallCommands, installCommands } from "./
 export type { InstallCommandsOptions, InstallModeRequest, InstallContextRequest } from "./commands/install/index.js";
 export { createMikeYqCommand as createYqCommand, createMikeYqCommands as createYqCommands, mikeYqCommands as yqCommands } from "safe-bash-command-yq/mike";
 export type { MikeYqOptions as YqCommandsOptions } from "safe-bash-command-yq/mike";
-export type { MikeLimits as YqLimits } from "safe-bash-command-yq/native-work";
+export type { MikeLimits as YqLimits } from "safe-bash-command-yq/native-limits";
 export { createDeviceFuseFileSystem } from "./fs/devices/index.js";
 export { arraysExtension } from "./shell/extensions/arrays/index.js";
 export { jobsExtension } from "./jobs.js";

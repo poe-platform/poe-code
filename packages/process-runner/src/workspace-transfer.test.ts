@@ -1,9 +1,9 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it, vi, onTestFinished } from "vitest";
 import { downloadWorkspace, uploadWorkspace } from "./workspace-transfer.js";
-import type { FuseFileSystem, FuseInode } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem, FuseInode } from "@poe-platform/safe-fs/contracts";
 
 async function withObjectPrototypeProperties<T>(
   properties: Record<string, unknown>,

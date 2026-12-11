@@ -1,9 +1,9 @@
-import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, renameFusePath, statFusePath, resolveFuseParent, openFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { BytePath } from "@poe-code/safe-fs/contracts";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile, removeFusePath, renameFusePath, statFusePath, resolveFuseParent, openFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import { BytePath } from "@poe-platform/safe-fs/contracts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { posixPath } from "@poe-code/safe-fs/contracts";
-import type { FuseFileSystem, FuseStat } from "@poe-code/safe-fs/contracts";
+import { posixPath } from "@poe-platform/safe-fs/contracts";
+import type { FuseFileSystem, FuseStat } from "@poe-platform/safe-fs/contracts";
 import { openDefaultFileSystem } from "#transfer-filesystem";
 import type { DownloadResult, UploadResult } from "./types.js";
 

@@ -1,10 +1,10 @@
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/node";
+import { openRealFuseFileSystem } from "@poe-platform/safe-fs/node";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { uploadWorkspace, downloadWorkspace } from "./workspace-transfer.js";
 
-vi.mock("@poe-code/safe-fs/node", () => ({ openRealFuseFileSystem: vi.fn() }));
+vi.mock("@poe-platform/safe-fs/node", () => ({ openRealFuseFileSystem: vi.fn() }));
 
 it("transfers files through the shared native core and keeps injected cores borrowed", async () => {
   const fs = createMemoryFuseFileSystem();

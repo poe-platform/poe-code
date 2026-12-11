@@ -676,7 +676,7 @@
     "@poe-code/xml-ast": "0.0.1",
     "@poe-code/spreadsheet-format-spreadsheetml": "0.0.3",
     "@poe-code/spreadsheet-format-html": "0.0.3",
-    "@poe-code/xlsx-ast": "0.0.5",
+    "@poe-code/xlsx-ast": "0.0.6",
     "@poe-code/spreadsheet-format-dbf": "0.0.3",
     "safe-bash-command-docx": "*",
     "safe-bash-command-pptx": "*",

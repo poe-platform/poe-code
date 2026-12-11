@@ -205,7 +205,9 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   LOG: (args, host) => {
     const x = numberArg(args, 0, host), base = numberArg(args, 1, host, 10);
-    return x <= 0 || base <= 0 || base === 1 ? error("#NUM!") : numericResult(base === 10 ? Math.log10(x) : base === 2 ? Math.log2(x) : Math.log(x) / Math.log(base));
+    if (x <= 0 || base <= 0) return error("#NUM!");
+    if (base === 1) return error("#DIV/0!");
+    return numericResult(base === 10 ? Math.log10(x) : base === 2 ? Math.log2(x) : Math.log(x) / Math.log(base));
   },
   ILOG: (args, host) => {
     const x = numberArg(args, 0, host), base = numberArg(args, 1, host, 10);

@@ -2256,9 +2256,11 @@ function* runSofficeSteps(
       } else {
         // Plain text / Markdown / HTML input uses the selected document writer.
         const rawText = new TextDecoder().decode(inputBytes);
-        const lines = rawText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        const preserveEmptyLines = targetExt === "pdf" && lowerIn.endsWith(".txt");
+        const lines = rawText.split(/\r?\n/);
+        if (preserveEmptyLines && lines.at(-1) === "") lines.pop();
         const isHtml = lowerIn.endsWith(".html") || lowerIn.endsWith(".htm");
-        const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText, targetExt === "pdf") : lines.map((l) =>
+        const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText, targetExt === "pdf") : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
           l.startsWith("# ")
             ? { kind: "heading", text: l.slice(2).trim() }
             : { kind: "paragraph", text: l }

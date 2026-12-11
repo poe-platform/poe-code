@@ -11,7 +11,7 @@ export class RetainedPlainText {
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage);
   }
-  async retain(position: number, size: number): Promise<RetainedTextSnapshot> {
+  async retain(position: number, size: number, preserveEmptyLines = false): Promise<RetainedTextSnapshot> {
     const { storage, signal, pages, blocks } = this, firstPage = this.page, firstBlock = this.count;
     const decoder = new TextDecoder(), encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let used = 0, length = 0, start = 0, prefix = "", visible = false, trimStart = -1, trimEnd = 0, pendingCr = false;
@@ -30,7 +30,7 @@ export class RetainedPlainText {
       }
     };
     const line = async () => {
-      if (visible) {
+      if (visible || preserveEmptyLines) {
         const heading = prefix === "# ";
         await blocks.set(BigInt(this.count * 3), BigInt(heading ? trimStart < 0 ? length : trimStart : start));
         await blocks.set(BigInt(this.count * 3 + 1), BigInt(heading ? trimStart < 0 ? length : trimEnd : length));
@@ -55,7 +55,8 @@ export class RetainedPlainText {
       await yieldTurn(signal);
     }
     await consume(decoder.decode()); if (pendingCr) await character("\r");
-    await line(); await flush();
+    if (length > start) await line();
+    await flush();
     return { firstPage, firstBlock, count: this.count - firstBlock };
   }
   async isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {

@@ -1699,7 +1699,7 @@
           "portable": true
         },
         "safe-bash-command-tar": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
@@ -2020,7 +2020,7 @@
             "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.4",
             "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.1",
             "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.3",
-            "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.2",
+            "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.3",
             "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },

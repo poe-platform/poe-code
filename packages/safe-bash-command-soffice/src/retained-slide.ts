@@ -42,7 +42,7 @@ export class RetainedSlide {
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 9);
-    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 17);
+    this.paragraphs = new SlideRecords(storage, 6); this.boxes = new SlideRecords(storage, 18);
     this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
@@ -222,14 +222,23 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   let cursorY=330;
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
-      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor]=await slide.boxes.get(index);
+      const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,ellipse]=await slide.boxes.get(index);
       // DrawingML rotates clockwise about this shape's center, in slide space.
       const radians=rotation!*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians),cx=x!+width!/2,cy=topY!-height!/2;
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
       if (fill! >= 0 && opacity! > 0) {
         await pdf.append('q\n');
         if (opacity! < 1) await pdf.fillOpacity(opacity!);
-        await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re f\nQ\n`);
+        await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n`);
+        if (ellipse) {
+          // Four cubic Bezier arcs on a unit circle, scaled to the authored bounds.
+          const k = 4 * (Math.sqrt(2) - 1) / 3;
+          await pdf.append(`${[width!/2,0,0,height!/2,cx,cy].map(formatPdfNumber).join(' ')} cm\n1 0 m\n`);
+          for (const arc of [[1,k,k,1,0,1],[-k,1,-1,k,-1,0],[-1,-k,-k,-1,0,-1],[k,-1,1,-k,1,0]])
+            await pdf.append(`${arc.map(formatPdfNumber).join(' ')} c\n`);
+          await pdf.append('h f\n');
+        } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re f\n`);
+        await pdf.append('Q\n');
       }
       let y=topY!-topInset!,left=x!+leftInset!,previousSize=0;
       if(!wrapping&&autoFit){

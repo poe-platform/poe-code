@@ -89,9 +89,9 @@ it("composites partial transparency over prior shapes without fading its text or
 });
 
 it("does not paint other preset geometries as rectangles", async () => {
-  const pdf = await convert(deck(shape(solid("FF0000"), "ELLIPSE", 72, 144, 288, 108, "ellipse")));
+  const pdf = await convert(deck(shape(solid("FF0000"), "TRIANGLE", 72, 144, 288, 108, "triangle")));
   assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 0);
-  assert.ok(pdf.extractText().includes("ELLIPSE"));
+  assert.ok(pdf.extractText().includes("TRIANGLE"));
 });
 
 for (const filtered of [false, true]) it(`keeps opacity resources with their own page (reordered: ${filtered})`, async () => {
@@ -134,4 +134,32 @@ for (const mode of ["budget", "cancel"] as const) it(`preserves source and exist
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "input.pptx"]);
   } finally { await backing.destroy(); }
+});
+
+for (const [name, input, x, y, width, height] of [
+  ["attached ellipse", new Uint8Array(readFileSync(new URL("./fixtures/presentation-filled-ellipse.pptx", import.meta.url))), 72, 72, 144, 72],
+  ["circle", deck(shape(solid("FF0000"), "", 72, 72, 72, 72, "ellipse")), 72, 72, 72, 72],
+  ["translated ellipse", deck(shape(solid("FF0000"), "", 240, 180, 144, 72, "ellipse")), 240, 180, 144, 72]
+] as const) it(`paints ${name} with curved bounds and clear corners`, async () => {
+  const pdf = await convert(input), page = pdf.getPage(0);
+  const raster = decodePngImage(page.renderToPng({scale: 1}));
+  assert.deepEqual(pixel(raster, x + width / 2, y + height / 2), [255, 0, 0, 255]);
+  for (const [px, py] of [[x, y], [x + width - 1, y], [x, y + height - 1], [x + width - 1, y + height - 1]])
+    assert.deepEqual(pixel(raster, px!, py!), [255, 255, 255, 255]);
+  let red = 0, minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+  for (let py = 0; py < raster.height; py++) for (let px = 0; px < raster.width; px++) {
+    const offset = (py * raster.width + px) * 4;
+    if (raster.data[offset] !== 255 || raster.data[offset + 1] !== 0 || raster.data[offset + 2] !== 0) continue;
+    red++; minX = Math.min(minX, px); minY = Math.min(minY, py); maxX = Math.max(maxX, px); maxY = Math.max(maxY, py);
+  }
+  assert.deepEqual([minX, minY, maxX, maxY], [x, y, x + width - 1, y + height - 1]);
+  assert.ok(Math.abs(red - Math.PI * width * height / 4) < width + height, `ellipse area: ${red}`);
+  if (name === "attached ellipse") assert.ok(Math.abs(red - 8084) < 144, `WASM reference area: ${red}`);
+});
+
+it("preserves ellipse fill color and opacity over a rectangle", async () => {
+  const pdf = await convert(deck(shape(solid("0000FF")) + shape(solid("FF0000", 50000), "", 72, 144, 288, 108, "ellipse")));
+  const raster = decodePngImage(pdf.getPage(0).renderToPng({scale: 1}));
+  assert.deepEqual(pixel(raster, 216, 198), [128, 0, 128, 255]);
+  assert.deepEqual(pixel(raster, 73, 145), [0, 0, 255, 255]);
 });

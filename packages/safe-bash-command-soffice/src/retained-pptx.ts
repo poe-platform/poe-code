@@ -522,26 +522,27 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun,await textStyles?.defaultProperty('alignment',index,para,shape)??0,presentation?await lineSpacing(index,para):-1);
         }
         if(presentation){
-          let fill = -1, opacity = 1;
+          let fill = -1, opacity = 1, ellipse = false;
           for await (const properties of index.elements(shape.open+1,shape.end,['spPr'])) {
-            let rectangle = false;
+            let preset: string | undefined;
             for await (const geometry of index.elements(properties.open+1,properties.end,['prstGeom'],true,true))
-              rectangle = await attributeText(index,geometry,'prst') === 'rect';
-            if (!rectangle) break;
+              preset = await attributeText(index,geometry,'prst');
+            if (preset !== 'rect' && preset !== 'ellipse') break;
+            ellipse = preset === 'ellipse';
             for await (const solid of index.elements(properties.open+1,properties.end,['solidFill','noFill','ln','effectLst','effectDag'],true)) {
               const kind = await index.name(solid.name);
               if (kind === 'noFill') break;
               if (kind !== 'solidFill') continue;
               for await (const color of index.elements(solid.open+1,solid.end,['srgbClr'],true)) {
                 const range = await index.attribute(color,'val');
-                if (!range || range.length > 64) throw new Error('Invalid PPTX rectangle color');
+                if (!range || range.length > 64) throw new Error('Invalid PPTX shape color');
                 const rgb = await attributeText(index,color,'val');
                 if (rgb?.length !== 6 || !Array.from(rgb).every(char => '0123456789abcdefABCDEF'.includes(char)))
-                  throw new Error('Invalid PPTX rectangle color');
+                  throw new Error('Invalid PPTX shape color');
                 fill = parseInt(rgb,16);
                 for await (const alpha of index.elements(color.open+1,color.end,['alpha'],true,true)) {
                   const range = await index.attribute(alpha,'val'), amount = range ? await numeric(index,range) : undefined;
-                  if (amount === undefined || amount < 0 || amount > 100000) throw new Error('Invalid PPTX rectangle alpha');
+                  if (amount === undefined || amount < 0 || amount > 100000) throw new Error('Invalid PPTX shape alpha');
                   opacity = amount/100000;
                 }
               }
@@ -582,7 +583,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 angle=Number(value);
                 if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error('Invalid PPTX text box rotation');
               }
-              await presentation.boxes.add([first,paragraphs-first,off[0]/12700,(slideCy-off[1])/12700,extent[0]/12700,extent[1]/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor]);
+              await presentation.boxes.add([first,paragraphs-first,off[0]/12700,(slideCy-off[1])/12700,extent[0]/12700,extent[1]/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,Number(ellipse)]);
               break;
             }
             break;
@@ -742,7 +743,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (value !== undefined) anchor = value === 'b' ? 1 : value === 'ctr' ? 0.5 : 0;
               break;
             }
-            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor]);
+            await notesPresentation.boxes.add([first,count,x,y+height,width,height,18,0,insets[0]!/12700,insets[1]!/12700,insets[2]!/12700,1,0,-1,1,insets[3]!/12700,anchor,0]);
           }
           await renderRetainedSlide(pdf,storage,notesPresentation,signal,notesCy/12700);
           await pdf.finishPage({width:notesCx/12700,height:notesCy/12700});

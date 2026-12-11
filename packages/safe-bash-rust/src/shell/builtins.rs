@@ -3854,6 +3854,7 @@ mod tests {
     fn file_predicates_check_metadata_without_reading_contents() {
         let fs = crate::vfs::MemoryVfs::new();
         seed_file(&fs, "/file", b"hello").unwrap();
+        run_fuse_future(setattr_fuse_path(&fs.fuse(), b"/file", &FuseAttributes { atime_ns: Some(10_000_000), mtime_ns: Some(10_000_000), ..Default::default() }, &Default::default())).unwrap();
         let mut env = BTreeMap::new();
         let mut test = |op| eval_test_unary_predicate(op, "/file", "/", &mut env, &fs.fuse(), &ExecutionBudget::default());
         assert!(!test("-N"));

@@ -461,7 +461,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               await table.add(await text(cell));
             }
           }
-          if (documentBlocks) await documentBlocks.endRow();
+          if (documentBlocks) {
+            let repeatHeader = false;
+            for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"])) {
+              for await (const header of xml.elements(properties.open + 1, properties.end, ["tblHeader"], true)) {
+                const value = await xml.attribute(header, "val");
+                let setting = "";
+                if (value && value.length <= 5) for await (const bytes of xml.xml.read(value)) setting += new TextDecoder().decode(bytes);
+                repeatHeader = !value || ["1", "true", "on"].includes(setting);
+              }
+            }
+            await documentBlocks.endRow(undefined, repeatHeader);
+          }
           if (markup && cells) await table.add(await literal(html ? "</tr>\n" : "</w:tr>"));
         }
         if (documentBlocks) await documentBlocks.endTable();

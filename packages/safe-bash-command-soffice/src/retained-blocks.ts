@@ -17,6 +17,7 @@ export interface RetainedTextBlocks {
 export interface RetainedTable {
   readonly rows: number;
   readonly columns: number;
+  readonly headerRows?: number;
   cells(row: number): Promise<number>;
   isText?(row: number, column: number): Promise<boolean>;
   isNumeric?(row: number, column: number): Promise<boolean>;

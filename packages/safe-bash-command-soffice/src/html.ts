@@ -9,6 +9,7 @@ export interface DocBlock {
   preformatted?: boolean;
   styles?: { start: number; end: number; bold: boolean; italic: boolean; uri?: string | undefined }[];
   rows?: string[][];
+  headerRows?: number;
   imageBytes?: Uint8Array;
   width?: number;
   height?: number;

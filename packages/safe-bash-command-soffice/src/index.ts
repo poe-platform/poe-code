@@ -183,8 +183,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   while (pending.length) {
     const element = pending.pop()!;
     if (element.localName === "tbl" && !(pdf && ([...pptxElements(element, "drawing")].length || [...pptxElements(element, "pict")].length))) {
-      const rows = [...pptxElements(element, "tr")].map(row => [...pptxElements(row, "tc")].map(cell => [...pptxElements(cell, "t")].map(text => text.text).join("").trim()));
-      if (rows.length) blocks.push({kind: "table", rows});
+      const tableRows = [...pptxElements(element, "tr")];
+      const rows = tableRows.map(row => [...pptxElements(row, "tc")].map(cell => [...pptxElements(cell, "t")].map(text => text.text).join("").trim()));
+      let headerRows = 0;
+      for (const row of tableRows) {
+        const header = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "tblHeader");
+        if (!header || ![undefined, "1", "true", "on"].includes(attribute(header, "val"))) break;
+        headerRows++;
+      }
+      if (rows.length) blocks.push({kind: "table", rows, headerRows});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const size = [...pptxElements(element, "sz")][0];
@@ -609,11 +616,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const tableWidth = layout.contentWidth;
       const colWidth = tableWidth / colCount;
       const rowHeight = 22;
-
-      for (let rIdx = 0; rIdx < block.rows.length; rIdx++) {
-        if (++work % 32 === 0) yield undefined;
-        const row = block.rows[rIdx]!;
-        ensureSpace(rowHeight + 6);
+      const headerRows = block.headerRows ?? 0;
+      if (headerRows) {
+        const needed = Math.min(headerRows + 1, block.rows.length) * rowHeight + 6;
+        if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
+        ensureSpace(needed);
+      }
+      const drawRow = (rIdx: number) => {
+        const row = block.rows![rIdx]!;
         const rowTop = y;
         const rowBottom = y - rowHeight;
         if (rIdx === 0) {
@@ -656,6 +666,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           });
         });
         y -= rowHeight;
+      };
+      for (let rIdx = 0; rIdx < block.rows.length; rIdx++) {
+        if (++work % 32 === 0) yield undefined;
+        const previousPage = page;
+        ensureSpace(rowHeight + 6);
+        if (page !== previousPage) for (let header = 0; header < headerRows; header++) drawRow(header);
+        drawRow(rIdx);
       }
       y -= 14;
     } else if (block.kind === "image" && block.imageBytes) {

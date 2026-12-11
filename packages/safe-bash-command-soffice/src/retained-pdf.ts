@@ -48,9 +48,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const table = await text.table?.(snapshot, block);
     if (table) {
       const width = contentWidth / table.columns;
-      for (let row = 0; row < table.rows; row++) {
+      const headerRows = table.headerRows ?? 0;
+      if (headerRows) {
+        const needed = Math.min(headerRows + 1, table.rows) * 22 + 6;
+        if (layout.top - needed < layout.bottom) throw new Error("Unsupported table headers: do not fit on page with a data row");
+        if (y - needed < bodyBottom()) await finishPage();
+      }
+      const drawRow = async (row: number) => {
         signal.throwIfAborted();
-        if (y - 28 < bodyBottom()) await finishPage();
         const bottom = y - 22;
         await pdf.append(row === 0 ? `q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${contentWidth} 22 re\nB\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${contentWidth} 22 re\nS\nQ\n`);
         const cells = await table.cells(row);
@@ -68,6 +73,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append("ET\nQ\n");
         }
         y = bottom; await yieldTurn(signal);
+      };
+      for (let row = 0; row < table.rows; row++) {
+        if (y - 28 < bodyBottom()) {
+          await finishPage();
+          for (let header = 0; header < headerRows; header++) await drawRow(header);
+        }
+        await drawRow(row);
       }
       y -= 14; continue;
     }

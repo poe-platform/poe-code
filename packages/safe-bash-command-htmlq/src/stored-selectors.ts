@@ -18,8 +18,8 @@ export class StoredQueries {
   private rankParents: IntegerTable;
   constructor(readonly tree: DocumentStore, readonly text: TextStore, private readonly storage: PagedStorage, readonly budget: HtmlBudget) {
     this.pending = new StoredSequence(storage);
-    this.ranks = new IntegerTable(storage, 64);
-    this.rankParents = new IntegerTable(storage, 64);
+    this.ranks = new IntegerTable(storage);
+    this.rankParents = new IntegerTable(storage);
   }
 
   async literal(root: number, expected: string, insensitive = false, prefix = false): Promise<boolean> {
@@ -105,15 +105,15 @@ export class StoredQueries {
   private async rank(node: StoredHtmlNode, typed: boolean): Promise<readonly [number, number]> {
     if (!node.parent) return [0, 0];
     if (this.revision !== this.tree.revision) {
-      this.ranks = new IntegerTable(this.storage, 64);
-      this.rankParents = new IntegerTable(this.storage, 64);
+      this.ranks = new IntegerTable(this.storage);
+      this.rankParents = new IntegerTable(this.storage);
       this.revision = this.tree.revision;
     }
     const flag = BigInt(Number(typed)), parentKey = BigInt(node.parent) * 2n + flag;
     let total = await this.rankParents.get(parentKey);
     if (total === undefined) {
       let count = 0;
-      const families = new IntegerTable(this.storage, 64);
+      const families = new IntegerTable(this.storage);
       for await (const id of this.tree.children(node.parent)) {
         this.budget.charge("work", 1);
         const child = await this.tree.read(id);

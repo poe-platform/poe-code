@@ -40,7 +40,9 @@ The separate htmlq owner is `packages/safe-bash-command-htmlq`. Command projecti
 now uses `stored-parser.ts`, `document-store.ts`, `stored-selectors.ts` and
 `stored-serializer.ts`. Text, DOM records, child/attribute links, parser stacks,
 selector continuations and removal snapshots live in injected caller storage.
-The page cache is 256 KiB; additional fixed caches hold at most 512 node records,
+The page cache inherits `defaultStorageCacheBytes` from safe-fs/storage;
+command retained-memory admission reserves that budget before parsing, in addition
+to cumulative logical allocation charges. Additional fixed caches hold at most 512 node records,
 16 KiB per live reference sequence and two sets of 256 names of at most 64
 UTF-16 units. Normalized/pretty traversal uses parent/sibling records, and selector
 attribute comparisons scan bounded text windows. Compatibility tests compare
@@ -55,7 +57,8 @@ native probes preserve runtime-specific opaque-path and custom-scheme behavior.
 The selector AST scales with the caller-supplied selector operand, while
 document-dependent matching state is stored; the operand AST is not a retained
 copy of the input document. Sibling ordinals and per-type totals use stored
-indexes with 64-entry caches, invalidated when the document changes. Edge
+indexes inheriting `IntegerTable`’s entry-count default, invalidated when the
+document changes. Attribute-name indexes inherit the same table default. Edge
 predicates stop at the first relevant sibling.
 Output publication now prefers direct streaming publication, then retained atomic
 staging with one awaited write of at most 16 KiB. Deterministic tests cover reused

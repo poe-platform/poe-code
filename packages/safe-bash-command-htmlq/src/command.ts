@@ -21,7 +21,7 @@ import {
   type HtmlAccounting
 } from "./contracts.js";
 import { parseHtmlqArguments, type HtmlqArguments } from "./arguments.js";
-import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { defaultStorageCacheBytes, PagedStorage } from "@poe-code/safe-fs/storage";
 import { projectStoredHtmlq } from "./stored-project.js";
 import { htmlqInformation } from "./information.js";
 import { publishStagedHtmlq } from "./staged-output.js";
@@ -238,7 +238,8 @@ export async function htmlq(
           };
         }
       };
-      storage = new PagedStorage({ ...context, fs, signal: options.signal }, 16);
+      budget.charge("retainedBytes", defaultStorageCacheBytes);
+      storage = new PagedStorage({ ...context, fs, signal: options.signal });
       const rendered = projectStoredHtmlq(admittedInput, args, options, storage);
       if (args.output === "-") {
         if (options.limits.outputBytes === Infinity && options.limits.retainedBytes === Infinity) {

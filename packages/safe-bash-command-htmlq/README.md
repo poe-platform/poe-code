@@ -63,7 +63,7 @@ text and serialization, matching the pinned native engine.
 
 Command projection parses input into caller-backed text and DOM records without
 retaining the original source. Open-element/formatting stacks, selector continuations
-and removal snapshots use the same storage. A 256 KiB page cache, 512 node records,
+and removal snapshots use the same storage. The shared `safe-fs/storage` page-cache byte default, 512 node records,
 16 KiB windows per live reference sequence and two 256-entry short-name caches
 bound this resident state. Large documents require injected retained read/write
 handles and conditional removal in `TMPDIR` or the command working directory.
@@ -74,7 +74,13 @@ omit that copy; original serialization then fails with `E_UNSUPPORTED`.
 Lexical tokens, arbitrary names, attribute indexes and URL components also use
 caller storage. Relative URL paths use a persistent stored stack; native URL
 parsing receives only bounded escaping windows and hostname probes. Sibling
-ordinals and per-type totals use stored indexes with fixed-size caches.
+ordinals, per-type totals and attribute-name indexes inherit `IntegerTable`'s
+entry-count default. Cache entries and page bytes remain separate units.
+Command `retainedBytes` admission reserves `defaultStorageCacheBytes` before
+parsing, then adds the existing cumulative logical allocation charges (including
+selector records). It is conservative admission, not a measurement of JavaScript
+heap overhead. Page allocation remains lazy; explicit retained limits below the
+shared page budget reject processing with `E_LIMIT`.
 The parser supports tested HTML recovery, entities, raw text, tables,
 formatting reconstruction and foreign integration points.
 `htmlqBaseline.fullHtml5Parity` is **false**: complete HTML5 parsing/recovery

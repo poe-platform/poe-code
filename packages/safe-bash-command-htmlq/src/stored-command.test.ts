@@ -1,12 +1,23 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { htmlq } from "./command.js";
-import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { defaultStorageCacheBytes, PagedStorage, PagedStorageCache } from "@poe-code/safe-fs/storage";
 
-test("command projection stores its DOM in caller storage and retires backing files", async () => {
+// Inject the shared storage's supported two-page budget without adding a command option.
+function smallCache(t: TestContext): void {
+  const cache = new PagedStorageCache(2), append = PagedStorage.prototype.append;
+  t.mock.method(PagedStorage.prototype, "append", function (this: PagedStorage, ...args: Parameters<typeof append>) {
+    Reflect.set(this, "cache", cache);
+    return append.apply(this, args);
+  });
+  t.after(() => assert.equal(cache.residentBytes, 0));
+}
+
+test("command projection stores its DOM in caller storage and retires backing files", async t => {
+  smallCache(t);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   let opens = 0, outputBytes = 0, active = 0, peak = 0;
   const core = fs;
@@ -37,7 +48,8 @@ test("command projection stores its DOM in caller storage and retires backing fi
 });
 
 for (const during of ["spill", "sink", "abort"] as const) {
-  test(`stored command preserves ${during} failure and closes its retained descriptor`, async () => {
+  test(`stored command preserves ${during} failure and closes its retained descriptor`, async t => {
+    smallCache(t);
     const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
     const controller = new AbortController(), primary = new Error(during), cleanup = new Error("close");
     let closed = 0, returned = 0;
@@ -125,7 +137,7 @@ test("retained-limit rejection bounds storage operations and permits recovery", 
     stderr: { async write() {} }
   } as unknown as CommandContext, {
     selector: "p", text: true,
-    limits: { inputBytes: 98304, decodedBytes: 98304, retainedBytes: 98304, outputBytes: 98304 }
+    limits: { inputBytes: 98304, decodedBytes: 98304, retainedBytes: defaultStorageCacheBytes + 98304, outputBytes: 98304 }
   });
   const result = await invoke("<p>x</p>".repeat(400));
   assert.equal(result.exitCode, 1);

@@ -41,7 +41,7 @@ class Cursor {
 export class StoredNames {
   private readonly table: IntegerTable;
   constructor(private readonly storage: PagedStorage, private readonly text: TextStore, private readonly queries: StoredQueries) {
-    this.table = new IntegerTable(storage, 64);
+    this.table = new IntegerTable(storage);
   }
   async add(name: number): Promise<boolean> {
     let hash = 2166136261;

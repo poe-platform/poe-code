@@ -74,3 +74,13 @@ through an embedded schema and map ID.
 from revision `cbb40012a4e3a69a989058ce0e24e17438668522`
 ([Apache-2.0 license](rich-error-constant.LICENSE)). Its cached results independently
 verify CALC → 14, SPILL → 9, all legacy error codes, and non-error controls.
+
+`date-column-span.xlsx` is IronCalc's Excel-authored
+`xlsx/tests/calc_tests/DATE_AND_TIME/DATE_issue_1364.xlsx` at revision
+`cbb40012a4e3a69a989058ce0e24e17438668522`
+([Apache-2.0 license](rich-error-constant.LICENSE)). It has four DATE formulas
+and default column formatting extending through XFD. `date-column-span-uncached.xlsx`
+removes only formula caches; `date-column-span-bounded.xlsx` additionally changes
+only the final column declaration's maximum from 16384 to 9.
+
+Source: https://github.com/ironcalc/IronCalc/blob/cbb40012a4e3a69a989058ce0e24e17438668522/xlsx/tests/calc_tests/DATE_AND_TIME/DATE_issue_1364.xlsx

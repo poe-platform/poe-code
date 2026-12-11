@@ -948,11 +948,25 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           ? { ...metadata, sizePoints: allocatedHeight, style: { ...metadata.style, xlsxCustomHeight: false, ...(styleRecord(metadata.style) ? {} : { gnumeric: gnode("RowInfo", { HardSize: 0 }) }) } } : metadata);
       }
       const columnState = indexes?.columns ?? new Map<number, AxisMetadata>();
-      let expandedColumns = 0;
-      for (const node of children(child(source, "cols"), "col")) {
+      const columnDeclarations = children(child(source, "cols"), "col");
+      // Partition only at declaration boundaries. Visibility transitions can
+      // change the first column's collapsed marker independently of its run.
+      const boundaries = new Set<number>();
+      let hiding = false;
+      for (const node of columnDeclarations) {
         const min = integer(attr(node, "min")), max = integer(attr(node, "max"));
         if (min < 1 || max < min || max > 16384) invalid("invalid column span");
-        const count = max - min + 1;
+        opc.charge(1); boundaries.add(min - 1); boundaries.add(max);
+        hiding ||= boolean(attr(node, "hidden"));
+      }
+      if (hiding) for (const index of [...boundaries]) if (index < 16384) boundaries.add(index + 1);
+      const columnBoundaries = [...boundaries].sort((a, b) => a - b);
+      let expandedColumns = 0;
+      for (const node of columnDeclarations) {
+        const min = integer(attr(node, "min")), max = integer(attr(node, "max"));
+        if (min < 1 || max < min || max > 16384) invalid("invalid column span");
+        const first = columnBoundaries.indexOf(min - 1), stop = columnBoundaries.indexOf(max);
+        const count = stop - first;
         if (count > (context.limits.workbookNodes ?? Infinity) - expandedColumns) limit("column metadata");
         expandedColumns += count;
         opc.charge(count);
@@ -961,8 +975,10 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         const widthStyle = sizePoints === undefined || sizePoints <= 4 ? undefined : { xlsxWidth: width!,
           xlsxCustomWidth: boolean(attr(node, "customWidth")) && !boolean(attr(node, "bestFit")) };
         const outlineLevel = integer(attr(node, "outlineLevel"));
-        for (let index = min - 1; index < max; index++) {
-          const previous = await columnState.get(index) ?? { index, hidden: false, outlineLevel: 0, collapsed: false };
+        for (let ordinal = first; ordinal < stop; ordinal++) {
+          const index = columnBoundaries[ordinal]!, repetitions = columnBoundaries[ordinal + 1]! - index;
+          const previous = await columnState.get(index) ?? { index, ...(repetitions > 1 ? { repetitions } : {}),
+            hidden: false, outlineLevel: 0, collapsed: false };
           const columnStyle = cellStyles[columnStyles?.[index] ?? -1];
           const inherited = styleRecord(columnStyle?.style);
           const style = { ...previous.style, ...widthStyle, ...(inherited ? { gnumeric: {
@@ -978,7 +994,8 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         if (boolean(attr(node, "hidden"))) {
           opc.charge(count);
           let changed = false, previousOutline = 0;
-          for (let index = min - 1; index < max; index++) {
+          for (let ordinal = first; ordinal < stop; ordinal++) {
+            const index = columnBoundaries[ordinal]!;
             const column = (await columnState.get(index))!;
             const collapsed = changed && previousOutline > (column.outlineLevel ?? 0) ? false : column.collapsed ?? false;
             changed = !column.hidden;
@@ -1395,6 +1412,9 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       for (const r of sheet.merges ?? []) validateRange(r);
       for (const group of sheet.formulaGroups ?? []) validateRange(group.range);
       const rowInfo = axes.axis(), columnInfo = axes.axis();
+      // A bounded coordinate lookup keeps inherited cell styles inside column
+      // runs addressable without creating a storage record for every column.
+      const columnStarts = new Int32Array(columns).fill(-1);
       let axisWork = 0, sizedRows = 0, baseline: AxisMetadata | undefined;
       function hasRowStyle(info: AxisMetadata): boolean {
         const style = styleRecord(info.style);
@@ -1412,12 +1432,9 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
             if (run.sizePoints > 0 && !run.hidden && !run.outlineLevel && !run.collapsed && !hasRowStyle(run) &&
               (!baseline || (run.repetitions ?? 1) > (baseline.repetitions ?? 1))) baseline = run;
           }
-          // Keep row runs compact in storage; XLSX only requires expansion for
-          // exceptions when serializing. Column handling is unchanged.
-          for (const info of kind === "rows" ? [run] : expandAxes([run])) {
-            if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
-            charge(2); await target.add(info);
-          }
+          if (kind === "columns") columnStarts.fill(run.index, run.index, run.index + (run.repetitions ?? 1));
+          if (++axisWork % 64 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
+          charge(2); await target.add(run);
         }
       }
       let implicitRowHeight = 12.75;
@@ -1570,7 +1587,8 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
                 let style: number | undefined;
                 if (cell.style || cell.format) style = styles.register(cell);
                 else if (valueFormat !== undefined || value.kind === "string" && value.value.includes("\n")) {
-                  const column = rowStyle === undefined ? await columnInfo.get(cell.column) : undefined;
+                  const start = columnStarts[cell.column]!;
+                  const column = rowStyle === undefined && start >= 0 ? await columnInfo.get(start) : undefined;
                   const inherited = rowStyle ?? (styleRecord(column?.style) ? styles.register({ style: column!.style! }) : columnDefaultStyle);
                   style = styles.register(cell, inherited);
                 }
@@ -1696,11 +1714,11 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       for await (const c of columnInfo.values()) {
         const importedColumn = metadataNode(c.style?.gnumeric, charge);
         if (c.index > nextColumn && columnDefaultStyle) appendColumn(nextColumn + 1, c.index, { style: columnDefaultStyle });
-        appendColumn(c.index + 1, c.index + 1, {
+        appendColumn(c.index + 1, c.index + (c.repetitions ?? 1), {
           style: styleRecord(c.style) ? styles.register(c.style ? { style: c.style } : {}) : columnDefaultStyle,
           width: typeof c.style?.xlsxWidth === "number" ? c.style.xlsxWidth : c.sizePoints === undefined ? undefined : c.sizePoints / xlsxColumnWidthPoints,
           customWidth: c.sizePoints === undefined || c.style?.xlsxCustomWidth === false || importedColumn?.name === "ColInfo" && !Number(importedColumn.attributes.HardSize) ? undefined : 1, hidden: c.hidden ? 1 : undefined, outlineLevel: c.outlineLevel || undefined, collapsed: c.collapsed ? 1 : undefined });
-        nextColumn = c.index + 1;
+        nextColumn = c.index + (c.repetitions ?? 1);
       }
       if (nextColumn < columns && columnDefaultStyle) appendColumn(nextColumn + 1, columns, { style: columnDefaultStyle });
       if (columnRun) cols += xml("col", { min: columnRun.first, max: columnRun.last, ...columnRun.attributes });

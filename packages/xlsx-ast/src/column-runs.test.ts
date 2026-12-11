@@ -57,3 +57,9 @@ for (const edition of ["2006", "2008"] as const) {
     expect(effective(second)).toEqual(effective(first));
   });
 }
+
+it('rejects overlapping column runs before writing ambiguous geometry', async () => {
+  await expect(createXlsxWriter('2008')({ sheets: [{ id: 's', name: 'Data', cells: [],
+    columns: [{ index: 1, repetitions: 4, sizePoints: 20 }, { index: 3, repetitions: 2, sizePoints: 30 }]
+  }] }, [], context)).rejects.toThrow('Duplicate axis metadata');
+});

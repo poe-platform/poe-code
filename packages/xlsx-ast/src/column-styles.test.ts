@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createZipCodec } from "@poe-code/office-package";
 import { createEngine, defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
-import { formatA1 } from "@poe-code/spreadsheet-ast";
+import { expandAxes, formatA1 } from "@poe-code/spreadsheet-ast";
 import { readXlsx } from "./xlsx.js";
 
 const ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -70,4 +70,41 @@ it("validates overridden declarations in source order", async () => {
   const input = await fixture('<col min="bad" max="1" style="1"/><col min="1" max="1" style="-1"/>',
     '<row r="1"><c r="A1"><v>1</v></c></row>');
   await expect(readXlsx(input, context)).rejects.toThrow("invalid number 'bad'");
+});
+
+it.each([false, true])('preserves overlapping column geometry and visibility transitions (storage: %s)', async stored => {
+  const input = await fixture('<col min="1" max="16384" width="11" style="1"/>' +
+    '<col min="3" max="9" width="14" outlineLevel="2" collapsed="1"/>' +
+    '<col min="5" max="7" outlineLevel="1" collapsed="1"/>' +
+    '<col min="3" max="8" hidden="1"/>' +
+    '<col min="4" max="6" hidden="0"/>' +
+    '<col min="16384" max="16384" width="20" style="2"/>', '');
+  const fs = createMemoryFuseFileSystem();
+  const engine = createEngine({ ...(stored ? { workingFiles: { fs, directory: '/', cacheBytes: 16384 } } : {}),
+    codecs: [{ id: 'fixture', description: '', extensions: [], readSource: readXlsx }] });
+  try {
+    const book = await engine.readWorkbook({ kind: 'range', source: { size: input.length,
+      async read(at, count) { return input.subarray(at, at + count); } } }, { importType: 'fixture' }, { signal: context.signal });
+    const columns = [...expandAxes(book.sheets[0]!.columns ?? [])];
+    expect(columns).toHaveLength(16384);
+    expect(columns.slice(0, 10).map(column => [column.style?.xlsxWidth, column.hidden, column.outlineLevel, column.collapsed]))
+      .toEqual([
+        [11, false, 0, false], [11, false, 0, false],
+        [14, true, 2, true], [14, true, 2, true],
+        [14, true, 1, false], [14, true, 1, true], [14, true, 1, true],
+        [14, true, 2, true], [14, false, 2, true], [11, false, 0, false]
+      ]);
+    expect(columns[16383]!.style?.xlsxWidth).toBe(20);
+    expect(columns[16383]!.style?.gnumeric).toMatchObject({ attributes: { Format: '0%' } });
+    expect(columns[16382]!.style?.gnumeric).toMatchObject({ attributes: { Format: '0.00' } });
+  } finally { await engine.dispose(); }
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
+});
+
+it('retains a generated summary column between sparse hidden runs', async () => {
+  const book = await readXlsx(await fixture('<col min="3" max="6" outlineLevel="2" hidden="1"/>' +
+    '<col min="9" max="12" outlineLevel="1" hidden="1"/>', ''), context);
+  const columns = [...expandAxes(book.sheets[0]!.columns ?? [])];
+  expect(columns.map(column => column.index)).toEqual([2, 3, 4, 5, 6, 8, 9, 10, 11, 12]);
+  expect(columns.filter(column => column.collapsed)).toEqual([{ index: 6, collapsed: true }, { index: 12, collapsed: true }]);
 });

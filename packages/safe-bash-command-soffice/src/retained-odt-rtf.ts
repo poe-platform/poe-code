@@ -1,5 +1,6 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import type { RetainedTextBlocks } from "./retained-blocks.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainOdtText } from "./retained-odt.js";
 import { RetainedSpans } from "./retained-spans.js";
@@ -27,22 +28,59 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     await append(text);
   };
-  const text = async (block: number, start: number, length = Infinity) => {
-    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-    for await (const bytes of document.streamBlock(snapshot, block, {start, length})) {
-      await escaped(decoder.decode(bytes, {stream: true}));
-      await yieldTurn(signal);
+  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+    const chunks = bytes[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    let chunk: Uint8Array = new Uint8Array(0), offset = 0, position = 0;
+    const text = async (end: number) => {
+      while (position < end) {
+        if (offset === chunk.length) {
+          const next = await chunks.next();
+          if (next.done) break;
+          chunk = next.value; offset = 0;
+          await yieldTurn(signal);
+        }
+        const count = Math.min(chunk.length - offset, end - position);
+        await escaped(decoder.decode(chunk.subarray(offset, offset + count), {stream: true}));
+        offset += count; position += count;
+      }
+      await escaped(decoder.decode());
+    };
+    let uri: SofficeSnapshot | undefined;
+    for await (const run of styles) {
+      const start = Math.max(position, run.start), end = run.start + run.length;
+      if (end <= start) continue;
+      if (uri && (start > position || uri.position !== run.uri?.position || uri.size !== run.uri.size)) {
+        await append("}}"); uri = undefined;
+      }
+      await text(start);
+      if (run.uri && !uri) {
+        uri = run.uri;
+        await append('{\\field{\\*\\fldinst HYPERLINK "');
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for (let offset = 0; offset < uri.size; offset += 16384) {
+          await yieldTurn(signal);
+          await escaped(decoder.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true}), true);
+        }
+        await escaped(decoder.decode(), true);
+        await append('"}{\\fldrslt ');
+      }
+
+      await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${run.fontFamily === "Times-Roman" ? 1 : run.fontFamily === "Courier" ? 2 : 0} `);
+      if (run.color) await append(`\\cf${await colors.get(BigInt(parseInt(run.color, 16)))} `);
+      await text(end);
+      await append("}");
     }
-    await escaped(decoder.decode());
+    if (uri) await append("}}");
+    await text(Infinity);
   };
+  if (document.hasUnsupportedOdtTable) throw new Error("Unsupported ODT-to-RTF table structure");
   await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\n");
   // Color indices stay in paged storage, so the palette does not grow the JS heap.
   const colors = new IntegerTable(storage);
   let colorCount = 0;
   await append("{\\colortbl;");
-  for (let block = 0; block < snapshot.count; block++) {
-    await yieldTurn(signal);
-    for await (const run of document.styles(snapshot, block)) {
+  const palette = async (styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+    for await (const run of styles) {
       await yieldTurn(signal);
       if (!run.color) continue;
       const rgb = parseInt(run.color, 16);
@@ -50,11 +88,43 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       await colors.set(BigInt(rgb), BigInt(++colorCount));
       await append(`\\red${rgb >> 16}\\green${rgb >> 8 & 255}\\blue${rgb & 255};`);
     }
+  };
+  for (let block = 0; block < snapshot.count; block++) {
+    await yieldTurn(signal);
+    const table = await document.table(snapshot, block);
+    if (table) {
+      for (let row = 0; row < table.rows; row++) {
+        const cells = await table.cells(row);
+        for (let column = 0; column < cells; column++) await palette(table.styles!(row, column));
+      }
+    } else if (!await document.image(snapshot, block) && !await document.pageBreak(snapshot, block)) {
+      await palette(document.styles(snapshot, block));
+    }
   }
   await append("}\n");
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
-    if (await document.table(snapshot, block)) throw new Error("Unsupported ODT-to-RTF table");
+    const table = await document.table(snapshot, block);
+    if (table) {
+      for (let row = 0; row < table.rows; row++) {
+        const cells = await table.cells(row);
+        await append("\\trowd\\trgaph108\\trleft0");
+        for (let column = 0; column < cells; column++)
+          await append(`\\cellx${Math.round((column + 1) * 9360 / cells)}`);
+        await append("\n");
+        for (let column = 0; column < cells; column++) {
+          for await (const image of table.images!(row, column)) {
+            void image;
+            throw new Error("Unsupported ODT-to-RTF table image");
+          }
+          await append("{\\pard\\plain\\intbl\\f0\\fs22 ");
+          await styledText(table.streamCell(row, column), table.styles!(row, column));
+          await append("\\cell}\n");
+        }
+        await append("\\row\n");
+      }
+      continue;
+    }
     const image = await document.image(snapshot, block);
     if (image) {
       if (image.pagePosition) throw new Error("Unsupported ODT-to-RTF positioned image");
@@ -79,32 +149,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     if (pageBreak) { await append("\\page\n"); continue; }
     const alignment = await document.alignment(snapshot, block);
     await append(`{\\pard\\plain\\f0\\fs22\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
-    let position = 0, uri: SofficeSnapshot | undefined;
-    for await (const run of document.styles(snapshot, block)) {
-      const start = Math.max(position, run.start), end = run.start + run.length;
-      if (end <= start) continue;
-      if (uri && (start > position || uri.position !== run.uri?.position || uri.size !== run.uri.size)) {
-        await append("}}"); uri = undefined;
-      }
-      await text(block, position, start - position);
-      if (run.uri && !uri) {
-        uri = run.uri;
-        await append('{\\field{\\*\\fldinst HYPERLINK "');
-        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-        for (let offset = 0; offset < uri.size; offset += 16384) {
-          await yieldTurn(signal);
-          await escaped(decoder.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true}), true);
-        }
-        await escaped(decoder.decode(), true);
-        await append('"}{\\fldrslt ');
-      }
-      const color = run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0n;
-      await append(`{\\cf${color}\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${run.fontFamily === "Times-Roman" ? 1 : run.fontFamily === "Courier" ? 2 : 0} `);
-      await text(block, start, end - start);
-      await append("}"); position = end;
-    }
-    if (uri) await append("}}");
-    await text(block, position);
+    await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block));
     await append("\\par}\n");
   }
   await append("}\n");

@@ -21,6 +21,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   stories?: DocxStories<{position: number; size: number}> | undefined;
   pageBorders?: DocxPageBorders;
   doNotExpandShiftReturn = false;
+  hasUnsupportedOdtTable = false;
   pageBackground?: string | undefined;
   pageSize: DocxPageSize = { width: 612, height: 792 };
   pageNumberStart: number | undefined;

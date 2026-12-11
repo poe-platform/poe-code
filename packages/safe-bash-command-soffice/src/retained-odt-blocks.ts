@@ -308,6 +308,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const tag = await index.name(element.name);
     if (tag === "frame") { await frame(element); continue; }
     if (tag === "table") {
+      // Retain the loss of structure so editable exporters can reject atomically.
+      for await (const part of index.elements(element.open + 1, element.end,
+        ["table", "covered-table-cell", "table-cell", "table-row"], true, true)) {
+        const name = await index.name(part.name);
+        if (name === "table" || name === "covered-table-cell") blocks.hasUnsupportedOdtTable = true;
+        for (const property of ["number-columns-spanned", "number-rows-spanned", "number-columns-repeated", "number-rows-repeated"]) {
+          const value = await attribute(part, property);
+          if (value !== undefined && value !== "1") blocks.hasUnsupportedOdtTable = true;
+        }
+      }
       blocks.beginTable();
       for await (const row of index.elements(element.open + 1, element.end, ["table-row"])) {
         for await (const cell of index.elements(row.open + 1, row.end, ["table-cell"], true)) {

@@ -7,7 +7,9 @@ download. AST extraction, JSON, ordinary virtual-file imports, and synchronous
 `unittest` tests run in the embedded interpreter.
 
 The WASI build can import `asyncio`, but creating its event loop fails with
-`OSError: [Errno 58] Not supported` because sockets are unavailable. Subprocesses,
+`OSError: [Errno 58] Not supported` because sockets are unavailable. This also
+prevents `asyncio.run()` and `unittest.IsolatedAsyncioTestCase` from running;
+importing these modules does not establish asynchronous test support. Subprocesses,
 native extension packages, and host networking are unavailable too. Third-party
 libraries are not included; use an explicitly configured runtime for scripts
 that need them.

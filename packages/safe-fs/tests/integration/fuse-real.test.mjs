@@ -122,6 +122,79 @@ test("native path helpers remove ordinary files and directory trees", async cont
   assert.deepEqual(await readdir(f.root), []);
 });
 
+for (const composed of [false, true]) for (const recursive of [false, true]) {
+  test(`native bridge cp preserves old hardlinks and handles, composed=${composed}, recursive=${recursive}`, async context => {
+    const f = await fixture(context), native = await f.open();
+    const { createNodeFsBridge } = await import("../../src/node/filesystem.ts");
+    const { createMountFuseFileSystem } = await import("../../src/fs/mount/fuse.ts");
+    const { createQuotaFuseFileSystem } = await import("../../src/fs/quota/fuse.ts");
+    const { scopeFuseFileSystem } = await import("../../src/fs/fuse-scoped.ts");
+    const { openFuseFile } = await import("../../src/fs/fuse-runtime.ts");
+    const mounted = createMountFuseFileSystem([{ path: "/", core: native, readOnly: false }]);
+    const quota = createQuotaFuseFileSystem(mounted, { maxBytes: 4096 });
+    const scoped = scopeFuseFileSystem(quota, () => {}, new AbortController().signal);
+    const core = composed ? scoped : native, bridge = createNodeFsBridge(core);
+    context.after(async () => { await scoped.destroy(); await quota.destroy(); await mounted.destroy(); });
+    await bridge.mkdir('/source');
+    await bridge.mkdir('/destination');
+    await bridge.writeFile('/source/file', 'new');
+    await bridge.writeFile('/destination/file', 'old');
+    await bridge.link('/destination/file', '/alias');
+    await bridge.link('/destination/file', '/other-alias');
+    const reader = await openFuseFile(core, '/destination/file', { flag: 'r' });
+    try {
+      const before = await bridge.stat('/alias');
+      assert.equal(before.nlink, 3);
+      const source = recursive ? '/source' : '/source/file';
+      const destination = recursive ? '/destination' : '/destination/file';
+      await bridge.cp(source, destination, { recursive, force: false });
+      await assert.rejects(bridge.cp(source, destination, { recursive, force: false, errorOnExist: true }), { code: 'EEXIST' });
+      assert.equal(await bridge.readFile('/destination/file', 'utf8'), 'old');
+      assert.equal(await bridge.readFile('/alias', 'utf8'), 'old');
+      assert.equal((await core.getattr(reader.ino, reader.fh)).nlink, 3n);
+      await bridge.link('/source/file', '/source-alias');
+      for (const force of [false, true]) for (const target of ['/source/file', '/source-alias']) {
+        await assert.rejects(bridge.cp('/source/file', target, { force }), { code: 'EINVAL' });
+      }
+      assert.equal(await bridge.readFile('/source-alias', 'utf8'), 'new');
+      assert.equal((await bridge.stat('/source/file')).nlink, 2);
+      await bridge.cp(source, destination, { recursive });
+      assert.equal(await bridge.readFile('/destination/file', 'utf8'), 'new');
+      assert.equal(await bridge.readFile('/alias', 'utf8'), 'old');
+      assert.deepEqual(await core.read(reader.ino, reader.fh, 0n, 10), bytes('old'));
+      assert.equal((await core.getattr(reader.ino, reader.fh)).nlink, 2n);
+      assert.equal((await bridge.stat('/alias')).nlink, 2);
+      assert.equal((await bridge.stat('/alias')).ino, before.ino);
+      assert.equal((await bridge.stat('/destination/file')).nlink, 1);
+      assert.notEqual((await bridge.stat('/destination/file')).ino, before.ino);
+      await bridge.copyFile('/source/file', '/alias');
+      assert.equal(await bridge.readFile('/other-alias', 'utf8'), 'new');
+      assert.deepEqual(await core.read(reader.ino, reader.fh, 0n, 10), bytes('new'));
+      assert.equal((await core.getattr(reader.ino, reader.fh)).nlink, 2n);
+      assert.equal((await bridge.stat('/alias')).ino, before.ino);
+    } finally { await reader.release(); }
+  });
+}
+
+test('native bridge cp creates in the retained parent after its pathname is replaced', async context => {
+  const f = await fixture(context), core = await f.open();
+  const { createNodeFsBridge } = await import('../../src/node/filesystem.ts');
+  const seed = createNodeFsBridge(core);
+  await seed.mkdir('/directory');
+  await seed.writeFile('/source', 'new');
+  await seed.writeFile('/directory/file', 'old');
+  const bridge = createNodeFsBridge({ ...core, async unlink(parent, name, options) {
+    assert.equal(options?.expected, undefined);
+    await core.unlink(parent, name, options);
+    await seed.rename('/directory', '/retained');
+    await seed.mkdir('/directory');
+    await seed.writeFile('/directory/file', 'unrelated');
+  } });
+  await bridge.cp('/source', '/directory/file');
+  assert.equal(await seed.readFile('/retained/file', 'utf8'), 'new');
+  assert.equal(await seed.readFile('/directory/file', 'utf8'), 'unrelated');
+});
+
 test("native Shell removes ordinary files and directories without requiring conditional mutation", async context => {
   const f = await fixture(context);
   const { Shell } = await import("../../../safe-bash/src/shell/shell.ts");

@@ -141,6 +141,35 @@ it('does not retry an unsupported conditional unlink without its guard', async (
   } finally { await core.destroy(); }
 });
 
+it('uses the retained parent removal capability rather than the file revision', async () => {
+  const core = createMemoryFuseFileSystem();
+  const seed = createNodeFsBridge(core);
+  await seed.writeFile('/source', 'new');
+  await seed.writeFile('/destination', 'old');
+  await seed.link('/destination', '/alias');
+  const reader = await openFuseFile(core, '/destination', { flag: 'r' });
+  let removals = 0;
+  const bridge = createNodeFsBridge({ ...core,
+    async getattr(ino, fh, options) {
+      const attr = await core.getattr(ino, fh, options);
+      return attr.type === 'directory' ? { ...attr, conditionalRemoval: false } : attr;
+    },
+    async unlink(parent, name, options) {
+      removals++;
+      if (options?.expected !== undefined) throw new FsError('ENOTSUP');
+      return core.unlink!(parent, name, options);
+    },
+  });
+  try {
+    await bridge.cp('/source', '/destination');
+    expect(removals).toBe(1);
+    expect(await seed.readFile('/destination', 'utf8')).toBe('new');
+    expect(await seed.readFile('/alias', 'utf8')).toBe('old');
+    expect(await core.read(reader.ino, reader.fh, 0n, 10)).toEqual(new TextEncoder().encode('old'));
+    expect((await core.getattr(reader.ino, reader.fh)).nlink).toBe(1n);
+  } finally { await reader.release(); await core.destroy(); }
+});
+
 it('refuses to overwrite an entry created between removal and exclusive creation', async () => {
   const core = createMemoryFuseFileSystem();
   const seed = createNodeFsBridge(core);

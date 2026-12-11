@@ -447,10 +447,12 @@ export class FileSystemBridge<Binary extends Uint8Array> {
               return;
             }
             if (!fs.unlink) unsupported('cp');
-            // Replace the entry in its retained parent, guarding the observed
-            // revision where available. Never reopen and truncate an alias.
+            const parent = await fs.getattr(target.parent, undefined, signal);
+            // Retain the parent for ordinary native removal. A file revision
+            // alone does not imply that its directory supports guarded removal.
             await fs.unlink(target.parent, target.name, { ...signal,
-              ...(target.entry.attr.revision === undefined ? {} : { expected: target.entry.attr.revision }) });
+              ...(parent.conditionalRemoval !== true || target.entry.attr.revision === undefined
+                ? {} : { expected: target.entry.attr.revision }) });
           }
           output = await fs.create(target.parent, target.name, { ...signal, ...modeOptions, flag: 'wx', access: 'write', writeOperation: 'write' });
         } else {

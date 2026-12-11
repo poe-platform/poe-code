@@ -580,7 +580,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.text(run.text, false, run.size * runSize);
                 await pdf.append("ET\n");
               }
-              for (const bar of math.bars) await pdf.append(`q\n${defaultPaint} RG\n${runSize * 0.045} w\n${x + bar.x * runSize} ${y + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${y + bar.y * runSize} l\nS\nQ\n`);
+              for (const bar of math.bars) await pdf.append(`q\n${defaultPaint} RG\n${runSize * 0.045} w\n${x + bar.x * runSize} ${y + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${y + (bar.y + (bar.rise ?? 0)) * runSize} l\nS\nQ\n`);
               x += math.width * runSize;
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             } else {

@@ -7,6 +7,7 @@ import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive,
 
 const run = (text: string) => `<m:r><m:t>${text}</m:t></m:r>`;
 const script = `<m:sSup><m:e>${run("c")}</m:e><m:sup>${run("2")}</m:sup></m:sSup>`;
+const root = (text: string) => `<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>${run(text)}</m:e></m:rad>`;
 const fraction = `<m:f><m:num>${run("x+1")}</m:num><m:den>${run("y-1")}</m:den></m:f>`;
 function archive(body: string) {
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
@@ -45,7 +46,33 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     assert.deepEqual(files.get("/input.docx"), original);
   });
 
+  for (const operand of ["9", "12345"]) it(`renders a square root without overlapping prose (${convert.name}, ${operand})`, async () => {
+    const input = archive(`<w:p><w:r><w:t>Before </w:t></w:r><m:oMath>${root(operand)}</m:oMath><w:r><w:t> after</w:t></w:r></w:p>`);
+    const files = new Map([["/input.docx", input]]);
+    const result = await convert(["--convert-to", "pdf", "/input.docx"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), `Before ${operand} after`);
+    const digits = display.glyphs.filter(g => operand.includes(g.unicode));
+    const left = Math.min(...digits.map(g => g.bbox[0])), right = Math.max(...digits.map(g => g.bbox[2]));
+    const top = Math.max(...digits.map(g => g.bbox[3]));
+    assert.equal(display.paths.length, 4, "three radical strokes and an overbar");
+    const points = display.paths.map(path => {
+      assert.ok(path.strokeColor && path.strokeWidth > 0);
+      return path.segments.filter(segment => segment.kind === "move" || segment.kind === "line");
+    });
+    const bar = points[3]!;
+    assert.ok(bar[0]!.x < left && bar[1]!.x >= right);
+    assert.ok(bar.every(point => point.y > top), "overbar clears the operand");
+    assert.ok(points.slice(0, 3).flat().every(point => point.x < left), "radical clears operand");
+    assert.ok(display.glyphs[5]!.bbox[2] < points[0]![0]!.x, "preceding text clears radical");
+    assert.ok(display.glyphs.at(-5)!.bbox[0] > bar[1]!.x, "following text clears overbar");
+    assert.deepEqual(files.get("/input.docx"), input);
+  });
+
   for (const equation of [
+    root("9").replace('m:val="1"', 'm:val="0"'),
+    root("9").replace("<m:deg/>", `<m:deg>${run("3")}</m:deg>`),
     `<m:rad><m:e>${run("z")}</m:e></m:rad>`,
     '<m:sSup><m:e/>' + run('lost') + '</m:sSup>',
     '<m:f><m:fPr><m:type m:val="lin"/></m:fPr><m:num/><m:den/></m:f>',
@@ -92,7 +119,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
 
 for (const factory of [createSofficeCommand, createLibreofficeCommand]) {
   for (const failure of [undefined, "output limit", "cancel publication"] as const) it(`${factory.name} preserves equation publication and resource behavior (${failure ?? "success"})`, async () => {
-    const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = document(), previous = Uint8Array.of(1, 2, 3);
+    const backing = createMemoryFuseFileSystem(), controller = new AbortController(), input = document(root("9")), previous = Uint8Array.of(1, 2, 3);
     const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
       if (failure === "cancel publication") controller.abort(new Error("cancel equation publication"));
       return backing.publish!(...args);
@@ -109,7 +136,7 @@ for (const factory of [createSofficeCommand, createLibreofficeCommand]) {
       } else {
         assert.equal((await convert()).exitCode, 0);
         const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
-        assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 1);
+        assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 5);
       }
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     } finally { await backing.destroy(); }

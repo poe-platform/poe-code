@@ -1146,7 +1146,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (active?.math) {
                 for (const run of active.math.runs) page.drawText(run.text, {x: x + run.x * runSize, y: y + run.y * runSize, size: run.size * runSize, font: "Helvetica", color});
-                for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * runSize, x2: x + (bar.x + bar.width) * runSize, y1: y + bar.y * runSize, y2: y + bar.y * runSize, stroke: color, strokeWidth: runSize * 0.045});
+                for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * runSize, x2: x + (bar.x + bar.width) * runSize, y1: y + bar.y * runSize, y2: y + (bar.y + (bar.rise ?? 0)) * runSize, stroke: color, strokeWidth: runSize * 0.045});
                 x += active.math.width * runSize;
               } else {
                 const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;

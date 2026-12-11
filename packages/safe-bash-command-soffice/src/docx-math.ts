@@ -15,7 +15,7 @@ export interface DocxMathBox {
   descent: number;
   display: boolean;
   runs: { text: string; x: number; y: number; size: number }[];
-  bars: { x: number; y: number; width: number }[];
+  bars: { x: number; y: number; width: number; rise?: number }[];
 }
 
 function unsupported(detail: string): never { throw new Error(`Unsupported DOCX equation: ${detail}`); }
@@ -52,6 +52,25 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     } else if (node.localName === "r") {
       if (node.children.some(child => child.localName !== "t")) unsupported("math run properties or content");
       sequence(node.children);
+    } else if (node.localName === "rad") {
+      const [properties, degree, operand] = node.children;
+      const hidden = properties?.children[0];
+      if (node.children.length !== 3 || properties?.localName !== "radPr" || properties.children.length !== 1 ||
+          hidden?.localName !== "degHide" || hidden.children.length ||
+          !["1", "true", "on"].includes(hidden.attributes.find(attr => attr.localName === "val")?.value ?? "") ||
+          degree?.localName !== "deg" || degree.children.length || operand?.localName !== "e") unsupported("rad properties or operands");
+      const radicand = visit(operand, size), inset = size * 0.85;
+      const top = radicand.ascent + size * 0.15, bottom = -radicand.descent;
+      place(radicand, inset, 0);
+      box.width += size * 0.15;
+      box.ascent = top + size * 0.025;
+      box.descent = radicand.descent + size * 0.025;
+      box.bars.push(
+        {x: size * 0.1, y: size * 0.2, width: size * 0.15, rise: size * 0.1},
+        {x: size * 0.25, y: size * 0.3, width: size * 0.2, rise: bottom - size * 0.3},
+        {x: size * 0.45, y: bottom, width: size * 0.3, rise: top - bottom},
+        {x: size * 0.75, y: top, width: box.width - size * 0.8}
+      );
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
       const fraction = node.localName === "f";
       const names = fraction ? ["num", "den"] : node.localName === "sSup" ? ["e", "sup"] : node.localName === "sSub" ? ["e", "sub"] : ["e", "sub", "sup"];

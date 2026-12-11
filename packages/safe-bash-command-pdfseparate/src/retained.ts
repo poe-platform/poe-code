@@ -2,14 +2,12 @@ import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-out
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, copyRetainedPageChunks, encryptRetainedPdfChunks, type PdfOutputEntry } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
-import { FsError, isFsError } from "safe-bash-contracts/errors";
 import { writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import { parsePdfseparateSpec, type PdfseparatePlan } from "./parse.js";
 import type { PdfseparateLimits } from "./index.js";
 
-export async function executeRetainedSeparate(context: CommandContext, plan: PdfseparatePlan, limits: PdfseparateLimits, signal: AbortSignal): Promise<{ exitCode: number }> {
+export async function executeRetainedSeparate(context: CommandContext, plan: PdfseparatePlan, limits: Partial<PdfseparateLimits>, signal: AbortSignal): Promise<{ exitCode: number }> {
   const storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp") };
   const diagnostic = async (message: string) => { await writeBytes(context.stderr, new TextEncoder().encode(message), signal); return { exitCode: 99 }; };
   const damaged = `Syntax Error: Could not extract page(s) from damaged file ('${plan.srcPath}')\n`;
@@ -18,7 +16,7 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     try {
       source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, plan.srcPath), { signal,
-        maxInputBytes: Math.min(limits.maxInputBytes, context.inputBudget?.maxBytes ?? Infinity) });
+        maxInputBytes: Math.min(limits.maxInputBytes ?? Infinity, context.inputBudget?.maxBytes ?? Infinity) });
       context.inputBudget?.check(source.size);
     } catch (error) {
       signal.throwIfAborted();
@@ -30,10 +28,10 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     let count = 0;
     try {
       document = await PdfRetainedDocument.open(source, storage, { recovery: "repair", signal,
-        maxDecodedBytes: limits.maxInputBytes, maxRecursionDepth: 128 });
+        ...(limits.maxInputBytes === undefined ? {} : { maxDecodedBytes: limits.maxInputBytes }) });
       let objects = 0;
-      for await (const entry of document.crossReference.index.entries(signal)) if (entry.type !== "free" && ++objects > limits.maxObjects) throw new RangeError("Object limit exceeded");
-      for await (const ignored of document.pages()) { if (++count > limits.maxPages) throw new RangeError("Page limit exceeded"); }
+      if (limits.maxObjects !== undefined && limits.maxObjects !== Infinity) for await (const entry of document.crossReference.index.entries(signal)) if (entry.type !== "free" && ++objects > limits.maxObjects) throw new RangeError("Object limit exceeded");
+      for await (const ignored of document.pages()) { if (++count > (limits.maxPages ?? Infinity)) throw new RangeError("Page limit exceeded"); }
     } catch (error) {
       signal.throwIfAborted();
       if (error instanceof RangeError || (error instanceof PdfError && error.code === "E_LIMIT")) throw error;
@@ -50,14 +48,14 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     const doc = document; let outputBytes = 0;
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
       for (let page = plan.firstPage; page <= end; page++) {
-        const producer = copyRetainedPageChunks(doc, page - 1, storage, { preserveInfo: true, preserveCatalog: true, signal, maxOutputBytes: limits.maxOutputBytes - outputBytes, maxRecursionDepth: 128 });
+        const producer = copyRetainedPageChunks(doc, page - 1, storage, { preserveInfo: true, preserveCatalog: true, signal, maxOutputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes });
         async function* chunks() {
           let plaintext: PdfFileSource | undefined, failed = false;
           try {
-            if (doc.encryption) plaintext = await PdfFileSource.fromStream(storage.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes - outputBytes });
-            const output = plaintext ? encryptRetainedPdfChunks(plaintext, storage, { encryption: doc.encryption, signal, maxOutputBytes: limits.maxOutputBytes - outputBytes }) : producer;
+            if (doc.encryption) plaintext = await PdfFileSource.fromStream(storage.fs, storage.directory, producer, { signal, maxInputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes });
+            const output = plaintext ? encryptRetainedPdfChunks(plaintext, storage, { encryption: doc.encryption, signal, maxOutputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes }) : producer;
             for await (const bytes of output) {
-              if (bytes.length > limits.maxOutputBytes - outputBytes) throw new RangeError("Output byte limit exceeded");
+              if (bytes.length > (limits.maxOutputBytes ?? Infinity) - outputBytes) throw new RangeError("Output byte limit exceeded");
               outputBytes += bytes.length; yield bytes;
             }
           } catch (error) { failed = true; throw error; }

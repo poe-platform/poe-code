@@ -18,10 +18,10 @@ export interface PdfseparateCommandsOptions {
   readonly replace?: boolean;
 }
 export type PdfseparateCommandOptions = PdfseparateCommandsOptions;
-function resolveLimits(options: PdfseparateCommandsOptions): PdfseparateLimits {
-  const limits = { maxInputBytes: 67108864, maxOutputBytes: 134217728, maxPages: 10000, maxObjects: 100000, ...options.limits };
+function resolveLimits(options: PdfseparateCommandsOptions): Partial<PdfseparateLimits> {
+  const limits = { ...options.limits };
   for (const [name, value] of Object.entries(limits)) {
-    if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
+    if (value !== undefined && value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError(`Invalid ${name} limit`);
   }
   return limits;
 }
@@ -43,16 +43,16 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
         return { exitCode: 99, stdout: "", stderr: `I/O Error: Couldn't open file '${srcPath}': No such file or directory.\nSyntax Error: Could not extract page(s) from damaged file ('${srcPath}')\n` };
   }
   inputBytes += srcBytes.byteLength;
-    if (inputBytes > limits.maxInputBytes) throw new RangeError("Input byte limit exceeded");
+    if (inputBytes > (limits.maxInputBytes ?? Infinity)) throw new RangeError("Input byte limit exceeded");
     let srcDoc: PdfDocument;
   try {
-    srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { maxObjects: limits.maxObjects, maxDecompressedBytes: limits.maxInputBytes, maxRecursionDepth: 128 }));
+    srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { maxObjects: limits.maxObjects, maxDecompressedBytes: limits.maxInputBytes }));
   } catch (err) {
     signal?.throwIfAborted();
       if (err instanceof PdfError && err.code === "E_LIMIT") throw err;
       return { exitCode: 99, stdout: "", stderr: `${err instanceof PdfError && (err.code === "E_PASSWORD" || err.message === "Invalid PDF password") ? "Command Line Error: Incorrect password\n" : ""}Syntax Error: Could not extract page(s) from damaged file ('${srcPath}')\n` };
     }
-    if (srcDoc.pageCount > limits.maxPages) throw new RangeError("Page limit exceeded");
+    if (srcDoc.pageCount > (limits.maxPages ?? Infinity)) throw new RangeError("Page limit exceeded");
     const endPage = lastPage !== 0 ? Math.min(srcDoc.pageCount, lastPage) : srcDoc.pageCount;
     if (firstPage > srcDoc.pageCount ||
         (lastPage !== 0 && firstPage > lastPage)) {
@@ -79,7 +79,7 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
         const outPath = spec.format(p);
         const bytes = yield* singleDoc.saveSteps({ encrypt: srcDoc.cos.encryption ? { encryption: srcDoc.cos.encryption } : undefined });
     outputBytes += bytes.byteLength;
-    if (outputBytes > limits.maxOutputBytes) throw new RangeError("Output byte limit exceeded");
+    if (outputBytes > (limits.maxOutputBytes ?? Infinity)) throw new RangeError("Output byte limit exceeded");
     files.set(outPath, bytes);
     }
     if (lastPage > srcDoc.pageCount) return { exitCode: 99, stdout: "", stderr: `Internal Error: Illegal pageNo: ${srcDoc.pageCount + 1}(${srcDoc.pageCount})\n` };

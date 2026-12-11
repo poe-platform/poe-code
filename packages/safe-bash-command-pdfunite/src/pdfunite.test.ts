@@ -104,7 +104,7 @@ it("checks arity, help aliases, version and resource limits", async () => {
     await assert.rejects(runPdfuniteCli(["a", "b", "out"], files, undefined, { limits }), /limit/i);
     assert.equal(files.has("out"), false);
   }
-  assert.throws(() => createPdfuniteCommand({ limits: { maxPages: Infinity } }), RangeError);
+  assert.doesNotThrow(() => createPdfuniteCommand({ limits: { maxPages: Infinity } }));
 });
 
 it("preserves Unicode bookmark titles and attachment names", async () => {

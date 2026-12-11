@@ -1,10 +1,10 @@
-import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, resolveFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfRetainedDocument, cosArray, cosNumber, dictSet, dictGet, type PdfCosNode } from "@poe-code/pdf-ast";
 import { createPdfuniteCommand, runPdfuniteCli } from "./index.js";
 function pdf() { const doc = PdfDocument.create(); doc.setTitle("Merged pages"); for (let i = 0; i < 3; i++) doc.addPage([100, 200]).drawText(`Page ${i}`, { x: 10, y: 20 }); return doc.save(); }
 async function fixture(input: Uint8Array, args: string[]) {
@@ -182,3 +182,108 @@ for (const retained of [false, true]) {
     assert.equal(PdfDocument.load(input).getMetadata().title, "Alpha");
   });
 }
+
+for (const retained of [false, true]) {
+  for (const limits of [undefined, {}, { maxInputBytes: Infinity, maxOutputBytes: Infinity, maxPages: Infinity, maxObjects: Infinity }]) {
+    it(`inherits engine quotas and nesting policy (retained=${retained}, limits=${String(limits)})`, async () => {
+      const doc = PdfDocument.create(), page = doc.addPage([123, 456]);
+      let nested: PdfCosNode = cosNumber(7);
+      for (let depth = 0; depth < 140; depth++) nested = cosArray([nested]);
+      dictSet(page.pageDict, "Custom", nested);
+      const input = doc.save(), args = ["in.pdf", "out.pdf"], files = new Map([["in.pdf", input]]);
+      const options = limits === undefined ? {} : { limits };
+      const f = retained ? await fixture(input, args) : undefined;
+      const result = f ? await createPdfuniteCommand(options).execute(f.context) : await runPdfuniteCli(args, files, undefined, options);
+      assert.equal(result.exitCode, 0);
+      const output = PdfDocument.load(f ? await readFuseFile(f.fs, "/out.pdf") : files.get("out.pdf")!);
+      assert.equal(output.pageCount, 1);
+      assert.deepEqual(output.getPage(0).getSize(), { width: 123, height: 456 });
+      let copied = dictGet(output.getPage(0).pageDict, "Custom");
+      for (let depth = 0; depth < 140; depth++) {
+        assert.equal(copied?.kind, "array");
+        if (copied?.kind === "array") copied = copied.items[0];
+      }
+      assert.equal(copied?.kind, "number");
+      if (copied?.kind === "number") assert.equal(copied.value, 7);
+      if (f) await f.clean();
+    });
+  }
+}
+
+for (const name of ["maxInputBytes", "maxOutputBytes", "maxPages", "maxObjects"] as const) {
+  it(`rejects invalid ${name} quotas`, () => {
+    for (const value of [-1, -Infinity, NaN, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      assert.throws(() => createPdfuniteCommand({ limits: { [name]: value } }), RangeError);
+    }
+  });
+}
+
+it("counts beyond 10,000 pages without retaining the page sequence", async t => {
+  const f = await fixture(pdf(), ["in.pdf", "out-%d.pdf"]), end = new Error("counted all pages");
+  let counted = 0;
+  const pages = PdfRetainedDocument.prototype.pages;
+  t.mock.method(PdfRetainedDocument.prototype, "pages", async function* (this: PdfRetainedDocument) {
+    for await (const page of pages.call(this)) {
+      for (let i = 0; i < 10001; i++) { counted++; yield page; }
+      throw end;
+    }
+  });
+  await assert.rejects(async () => createPdfuniteCommand().execute(f.context), error => error === end);
+  assert.equal(counted, 10001);
+  assert.equal(f.counts().published, 0);
+  await f.clean();
+});
+
+it("retains the caller input budget with omitted command quotas", async () => {
+  const input = pdf(), f = await fixture(input, ["in.pdf", "out-%d.pdf"]);
+  const checked: number[] = [];
+  const inputBudget = { maxBytes: input.length, check(bytes: number) { checked.push(bytes); } };
+  assert.equal((await createPdfuniteCommand().execute({ ...f.context, inputBudget })).exitCode, 0);
+  assert.deepEqual(checked, [input.length]);
+  await assert.rejects(async () => createPdfuniteCommand().execute({ ...f.context, inputBudget: { maxBytes: 1, check() {} } }), /limit/i);
+  await f.clean();
+});
+
+it("streams a valid PDF above 64 MiB with bounded range reads", async () => {
+  // An unused stream makes a large, byte-valid PDF without a large resident fixture.
+  const padding = 64 * 1024 * 1024;
+  const prefix = new TextEncoder().encode(`%PDF-1.7\n4 0 obj\n<< /Length ${padding} >>\nstream\n`);
+  let tail = "\nendstream\nendobj\n";
+  const offsets = [0];
+  for (const body of ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 123 456] >>"]) {
+    offsets.push(prefix.length + padding + tail.length);
+    tail += `${offsets.length - 1} 0 obj\n${body}\nendobj\n`;
+  }
+  offsets.push(9);
+  const xref = prefix.length + padding + tail.length;
+  tail += "xref\n0 5\n0000000000 65535 f \n" + offsets.slice(1).map(offset => `${String(offset).padStart(10, "0")} 00000 n \n`).join("");
+  tail += `trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  const suffix = new TextEncoder().encode(tail), size = prefix.length + padding + suffix.length;
+  const f = await fixture(new Uint8Array(), ["in.pdf", "out.pdf"]), base = f.context.fs;
+  const { ino } = await resolveFusePath(base, "/in.pdf");
+  let reads = 0, totalRead = 0;
+  const fs = new Proxy(base, { get(target, key) {
+    if (key === "getattr") return async (...args: Parameters<typeof base.getattr>) => {
+      const stat = await base.getattr(...args);
+      return args[0] === ino ? { ...stat, size: BigInt(size) } : stat;
+    };
+    if (key === "read") return async (...args: Parameters<typeof base.read>) => {
+      if (args[0] !== ino) return base.read(...args);
+      const offset = Number(args[2]), length = Math.min(args[3], size - offset);
+      assert.ok(length <= 65536); reads++; totalRead += length;
+      const bytes = new Uint8Array(length).fill(32);
+      for (const [start, segment] of [[0, prefix], [prefix.length + padding, suffix]] as const) {
+        const from = Math.max(offset, start), to = Math.min(offset + length, start + segment.length);
+        if (to > from) bytes.set(segment.subarray(from - start, to - start), from - offset);
+      }
+      return bytes;
+    };
+    const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  assert.equal((await createPdfuniteCommand().execute({ ...f.context, fs })).exitCode, 0);
+  assert.ok(reads > 0); assert.ok(totalRead < 1024 * 1024);
+  const output = PdfDocument.load(await readFuseFile(f.fs, "/out.pdf"));
+  assert.equal(output.pageCount, 1);
+  assert.deepEqual(output.getPage(0).getSize(), { width: 123, height: 456 });
+  await f.clean();
+});

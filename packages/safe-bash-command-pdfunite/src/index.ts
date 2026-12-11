@@ -16,10 +16,10 @@ export interface PdfuniteCommandsOptions {
   readonly replace?: boolean;
 }
 export type PdfuniteCommandOptions = PdfuniteCommandsOptions;
-function resolveLimits(options: PdfuniteCommandsOptions): PdfuniteLimits {
-  const limits = { maxInputBytes: 67108864, maxOutputBytes: 134217728, maxPages: 10000, maxObjects: 100000, ...options.limits };
+function resolveLimits(options: PdfuniteCommandsOptions): Partial<PdfuniteLimits> {
+  const limits = { ...options.limits };
   for (const [name, value] of Object.entries(limits)) {
-    if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`Invalid ${name} limit`);
+    if (value !== undefined && value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError(`Invalid ${name} limit`);
   }
   return limits;
 }
@@ -161,17 +161,17 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
             return { exitCode: 255, stdout: "", stderr: `I/O Error: Couldn't open file '${srcPath}': No such file or directory.\nSyntax Error: Could not merge damaged documents ('${srcPath}')\n` };
     }
     if (!chargedPaths.has(srcPath)) { inputBytes += srcBytes.byteLength; chargedPaths.add(srcPath); }
-    if (inputBytes > limits.maxInputBytes) throw new RangeError("Input byte limit exceeded");
+    if (inputBytes > (limits.maxInputBytes ?? Infinity)) throw new RangeError("Input byte limit exceeded");
     let srcDoc: PdfDocument;
     try {
-      srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { maxObjects: limits.maxObjects, maxDecompressedBytes: limits.maxInputBytes, maxRecursionDepth: 128 }));
+      srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { maxObjects: limits.maxObjects, maxDecompressedBytes: limits.maxInputBytes }));
     } catch (err) {
       signal?.throwIfAborted();
       if (err instanceof PdfError && err.code === "E_LIMIT") throw err;
       return { exitCode: 255, stdout: "", stderr: `${err instanceof PdfError && (err.code === "E_PASSWORD" || err.message === "Invalid PDF password") ? "Command Line Error: Incorrect password\n" : ""}Syntax Error: Could not merge damaged documents ('${srcPath}')\n` };
         }
         if (srcDoc.cos.encryptRef || srcDoc.cos.encryption) return { exitCode: 255, stdout: "", stderr: `Unimplemented Feature: Could not merge encrypted files ('${srcPath}')\n` };
-        if (pageOffset + srcDoc.pageCount > limits.maxPages) throw new RangeError("Page limit exceeded");
+        if (pageOffset + srcDoc.pageCount > (limits.maxPages ?? Infinity)) throw new RangeError("Page limit exceeded");
         for (const att of collectEmbeddedAttachments(srcDoc)) {
             if (++cooperativeWork % 64 === 0)
                 yield;
@@ -320,7 +320,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
     }
     const bytes = yield* merged.saveSteps();
     outputBytes += bytes.byteLength;
-    if (outputBytes > limits.maxOutputBytes) throw new RangeError("Output byte limit exceeded");
+    if (outputBytes > (limits.maxOutputBytes ?? Infinity)) throw new RangeError("Output byte limit exceeded");
     files.set(destPath, bytes);
     return { exitCode: 0, stdout: "", stderr: "" };
 }

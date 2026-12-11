@@ -2,15 +2,13 @@ import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-out
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PdfError, PdfFileSource, PdfRetainedDocument, copyRetainedPagesChunks, dictGet } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
-import { FsError, isFsError } from "safe-bash-contracts/errors";
 import { writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import type { PdfuniteLimits } from "./index.js";
 export const pdfuniteUsage = "Usage: pdfunite [options] <PDF-sourcefile-1>..<PDF-sourcefile-n> <PDF-destfile>\n";
 class MergeInputError extends Error {}
 
-export async function executeRetainedUnite(context: CommandContext, argv: readonly string[], limits: PdfuniteLimits, signal: AbortSignal): Promise<{ exitCode: number }> {
+export async function executeRetainedUnite(context: CommandContext, argv: readonly string[], limits: Partial<PdfuniteLimits>, signal: AbortSignal): Promise<{ exitCode: number }> {
   const diagnostic = async (message: string, exitCode = 255) => { await writeBytes(context.stderr, new TextEncoder().encode(message), signal); return { exitCode }; };
   const paths: string[] = [];
   for (let i = 0; i < argv.length; i++) {
@@ -30,7 +28,7 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
       const damaged = `Syntax Error: Could not merge damaged documents ('${path}')\n`;
       try {
         try {
-          const maximum = Math.min(limits.maxInputBytes, context.inputBudget?.maxBytes ?? Infinity);
+          const maximum = Math.min(limits.maxInputBytes ?? Infinity, context.inputBudget?.maxBytes ?? Infinity);
           source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, path), { signal, maxInputBytes: charged.has(path) ? maximum : maximum - inputBytes });
           if (!charged.has(path)) { inputBytes += source.size; charged.add(path); }
           context.inputBudget?.check(inputBytes);
@@ -41,11 +39,11 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
         }
         let count = 0;
         try {
-          document = await PdfRetainedDocument.open(source, storage, { recovery: "repair", signal, maxDecodedBytes: limits.maxInputBytes, maxRecursionDepth: 128 });
+          document = await PdfRetainedDocument.open(source, storage, { recovery: "repair", signal, ...(limits.maxInputBytes === undefined ? {} : { maxDecodedBytes: limits.maxInputBytes }) });
           let objects = 0;
-          for await (const entry of document.crossReference.index.entries(signal)) if (entry.type !== "free" && ++objects > limits.maxObjects) throw new RangeError("Object limit exceeded");
+          if (limits.maxObjects !== undefined && limits.maxObjects !== Infinity) for await (const entry of document.crossReference.index.entries(signal)) if (entry.type !== "free" && ++objects > limits.maxObjects) throw new RangeError("Object limit exceeded");
           if (document.encryption || dictGet(document.crossReference.trailer, "Encrypt")) throw new MergeInputError(`Unimplemented Feature: Could not merge encrypted files ('${path}')\n`);
-          for await (const ignored of document.pages()) { if (++totalPages > limits.maxPages) throw new RangeError("Page limit exceeded"); count++; }
+          for await (const ignored of document.pages()) { if (++totalPages > (limits.maxPages ?? Infinity)) throw new RangeError("Page limit exceeded"); count++; }
         } catch (error) {
           signal.throwIfAborted();
           if (error instanceof RangeError || (error instanceof PdfError && error.code === "E_LIMIT")) throw error;
@@ -65,8 +63,9 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
   try {
     await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     const producer = copyRetainedPagesChunks(sources(), storage, { metadata: null, includeAttachments: true, includePageLabels: true, includeOutlines: true,
-      signal, maxPages: limits.maxPages, maxOutputBytes: limits.maxOutputBytes, maxRecursionDepth: 128 });
-    try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, maxInputBytes: limits.maxOutputBytes }); }
+      signal, ...(limits.maxPages === undefined ? {} : { maxPages: limits.maxPages }),
+      ...(limits.maxOutputBytes === undefined ? {} : { maxOutputBytes: limits.maxOutputBytes }) });
+    try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, ...(limits.maxOutputBytes === undefined ? {} : { maxInputBytes: limits.maxOutputBytes }) }); }
     finally { await producer.return(undefined); }
     try { await publish(context, resolvePath(context.cwd, destination), output.stream(0, output.size, signal), signal); }
     catch (error) { signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error; return await diagnostic(`I/O Error: Couldn't open file '${destination}'\n`); }

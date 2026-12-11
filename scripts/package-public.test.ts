@@ -44,6 +44,9 @@ it("retains the established SafeFS browser and Worker export routes", () => {
   const result=publicPackageExports("safe-fs",source,new Map()).exports;
   expect(result["./contracts"].browser).toBe("./dist/core.js");
   expect(result["./contracts"].types.default).toBe("./dist/contracts/index.d.ts");
+  expect(result["./contracts"].types.browser).toBe("./dist/contracts/index.d.ts");
+  expect(result["./contracts"].types.workerd).toBe("./dist/contracts/index.d.ts");
+  expect(result["."].types.browser).toBe("./dist/core.d.ts");
   expect(result["./fs/real"].workerd).toBe("./dist/fs/real/index.js");
   expect(result["./fs/real"].types.browser).toBe("./dist/node-unavailable.d.ts");
   expect(result["./node"].import).toBe("./dist/node-host.js");

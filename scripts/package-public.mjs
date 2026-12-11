@@ -38,8 +38,10 @@ export function publicPackageExports(directory, source, companions) {
     // Preserve the established npm conditions from package-safe.mjs.
     for (const route of [".", "./contracts"]) {
       const entry = exports[route];
+      const types = entry.types?.default ?? entry.types;
+      const portableTypes = route === "./contracts" ? types : "./dist/core.d.ts";
       exports[route] = {
-        types: { workerd: "./dist/core.d.ts", browser: "./dist/core.d.ts", default: entry.types?.default ?? entry.types },
+        types: { workerd: portableTypes, browser: portableTypes, default: types },
         workerd: "./dist/core.js", browser: "./dist/core.js", import: entry.import
       };
     }

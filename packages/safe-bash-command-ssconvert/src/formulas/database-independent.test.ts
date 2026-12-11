@@ -24,7 +24,7 @@ function calculate(formula: string, cells = fixture(), supplied = context): Cell
 const aggregates: [string, number, CellValue][] = [
   ["DAVERAGE", 3, e("#NUM!")], ["DCOUNT", 2, n(0)], ["DCOUNTA", 2, n(0)],
   ["DMAX", 4, e("#NUM!")], ["DMIN", 2, e("#NUM!")],
-  ["DPRODUCT", 8, n(1)], ["DSTDEV", Math.sqrt(2), e("#NUM!")], ["DSTDEVP", 1, e("#NUM!")],
+  ["DPRODUCT", 8, n(0)], ["DSTDEV", Math.sqrt(2), e("#NUM!")], ["DSTDEVP", 1, e("#NUM!")],
   ["DSUM", 6, n(0)], ["DVAR", 2, e("#NUM!")], ["DVARP", 1, e("#NUM!")]
 ];
 it.each(aggregates)("independently checks normal and no-match %s", (name, expected, noMatch) => {

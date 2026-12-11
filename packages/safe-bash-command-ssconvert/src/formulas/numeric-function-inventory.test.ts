@@ -387,19 +387,19 @@ const released = [
   ],
   [
     "ROUND",
-    "f|f",
+    "F|F",
     "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_FIRST",
     "fn-math"
   ],
   [
     "ROUNDDOWN",
-    "f|f",
+    "F|F",
     "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_FIRST",
     "fn-math"
   ],
   [
     "ROUNDUP",
-    "f|f",
+    "F|F",
     "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_FIRST",
     "fn-math"
   ],

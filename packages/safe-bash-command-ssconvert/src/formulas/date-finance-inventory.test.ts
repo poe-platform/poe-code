@@ -30,7 +30,7 @@ const released = [
   ],
   [
     "DAYS360",
-    "ff|f",
+    "ff|E",
     "fn-date"
   ],
   [
@@ -310,22 +310,22 @@ const released = [
   ],
   [
     "ODDFPRICE",
-    "fffffffff",
+    "ffffffff|f",
     "fn-financial"
   ],
   [
     "ODDFYIELD",
-    "fffffffff",
+    "ffffffff|f",
     "fn-financial"
   ],
   [
     "ODDLPRICE",
-    "ffffffff",
+    "fffffff|f",
     "fn-financial"
   ],
   [
     "ODDLYIELD",
-    "ffffffff",
+    "fffffff|f",
     "fn-financial"
   ],
   [

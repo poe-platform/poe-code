@@ -1,5 +1,5 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
-import { formatPdfNumber, measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { createAxisMap } from "@poe-code/spreadsheet-engine/rendering/chart/axis";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { XmlRange } from "@poe-code/office-xml";
@@ -7,6 +7,8 @@ import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
 import type { RetainedPdf } from "./retained-pdf-storage.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import { RetainedSpans } from "./retained-spans.js";
+import { docxRunWidth } from "./docx-run-size.js";
+import type { DocxFontFamily } from "./docx-run-font.js";
 import { SlideRecords } from "./retained-slide.js";
 
 /** Render cached DrawingML bar, line, area, scatter, pie and doughnut data without buffering a chart or workbook. */
@@ -181,7 +183,16 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   }
   const title = await child(chart, "title"), titleText = title ? await retainText(title, ["t", "v"]) : undefined;
   const automaticTitle = !title && series.count === 1 && !["1", "true"].includes(await property(chart, "autoTitleDeleted") ?? "0");
-  const fontSize = Math.min(18, frame.width / 24, frame.height / 12);
+  const textProperties = space && await child(space, "txPr"), paragraph = textProperties && await child(textProperties, "p"),
+    paragraphProperties = paragraph && await child(paragraph, "pPr"), defaults = paragraphProperties && await child(paragraphProperties, "defRPr");
+  const latin = defaults && await child(defaults, "latin");
+  const face = latin && (await scalar(await index.attribute(latin, "typeface"), true))?.trim().toLowerCase();
+  const family: DocxFontFamily = face === "calibri" || face === "carlito" ? "Carlito" : "Helvetica";
+  const boldText = defaults && ["1", "true"].includes(await scalar(await index.attribute(defaults, "b"), true) ?? "");
+  const italic = !!defaults && ["1", "true"].includes(await scalar(await index.attribute(defaults, "i"), true) ?? "");
+  const explicitSize = defaults && await scalar(await index.attribute(defaults, "sz"), true);
+  const fontSize = explicitSize === undefined ? Math.min(18, frame.width / 24, frame.height / 12) : Number(explicitSize) / 100;
+  if (!Number.isFinite(fontSize) || fontSize <= 0 || fontSize > 4000) throw new Error("Invalid PPTX chart font size");
   // LibreOffice allocates pies with a fixed 3.5mm inset, without axis-label margins.
   const padding = pie ? 350 * 72 / 2540 : fontSize * 0.6;
   const legend = await child(chart, "legend"), legendHeight = legend ? (pie ? points.count : series.count) * fontSize * 1.4 : 0;
@@ -200,10 +211,11 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       }
       yield decoder.decode();
     };
+    bold ||= !!boldText;
     let advance = 0;
-    if (center) for await (const text of chunks()) advance += measureStandard14TextWidth(text, bold ? "Helvetica-Bold" : "Helvetica", size);
+    if (center) for await (const text of chunks()) for (const character of text) advance += docxRunWidth(character, size, bold, italic, family);
     await pdf.append(`BT\n0 Tr\n0 0 0 rg\n1 0 0 1 ${n(x - advance / 2)} ${n(y)} Tm\n`);
-    for await (const text of chunks()) await pdf.text(text, bold, size);
+    for await (const text of chunks()) await pdf.text(text, bold, size, italic, family);
     await pdf.append("ET\n");
   };
   await pdf.append(`q\n${n(frame.x)} ${n(frame.y)} ${n(frame.width)} ${n(frame.height)} re W n\n`);

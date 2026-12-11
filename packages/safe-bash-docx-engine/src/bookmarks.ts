@@ -41,7 +41,7 @@ function validName(name: string): boolean {
 }
 
 /** Inspect raw stored ranges, including inactive markup and otherwise unselected parts. */
-function inventory(editors: ReadonlyMap<string, DocumentXmlEditor>, budget: DocumentBudget) {
+export function bookmarkInventory(editors: ReadonlyMap<string, DocumentXmlEditor>, budget: DocumentBudget) {
   const starts: Marker[] = [], ends: Marker[] = [], issues: string[] = [];
   const report = (marker: Marker, issue: string) => { marker.issues.push(issue); issues.push(`${marker.part}: ${issue} (${marker.id})`); };
   for (const [part, editor] of editors) {
@@ -137,7 +137,7 @@ export async function inspectDocumentBookmarks(input: Uint8Array, options: DocxO
   const invocation = validateDocxInvocation({ operation: "bookmarks.list", inputs: ["document"], options }, settings.budget);
   const budget = settings.budget.lower(Object.fromEntries((options.limit ?? []).map(item => [item.name, item.value])));
   const archive = await readDocumentArchive(input, { ...settings, budget });
-  const found = inventory(xmlEditors(archive, settings, budget).editors, budget);
+  const found = bookmarkInventory(xmlEditors(archive, settings, budget).editors, budget);
   if (found.issues.length) {
     const data: BookmarkListData = { items: [], issues: found.issues };
     budget.check("serializedOutput", new TextEncoder().encode(JSON.stringify({ version: 1, operation: "bookmarks.list", ok: true, data, affected: 0, locations: [], warnings: [], errors: [] }) + "\n").length);
@@ -221,7 +221,7 @@ export async function editDocumentBookmarks(input: Uint8Array, request: Bookmark
   let archive = document.snapshot();
   assertDocumentEditable(archive, { ...settings, budget });
   const { editors, graph } = xmlEditors(archive, settings, budget);
-  const found = inventory(editors, budget);
+  const found = bookmarkInventory(editors, budget);
   if (found.issues.length) throw new UnsupportedEditError("Bookmark structure is unsafe: " + found.issues.join("; "));
   const before = selected[0]!;
   if (selected.length !== 1) throw new UnsupportedEditError("Bookmark edits require exactly one selection.");
@@ -252,7 +252,7 @@ export async function editDocumentBookmarks(input: Uint8Array, request: Bookmark
   archive = { ...archive, members: archive.members.map(member => {
     const xml = editors.get("/" + member.name); return xml ? { ...member, bytes: xml.serialize() } : member;
   }) };
-  const finalEditors = xmlEditors(archive, settings, budget).editors, finalInventory = inventory(finalEditors, budget);
+  const finalEditors = xmlEditors(archive, settings, budget).editors, finalInventory = bookmarkInventory(finalEditors, budget);
   if (finalInventory.issues.length) throw new UnsupportedEditError("Bookmark mutation would create overlapping or invalid ranges.");
   let after = before;
   if (changed) {

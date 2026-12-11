@@ -1,4 +1,6 @@
 import { archiveSettings, InvalidValueError } from "./archive.js";
+import { bookmarkInventory } from "./bookmarks.js";
+import { updateBookmarkReferences } from "./bookmark-references.js";
 import { DocxUsageError } from "./argument-json.js";
 import { validateDocxInvocation } from "./invocation.js";
 import { closedRecord, encodeGeneratedLocation as encodeLocation, type Location } from "./location-token.js";
@@ -7,7 +9,8 @@ import { dialectForNamespace } from "./dialect.js";
 import { addressKey, LocationIndex, pathContains } from "./location-index.js";
 import type { DocxOperationArguments } from "./operation-types.js";
 import { DocumentArchiveEditor } from "./package-write.js";
-import type { XmlElement } from "./package-xml.js";
+import { DocumentPackage } from "./package.js";
+import { isXmlContentType, type XmlElement } from "./package-xml.js";
 import { assertDocumentEditable, publishDocumentArchive, type PublicationContext, type PublicationInput } from "./publication.js";
 import { assertOutsideRevisionRanges, containsRevision } from "./revision-markup.js";
 import { runElementOpen } from "./run-properties.js";
@@ -76,8 +79,25 @@ export async function removeDocumentContent(input: Uint8Array, request: ContentR
     };
     const story = ancestors.find(n => n !== node && blockContainers.has(n.localName) && n.localName !== "tc" && n.localName !== "sdtContent") ?? xml.root;
     scan(story);
+    const cursorMarkers = new Set<XmlElement>();
+    if (!range && request.operation === "paragraphs.remove" && node.children.some(child =>
+      child.namespace === node.namespace && child.localName === "bookmarkStart" &&
+      child.attributes.some(attribute => attribute.namespace === node.namespace && attribute.localName === "name" && attribute.value === "_GoBack"))) {
+      const graph = new DocumentPackage(archive, settings.limits, budget);
+      const editors = new Map(graph.parts.filter(part => isXmlContentType(part.content_type))
+        .map(part => [part.partname, editor.xml(part.partname.slice(1))]));
+      const found = bookmarkInventory(editors, budget);
+      if (found.issues.length) throw new UnsupportedEditError("Bookmark structure is unsafe: " + found.issues.join("; "));
+      const cursor = found.starts.find(marker => marker.name === "_GoBack" && marker.parent === node);
+      if (!cursor?.end || cursor.end.parent !== node)
+        throw new UnsupportedEditError("Removal crosses a cursor bookmark boundary.");
+      updateBookmarkReferences(editors, cursor.name, null, "reject", budget, graph);
+      cursorMarkers.add(cursor.node);
+      cursorMarkers.add(cursor.end.node);
+    }
     const check = (current: XmlElement): void => {
       budget.charge("work", 1);
+      if (cursorMarkers.has(current)) return;
       if (annotationNames.has(current.localName) && current.namespace === node.namespace)
         throw new UnsupportedEditError("Affected bookmarks, comments and permission ranges require their explicit resource operations.");
       if (current.namespace !== node.namespace || !["p", "pPr", "r", "rPr", "t", "tab", "br", "cr", "noBreakHyphen", "softHyphen", "proofErr", "lastRenderedPageBreak", "hyperlink", "tbl", "tblPr", "tblGrid", "gridCol", "tr", "trPr", "tc", "tcPr"].includes(current.localName))

@@ -49,6 +49,11 @@ mutation; stale or cross-document selections must not authorize edits. Mutation
 options control output, in-place publication, overwrite, and dry-run behavior.
 Use each operation's schema for its exact required arguments and defaults.
 
+`paragraphs remove` can discard Word's `_GoBack` cursor bookmark when both
+markers are inside the whole paragraph being deleted and no references use it.
+Incomplete or spanning bookmarks, referenced names, other annotations, and review
+history remain protected; scalar-range and table removal do not use this exception.
+
 ## Host limits and publication
 
 `ArchiveContext` supplies an abort `signal`, optional `limits`, and an optional budget.

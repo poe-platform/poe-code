@@ -1,4 +1,5 @@
 import { odtPdfBlocks } from "./odt-blocks.js";
+import { docxCellParagraphs } from "./docx-cell.js";
 import { DocxBodyFields, isDocxPageField } from "./docx-body-fields.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
@@ -281,15 +282,22 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           const family = fonts.resolve(paragraph, run);
           if (family && family !== "Helvetica") throw new Error("Unsupported DOCX run font in table");
         }
-      const tableRows = [...pptxElements(element, "tr")];
+      const tableRows = element.children.filter(child => child.localName === "tr");
       const cellStyles: NonNullable<DocBlock["styles"]>[][] = [];
+      const cellParagraphs: NonNullable<DocBlock["cellParagraphs"]> = [];
       const rows = tableRows.map(row => {
+        const layouts: NonNullable<DocBlock["cellParagraphs"]>[number] = [];
+        cellParagraphs.push(layouts);
         const styles: NonNullable<DocBlock["styles"]>[] = [];
         cellStyles.push(styles);
-        return [...pptxElements(row, "tc")].map(cell => {
+        return row.children.filter(child => child.localName === "tc").map(cell => {
           let text = "";
           const spans: NonNullable<DocBlock["styles"]> = [];
-          for (const paragraph of pptxElements(cell, "p")) {
+          const layout: NonNullable<DocBlock["cellParagraphs"]>[number][number] = [];
+          layouts.push(layout);
+          const nested = pdf && cell.children.some(child => child.localName === "tbl");
+          for (const {paragraph, left, top} of nested ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
+            const first = text.length, firstStyle = spans.length;
             const fields = new DocxBodyFields();
             const visit = (part: XmlElement, bold = false, italic = false): void => {
               const run = part.localName === "fldSimple" ? [...pptxElements(part, "r")][0] : part;
@@ -312,18 +320,19 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               for (const child of part.children) visit(child, bold, italic);
             };
             visit(paragraph);
+            if (nested) layout.push({left, top, text: text.slice(first), styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first, end: span.end - first}))});
           }
           const trim = text.length - text.trimStart().length;
           styles.push(spans.map(span => ({...span, start: span.start - trim, end: span.end - trim})));
           return text.trim();
         });
       });
-      const cellDirections = tableRows.map(row => [...pptxElements(row, "tc")].map(cell => {
+      const cellDirections = tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const property = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "textDirection");
         const value = property && attribute(property, "val");
         return value === "tbRl" || value === "btLr" ? value : undefined;
       }));
-      const cellFills = pdf ? tableRows.map(row => [...pptxElements(row, "tc")].map(cell => {
+      const cellFills = pdf ? tableRows.map(row => row.children.filter(child => child.localName === "tc").map(cell => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
         return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
           ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : undefined;
@@ -341,7 +350,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         for (const width of properties.children.filter(child => child.localName === "tblW")) geometry.add("tblW", attribute(width, "w"), attribute(width, "type"));
         for (const width of element.children.find(child => child.localName === "tblGrid")?.children ?? [])
           if (width.localName === "gridCol") geometry.add("gridCol", attribute(width, "w"));
-        for (const cell of tableRows[0] ? pptxElements(tableRows[0], "tc") : []) {
+        for (const cell of tableRows[0]?.children.filter(child => child.localName === "tc") ?? []) {
           const width = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "tcW");
           if (width) geometry.add("tcW", attribute(width, "w"), attribute(width, "type"));
         }
@@ -363,7 +372,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
         return pdf && height ? docxExactRowHeight(attribute(height, "val"), attribute(height, "hRule")) : undefined;
       });
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, cellDirections, borders, ...(cellFills ? {cellFills} : {})});
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, cellParagraphs, cellDirections, borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -1103,6 +1112,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const exact = block.exactRowHeights?.[rIdx];
         if (exact !== undefined) return exact / 20;
         let height = 22;
+        for (const cell of block.cellParagraphs?.[rIdx] ?? []) for (const paragraph of cell) height = Math.max(height, paragraph.top + 22);
         row.forEach((text, cIdx) => {
           if (!block.cellDirections?.[rIdx]?.[cIdx]) return;
           const styles = block.cellStyles?.[rIdx]?.[cIdx] ?? [];
@@ -1173,16 +1183,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               strokeWidth: 0.5
             });
           }
-          const styles = block.cellStyles?.[rIdx]?.[cIdx] ?? [];
+          const paragraphs = block.cellParagraphs?.[rIdx]?.[cIdx];
+          const contents = paragraphs?.length ? paragraphs : [{left: 0, top: undefined, text: cellText, styles: block.cellStyles?.[rIdx]?.[cIdx] ?? []}];
+          for (const paragraph of contents) {
+          const cellText = paragraph.text, styles = paragraph.styles;
           const direction = block.cellDirections?.[rIdx]?.[cIdx];
           const cellWidth = block.columnWidths?.[cIdx] ?? colWidth;
-          let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + 6, draws = 0;
+          let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + 6 + paragraph.left * (cellWidth - 12), draws = 0;
           while (offset < cellText.length) {
             while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length);
             const value = active?.pageField ? String(doc.pageCount + pageNumberOffset) : cellText.slice(offset, end), font = doc.embedStandardFont(docxFontName(undefined, active?.bold, active?.italic));
-            page.drawText(value, {x, y: direction ? 0 : exact ? rowTop - 16 : rowBottom + 6, size: 10, font});
+            page.drawText(value, {x, y: paragraph.top !== undefined ? rowTop - 16 - paragraph.top : direction ? 0 : exact || block.cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6, size: 10, font});
             x += font.widthOfTextAtSize(value, 10); offset = end; draws++;
           }
           if ((exact || direction) && draws) {
@@ -1194,6 +1207,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 : [0, 1, -1, 0, cellX + 16, rowBottom + 6]).map(value => cosNumber(value))}] : []), ...text
             ]});
             page.setContentAst(nodes);
+          }
           }
           cellX += block.columnWidths?.[cIdx] ?? colWidth;
         });

@@ -56,10 +56,15 @@ export class OfficeXml {
         if (empty) yield { name: token.range, first: start, open, end: open, body: { start: opening.range.start, length: 0 } };
         continue;
       }
-      let close = open + 1;
+      let close = open + 1, depth = 1;
       for (; close < end; close++) {
         const candidate = await this.token(close);
-        if (candidate.kind === "end-name" && await this.equal(token.range, candidate.range)) break;
+        if (candidate.kind === "start-name" && await this.equal(token.range, candidate.range)) {
+          let opening = close + 1;
+          while (opening < end && (await this.token(opening)).kind !== "start-end") opening++;
+          if (opening < end && !(await this.token(opening)).empty) depth++;
+        }
+        if (candidate.kind === "end-name" && await this.equal(token.range, candidate.range) && --depth === 0) break;
       }
       if (close < end) {
         const closing = await this.token(close);

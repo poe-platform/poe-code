@@ -1,3 +1,4 @@
+import { retainDocxCell } from "./retained-docx-cell.js";
 import { DocxBodyFields, isDocxPageField } from "./docx-body-fields.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
@@ -871,13 +872,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           return value;
         };
         if (documentBlocks) {
-          for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr"])) {
+          for await (const properties of xml.elements(block.open + 1, block.end, ["tblPr", "tr"])) {
+            if (await xml.name(properties.name) === "tr") break;
             for await (const layout of xml.elements(properties.open + 1, properties.end, ["tblLayout"], true))
               if (await tableAttribute(layout, "type") === "fixed") geometry = new DocxTableWidths();
             if (geometry) for await (const width of xml.elements(properties.open + 1, properties.end, ["tblW"], true))
               geometry.add("tblW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
           }
-          for await (const grid of xml.elements(block.open + 1, block.end, ["tblGrid"])) {
+          for await (const grid of xml.elements(block.open + 1, block.end, ["tblGrid", "tr"])) {
+            if (await xml.name(grid.name) === "tr") break;
             geometry ??= new DocxTableWidths();
             for await (const width of xml.elements(grid.open + 1, grid.end, ["gridCol"], true)) geometry.add("gridCol", await tableAttribute(width, "w"));
           }
@@ -907,11 +910,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         for await (const row of xml.elements(block.open + 1, block.end, ["tr"])) {
           let cells = 0;
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
-            if (geometry && !columnWidths) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr"]))
+            if (geometry && !columnWidths) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
+              if (await xml.name(properties.name) !== "tcPr") break;
               for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true)) geometry.add("tcW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
+            }
             if (documentBlocks) {
               let fill: string | undefined, direction: "tbRl" | "btLr" | undefined;
-              for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr"], true)) {
+              for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
+                if (await xml.name(properties.name) !== "tcPr") break;
                 for await (const property of xml.elements(properties.open + 1, properties.end, ["textDirection"], true)) {
                   const value = await tableAttribute(property, "val");
                   if (value === "tbRl" || value === "btLr") direction = value;
@@ -931,9 +937,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell");
                 }
               }
-              const cellText = await text(cell, true);
+              const layout = await retainDocxCell(xml, cell, storage, signal, paragraph => text(paragraph, true));
+              const cellText = layout ? {position: 0, size: 0} : await text(cell, true);
               await addImages(cell, true, cellText.trim);
-              await documentBlocks.cell(cellText, false, true, fill, direction); cells++;
+              await documentBlocks.cell(cellText, false, true, fill, direction, layout); cells++;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));

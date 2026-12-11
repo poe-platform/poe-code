@@ -124,6 +124,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const exact = await table.exactRowHeight?.(row);
         let height = exact ?? 22;
         if (exact === undefined) for (let cell = 0, count = await table.cells(row); cell < count; cell++) {
+          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell)) height = Math.max(height, paragraph.top + 22);
           let imageHeight = 0, previousText = 0;
           const cellWidth = table.columnWidths?.[cell] ?? width;
           if (table.images) for await (const image of table.images(row, cell)) {
@@ -169,12 +170,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const bottom = y - height;
         const cells = await table.cells(row);
         if (row === 0) await pdf.append(`q\n0.92 0.94 0.97 rg\n${left} ${bottom} ${tableWidth} ${height} re\nf\nQ\n`);
-        let fillX = left, rowImages = false;
+        let fillX = left, rowImages = false, rowParagraphs = false;
         for (let cell = 0; cell < cells; cell++) {
           signal.throwIfAborted();
           const fill = await table.fill?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
           if (fill) await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${bottom} ${cellWidth} ${height} re\nf\nQ\n`);
           if (table.images) for await (const image of table.images(row, cell)) { rowImages = !!image; break; }
+          if (table.paragraphs) for await (const paragraph of table.paragraphs(row, cell)) { rowParagraphs = !!paragraph; break; }
           fillX += cellWidth;
         }
         if (table.borders) {
@@ -188,15 +190,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
           const direction = await table.direction?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
           const images = table.images?.(row, cell)[Symbol.asyncIterator]();
-          let nextImage = await images?.next(), textY = exactHeight === undefined && !rowImages ? bottom + 6 : y - 16, previousText = 0;
-          const matrix = direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
+          let nextImage = await images?.next(), textY = exactHeight === undefined && !rowImages && !rowParagraphs ? bottom + 6 : y - 16, previousText = 0;
+          async function* contents() {
+            let nested = false;
+            if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell)) { nested = true; yield paragraph; }
+            if (!nested) yield {left: 0, top: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
+          }
+          for await (const paragraph of contents()) {
+          const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + 6 + paragraph.left * (cellWidth - 12)} ${y - 16 - paragraph.top}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${y - 6}`
             : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
             : `1 0 0 1 ${x + 6} ${textY}`;
           await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${bottom} ${cellWidth} ${height} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-          const styles = table.styles?.(row, cell)[Symbol.asyncIterator]();
+          const styles = paragraph.styles?.[Symbol.asyncIterator]();
           let style = await styles?.next(), position = 0;
-          for await (const bytes of table.streamCell(row, cell)) {
+          for await (const bytes of paragraph.text) {
             let offset = 0;
             while (offset < bytes.length) {
               signal.throwIfAborted();
@@ -219,6 +227,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const tail = decoder.decode();
           if (tail) await pdf.text(tail, false, 10);
           await pdf.append("ET\nQ\n");
+          }
           let imageTop = y - 6;
           previousText = 0;
           if (table.images) for await (const image of table.images(row, cell)) {

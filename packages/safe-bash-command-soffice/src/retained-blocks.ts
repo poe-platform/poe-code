@@ -45,6 +45,7 @@ export interface RetainedTable {
   readonly borders?: DocxTableBorders | undefined;
   readonly columnWidths?: number[] | undefined;
   images?(row: number, column: number): AsyncIterable<RetainedImage & {readonly textOffset: number}>;
+  paragraphs?(row: number, column: number): AsyncIterable<{left: number; top: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   cells(row: number): Promise<number>;
   direction?(row: number, column: number): Promise<"tbRl" | "btLr" | undefined>;
   fill?(row: number, column: number): Promise<string | undefined>;

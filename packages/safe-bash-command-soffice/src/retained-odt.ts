@@ -87,7 +87,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             const font = family ? `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>` : "";
             const size = part.size === undefined ? "" : `<w:sz w:val="${Math.max(1, Math.round(part.size * 2))}"/>`;
             const bold = part.bold === undefined ? "" : `<w:b w:val="${part.bold ? 1 : 0}"/>`;
-            const properties = font || size || bold ? `<w:rPr>${font}${bold}${size}</w:rPr>` : "";
+            const color = part.color === undefined ? "" : `<w:color w:val="${part.color.toUpperCase()}"/>`;
+            const properties = font || size || bold || color ? `<w:rPr>${font}${bold}${color}${size}</w:rPr>` : "";
             const lines = part.text.split("\n");
             for (const [index, text] of lines.entries()) {
               if (index) { body += `<w:p>${paragraph}</w:p>`; paragraph = ""; }

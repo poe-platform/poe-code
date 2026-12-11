@@ -141,6 +141,7 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   },
   ...Object.fromEntries(["HLOOKUP", "VLOOKUP"].map(name => [name, ((args, host) => {
     const seek = scalarArg(args, 0, host), table = args[1]!, offset = Math.trunc(numberArg(args, 2, host)), vertical = name === "VLOOKUP", dims = dimensions(table);
+    if (seek.kind === "error") return seek;
     if (!validSeek(seek)) return error("#N/A");
     if (offset <= 0) return error("#VALUE!");
     if (offset > (vertical ? dims.width : dims.height)) return error("#REF!");

@@ -41,7 +41,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
     options.onWork?.();
     if (++nodes > (options.maximumNodes ?? Infinity)) throw new SsconvertError("resource-limit", "ssconvert formula node limit exceeded");
     const children = value.kind === "binary" ? [value.left, value.right] : value.kind === "unary" || value.kind === "parentheses" ? [value.child] :
-      value.kind === "call" ? value.args : value.kind === "array" ? value.rows.flat() : [];
+      value.kind === "invoke" ? [value.callee, ...value.args] : value.kind === "call" ? value.args : value.kind === "array" ? value.rows.flat() : [];
     let height = 1;
     for (const child of children) height = Math.max(height, 1 + (heights.get(child) ?? 1));
     if (height > (options.maximumDepth ?? Infinity)) throw new SsconvertError("resource-limit", "ssconvert formula depth limit exceeded");
@@ -236,6 +236,18 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
     if (!deleted && (right.kind !== "reference" || !right.label || right.label.kind === "radical"))
       fail("Automatic intersection requires two labels", right.start, right.end);
     return node({ kind: "binary", op: "label-intersection", start: left.start, end: right.end, left, right });
+  }
+  function argumentsList(): FormulaNode[] {
+    offset++; space(); const args: FormulaNode[] = [];
+    if (source[offset] !== ")") {
+      while (true) {
+        space();
+        args.push(source[offset] === grammar.arguments || source[offset] === ")" ? node({ kind: "omitted", start: offset, end: offset }) : expression(0, true));
+        space(); if (source[offset] !== grammar.arguments) break; offset++;
+      }
+    }
+    if (source[offset++] !== ")") fail();
+    return args;
   }
   function primary(stopSeparator: boolean, allowLabelIntersection = true): FormulaNode {
     space(); const start = offset;
@@ -469,15 +481,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       if (offset === start) fail();
       const spelling = source.slice(start, offset), nameEnd = offset; space();
       if (source[offset] === "(") {
-        offset++; space(); const args: FormulaNode[] = [];
-        if (source[offset] !== ")") {
-          while (true) {
-            space();
-            args.push(source[offset] === grammar.arguments || source[offset] === ")" ? node({ kind: "omitted", start: offset, end: offset }) : expression(0, true));
-            space(); if (source[offset] !== grammar.arguments) break; offset++;
-          }
-        }
-        if (source[offset++] !== ")") fail();
+        const args = argumentsList();
         let name = spelling.toUpperCase();
         const insertion = grammar.functionArgumentInsertions?.[name];
         if (insertion && args.length === insertion.arity) args.splice(insertion.index, 0, node({ kind: "literal", start: offset, end: offset, value: insertion.value }));
@@ -563,12 +567,20 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
     } finally { depth--; }
   }
   function referenceLike(value: FormulaNode): boolean {
-    return value.kind === "reference" || value.kind === "name" || value.kind === "call" || value.kind === "parentheses" || value.kind === "binary" && [":", "intersection", "label-intersection", "union"].includes(value.op);
+    return value.kind === "reference" || value.kind === "name" || value.kind === "call" || value.kind === "invoke" || value.kind === "parentheses" || value.kind === "binary" && [":", "intersection", "label-intersection", "union"].includes(value.op);
   }
   function expression(minimum: number, stopSeparator = false): FormulaNode {
     let left = primary(stopSeparator);
     while (true) {
       const before = offset, spaced = space();
+      if (!spaced && source[offset] === "(" && (left.kind === "call" || left.kind === "parentheses" || left.kind === "invoke")) {
+        depth++;
+        try {
+          const args = argumentsList();
+          left = node({ kind: "invoke", start: left.start, end: offset, callee: left, args });
+        } finally { depth--; }
+        continue;
+      }
       if (stopSeparator && [grammar.arguments, grammar.arrayColumn, grammar.arrayRow].includes(source[offset] ?? "\0")) break;
       if (source[offset] === "%" && minimum <= 7) { offset++; left = node({ kind: "unary", start: left.start, end: offset, op: "%", child: left }); continue; }
       const pair = source.slice(offset, offset + 2);
@@ -609,6 +621,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
           const neighbor = value.op === "intersection" || value.op === "label-intersection" ? "intersection" : "binary";
           return { ...value, left: select(value.left, before, neighbor), right: select(value.right, neighbor, after) };
         }
+        if (value.kind === "invoke") return { ...value, callee: select(value.callee, "other", "other"), args: value.args.map(child => select(child, "other", "other")) };
         if (value.kind === "call") return { ...value, args: value.args.map(child => select(child, "other", "other")) };
         if (value.kind === "array") return { ...value, rows: value.rows.map(row => row.map(child => select(child, "other", "other"))) };
         return value;

@@ -192,7 +192,7 @@ export function buildDependencyGraph(
           pending.push({ node: parseNamedExpression(name, book, parse, tick, maximumDepth, node.relocation), position, names: new Set([...names, name]), depth: depth + 1 });
         }
       }
-      const children = node.kind === "unary" || node.kind === "parentheses" ? [node.child] : node.kind === "binary" ? [node.left, node.right] : node.kind === "call" ? node.args : node.kind === "array" ? node.rows.flat() : [];
+      const children = node.kind === "unary" || node.kind === "parentheses" ? [node.child] : node.kind === "binary" ? [node.left, node.right] : node.kind === "invoke" ? [node.callee, ...node.args] : node.kind === "call" ? node.args : node.kind === "array" ? node.rows.flat() : [];
       for (let index = children.length - 1; index >= 0; index--) pending.push({ node: children[index]!, position, names, depth: depth + 1 });
     }
   }

@@ -337,6 +337,23 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
         return mapBinary(node.op, a, evaluate(node.right, position, array, names, undefined, undefined, locals), position, array);
       }
+      if (node.kind === "invoke") {
+        let callee = node.callee;
+        while (callee.kind === "parentheses") { tick(); callee = callee.child; }
+        if (callee.kind !== "call" || callee.name !== "LAMBDA" || callee.args.length !== node.args.length + 1 || node.args.length > 253) return error("#VALUE!");
+        const parameters = new Set<string>();
+        for (const binding of callee.args.slice(0, -1)) {
+          if (binding.kind !== "name" || binding.sheet !== undefined || binding.workbook !== undefined || parameters.has(binding.name.toUpperCase())) return error("#VALUE!");
+          parameters.add(binding.name.toUpperCase());
+        }
+        const scope = new Map(locals);
+        let index = 0;
+        for (const parameter of parameters) {
+          // Arguments see the caller's scope, never previously bound parameters.
+          scope.set(parameter, evaluate(node.args[index++]!, position, array, names, true, false, locals));
+        }
+        return evaluate(callee.args[callee.args.length - 1]!, position, array, names, wantReference, aggregate, scope);
+      }
       if (node.name === "LET") {
         if (node.args.length < 3 || node.args.length % 2 !== 1) return error("#VALUE!");
         const scope = new Map(locals);

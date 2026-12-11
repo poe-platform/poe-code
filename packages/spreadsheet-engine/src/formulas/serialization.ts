@@ -130,6 +130,7 @@ export function serializeExpression(document: FormulaDocument, grammar = documen
     if (node.kind === "reference" && node.label) { labels = true; break; }
     if (node.kind === "unary" || node.kind === "parentheses") pending.push(node.child);
     else if (node.kind === "binary") pending.push(node.left, node.right);
+    else if (node.kind === "invoke") pending.push(node.callee, ...node.args);
     else if (node.kind === "call") for (const child of node.args) pending.push(child);
     else if (node.kind === "array") for (const row of node.rows) for (const child of row) pending.push(child);
   }
@@ -200,6 +201,7 @@ export function serializeExpression(document: FormulaDocument, grammar = documen
         return precedence <= parentPrecedence ? "(" + text + ")" : text;
       }
       case "array": return "{" + value.rows.map(row => row.map(child => child.kind === "unary" && child.child.kind === "literal" && child.child.value.kind === "number" ? child.op + (options.numberLiteral?.(child.child.value.value) ?? String(child.child.value.value)) : emit(child)).join(grammar.arrayColumn)).join(grammar.arrayRow) + "}";
+      case "invoke": return emit(value.callee) + "(" + value.args.map(child => emit(child)).join(grammar.arguments) + ")";
       // Unknown function spelling is data and survives conversion without execution.
       case "call": {
         if (grammar.id === "odf" && value.args.length === 2 && ["R.DCHISQ","R.PCHISQ","R.QCHISQ"].includes(value.name))

@@ -73,6 +73,7 @@ export function parseNamedExpression(
     }
     if (node.kind === "parentheses" || node.kind === "unary") return { ...node, child: bind(node.child, depth + 1) };
     if (node.kind === "binary") return { ...node, left: bind(node.left, depth + 1), right: bind(node.right, depth + 1) };
+    if (node.kind === "invoke") return { ...node, callee: bind(node.callee, depth + 1), args: node.args.map(child => bind(child, depth + 1)) };
     if (node.kind === "call") return { ...node, args: node.args.map(child => bind(child, depth + 1)) };
     if (node.kind === "array") return { ...node, rows: node.rows.map(row => row.map(child => bind(child, depth + 1))) };
     return node;

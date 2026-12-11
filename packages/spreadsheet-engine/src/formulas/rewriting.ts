@@ -7,6 +7,7 @@ export function visitFormula(node: FormulaNode, visitor: (node: FormulaNode) => 
   visitor(node);
   if (node.kind === "unary" || node.kind === "parentheses") visitFormula(node.child, visitor);
   else if (node.kind === "binary") { visitFormula(node.left, visitor); visitFormula(node.right, visitor); }
+  else if (node.kind === "invoke") { visitFormula(node.callee, visitor); for (const child of node.args) visitFormula(child, visitor); }
   else if (node.kind === "call") for (const child of node.args) visitFormula(child, visitor);
   else if (node.kind === "array") for (const row of node.rows) for (const child of row) visitFormula(child, visitor);
   else if (node.kind === "reference" && node.label?.kind === "radical") {

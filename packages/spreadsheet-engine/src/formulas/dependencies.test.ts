@@ -61,3 +61,13 @@ it("preserves sheet identity, missing cells, and source order for ranges", () =>
   const changed = { ...book, sheets: [book.sheets[0]!, { ...book.sheets[1]!, cells: [formula] }] };
   expect([...graph(changed, () => {}).precedents.get(formula) ?? []]).toEqual([left, right]);
 });
+
+it("tracks references in an immediate LAMBDA body and its argument list", () => {
+  const body: Cell = { row: 0, column: 0, value: { kind: "number", value: 1 } };
+  const argument: Cell = { row: 0, column: 1, value: { kind: "number", value: 2 } };
+  const formula: Cell = { row: 0, column: 2, value: { kind: "blank" }, formula: "=LAMBDA(x,x+A1)(B1)" };
+  const result = graph({ sheets: [{ id: "s", name: "S", cells: [body, argument, formula] }] }, () => {});
+  expect(result.precedents.get(formula)).toEqual(new Set([body, argument]));
+  expect(result.dependents.get(body)).toEqual(new Set([formula]));
+  expect(result.dependents.get(argument)).toEqual(new Set([formula]));
+});

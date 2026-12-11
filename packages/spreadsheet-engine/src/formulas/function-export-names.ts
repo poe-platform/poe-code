@@ -46,6 +46,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "VALUETOTEXT": "_xlfn.VALUETOTEXT",
   "SHEETS": "_xlfn.SHEETS",
   "LET": "_xlfn.LET",
+  "LAMBDA": "_xlfn.LAMBDA",
   "IMFACT": "_xlfngnumeric.IMFACT",
   "IMGAMMA": "_xlfngnumeric.IMGAMMA",
   "IMIGAMMA": "_xlfngnumeric.IMIGAMMA",

@@ -13,6 +13,7 @@ export type Expression =
   | { kind: "unary"; op: string; child: Expression }
   | { kind: "binary"; op: string; left: Expression; right: Expression }
   | { kind: "call"; name: string; args: Expression[] }
+  | { kind: "invoke"; callee: Expression; args: Expression[] }
   | { kind: "array"; rows: Expression[][] };
 
 const documents = new WeakMap<Expression, FormulaDocument>();
@@ -41,6 +42,7 @@ export function parseFormula(text: string, book: Workbook, sheet: string, onName
       case "unary": return { kind: "unary", op: node.op, child: convert(node.child) };
       case "binary": return { kind: "binary", op: node.op, left: convert(node.left), right: convert(node.right) };
       case "array": return { kind: "array", rows: node.rows.map(row => row.map(convert)) };
+      case "invoke": return { kind: "invoke", callee: convert(node.callee), args: node.args.map(convert) };
       case "call": return { kind: "call", name: node.name, args: node.args.map(convert) };
       case "name": {
         const target = resolve(node.sheet);
@@ -86,6 +88,7 @@ export function visitExpression(node: Expression, visit: (node: Expression) => v
   visit(node);
   if (node.kind === "unary") visitExpression(node.child, visit);
   if (node.kind === "binary") { visitExpression(node.left, visit); visitExpression(node.right, visit); }
+  if (node.kind === "invoke") { visitExpression(node.callee, visit); for (const arg of node.args) visitExpression(arg, visit); }
   if (node.kind === "call") for (const arg of node.args) visitExpression(arg, visit);
   if (node.kind === "array") for (const row of node.rows) for (const child of row) visitExpression(child, visit);
 }

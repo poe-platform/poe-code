@@ -57,6 +57,7 @@ export type FormulaNode = Span & (
   | { readonly kind: "binary"; readonly op: string; readonly left: FormulaNode; readonly right: FormulaNode }
   | { readonly kind: "parentheses"; readonly child: FormulaNode }
   | { readonly kind: "call"; readonly name: string; readonly spelling: string; readonly args: readonly FormulaNode[] }
+  | { readonly kind: "invoke"; readonly callee: FormulaNode; readonly args: readonly FormulaNode[] }
   | { readonly kind: "array"; readonly rows: readonly (readonly FormulaNode[])[] }
 );
 export interface FormulaGrammar {

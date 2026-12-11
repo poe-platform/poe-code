@@ -34,6 +34,7 @@ function metadata(name: string, args: readonly (Value | undefined)[], host: Func
     host.tick(); const node = pending.pop()!;
     if (node.kind === "parentheses" || node.kind === "unary") pending.push(node.child);
     else if (node.kind === "binary") pending.push(node.left, node.right);
+    else if (node.kind === "invoke") pending.push(node.callee, ...node.args);
     else if (node.kind === "call") pending.push(...node.args);
     else if (node.kind === "array") for (const row of node.rows) pending.push(...row);
   }

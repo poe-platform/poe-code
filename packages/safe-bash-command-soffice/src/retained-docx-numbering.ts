@@ -4,6 +4,25 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { XmlRange } from "@poe-code/office-xml";
 
+function formatCounter(number: number, format: string): string {
+  if (!Number.isSafeInteger(number) || number <= 0) return String(number);
+  let marker = "";
+  if (format === "upperLetter" || format === "lowerLetter") {
+    while (number > 0) {
+      number--;
+      marker = String.fromCharCode(65 + number % 26) + marker;
+      number = Math.floor(number / 26);
+    }
+  } else if (format === "upperRoman" || format === "lowerRoman") {
+    // Bound marker expansion even when an input supplies an enormous start value.
+    if (number > 3999) throw new Error("Roman list number exceeds supported range");
+    for (const [value, numeral] of [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]] as const) {
+      while (number >= value) { marker += numeral; number -= value; }
+    }
+  } else return String(number);
+  return format === "lowerLetter" || format === "lowerRoman" ? marker.toLowerCase() : marker;
+}
+
 /** Numbering definitions and per-list counters stay in caller-owned storage. */
 export class DocxNumbering {
   private readonly abstracts: SpanMap;
@@ -81,25 +100,30 @@ export class DocxNumbering {
     if (!instance) return;
     const level = Number(levelValue || "0");
     if (!Number.isInteger(level) || level < 0 || level > 8) return;
-    let abstractId: XmlRange | undefined, override: OfficeElement | undefined, startOverride: string | undefined;
+    let abstractId: XmlRange | undefined;
+    // Word supports nine levels; retain only their spans, never the full definitions.
+    const definitions: (OfficeElement | undefined)[] = new Array(9);
+    const starts: (string | undefined)[] = new Array(9);
     for await (const num of this.xml.elements(instance.position, instance.position + instance.size, ["num"])) {
       abstractId = await this.property(this.xml, num, "abstractNumId");
       for await (const child of this.xml.elements(num.open + 1, num.end, ["lvlOverride"])) {
-        if (Number(await this.value(this.xml, await this.xml.attribute(child, "ilvl"))) !== level) continue;
+        const index = Number(await this.value(this.xml, await this.xml.attribute(child, "ilvl")));
+        if (!Number.isInteger(index) || index < 0 || index > 8) continue;
         const start = await this.property(this.xml, child, "startOverride");
-        if (start) startOverride = await this.value(this.xml, start);
-        for await (const definition of this.xml.elements(child.open + 1, child.end, ["lvl"])) override = definition;
+        if (start) starts[index] = await this.value(this.xml, start);
+        for await (const definition of this.xml.elements(child.open + 1, child.end, ["lvl"])) definitions[index] = definition;
       }
     }
     const abstract = abstractId && await this.abstracts.get(await this.key(this.xml, abstractId));
-    let definition = override;
-    if (!definition && abstract) for await (const candidate of this.xml.elements(abstract.position, abstract.position + abstract.size, ["lvl"])) {
-      if (Number(await this.value(this.xml, await this.xml.attribute(candidate, "ilvl"))) === level) { definition = candidate; break; }
+    if (abstract) for await (const candidate of this.xml.elements(abstract.position, abstract.position + abstract.size, ["lvl"])) {
+      const index = Number(await this.value(this.xml, await this.xml.attribute(candidate, "ilvl")));
+      if (Number.isInteger(index) && index >= 0 && index <= 8) definitions[index] ??= candidate;
     }
+    const definition = definitions[level];
     if (!definition) return;
     const format = await this.value(this.xml, await this.property(this.xml, definition, "numFmt"));
     const template = await this.value(this.xml, await this.property(this.xml, definition, "lvlText"));
-    const start = Number(startOverride ?? (await this.value(this.xml, await this.property(this.xml, definition, "start")) || "1"));
+    const start = Number(starts[level] ?? (await this.value(this.xml, await this.property(this.xml, definition, "start")) || "1"));
     if (!Number.isSafeInteger(start)) return;
     const previous = await this.counters.get(key);
     const counts: (number | null)[] = previous ? JSON.parse(new TextDecoder().decode(await this.storage.read(previous.position, previous.size))) : [];
@@ -109,7 +133,15 @@ export class DocxNumbering {
     await this.storage.append(bytes); await this.counters.set(key, { position, size: bytes.length });
     const ordered = format !== "bullet" && format !== "none";
     let marker = template || (ordered ? `%${level + 1}.` : "•");
-    if (ordered) for (let index = 0; index <= 8; index++) marker = marker.replaceAll(`%${index + 1}`, String(counts[index] ?? 1));
+    if (ordered) for (let index = 0; index <= 8; index++) {
+      const placeholder = `%${index + 1}`;
+      if (!marker.includes(placeholder)) continue;
+      this.signal.throwIfAborted();
+      const referenced = definitions[index];
+      const referencedFormat = referenced ? await this.value(this.xml, await this.property(this.xml, referenced, "numFmt")) : "";
+      const referencedStart = counts[index] ?? Number(starts[index] ?? (referenced && await this.value(this.xml, await this.property(this.xml, referenced, "start")) || "1"));
+      marker = marker.replaceAll(placeholder, formatCounter(referencedStart, referencedFormat));
+    }
     // Symbol-font bullets use private-use glyphs that have no portable text equivalent.
     if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
     if (format === "none") marker = "";

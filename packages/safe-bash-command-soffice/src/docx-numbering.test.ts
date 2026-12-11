@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+import { OfficeXml } from "./retained-office-xml.js";
+import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
+
+const encoder = new TextEncoder();
+function level(index: number, format: string, start: number, template = `%${index + 1}.`) {
+  return `<w:lvl w:ilvl="${index}"><w:start w:val="${start}"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${template}"/></w:lvl>`;
+}
+function document(levels: string, overrides = "", items = [0, 0]) {
+  const body = items.map((index, item) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${index}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item${item + 1}</w:t></w:r></w:p>`).join("");
+  return createStoredZipArchive(Object.fromEntries(Object.entries({
+    ...docxMetadata,
+    "word/document.xml": docxDocumentPrefix + body + docxDocumentSuffix,
+    "word/numbering.xml": `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1">${levels}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/>${overrides}</w:num></w:numbering>`,
+    "word/_rels/document.xml.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>'
+  }).map(([name, text]) => [name, encoder.encode(text)])));
+}
+async function convert(source: Uint8Array) {
+  const original = source.slice(), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.docx", source);
+  let stderr = "";
+  const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+    ...createCommandArguments(["--headless", "--convert-to", "pdf", "--outdir", "/out", "/input.docx"]),
+    signal: new AbortController().signal, stdin: toByteSource(""),
+    stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+  });
+  assert.equal(result.exitCode, 0, stderr);
+  assert.equal(stderr, "");
+  assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+  return PdfDocument.load(await readFuseFile(fs, "/out/input.pdf")).extractText().trim();
+}
+
+for (const [format, normal, overridden] of [
+  ["upperRoman", ["IV", "V"], ["VII", "VIII"]],
+  ["lowerRoman", ["iv", "v"], ["vii", "viii"]],
+  ["upperLetter", ["D", "E"], ["G", "H"]],
+  ["lowerLetter", ["d", "e"], ["g", "h"]],
+  ["decimal", ["4", "5"], ["7", "8"]]
+] as const) for (const override of [false, true]) it(`preserves ${format} PDF markers with start${override ? "Override" : ""}`, async () => {
+  const markers = override ? overridden : normal;
+  assert.equal(await convert(document(level(0, format, 4, "(%1)."), override ? '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/></w:lvlOverride>' : "")),
+    `(${markers[0]}). Item1\n(${markers[1]}). Item2`);
+});
+
+for (const [format, start, markers] of [
+  ["upperLetter", 26, ["Z", "AA", "AB"]], ["lowerLetter", 52, ["az", "ba", "bb"]],
+  ["upperRoman", 8, ["VIII", "IX", "X"]], ["lowerRoman", 39, ["xxxix", "xl", "xli"]],
+  ["upperRoman", 399, ["CCCXCIX", "CD", "CDI"]], ["lowerRoman", 999, ["cmxcix", "m", "mi"]]
+] as const) it(`preserves ${format} counter transitions at ${start}`, async () => {
+  assert.equal(await convert(document(level(0, format, start), "", [0, 0, 0])), markers.map((marker, item) => `${marker}. Item${item + 1}`).join("\n"));
+});
+
+it("uses each referenced level's format and instance override, and restarts child counters", async () => {
+  const levels = level(0, "decimal", 4) + level(1, "lowerLetter", 26, "%1.(%2)") + level(2, "lowerRoman", 9, "%1.%2.%3)");
+  const override = `<w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/>${level(0, "upperRoman", 2)}</w:lvlOverride>`;
+  assert.equal(await convert(document(levels, override, [0, 1, 1, 2, 0, 1])),
+    "VII. Item1\nVII.(z) Item2\nVII.(aa) Item3\nVII.aa.ix) Item4\nVIII. Item5\nVIII.(z) Item6");
+});
+
+it("uses an unvisited parent level's start and format", async () => {
+  assert.equal(await convert(document(level(0, "upperRoman", 4) + level(1, "upperLetter", 7, "%1.%2)"), "", [1, 1])), "IV.G) Item1\nIV.H) Item2");
+});
+
+for (const [format, template, marker] of [["bullet", "•", "• "], ["bullet", "\uf0b7", "• "], ["none", "%1.", ""]] as const) it(`preserves ${format} marker ${template}`, async () => {
+  assert.equal(await convert(document(level(0, format, 4, template))), `${marker}Item1\n${marker}Item2`);
+});
+
+for (const mode of ["cancel", "huge Roman start"]) it(`preserves source and destination on ${mode}`, async t => {
+  const source = document(level(0, "upperRoman", mode === "cancel" ? 7 : Number.MAX_SAFE_INTEGER));
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel numbering");
+  await writeFuseFile(fs, "/input.docx", source);
+  await writeFuseFile(fs, "/input.pdf", encoder.encode("saved"));
+  let cancelled = false, stderr = "";
+  if (mode === "cancel") {
+    const attribute = OfficeXml.prototype.attribute;
+    t.mock.method(OfficeXml.prototype, "attribute", async function (this: OfficeXml, ...args: Parameters<typeof attribute>) {
+      const result = await attribute.apply(this, args);
+      if (await this.name(args[0].name) === "numFmt") { cancelled = true; controller.abort(reason); }
+      return result;
+    });
+  }
+  const execution = runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {
+    filesystem: fs, signal: controller.signal,
+    stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+  });
+  if (mode === "cancel") {
+    await assert.rejects(execution, error => error === reason);
+    assert.equal(cancelled, true);
+  } else {
+    assert.equal((await execution).exitCode, 1);
+    assert.ok(stderr.includes("Roman list number exceeds supported range"), stderr);
+  }
+  assert.deepEqual(await readFuseFile(fs, "/input.docx"), source);
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/input.pdf")), "saved");
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+});

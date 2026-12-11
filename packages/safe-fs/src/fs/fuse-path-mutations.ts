@@ -185,7 +185,9 @@ export async function removeFusePath(fs: FuseFileSystem, path: FusePath, options
     }
     parent = { ...resolved, name, trailingSlash };
     if (parent.attr.type !== "directory") throw new FsError("ENOTDIR");
-    if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) throw new FsError("EINVAL");
+    if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) {
+      throw new FsError(options.recursive ? "EINVAL" : "EISDIR");
+    }
     if (options.recursive && options.expected !== undefined) {
       if (!fs.removeTree) throw new FsError("ENOTSUP");
       try { await fs.removeTree(parent.ino, parent.name, { ...options, expected: options.expected }); }

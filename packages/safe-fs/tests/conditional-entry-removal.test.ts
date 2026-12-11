@@ -136,7 +136,7 @@ test("entry removal preserves hardlinks and refuses root or terminal dots", asyn
   await fs.unlink!(parent.ino, bytes("entry"), { expected: (await statFusePath(fs, "/work/entry")).revision! });
   assert.deepEqual(await readFuseFile(fs, "/work/alias"), Uint8Array.of(4));
   assert.equal((await statFusePath(fs, "/work/alias")).nlink, 1n);
-  await assert.rejects(removeFusePath(fs, "/work/."), { code: "EINVAL" });
+  await assert.rejects(removeFusePath(fs, "/work/."), { code: "EISDIR" });
   await assert.rejects(removeFusePath(fs, "/"), { code: "EBUSY" });
 });
 

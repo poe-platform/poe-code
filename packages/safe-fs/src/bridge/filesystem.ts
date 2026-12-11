@@ -476,7 +476,7 @@ export class FileSystemBridge<Binary extends Uint8Array> {
           }
           offset += BigInt(chunk.length);
         }
-        if (output.creation !== 'created' && output.attr.permissions !== false
+        if ((cp !== undefined || output.creation !== 'created') && output.attr.permissions !== false
           && input.attr.permissions !== false && input.attr.mode !== undefined) {
           await fs.setattr(output.ino, { mode: input.attr.mode & 0o7777 }, output.fh, signal);
         }
@@ -538,8 +538,12 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       if (sourceStat.isDirectory()) {
         if (!recursive) throw fsError("EISDIR", "cp", current);
         if (destinationStat !== undefined && !destinationStat.isDirectory()) throw fsError("ENOTDIR", "cp", target);
-        await this.mkdir(target, { recursive: true, mode: sourceStat.mode & 0o7777 });
+        if (destinationStat === undefined) {
+          await this.mkdir(this.#primitives.paths.dirname(target), { recursive: true });
+          await this.mkdir(target, { mode: (sourceStat.mode & 0o7777) | 0o700 });
+        }
         for (const entry of await this.readdir(current)) await copy(childPath(current, entry), childPath(target, entry));
+        if (destinationStat === undefined) await this.chmod(target, sourceStat.mode & 0o7777);
       } else {
         if (destinationStat?.isDirectory()) throw fsError("EISDIR", "cp", target);
         await this.mkdir(this.#primitives.paths.dirname(target), { recursive: true });

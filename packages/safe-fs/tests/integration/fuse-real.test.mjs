@@ -122,6 +122,41 @@ test("native path helpers remove ordinary files and directory trees", async cont
   assert.deepEqual(await readdir(f.root), []);
 });
 
+for (const composed of [false, true]) for (const nested of [false, true]) for (const mode of [0o755, 0o555]) {
+  test(`native bridge cp populates directory mode ${mode.toString(8)}, composed=${composed}, nested=${nested}`, async context => {
+    const f = await fixture(context), native = await f.open();
+    const { createNodeFsBridge } = await import('../../src/node/filesystem.ts');
+    const { createQuotaFuseFileSystem } = await import('../../src/fs/quota/fuse.ts');
+    const { scopeFuseFileSystem } = await import('../../src/fs/fuse-scoped.ts');
+    const quota = createQuotaFuseFileSystem(native, { maxBytes: 4096 });
+    const scoped = scopeFuseFileSystem(quota, () => {}, new AbortController().signal, { creationMask: 0o077 });
+    const bridge = createNodeFsBridge(composed ? scoped : native);
+    const directory = nested ? '/source/nested' : '/source';
+    try {
+      await bridge.mkdir(directory, { recursive: true });
+      await bridge.chmod('/source', 0o755);
+      await bridge.writeFile(`${directory}/file`, 'payload');
+      await bridge.chmod(`${directory}/file`, 0o444);
+      await bridge.chmod(directory, mode);
+      await bridge.cp('/source', '/parent/destination', { recursive: true });
+      for (const root of ['/source', '/parent/destination']) {
+        const copied = nested ? `${root}/nested` : root;
+        assert.equal(await bridge.readFile(`${copied}/file`, 'utf8'), 'payload');
+        assert.equal((await bridge.stat(`${copied}/file`)).mode & 0o7777, 0o444);
+        assert.equal((await bridge.stat(copied)).mode & 0o7777, mode);
+        assert.equal((await bridge.stat(root)).mode & 0o7777, nested ? 0o755 : mode);
+      }
+    } finally {
+      for (const root of ['/source', '/parent/destination']) {
+        await chmod(join(f.root, root), 0o755).catch(error => { if (error.code !== 'ENOENT') throw error; });
+        if (nested) await chmod(join(f.root, root, 'nested'), 0o755).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      }
+      await scoped.destroy();
+      await quota.destroy();
+    }
+  });
+}
+
 for (const composed of [false, true]) for (const recursive of [false, true]) {
   test(`native bridge cp preserves old hardlinks and handles, composed=${composed}, recursive=${recursive}`, async context => {
     const f = await fixture(context), native = await f.open();
@@ -139,8 +174,8 @@ for (const composed of [false, true]) for (const recursive of [false, true]) {
     await bridge.mkdir('/destination');
     await bridge.writeFile('/source/file', 'new');
     await bridge.writeFile('/destination/file', 'old');
-    await bridge.link('/destination/file', '/alias');
-    await bridge.link('/destination/file', '/other-alias');
+    await link(join(f.root, 'destination/file'), join(f.root, 'alias'));
+    await link(join(f.root, 'destination/file'), join(f.root, 'other-alias'));
     const reader = await openFuseFile(core, '/destination/file', { flag: 'r' });
     try {
       const before = await bridge.stat('/alias');
@@ -152,7 +187,7 @@ for (const composed of [false, true]) for (const recursive of [false, true]) {
       assert.equal(await bridge.readFile('/destination/file', 'utf8'), 'old');
       assert.equal(await bridge.readFile('/alias', 'utf8'), 'old');
       assert.equal((await core.getattr(reader.ino, reader.fh)).nlink, 3n);
-      await bridge.link('/source/file', '/source-alias');
+      await link(join(f.root, 'source/file'), join(f.root, 'source-alias'));
       for (const force of [false, true]) for (const target of ['/source/file', '/source-alias']) {
         await assert.rejects(bridge.cp('/source/file', target, { force }), { code: 'EINVAL' });
       }

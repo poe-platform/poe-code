@@ -73,14 +73,14 @@ it("reports only explicit XML settings without hidden default ceilings", async (
   expect(JSON.parse(stdout).data.limits).not.toContainEqual(expect.objectContaining({ name: "xmlNodes" }));
 });
 
-it("rejects a next-style relationship between different definition kinds", async () => {
+it("ignores a next-style relationship between different definition kinds", async () => {
   const { archive } = await fixture();
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const styles = `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Waterline"><w:name w:val="Waterline"/><w:next w:val="Lettermark"/></w:style><w:style w:type="character" w:styleId="Lettermark"><w:name w:val="Lettermark"/></w:style></w:styles>`;
   const staged = { ...archive, members: archive.members.map(member => member.name === "word/styles.xml" ? { ...member, bytes: new TextEncoder().encode(styles) } : member) };
   const report = validation.validateDocumentArchive(staged);
-  expect(report.valid).toBe(false);
-  expect(report.diagnostics).toContainEqual(expect.objectContaining({ code: "style-next-type", part: "/word/styles.xml" }));
+  expect(report.valid).toBe(true);
+  expect(report.diagnostics).toEqual([]);
 });
 
 it("keeps repeated-run edits unpublished when cumulative reparsing exhausts the node ledger", async () => {

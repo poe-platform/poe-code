@@ -292,13 +292,14 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
         if (defaults.has(type)) issue(style, "style-default", "A style type has multiple defaults.");
         defaults.add(type);
       }
-      for (const [tag, code] of [["basedOn", "style-base-type"], ["next", "style-next-type"], ["link", "style-link-type"]]) {
+      // next is ignored for non-paragraph owners or targets; it is not inheritance.
+      for (const [tag, code] of [["basedOn", "style-base-type"], ["link", "style-link-type"]]) {
         const reference = children(style, tag!)[0];
         const target = reference && entries.get(attr(reference, "val") ?? "");
         if (!target) continue;
         const targetType = attr(target, "type") ?? "paragraph";
         const compatible = tag === "link" ? type === "paragraph" && targetType === "character" || type === "character" && targetType === "paragraph"
-          : tag === "next" ? type === "paragraph" && targetType === "paragraph" : type === targetType;
+          : type === targetType;
         if (!compatible) issue(reference!, code!, "Style relationship has incompatible types.");
       }
     }

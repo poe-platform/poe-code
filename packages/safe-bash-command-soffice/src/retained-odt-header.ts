@@ -2,14 +2,14 @@ import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import {odtLength} from "./odt-length.js";
 import type { RetainedXml } from "@poe-code/office-xml";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
-import { DocxStoryContent } from "./docx-stories.js";
+import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header and footer. */
-export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "stories">): Promise<void> {
+export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "stories">): Promise<DocxStories["margins"] | undefined> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain();
   for await (const ignoredPresentation of content.elements(0, content.count, ["presentation"], true)) return;
@@ -108,4 +108,5 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     blocks.stories ??= {header: [], footer: [], margins};
     blocks.stories[kind] = story.parts;
   }
+  return hasMargins ? margins : undefined;
 }

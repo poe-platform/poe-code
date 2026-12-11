@@ -62,7 +62,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories"> = {pageSize: {width: 612, height: 792}};
       try {
-        if (styleXml) await retainOdtHeader(xml, styleXml, storage, signal, page);
+        if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page);
         alignment = await retainOdtDocxAlignment(xml, styleXml, storage, signal);
         runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
@@ -73,7 +73,9 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>');
         section = '<w:headerReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="header"/>';
       }
-      if (styles) section = `<w:sectPr>${section}<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/></w:sectPr>`;
+      if (styles) section += `<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/>`;
+      if (page.pageSize.margins) section += `<w:pgMar ${Object.entries(page.pageSize.margins).map(([name, points]) => `w:${name}="${Math.round(points * 20)}"`).join(" ")} w:gutter="0"/>`;
+      if (section) section = `<w:sectPr>${section}</w:sectPr>`;
     }
     const result = await extract(xml, storage, signal, options, resources, section, runs, alignment);
     failed = false;

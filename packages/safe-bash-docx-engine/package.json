@@ -413,7 +413,7 @@
     "lint": "eslint src tests && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.1",
+    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.1"
   },

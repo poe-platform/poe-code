@@ -66,7 +66,7 @@ for (const name of ["safe-bash-command-fixture", "safe-bash-csv-engine", "safe-b
 
 for (const defect of ["none", "public", "version", "closure", "build-closure", "source", "link", "mixed-native"]) test(`build explicit portable media declarations: ${defect}`, async () => {
   const route = { types: "./dist/index.d.ts", workerd: "./dist/index.js", browser: "./dist/index.js", node: "./dist/index.js", default: "./dist/index.js" };
-  const media = { name: "safe-bash-media-engine", version: "0.0.1", private: defect !== "public", type: "module",
+  const media = { name: "safe-bash-media-engine", version: "0.0.2", private: defect !== "public", type: "module",
     dependencies: defect === "closure" ? { forbidden: "1" } : { saxes: "^6.0.0", "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.2", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", "@noble/hashes": "2.4.0" },
     devDependencies: defect === "build-closure" ? { forbidden: "*" } : { "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2", miniflare: "4.20260708.1" },
     exports: { ".": { ...route, ...(defect === "source" ? { types: "./src/index.d.ts" } : {}), ...(defect === "mixed-native" ? { browser: "./dist/server.js" } : {}) } } };
@@ -232,7 +232,7 @@ for (const dependency of ["@noble/hashes", "@noble/ciphers", "@poe-code/office-p
 for (const profile of ["dependencies", "devDependencies"]) for (const defect of ["none", "version", "dependency", "direct-backend", "export", "link", "source-import", "codec-version", "codec-dependency", "codec-export", "codec-source-import", "codec-link"]) test(`build shared archive declaration admission: ${defect}${profile === "devDependencies" ? " development profile" : ""}`, async () => {
   const shared = "node_modules/@poe-code/office-package";
   const metadata = {
-    name: "@poe-code/office-package", version: "0.0.1", type: "module",
+    name: "@poe-code/office-package", version: "0.0.2", type: "module",
     dependencies: { "@poe-code/compression": "npm:@poe-platform/compression@0.0.1", "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2" },
     exports: {
       ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
@@ -276,7 +276,7 @@ for (const profile of ["dependencies", "devDependencies"]) for (const defect of 
     assert.equal(owned.descriptors.size, 0);
     return;
   }
-  if (defect === "version") metadata.version = "0.0.2";
+  if (defect === "version") metadata.version = "0.0.3";
   if (defect === "dependency") metadata.dependencies.extra = "1.0.0";
   if (defect === "direct-backend") metadata.dependencies.pako = "3.0.1";
   if (defect === "export") metadata.exports["./zip"].types = "./src/private.d.ts";

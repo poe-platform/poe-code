@@ -84,7 +84,7 @@
     "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.2",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.2"
   },
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "types": "dist/index.d.ts",
   "files": [

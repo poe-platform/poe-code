@@ -70,7 +70,7 @@
     "@poe-code/pdf-ast": "*",
     "saxes": "6.0.0",
     "@poe-code/office-package": "*",
-    "safe-bash-pdf-engine": "0.0.1",
+    "safe-bash-pdf-engine": "0.0.2",
     "jsonc-parser": "^3.3.1",
     "safe-bash-docx-engine": "*",
     "sprintf-js": "^1.1.3",

@@ -36,7 +36,7 @@
     "htmlparser2": "^10.0.0"
   },
   "devDependencies": {
-    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.1",
+    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.2",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.1",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.1",

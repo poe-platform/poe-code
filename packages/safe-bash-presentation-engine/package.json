@@ -393,7 +393,7 @@
     "directory": "packages/safe-bash-presentation-engine"
   },
   "dependencies": {
-    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.1",
+    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
     "saxes": "6.0.0",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",

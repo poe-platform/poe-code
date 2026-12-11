@@ -51,7 +51,7 @@
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
     "@stacksjs/ts-webp": "0.1.7",
-    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.1",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.2",
     "@noble/hashes": "2.4.0",
     "saxes": "6.0.0",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",

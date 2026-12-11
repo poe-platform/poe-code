@@ -1,6 +1,6 @@
 {
   "name": "@poe-code/audio-ast",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "private": true,
   "description": "Portable audio containers, metadata and PCM DSP",
   "license": "MIT",

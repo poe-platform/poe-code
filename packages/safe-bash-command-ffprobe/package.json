@@ -33,11 +33,11 @@
   },
   "dependencies": {
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
-    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.1"
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.2"
   },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
-    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.1",
+    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.2",
     "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.1",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "@noble/hashes": "2.4.0",

@@ -521,7 +521,7 @@
     "safe-bash-byte-engine": "*",
     "safe-bash-command-expr": "*",
     "typescript-eslint": "8.55.0",
-    "safe-bash-pdf-engine": "0.0.1",
+    "safe-bash-pdf-engine": "0.0.2",
     "safe-bash-command-xq": "*",
     "safe-bash-command-soffice": "*",
     "memfs": "4.56.10",

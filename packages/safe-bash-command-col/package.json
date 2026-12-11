@@ -37,6 +37,6 @@
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.2",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.2",
-    "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.1"
+    "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.2"
   }
 }

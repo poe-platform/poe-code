@@ -29,7 +29,7 @@
     "safe-bash-text-stream-engine": "npm:@poe-platform/safe-bash-text-stream-engine@0.0.2",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "types": "dist/index.d.ts",
   "files": [

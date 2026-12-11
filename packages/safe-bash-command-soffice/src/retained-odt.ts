@@ -84,7 +84,9 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r><w:t></w:t></w:r></w:fldSimple>`;
           } else if ("text" in part) {
             const family = part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily;
-            const properties = family ? `<w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr>` : "";
+            const font = family ? `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>` : "";
+            const size = part.size === undefined ? "" : `<w:sz w:val="${Math.max(1, Math.round(part.size * 2))}"/>`;
+            const properties = font || size ? `<w:rPr>${font}${size}</w:rPr>` : "";
             const lines = part.text.split("\n");
             for (const [index, text] of lines.entries()) {
               if (index) { body += `<w:p>${paragraph}</w:p>`; paragraph = ""; }

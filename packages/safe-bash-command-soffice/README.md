@@ -38,6 +38,8 @@ retain their original names through paragraph defaults, named style inheritance,
 font-face declarations, and nested inline overrides. Body total-page fields remain editable
 `NUMPAGES` fields, retaining their cached text and recalculating when opened in Word or LibreOffice.
 Default-page footer text stays in a separate DOCX footer and repeats across body pages.
+Footer font sizes retain paragraph inheritance, nested span overrides, and half-point sizes
+without changing body fonts.
 Decimal lists remain editable lists in DOCX, preserving independent list starts,
 style-defined starting numbers, and explicit item restarts without adding numbers to the text.
 Bullet lists retain editable custom markers, symbol fonts, item order, and nested levels.

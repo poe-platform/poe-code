@@ -132,5 +132,7 @@
       }
     }
   },
-  "sideEffects": false
+  "sideEffects": [
+    "./dist/formats/*.js"
+  ]
 }

@@ -4074,7 +4074,10 @@
     "./dist/commands/node/browser.js",
     "./src/commands/node/browser.ts",
     "./dist/shell/sync-extra-evaluators.js",
-    "./src/shell/sync-extra-evaluators.ts"
+    "./src/shell/sync-extra-evaluators.ts",
+    "./dist/commands/ssconvert/commands.js",
+    "./dist/commands/ssconvert/formats/*.js",
+    "./dist/commands/pandoc/index.browser.js"
   ],
   "types": "./dist/index.d.ts",
   "peerDependenciesMeta": {

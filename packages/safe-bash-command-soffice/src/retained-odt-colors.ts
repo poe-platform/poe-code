@@ -69,7 +69,7 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
     const token = await content.token(at);
     if (token.kind === "start-name") {
       const first = at, name = await content.name(token.range);
-      if (name === "s" && active) await colors.set(BigInt(at), active);
+      if ((name === "s" || name === "page-number") && active) await colors.set(BigInt(at), active);
       while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
       if (at === content.count) break;
       if ((await content.token(at)).empty) continue;

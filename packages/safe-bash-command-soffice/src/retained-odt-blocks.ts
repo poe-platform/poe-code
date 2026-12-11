@@ -107,6 +107,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         continue;
       }
       const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
+      let pageField = false, pageFieldFormat = 0, fieldEnd = at;
+      if (token.kind === "start-name" && await index.name(token.range) === "page-number") {
+        for await (const field of index.elements(at, end, ["page-number"], true)) {
+          const selection = await attribute(field, "select-page");
+          if ((selection === undefined || selection === "current") && Number(await attribute(field, "page-adjust") ?? 0) === 0) {
+            pageField = true;
+            pageFieldFormat = Math.max(0, ["1", "i", "I", "a", "A"].indexOf(await attribute(field, "num-format") ?? "1")) + 1;
+            fieldEnd = field.end;
+          }
+          break;
+        }
+      }
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
       if (token.kind === "start-name" && ["p", "h"].includes(await index.name(token.range))) {
         // Cell text contains paragraph boundaries; each paragraph starts with its own style.
@@ -154,10 +166,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await runs.add({position, size: 1});
         if (trim < 0) trim = length;
         last = ++length; hasTabs = true;
-      } else if (token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
-        const counted = token.kind === "start-name" && !lineBreak && !pageCount;
+      } else if (pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
+        const counted = token.kind === "start-name" && !lineBreak && !pageCount && !pageField;
         let run;
-        if (counted) {
+        if (pageField) run = {position: await storage.append(Uint8Array.of(49)), size: 1};
+        else if (counted) {
           let count = 1;
           for await (const spaces of index.elements(at, end, ["s"], true, true)) {
             const value = await attribute(spaces, "c");
@@ -187,12 +200,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         inspect(decoder.decode());
         const color = await colors.get(BigInt(at));
         const family = await families.get(BigInt(at));
-        if (pageCount || counted || size !== undefined || bold !== undefined || italic || color || family || uri) {
+        if (pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || color || family || uri) {
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : 11) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[90] = counted ? 2 : 0;
           bytes[91] = pageCount ? 2 : 0;
+          // Low bits identify PAGE; upper bits carry its per-field number format.
+          if (pageField) bytes[91] = 1 | (pageFieldFormat << 2);
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           bytes[89] = Number(family ?? 0n);
           const position = storage.allocate(96); await storage.write(position, bytes);
@@ -205,11 +220,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             at = field.end; break;
           }
         }
+        if (pageField) at = fieldEnd;
       }
     }
     const joined = await runs.finish();
     return {position: joined.position + Math.max(0, trim), size: trim < 0 ? 0 : last - trim,
-      styles: await formats.finish(), trim: -Math.max(0, trim), hasTabs};
+      styles: await formats.finish(), trim: Math.max(0, trim), hasTabs};
   };
   const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, alignment: "center" | "right" | undefined) => {
     const span = await formattedText(first, end, heading, element);
@@ -225,7 +241,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (textFrame) await blocks.setTextFrame(textFrame);
       firstParagraph ??= blocks.snapshot().count;
       lastParagraph = blocks.snapshot().count;
-      await blocks.paragraph(span, heading, span.styles, span.trim, alignment, list?.indent, stops);
+      await blocks.paragraph(span, heading, span.styles, -span.trim, alignment, list?.indent, stops);
       if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};
       if (textFrame) textFrame.first = false;
     }

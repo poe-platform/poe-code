@@ -1,3 +1,4 @@
+import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -48,12 +49,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const position = Number(await this.notes.get(BigInt(key)));
     return new TextDecoder().decode(await this.storage.read(position, size)).split("\n");
   }
-  async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right"): Promise<void> {
+  async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right", indent?: DocxIndent): Promise<void> {
     let pointer = 0;
-    if (styles?.size || alignment) {
-      pointer = this.storage.allocate(32);
-      const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
-      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : 0].entries()) view.setFloat64(field * 8, value);
+    if (styles?.size || alignment || indent) {
+      pointer = this.storage.allocate(48);
+      const bytes = new Uint8Array(48), view = new DataView(bytes.buffer);
+      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : 0, indent?.left ?? 0, indent?.firstLine ?? 0].entries()) view.setFloat64(field * 8, value);
       await this.storage.write(pointer, bytes);
     }
     await this.record(heading ? 1 : 0, span.position, span.size, pointer);
@@ -63,6 +64,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!pointer) return undefined;
     const bytes = await this.storage.read(pointer + 24, 8), value = new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0);
     return value === 1 ? "center" : value === 2 ? "right" : undefined;
+  }
+  async indent(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined> {
+    const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));
+    if (!pointer) return undefined;
+    const bytes = await this.storage.read(pointer + 32, 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
+    return {left: view.getFloat64(0), firstLine: view.getFloat64(8)};
   }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));

@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
+
+const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const fixture = (properties: string, text = "Target paragraph</w:t><w:br/><w:t>Continuation line") => createStoredZipArchive({
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Anchor before")}${paragraph(text, properties)}${paragraph("Anchor after")}</w:body></w:document>`)
+});
+const modes = ["sync", "async", "soffice", "libreoffice"] as const;
+async function convert(input: Uint8Array, mode: typeof modes[number]) {
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
+  const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/doc.docx", input);
+  let stderr = "";
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+    : await (mode === "soffice" ? createSofficeCommand() : createLibreofficeCommand()).execute({
+      command: mode, cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}
+    });
+  assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+  assert.equal("stderr" in result ? result.stderr : stderr, "");
+  const command = mode === "soffice" || mode === "libreoffice";
+  assert.deepEqual(command ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), input);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), command ? ["doc.docx", "doc.pdf"] : ["doc.docx"]);
+  return PdfDocument.load(command ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
+}
+
+for (const mode of modes) for (const [name, properties, first, continuation, page] of [
+  ["absent", "", 0, 0, 0],
+  ["neutral", '<w:ind w:left="0" w:firstLine="0" w:hanging="0"/>', 0, 0, 0],
+  ["left", '<w:ind w:left="1440"/>', 72, 72, 0],
+  ["first line", '<w:ind w:firstLine="720"/>', 36, 0, 0],
+  ["hanging", '<w:ind w:left="720" w:hanging="720"/>', 0, 36, 0],
+  ["hanging overrides first line", '<w:ind w:left="720" w:firstLine="1440" w:hanging="720"/>', 0, 36, 0],
+  ["page break", '<w:pageBreakBefore/>', 0, 0, 1],
+  ["indented page break", '<w:ind w:left="1440" w:firstLine="720"/><w:pageBreakBefore/>', 108, 72, 1]
+] as const) it(`preserves DOCX ${name} paragraph geometry (${mode})`, async () => {
+  const control = await convert(fixture(""), mode), pdf = await convert(fixture(properties), mode);
+  assert.equal(pdf.pageCount, page + 1);
+  const controlGlyphs = control.getPage(0).evaluateDisplayList().glyphs;
+  const before = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.baselineY === 720);
+  assert.deepEqual(before, controlGlyphs.filter(g => g.baselineY === 720));
+  const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+  for (const [character, delta, y] of [["T", first, 700], ["C", continuation, 685]] as const) {
+    const actual = glyphs.find(g => g.unicode === character)!;
+    const expected = controlGlyphs.find(g => g.unicode === character)!;
+    assert.ok(actual, character);
+    assert.equal(actual.matrix[4] - expected.matrix[4], delta);
+    assert.equal(actual.baselineY, y + page * 20);
+  }
+  assert.deepEqual(glyphs.filter(g => g.baselineY === 665 + page * 20).map(g => [g.unicode, g.matrix[4]]), controlGlyphs.filter(g => g.baselineY === 665).map(g => [g.unicode, g.matrix[4]]));
+  assert.equal(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList().glyphs.map(g => g.unicode).join("")).join(""), controlGlyphs.map(g => g.unicode).join(""));
+});
+
+for (const mode of modes) it(`uses the remaining paragraph width when wrapping (${mode})`, async () => {
+  const pdf = await convert(fixture('<w:ind w:left="720" w:firstLine="720"/>', "Word ".repeat(40)), mode);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode === "W");
+  const lines = [...new Set(glyphs.map(g => g.baselineY))];
+  assert.ok(lines.length > 1);
+  assert.equal(glyphs[0]!.matrix[4], 126);
+  for (const y of lines.slice(1)) assert.equal(glyphs.find(g => g.baselineY === y)!.matrix[4], 90);
+  assert.equal(glyphs.filter(g => g.baselineY === lines[0]).length, 14);
+  assert.equal(glyphs.filter(g => g.baselineY === lines[1]).length, 15);
+});
+
+for (const mode of modes) it(`keeps a paragraph's continuation indent across an explicit page break (${mode})`, async () => {
+  const pdf = await convert(fixture('<w:ind w:left="720" w:firstLine="720"/>', 'Target</w:t><w:br w:type="page"/><w:t>Continuation'), mode);
+  assert.equal(pdf.pageCount, 2);
+  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.find(g => g.unicode === "T")!.matrix[4], 126);
+  assert.equal(pdf.getPage(1).evaluateDisplayList().glyphs.find(g => g.unicode === "C")!.matrix[4], 90);
+});
+
+for (const mode of modes) it(`keeps explicit zero indentation identical to absent indentation (${mode})`, async () => {
+  const text = "Word ".repeat(40);
+  const absent = await convert(fixture("", text), mode);
+  const neutral = await convert(fixture('<w:ind w:left="0" w:firstLine="0" w:hanging="0"/>', text), mode);
+  assert.deepEqual(neutral.getPage(0).evaluateDisplayList(), absent.getPage(0).evaluateDisplayList());
+});
+
+for (const mode of modes) for (const attributes of ['w:left="oops"', 'w:firstLine="-1"', 'w:hanging="1.5"', 'w:left="10080"', 'w:firstLine="10080"', `w:left="${"9".repeat(65)}"`])
+it(`rejects invalid or unusable paragraph indents atomically (${mode}, ${attributes})`, async () => {
+  const input = fixture(`<w:ind ${attributes}/>`), original = input.slice(), sentinel = new TextEncoder().encode("Existing PDF");
+  const files = new Map([["/doc.docx", input], ["/doc.pdf", sentinel]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", sentinel);
+  const args = ["--convert-to", "pdf", "/doc.docx"];
+  const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+    : await (mode === "soffice" ? createSofficeCommand() : createLibreofficeCommand()).execute({
+      command: mode, cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+    });
+  assert.notEqual(result.exitCode, 0);
+  const command = mode === "soffice" || mode === "libreoffice";
+  assert.deepEqual(command ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf"), sentinel);
+  assert.deepEqual(command ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+});
+
+for (const mode of modes) for (const alignment of ["center", "right"])
+it(`combines ${alignment} alignment with paragraph indentation (${mode})`, async () => {
+  const properties = `<w:jc w:val="${alignment}"/>`;
+  const control = await convert(fixture(properties), mode);
+  const indented = await convert(fixture(properties + '<w:ind w:left="720" w:firstLine="720"/>'), mode);
+  for (const [character, indent] of [["T", 72], ["C", 36]] as const) {
+    const before = control.getPage(0).evaluateDisplayList().glyphs.find(g => g.unicode === character)!;
+    const after = indented.getPage(0).evaluateDisplayList().glyphs.find(g => g.unicode === character)!;
+    assert.ok(Math.abs(after.matrix[4] - before.matrix[4] - (alignment === "center" ? indent / 2 : 0)) < 0.002);
+    assert.equal(after.baselineY, before.baselineY);
+  }
+});

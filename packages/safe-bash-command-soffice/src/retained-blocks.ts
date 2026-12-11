@@ -1,3 +1,4 @@
+import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
 /** Scalar handles into a shared bounded collection of retained text blocks. */
@@ -7,6 +8,7 @@ export interface RetainedTextBlocks {
   readonly stories?: DocxStories | undefined;
   readonly pageSize?: { readonly width: number; readonly height: number };
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
+  indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<string[]>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined>;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined>;

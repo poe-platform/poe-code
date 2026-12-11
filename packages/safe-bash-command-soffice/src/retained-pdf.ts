@@ -105,6 +105,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let sized = alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.size !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
+    const indent = await text.indent?.(snapshot, block);
+    const lineIndent = (first: boolean) => (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
+    if (lineIndent(true) >= contentWidth || lineIndent(false) >= contentWidth) throw new Error("Unsupported DOCX paragraph indent: no text width");
+    const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * (contentWidth - lineIndent(first)) / contentWidth));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const size = heading ? 18 : 11;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
@@ -168,7 +172,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const space = sized ? Number(await words.get(BigInt(word * 7 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
         if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 7 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 7 + 4))) / 1000 - size * 0.25);
         if (!next) { lines++; units = 0; }
-        else if (units && units + space + next > maximum) { lines++; units = next; }
+        else if (units && units + space + next > lineMaximum(lines === 1)) { lines++; units = next; }
         else units += (units ? space : 0) + next;
       }
       const needed = lines * (heading ? 24 : 15) + mathHeight + 11 + notes.length * 15 + 10;
@@ -178,14 +182,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let style = await styles?.next();
-    let first = 0, end = 0;
+    let first = 0, end = 0, firstLine = true;
     do {
       end = first;
       let units = 0, ascent = size, descent = size * 0.25;
       while (end < count) {
         const next = Number(await words.get(BigInt(end * 7 + 2)));
         const space = sized ? Number(await words.get(BigInt(end * 7 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
-        if (next === 0 || (end > first && units + space + next > maximum)) break;
+        if (next === 0 || (end > first && units + space + next > lineMaximum(firstLine))) break;
         ascent = Math.max(ascent, Number(await words.get(BigInt(end * 7 + 3))) / 1000);
         descent = Math.max(descent, Number(await words.get(BigInt(end * 7 + 4))) / 1000);
         units += (end > first ? space : 0) + next; end++;
@@ -196,7 +200,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       y -= extraAbove;
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15";
       let paint = defaultPaint;
-      const lineLeft = columnLeft() + (alignment ? (contentWidth - units / unitScale) / (alignment === "center" ? 2 : 1) : 0);
+      const lineLeft = columnLeft() + lineIndent(firstLine) + (alignment ? (contentWidth - lineIndent(firstLine) - units / unitScale) / (alignment === "center" ? 2 : 1) : 0);
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const finishLink = async () => {
@@ -229,7 +233,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             else if (active?.math) {
               const math = active.math;
-              if (math.display) x = columnLeft() + (contentWidth - math.width * runSize) / 2;
+              if (math.display) x = lineLeft + (contentWidth - lineIndent(firstLine) - math.width * runSize) / 2;
               await pdf.append("ET\n");
               for (const run of math.runs) {
                 await pdf.append(`BT\n1 0 0 1 ${x + run.x * runSize} ${y + run.y * runSize} Tm\n`);
@@ -281,6 +285,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
       await pdf.append("ET\nQ\n"); y -= (heading ? 24 : 15) + extraBelow; first = end < count && await words.get(BigInt(end * 7 + 2)) === 0n ? end + 1 : end;
+      firstLine = false;
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.
     } while (end < count);

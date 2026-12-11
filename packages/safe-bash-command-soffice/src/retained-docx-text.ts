@@ -1,3 +1,4 @@
+import { docxIndent } from "./docx-indent.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
@@ -610,6 +611,23 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         const paragraphHeading = await heading(block);
         const paragraphList = await lists?.next(xml, block);
+        let indent: ReturnType<typeof docxIndent> | undefined;
+        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
+          for await (const element of xml.elements(properties.open + 1, properties.end, ["ind"], true)) {
+            const values: (string | undefined)[] = [];
+            for (const name of ["left", "firstLine", "hanging"]) {
+              const range = await xml.attribute(element, name);
+              let value: string | undefined;
+              if (range) {
+                if (range.length > 64) throw new Error("Invalid DOCX paragraph indent");
+                value = "";
+                for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+              }
+              values.push(value);
+            }
+            indent = docxIndent(values[0], values[1], values[2]);
+          }
+        }
         let alignment: "center" | "right" | undefined;
         if (documentBlocks) {
           for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
@@ -669,7 +687,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const marked = list?.marker ? await retain((async function* () { yield encoder.encode(list.marker + " "); yield* read(value); })()) : value;
               if (documentBlocks) {
                 await documentBlocks.addFootnotes(segmentNotes);
-                await documentBlocks.paragraph(marked, paragraphHeading, value.styles, (list?.marker ? encoder.encode(list.marker + " ").length : 0) - (value.trim ?? 0), alignment);
+                await documentBlocks.paragraph(marked, paragraphHeading, value.styles, (list?.marker ? encoder.encode(list.marker + " ").length : 0) - (value.trim ?? 0), alignment, indent);
+                if (indent) indent = {...indent, firstLine: 0};
               }
               else await addBlock(marked, await heading(block), false, block);
             }
@@ -734,7 +753,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
-          await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading);
+          await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent);
         if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter);
       }
     }

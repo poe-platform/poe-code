@@ -1,3 +1,4 @@
+import type { DocxIndent } from "./docx-indent.js";
 import { parse, type DefaultTreeAdapterMap } from "parse5";
 import type { RetainedImage } from "./retained-blocks.js";
 import type { DocxMathBox } from "./docx-math.js";
@@ -5,6 +6,7 @@ import type { DocxMathBox } from "./docx-math.js";
 type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
+  indent?: DocxIndent | undefined;
   spaceBefore?: number;
   spaceAfter?: number;
   footnotes?: string[];

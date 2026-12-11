@@ -1,4 +1,5 @@
 import { docxStyleFonts } from "./docx-style-fonts.js";
+import { docxIndent } from "./docx-indent.js";
 import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
@@ -221,12 +222,17 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const spacing = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "spacing") : undefined;
       const spaceBefore = docxParagraphSpacing(spacing && attribute(spacing, "before"));
       const spaceAfter = docxParagraphSpacing(spacing && attribute(spacing, "after"));
+      const indentation = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "ind");
+      let indent = pdf && indentation ? docxIndent(attribute(indentation, "left"), attribute(indentation, "firstLine"), attribute(indentation, "hanging")) : undefined;
       const firstBlock = blocks.length;
       let text = "", footnotes: string[] = [];
       let styles: NonNullable<DocBlock["styles"]> = [];
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
-        if (value) blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), alignment, ...(footnotes.length ? {footnotes} : {})});
+        if (value) {
+          blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), alignment, indent, ...(footnotes.length ? {footnotes} : {})});
+          if (indent) indent = {...indent, firstLine: 0};
+        }
         text = ""; styles = []; footnotes = [];
       };
       const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, strike: false, underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
@@ -306,7 +312,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
-      if (pdf && blocks.length === firstBlock) blocks.push({kind, text: ""});
+      if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent});
       if (blocks.length > firstBlock) {
         if (spaceBefore !== undefined) blocks[firstBlock]!.spaceBefore = spaceBefore;
         if (spaceAfter !== undefined) blocks.at(-1)!.spaceAfter = spaceAfter;
@@ -638,14 +644,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const columns = stories?.columnGap !== undefined, sized = alignment !== undefined || styles.some(style => style.size !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
       const lineWidths: number[] = [];
+      const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
+      if (lineIndent(true) >= layout.contentWidth || lineIndent(false) >= layout.contentWidth) throw new Error("Unsupported DOCX paragraph indent: no text width");
+      const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * (layout.contentWidth - lineIndent(first)) / layout.contentWidth));
       let lines: string[];
-      if (sized || styles.some(style => style.math)) {
+      if (sized || block.indent || styles.some(style => style.math)) {
         lines = [];
         let line = "", word = "", units = 0, wordUnits = 0, offset = 0, styleIndex = 0;
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false;
         const finishWord = () => {
           if (!word) return;
-          if (line && units + space + wordUnits > maximum) { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
+          if (line && units + space + wordUnits > lineMaximum(lines.length === 0)) { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           units += (line ? space : 0) + wordUnits;
           line += (line ? " " : "") + word; word = ""; wordUnits = 0;
         };
@@ -701,11 +710,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         ensureSpace((heading ? 26 : 16) + extraAbove + extraBelow);
         y -= extraAbove;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
-        const lineLeft = left() + (alignment ? (layout.contentWidth - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
+        const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment ? (layout.contentWidth - lineIndent(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
         if (!styles.length) page.drawText(line, {x: lineLeft, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
-          let x = display ? left() + (layout.contentWidth - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
+          let x = display ? left() + lineIndent(lineIndex === 0) + (layout.contentWidth - lineIndent(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
           const finishLink = () => {
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
             link = undefined;

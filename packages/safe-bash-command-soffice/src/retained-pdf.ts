@@ -463,7 +463,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`q\n${color} rg\n${x} ${bottom} ${Math.max(0, Math.min(width, columnLeft() + contentWidth) - x)} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
       }
       y -= extraAbove;
-      const defaultPaint = heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15";
+      const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";
       let paint = defaultPaint;
       const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 8))),
         Number(await words.get(BigInt((end - 1) * 8))) + Number(await words.get(BigInt((end - 1) * 8 + 1)))) : undefined;
@@ -530,7 +530,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.text(run.text, false, run.size * runSize);
                 await pdf.append("ET\n");
               }
-              for (const bar of math.bars) await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} RG\n${runSize * 0.045} w\n${x + bar.x * runSize} ${y + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${y + bar.y * runSize} l\nS\nQ\n`);
+              for (const bar of math.bars) await pdf.append(`q\n${defaultPaint} RG\n${runSize * 0.045} w\n${x + bar.x * runSize} ${y + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${y + bar.y * runSize} l\nS\nQ\n`);
               x += math.width * runSize;
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             } else {

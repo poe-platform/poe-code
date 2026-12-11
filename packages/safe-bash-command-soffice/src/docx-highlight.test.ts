@@ -52,7 +52,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       const x = glyph.matrix[4] + glyph.advanceWidth / 2, y = glyph.baselineY + glyph.fontSize / 3;
       const behind = backgrounds.filter(rect => x > rect[0]! && x < rect[2]! && y > rect[1]! && y < rect[3]!);
       assert.equal(behind.length, expected[index]![1] ? 1 : 0, `background behind ${glyph.unicode} at ${x}, ${y}`);
-      assert.deepEqual(glyph.color, {r: 0.15, g: 0.15, b: 0.15}, "highlight must not change glyph color");
+      assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0}, "highlight must not change glyph color");
     }
     // Every painted rectangle stays on one line and is followed by readable text.
     for (const path of page.paths) {

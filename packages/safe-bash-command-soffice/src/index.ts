@@ -995,7 +995,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         ensureSpace(needed);
         pageNotes.push(...block.footnotes);
       }
-      const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0.15, 0.15, 0.15);
+      const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0, 0, 0);
       let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
       for (const [lineIndex, line] of lines.entries()) {
         const start = text.indexOf(line.split(" ")[0] ?? "", offset);

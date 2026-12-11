@@ -27,19 +27,20 @@ for (const mode of ["command", "async", "sync"] as const) {
 
   it(`paints direct DOCX RGB runs and restores default colors (${mode})`, async () => {
     const runs = [
-      ["Before ", "", [38, 38, 38]],
+      ["Before ", "", [0, 0, 0]],
       ["Target", '<w:color w:val="FF0000"/>', [255, 0, 0]],
-      [" After ", "", [38, 38, 38]],
+      [" After ", "", [0, 0, 0]],
       ["Green", '<w:b/><w:color w:val="00ff00"/>', [0, 255, 0]],
       ["Blue", '<w:i/><w:color w:val="0000FF"/>', [0, 0, 255]],
       ["Black", '<w:color w:val="000000"/>', [0, 0, 0]],
-      ["Auto", '<w:color w:val="auto"/>', [38, 38, 38]],
+      ["Gray", '<w:color w:val="262626"/>', [38, 38, 38]],
+      ["Auto", '<w:color w:val="auto"/>', [0, 0, 0]],
       [" wrapped café ".repeat(20), '<w:color w:val="aB12Cd"/>', [171, 18, 205]],
-      ["Reset", "", [38, 38, 38]]
+      ["Reset", "", [0, 0, 0]]
     ] as const;
     const body = `<w:p>${runs.map(([text, properties]) => run(text, properties)).join("")}</w:p>` +
       `<w:p>${run("RedEnd", '<w:color w:val="FF0000"/>')}</w:p><w:p>${run("NextParagraph")}</w:p>` +
-      `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run("RedHeading", '<w:color w:val="FF0000"/>')}${run("DefaultHeading")}</w:p>` +
+      `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run("RedHeading", '<w:color w:val="FF0000"/>')}${run("DefaultHeading")}${run("AutoHeading", '<w:color w:val="auto"/>')}</w:p>` +
       `<w:p><w:r><w:br w:type="page"/></w:r>${run("NextPage")}</w:p>`;
     const result = await convert(document(body));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -48,8 +49,8 @@ for (const mode of ["command", "async", "sync"] as const) {
     // The PDF interpreter resolves the actual paint state at each glyph.
     const glyphs = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList().glyphs).flat().filter(g => g.unicode.trim());
     const expected = [...runs.map(([text, , color]) => [text, color] as const),
-      ["RedEnd", [255, 0, 0]], ["NextParagraph", [38, 38, 38]], ["RedHeading", [255, 0, 0]],
-      ["DefaultHeading", [26, 38, 71]], ["NextPage", [38, 38, 38]]] as const;
+      ["RedEnd", [255, 0, 0]], ["NextParagraph", [0, 0, 0]], ["RedHeading", [255, 0, 0]],
+      ["DefaultHeading", [26, 38, 71]], ["AutoHeading", [0, 0, 0]], ["NextPage", [0, 0, 0]]] as const;
     assert.deepEqual(glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
       expected.flatMap(([text, color]) => Array.from(text).filter(c => c.trim()).map(c => [c, color])));
     const green = glyphs.filter(g => g.color.g === 1);
@@ -73,7 +74,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     for (const [index, red] of ["Before", "After"].entries()) {
       const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs;
       assert.equal(glyphs.filter(g => g.color.r === 1 && g.color.g === 0 && g.color.b === 0).map(g => g.unicode).join(""), red);
-      assert.equal(glyphs.filter(g => g.color.r === 0.15).map(g => g.unicode).join(""), index ? "Reset" : "");
+      assert.equal(glyphs.filter(g => g.color.r === 0).map(g => g.unicode).join(""), index ? "Reset" : "");
     }
   });
 
@@ -82,7 +83,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.filter(g => g.color.r === 1).map(g => g.unicode).join(""), "Target");
-    assert.equal(glyphs.filter(g => g.color.r === 0.15).map(g => g.unicode).join(""), "Before  After");
+    assert.equal(glyphs.filter(g => g.color.r === 0).map(g => g.unicode).join(""), "Before  After");
   });
 }
 

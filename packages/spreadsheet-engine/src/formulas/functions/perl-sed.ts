@@ -18,7 +18,7 @@ type Node = { kind: "keep" }
   | { kind: "repeat"; node: Node; min: number; max: number; lazy: boolean; retainReset: boolean }
   | { kind: "capture"; node: Node; index: number }
   | { kind: "atomic"; node: Node }
-  | { kind: "reference"; indices: number[]; insensitive: boolean }
+  | { kind: "reference"; indices: number[]; insensitive: boolean; unicode: boolean }
   | { kind: "conditional"; condition: { kind: "participation"; indices: number[] } | { kind: "assertion"; node: Node }; yes: Node; no: Node }
   | { kind: "behind"; node: Node; negative: boolean; min: number; max: number }
   | { kind: "assert"; node: Node; negative: boolean };
@@ -70,7 +70,7 @@ function compile(pattern: RegexText, host: FunctionHost, version: PerlSampleVers
   };
   const namedReference = (name: string, mode: Flags) => {
     const indices: number[] = []; namedReferences.push({ name, indices });
-    return node({ kind: "reference", indices, insensitive: mode.insensitive } as const);
+    return node({ kind: "reference", indices, insensitive: mode.insensitive, unicode } as const);
   };
   const ignore = (mode: Flags) => {
     if (!mode.extended) return;
@@ -119,7 +119,7 @@ function compile(pattern: RegexText, host: FunctionHost, version: PerlSampleVers
       }
       if (index < 1) return unsupported();
       references.push(index);
-      return node({ kind: "reference", indices: [index], insensitive: mode.insensitive });
+      return node({ kind: "reference", indices: [index], insensitive: mode.insensitive, unicode });
     }
     const common = "nrtfae", values = [10, 13, 9, 12, 7, 27];
     const index = common.indexOf(char); if (index >= 0) return literal(values[index]!, mode);
@@ -527,7 +527,7 @@ function* match(node: Node, source: RegexText, state: MatchState, host: Function
     const length = captured[1] - captured[0]; if (length > source.length - position) return;
     for (let offset = 0; offset < length; offset++) {
       host.tick(); const left = source[captured[0] + offset]!.codePointAt(0)!, right = source[position + offset]!.codePointAt(0)!;
-      if (node.insensitive ? fold(left, typeof source !== "string") !== fold(right, typeof source !== "string") : left !== right) return;
+      if (node.insensitive ? fold(left, node.unicode) !== fold(right, node.unicode) : left !== right) return;
     }
     yield { ...state, position: position + length };
   } else if (node.kind === "conditional") {
@@ -685,13 +685,21 @@ export function regexSearch(rawPattern: string, host: FunctionHost): (source: st
   };
 }
 
-/** Gnumeric's UTF-8 regex replacement currently admits the ASCII matcher profile.
- * Reject other text explicitly rather than applying Perl byte semantics to it. */
+/** Match Unicode input by code point while retaining the ASCII pattern profile. */
 export function regexReplace(args: readonly (Value | undefined)[], host: FunctionHost): CellValue {
-  const source = textArg(args, 0, host), rawPattern = textArg(args, 1, host), replacement = textArg(args, 2, host);
-  for (const text of [source, rawPattern]) for (const character of text) {
+  const rawSource = textArg(args, 0, host), rawPattern = textArg(args, 1, host), replacement = textArg(args, 2, host);
+  for (const character of rawPattern) {
     host.tick();
     if (character.charCodeAt(0) > 127) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: REGEXREPLACE Unicode matching");
+  }
+  const source: string[] = [];
+  let inputSize = rawPattern.length;
+  for (const character of rawSource) {
+    host.tick();
+    const point = character.codePointAt(0)!;
+    inputSize += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+    if (inputSize > host.context.limits.inputBytes) throw new SsconvertError("resource-limit", "ssconvert REGEXREPLACE input byte limit exceeded");
+    source.push(character);
   }
   const occurrence = Math.trunc(numberArg(args, 3, host, 0));
   const insensitive = args[4] !== undefined && asBoolean(scalarArg(args, 4, host));
@@ -716,7 +724,7 @@ export function regexReplace(args: readonly (Value | undefined)[], host: Functio
     let count = 0;
     for (const entry of matches()) { host.tick(); void entry; count++; }
     target = count + occurrence + 1;
-    if (target <= 0) return boundedText(source, host);
+    if (target <= 0) return boundedText(rawSource, host);
   }
   const output: string[] = [];
   let size = 0, published = 0, index = 0;
@@ -731,7 +739,7 @@ export function regexReplace(args: readonly (Value | undefined)[], host: Functio
   };
   for (const { start, state } of matches()) {
     if (++index !== target && occurrence !== 0) continue;
-    emit(source.slice(published, start));
+    emit(source.slice(published, start).join(""));
     for (let at = 0; at < replacement.length; at++) {
       host.tick();
       const character = replacement[at]!, next = replacement[at + 1];
@@ -741,7 +749,7 @@ export function regexReplace(args: readonly (Value | undefined)[], host: Functio
           host.tick(); group = group * 10 + Number(replacement[++at]);
         }
         const span = group === 0 ? [start, state.position] : state.captures[group];
-        if (span) emit(source.slice(span[0], span[1]));
+        if (span) emit(source.slice(span[0], span[1]).join(""));
       } else if (character === "\\") {
         throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: REGEXREPLACE replacement escape");
       } else {
@@ -753,7 +761,7 @@ export function regexReplace(args: readonly (Value | undefined)[], host: Functio
     published = state.position;
     if (occurrence !== 0) break;
   }
-  emit(source.slice(published));
+  emit(source.slice(published).join(""));
   return boundedText(output.join(""), host);
 }
 

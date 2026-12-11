@@ -40,13 +40,40 @@ it("bounds matching work and replacement output", () => {
     { ...context, limits: { ...context.limits, outputBytes: 20 } })).toThrow("text limit");
 });
 
-it("rejects matching outside the admitted ASCII profile explicitly", () => {
-  expect(() => calculate('=REGEXREPLACE("é",".","X")')).toThrow("REGEXREPLACE Unicode matching");
+it.each([
+  ['café42', '[0-9]+', 'X', 'caféX'],
+  ['東京42', '[0-9]+', 'X', '東京X'],
+  ['😀42東京7é', '[0-9]+', 'X', '😀X東京Xé'],
+  ['😀42東京', '([0-9]+)', '$1$1', '😀4242東京'],
+  ['😀42東京', '(.)', '$1$1', '😀😀4422東東京京'],
+  ['😀é', '', 'X', 'X😀XéX'],
+  ['😀é', '.', 'X', 'XX'],
+  ['😀😀é', '(.)\\\\1', 'X', 'Xé'],
+  ['😀42東京', '[0-9]+', '😀', '😀😀東京'],
+  ['😀東京', '[0-9]+', 'X', '😀東京'],
+])("preserves code points in %s", (input, pattern, replacement, value) => {
+  expect(calculate(`=REGEXREPLACE("${input}","${pattern}","${replacement}")`)).toEqual({ kind: "string", value });
 });
-it("preserves cancellation during matching", () => {
+it.each([[2, '😀1éX東京'], [-1, '😀1éX東京'], [-3, '😀1é2東京']])("selects Unicode input occurrence %s", (occurrence, value) => {
+  expect(calculate(`=REGEXREPLACE("😀1é2東京","[0-9]","X",${occurrence})`)).toEqual({ kind: "string", value });
+});
+it("rejects Unicode patterns outside the admitted profile explicitly", () => {
+  expect(() => calculate('=REGEXREPLACE("é","é","X")')).toThrow("REGEXREPLACE Unicode matching");
+});
+it("bounds Unicode matching work and UTF-8 output", () => {
+  expect(() => calculate('=REGEXREPLACE("😀aaaaaaaaaaaaaaaaaaaa","(a|aa)*b","X")',
+    { ...context, limits: { ...context.limits, workbookWork: 200 } })).toThrow("work limit");
+  expect(() => calculate('=REGEXREPLACE("😀😀","z","X")',
+    { ...context, limits: { ...context.limits, outputBytes: 7 } })).toThrow("text limit");
+});
+it("retains ASCII folding for literals and backreferences on Unicode input", () => {
+  expect(calculate('=REGEXREPLACE("😀aAéÉ","(.)\\\\1","X",0,TRUE)')).toEqual({ kind: "string", value: "😀XéÉ" });
+  expect(calculate('=REGEXREPLACE("😀kKK","k","X",0,TRUE)')).toEqual({ kind: "string", value: "😀XXK" });
+});
+it.each(["aaaaaaaaaaaaaaaaaaaa", "😀aaaaaaaaaaaaaaaaaaaa"])("preserves cancellation during matching %s", input => {
   const signal = new AbortController().signal;
   const reason = new Error("cancel regex replacement");
   let checks = 0;
   signal.throwIfAborted = () => { if (++checks === 100) throw reason; };
-  expect(() => calculate('=REGEXREPLACE("aaaaaaaaaaaaaaaaaaaa","(a|aa)*b","X")', { ...context, signal })).toThrow(reason);
+  expect(() => calculate(`=REGEXREPLACE("${input}","(a|aa)*b","X")`, { ...context, signal })).toThrow(reason);
 });

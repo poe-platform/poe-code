@@ -10,7 +10,9 @@ export interface ResolvedOfficeResources {
   readonly relationshipLimits: RelationshipLimits; readonly signal?: AbortSignal;
 }
 export interface XmlWorkingStorage {
-  readonly fs: FuseFileSystem; readonly directory: string; readonly cacheBytes?: number;
+  readonly fs: FuseFileSystem; readonly directory: string;
+  /** Per-store resident budget in bytes, in 16 KiB multiples. Omit to inherit SafeFS storage defaults. */
+  readonly cacheBytes?: number;
 }
 export interface RetainedXmlContext extends OfficeResourceContext { readonly workingStorage: XmlWorkingStorage }
 

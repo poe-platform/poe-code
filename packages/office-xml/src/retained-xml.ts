@@ -34,12 +34,12 @@ const nameByte = (byte: number) => nameStart(byte) || byte >= 48 && byte <= 57 |
  * This is the lexical layer for retained semantic indexes, not XML admission. */
 export async function openRetainedXml(source: ByteSource, settings: RetainedPackageContext): Promise<RetainedXml> {
   const context = resourceContext(settings), working = settings.workingStorage;
-  const cacheBytes = working?.cacheBytes ?? 1024 * 1024;
+  const cacheBytes = working?.cacheBytes;
   if (!working?.fs || typeof working.directory !== "string" || !working.directory.startsWith("/")
-    || !Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384)
+    || cacheBytes !== undefined && (!Number.isSafeInteger(cacheBytes) || cacheBytes < 16384 || cacheBytes % 16384))
     throw new OfficeError("invalid-value", "Explicit XML working storage and a valid cache budget are required.", "usage");
   const signal = context.signal ?? new AbortController().signal;
-  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes / 16384);
+  const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   const start = pages.allocate(0), encoder = new TextEncoder();
   let encoding: RetainedXml["encoding"] = "utf-8", decoder: TextDecoder | undefined;
   let length = 0, inputBytes = 0, closed = false, bom = false;

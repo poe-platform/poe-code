@@ -55,7 +55,7 @@ export async function stageRetainedXmlEdits(
   if (typeof edits !== 'function') throw new OfficeError('invalid-type', 'Expected an XML edit factory.', 'usage');
   const context = resolveOfficeResources(settings), workingStorage = { ...settings.workingStorage }, signal = context.signal ?? new AbortController().signal;
   const resources = { ...context, signal, workingStorage }, original = await openRetainedXml(source, resources);
-  const pages = new PagedStorage({ fs: workingStorage.fs, cwd: workingStorage.directory, env: {}, signal }, (workingStorage.cacheBytes ?? 1024 * 1024) / 16384);
+  const pages = new PagedStorage({ fs: workingStorage.fs, cwd: workingStorage.directory, env: {}, signal }, workingStorage.cacheBytes === undefined ? undefined : workingStorage.cacheBytes / 16384);
   let closed = false, closing: Promise<void> | undefined;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'XML mutation is closed.', 'serialize'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'serialize'); };
   const close = () => { closed = true; return closing ??= (async () => { const outcomes = await Promise.allSettled([original.close(), pages.close()]); for (const outcome of outcomes) if (outcome.status === 'rejected') throw outcome.reason; })(); };

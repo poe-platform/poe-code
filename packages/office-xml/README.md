@@ -22,6 +22,17 @@ try {
 
 Working storage always belongs to the caller. Use an external backend when large files must spill outside Worker memory. Limits remain unlimited unless explicitly supplied; cancellation, malformed XML, namespace validation, owned output chunks, and cleanup retain the Office diagnostic contract. The lexical API requires its consumer to validate document semantics.
 
+Omit `workingStorage.cacheBytes` to inherit `defaultStorageCacheBytes` from
+`@poe-code/safe-fs/storage`. An explicit budget must be a positive multiple of
+16 KiB and applies to each store. With effective budget `B`, a lexical view
+retains at most `B` in page payloads; a document retains at most `2B` across its
+lexical and semantic stores. Each active standalone markup stream adds up to
+`B` of scratch pages. Edit staging can retain up to `4B` during validation and
+up to `B` after it returns. Pages allocate lazily. These bounds exclude fixed
+stream buffers, index/object overhead, and any spilled bytes kept in memory by
+the caller’s filesystem. Close documents, staged results, and markup iterators
+to release their storage.
+
 `stageRetainedXmlEdits(source, edits, context)` admits the original XML, passes a
 borrowed lexical view to an async edit factory, and validates the edited document
 before returning any output. Each edit supplies an original UTF-8 `range` and a

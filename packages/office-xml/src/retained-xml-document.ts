@@ -73,7 +73,7 @@ export async function openRetainedXmlDocument(source: ByteSource, settings: Reta
   const xml = await openRetainedXml(source, { ...context, workingStorage: working });
   const signal = context.signal ?? new AbortController().signal;
   const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal },
-    (working.cacheBytes ?? 1024 * 1024) / 16384);
+    working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
   const index = new ZipDirectoryIndex(pages, { signal });
   const handles = new WeakMap<RetainedXmlNode, number>();
   let closed = false, closing: Promise<void> | undefined, count = 0;
@@ -388,7 +388,7 @@ export async function openRetainedXmlDocument(source: ByteSource, settings: Reta
           const { values } = await element(node), start = values[F.Name]! - 1;
           if (!standalone) { yield* xml.read({ start, length: values[F.End]! - start }); check(); return; }
           scratch = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal },
-            (working.cacheBytes ?? 1024 * 1024) / 16384);
+            working.cacheBytes === undefined ? undefined : working.cacheBytes / 16384);
           const retained = new RetainedValues(scratch, check, signal);
           // Reverse the backed parent chain; neither depth nor namespace count
           // adds a payload-sized JS collection.

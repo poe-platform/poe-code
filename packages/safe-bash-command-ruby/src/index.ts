@@ -1,0 +1,201 @@
+import { readFile } from 'node:fs/promises';
+import { MessageChannel, Worker } from 'node:worker_threads';
+import { PythonFileSystem, PythonStatTranslator, listenForAbort, readBytes, type FuseEntry } from '@poe-code/safe-fs/core';
+import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts';
+import { writeBytes } from 'safe-bash-contracts/io';
+import { createOutputOperation } from 'safe-bash-contracts/output';
+import { writeFileOutputCounted } from 'safe-bash-contracts/filesystem-output-budget';
+import { limitRubyMemory } from './wasm.js';
+
+export interface RubyLimits {
+  memoryBytes: number;
+  sourceBytes: number;
+  outputBytes: number;
+  fileBytes: number;
+  operations: number;
+  openFiles: number;
+  directoryEntries: number;
+  timeoutMs?: number;
+}
+export type RubyLibrary = Readonly<Record<string, () => Promise<ReadonlyMap<string, Uint8Array>>>>;
+export interface RubyCommandsOptions {
+  readonly libraries?: readonly RubyLibrary[];
+  readonly limits?: Partial<RubyLimits>;
+  readonly replace?: boolean;
+}
+const defaults: RubyLimits = {
+  memoryBytes: 256 * 1024 * 1024, sourceBytes: 32 * 1024 * 1024,
+  outputBytes: 1024 * 1024, fileBytes: 64 * 1024 * 1024,
+  operations: 1000000, openFiles: 128, directoryEntries: 10000,
+};
+const encoder = new TextEncoder();
+
+export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDefinition {
+  const limits = { ...defaults, ...options.limits };
+  for (const [name, value] of Object.entries(limits)) {
+    if ((!Object.hasOwn(defaults, name) && name !== 'timeoutMs') || !Number.isSafeInteger(value) || value <= 0) throw new TypeError(`Invalid Ruby limit: ${name}`);
+  }
+  if (limits.memoryBytes % 65536 || limits.memoryBytes > 2 ** 32) throw new RangeError('Ruby memoryBytes must be a multiple of 65536, at most 4 GiB');
+  const libraries = new Map<string, RubyLibrary[string]>();
+  for (const selection of options.libraries ?? []) for (const [name, loader] of Object.entries(selection)) {
+    if (!name || [...name].some(character => !'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-'.includes(character))) throw new TypeError(`Invalid Ruby library: ${name}`);
+    if (typeof loader !== 'function') throw new TypeError(`Invalid Ruby library loader: ${name}`);
+    if (libraries.has(name) && libraries.get(name) !== loader) throw new TypeError(`Conflicting Ruby library: ${name}`);
+    libraries.set(name, loader);
+  }
+  let module: Promise<WebAssembly.Module> | undefined;
+  return { name: 'ruby', description: 'Run Ruby with virtual filesystem and shell I/O', async execute(context) {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([context.signal, controller.signal]);
+    const timer = limits.timeoutMs === undefined ? undefined : setTimeout(() => controller.abort(new Error('Ruby execution deadline exceeded')), limits.timeoutMs);
+    let worker: Worker | undefined;
+    let ports: MessageChannel | undefined;
+    let service: PythonFileSystem | undefined;
+    let output: ReturnType<typeof createOutputOperation> | undefined;
+    let diagnostic: ReturnType<typeof createOutputOperation> | undefined;
+    let closing: Promise<void> | undefined;
+    let rejectRun: ((error: unknown) => void) | undefined;
+    const pending = new Set<Promise<void>>();
+    const input = readBytes(context.stdin, signal)[Symbol.asyncIterator]();
+    let fragment = new Uint8Array(), offset = 0, inputBytes = 0, outputBytes = 0, fileBytes = 0;
+    const close = (): Promise<void> => closing ??= (async () => {
+      controller.abort(new Error('Ruby interpreter closed'));
+      const termination = worker?.terminate();
+      ports?.port1.close(); ports?.port2.close();
+      const results = await Promise.allSettled([termination, service?.close(), ...pending, output?.close(), diagnostic?.close()]);
+      await input.return?.(undefined);
+      for (const result of results) if (result.status === 'rejected') throw result.reason;
+    })();
+    context.registerCleanup?.(close);
+    const aborted = () => rejectRun?.(signal.reason);
+    signal.addEventListener('abort', aborted, { once: true });
+    const charge = (size: number, ceiling: number, name: string) => {
+      if (size > ceiling) {
+        const error = new Error(`Ruby ${name} limit exceeded`);
+        controller.abort(error);
+        throw error;
+      }
+    };
+    const wait = async <T>(work: Promise<T>): Promise<T> => {
+      let unsubscribe: (() => void) | undefined;
+      try {
+        return await new Promise<T>((resolve, reject) => {
+          unsubscribe = listenForAbort(signal, () => reject(signal.reason));
+          work.then(resolve, reject);
+        });
+      } finally { unsubscribe?.(); }
+    };
+    try {
+      signal.throwIfAborted();
+      output = createOutputOperation({ signal }, context.stdout);
+      diagnostic = createOutputOperation({ signal }, context.stderr);
+      // This existing service owns language-neutral file handles and FUSE operations.
+      service = new PythonFileSystem(context.fs, { cwd: context.cwd, signal, maxTransferBytes: 65536,
+        maxOpenFiles: limits.openFiles, maxDirectoryEntries: limits.directoryEntries,
+        write: (bytes, perform) => writeFileOutputCounted(context, bytes, perform) });
+      let sourceBytes = 0;
+      for (const argument of context.args) { sourceBytes += encoder.encode(argument).length; charge(sourceBytes, limits.sourceBytes, 'source'); }
+      const files = new Map<string, Uint8Array>();
+      for (const load of libraries.values()) {
+        signal.throwIfAborted();
+        const payload = await wait(load());
+        signal.throwIfAborted();
+        for (const [path, bytes] of payload) {
+          if (!path || path.includes('\0') || path.split('/').some(part => !part || part === '.' || part === '..') || files.has(path)) throw new TypeError(`Invalid or conflicting Ruby library path: ${path}`);
+          if (!(bytes instanceof Uint8Array)) throw new TypeError('Invalid Ruby library bytes');
+          sourceBytes += bytes.byteLength; charge(sourceBytes, limits.sourceBytes, 'source');
+          files.set(path, new Uint8Array(bytes));
+        }
+      }
+      module ??= readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url)).then(bytes => WebAssembly.compile(limitRubyMemory(bytes, limits.memoryBytes)));
+      const compiled = await wait(module);
+      signal.throwIfAborted();
+      const control = new Int32Array(new SharedArrayBuffer(4));
+      const metadata = new PythonStatTranslator(limits.operations);
+      ports = new MessageChannel();
+      const dispatch = async (request: { op: string; args: any[] }): Promise<unknown> => {
+        signal.throwIfAborted();
+        const { op, args } = request;
+        if (op === 'stdin') {
+          const length = args[0] as number;
+          if (!Number.isSafeInteger(length) || length < 0 || length > 65536) throw new TypeError('Invalid Ruby input request');
+          if (length === 0) return new Uint8Array();
+          while (offset === fragment.length) {
+            const next = await input.next();
+            signal.throwIfAborted();
+            if (next.done) return new Uint8Array();
+            inputBytes += next.value.length;
+            context.inputBudget?.check(inputBytes);
+            charge(inputBytes, limits.fileBytes, 'input');
+            fragment = new Uint8Array(next.value); offset = 0;
+          }
+          const end = Math.min(fragment.length, offset + length);
+          const bytes = fragment.slice(offset, end); offset = end;
+          return bytes;
+        }
+        if (op === 'stdout' || op === 'stderr') {
+          const bytes = args[0] as Uint8Array;
+          if (!(bytes instanceof Uint8Array) || bytes.length > 65536) throw new TypeError('Invalid Ruby output request');
+          outputBytes += bytes.length; charge(outputBytes, limits.outputBytes, 'output');
+          await writeBytes(op === 'stdout' ? output!.output : diagnostic!.output, bytes, signal);
+          return bytes.length;
+        }
+        if (op === 'ftruncate') charge(args[1] as number, limits.fileBytes, 'file size');
+        if (op === 'write') {
+          const size = (args[1] as Uint8Array).length;
+          const position = args[2] === null ? ((await service!.dispatch({ op: 'fstat', args: [args[0]] })) as FuseEntry).attr.size : BigInt(args[2]);
+          if (position + BigInt(size) > BigInt(limits.fileBytes)) charge(Infinity, limits.fileBytes, 'file size');
+          fileBytes += size; charge(fileBytes, limits.fileBytes, 'file');
+        }
+        const value = await service!.dispatch(request);
+        if (op === 'read') { fileBytes += (value as Uint8Array).length; charge(fileBytes, limits.fileBytes, 'file'); }
+        if (op === 'stat' || op === 'lstat' || op === 'fstat') {
+          const entry = value as FuseEntry;
+          const { ino, dev } = metadata.translate(entry);
+          const { type, size, nlink, atimeNs, mtimeNs, ctimeNs } = entry.attr;
+          return { ino: BigInt(ino), dev: BigInt(dev), attr: { type, size, nlink, atimeNs, mtimeNs, ctimeNs } };
+        }
+        return value;
+      };
+      const port = ports.port1;
+      port.on('message', request => {
+        const task = (async () => {
+          let reply: unknown;
+          try { reply = { value: await dispatch(request) }; }
+          catch (error) { reply = { error: { message: String(error), code: (error as { code?: string }).code } }; }
+          if (!closing) { port.postMessage(reply); Atomics.store(control, 0, 1); Atomics.notify(control, 0); }
+        })();
+        pending.add(task);
+        void task.then(() => pending.delete(task), error => { pending.delete(task); controller.abort(error); });
+      });
+      const result = new Promise<number>((resolve, reject) => {
+        rejectRun = reject;
+        worker = new Worker(new URL('../dist/worker.js', import.meta.url), { workerData: {
+          module: compiled, control, port: ports!.port2, files, args: [...context.args], cwd: context.cwd,
+          env: { ...context.env }, operations: limits.operations, openFiles: limits.openFiles,
+        }, transferList: [ports!.port2], execArgv: [] });
+        worker.on('message', message => message.error ? reject(new Error(message.error)) : resolve(message.exitCode));
+        worker.on('error', reject);
+        worker.on('exit', code => reject(new Error(`Ruby worker exited unexpectedly (${code})`)));
+        if (signal.aborted) reject(signal.reason);
+      });
+      return { exitCode: await result };
+    } catch (error) {
+      if (context.signal.aborted) throw context.signal.reason;
+      await writeBytes(context.stderr, encoder.encode(`ruby: ${error instanceof Error ? error.message : String(error)}\n`), context.signal);
+      return { exitCode: 1 };
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', aborted);
+      await close();
+    }
+  } };
+}
+
+export function createRubyCommands(options: RubyCommandsOptions = {}): readonly CommandDefinition[] {
+  return [createRubyCommand(options)];
+}
+export function rubyCommands(options: RubyCommandsOptions = {}): VirtualShellPlugin {
+  const command = createRubyCommand(options);
+  return { name: 'ruby-commands', setup(host) { host.commands.register(command, { replace: options.replace ?? false }); } };
+}

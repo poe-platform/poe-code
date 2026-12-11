@@ -1,0 +1,39 @@
+{
+  "name": "safe-bash-command-ruby",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "workerd": null,
+      "browser": null,
+      "import": "./dist/index.js",
+      "worker": null
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-runtime.mjs && tsc",
+    "lint": "eslint src scripts && npm run typecheck",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
+    "test:unit": "node --import tsx --test src/*.test.ts",
+    "test:integration": "node --import tsx --test src/*.integration.ts"
+  },
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2"
+  },
+  "devDependencies": {
+    "tar": "7.5.22",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.7",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5"
+  }
+}

@@ -15,7 +15,7 @@ await shell.exec(`ruby -e 'require "mustache"; puts Mustache.render("Hello {{nam
 | --- | --- | --- |
 | `csv` | 3.3.7 | Read and write quoted CSV files |
 | `chunkyPng` | 1.4.0 | Create and reopen PNG images |
-| `rubyzip` | 3.7.1 | Create and read ZIP buffers, persist virtual files |
+| `rubyzip` | 3.7.1 | Create and read ZIP buffers and virtual files |
 | `mustache` | 1.1.3 | Render templates |
 | `kramdown` | 2.6.1 | Render Markdown as HTML |
 | `rexml` | 3.4.7 | Parse XML documents |
@@ -30,8 +30,9 @@ Ruby, Python and Node companion bundles all use `libraries: [selection, ...]`
 and export `baseline`; each carries the artifacts its own interpreter needs.
 These gems target the bundled Ruby 4.0.0 WASI runtime. Liquid 5.14.1 and Prawn
 2.5.0 were checked but require the missing native `bigdecimal` extension and are
-not included. rubyzip's path-based temporary-file writer is not supported by
-this runtime; use `Zip::OutputStream.write_buffer` and `File.binwrite`.
+not included. For rubyzip's path-based writer, create a writable virtual temporary
+directory and set `TMPDIR` to it. Buffer workflows use
+`Zip::OutputStream.write_buffer` and `File.binwrite`.
 
 Pinned upstream artifacts are verified with SHA-256 during the package build.
 The package includes upstream license notices in `dist/LICENSES.txt` and genuine

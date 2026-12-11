@@ -29,7 +29,7 @@
   },
   "dependencies": {
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.16",
-    "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.9"
+    "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.10"
   },
   "poeCode": {
     "safeLibraryExports": {

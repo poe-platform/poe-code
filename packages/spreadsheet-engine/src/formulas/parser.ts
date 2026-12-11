@@ -521,7 +521,6 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
             "CHISQ.DIST": [3, "R.PCHISQ", "R.DCHISQ"],
             "F.DIST": [4, "R.PF", "R.DF"],
             "T.DIST": [3, "R.PT", "R.DT"],
-            "LOGNORM.DIST": [4, "R.PLNORM", "R.DLNORM"]
           };
           const distribution = distributions[imported];
           if (distribution && args.length === distribution[0]) {

@@ -15,10 +15,11 @@ const root = "/repo";
 const core = root + "/packages/safe-bash";
 const optional = core;
 
-it.each(["admitted", "linked", "filesystem-link", "unqualified-link", "filesystem-hidden", "drift", "source", "symlink", "alias"])("copies admitted private optional implementations while preserving public contracts: %s", async defect => {
+it.each(["admitted", "linked", "filesystem-link", "unqualified-link", "filesystem-hidden", "drift", "source", "symlink", "alias", "published", "published-version", "published-identity"])("copies admitted private optional implementations while preserving public contracts: %s", async defect => {
   const { volume, options } = fixture();
   const name = "safe-bash-command-fixture";
-  const directory = root + "/packages/" + name;
+  const published = defect.startsWith("published");
+  const directory = root + (published ? "/node_modules/" : "/packages/") + name;
   const reference = defect === "linked" ? "../../safe-bash-contracts/dist/command.js"
     : defect === "unqualified-link" ? "../../unadmitted/dist/command.js"
     : defect === "filesystem-link" ? "../../safe-fs/dist/index.js"
@@ -28,7 +29,8 @@ it.each(["admitted", "linked", "filesystem-link", "unqualified-link", "filesyste
   volume.writeFileSync(directory + "/dist/index.js", `import { commandRuntimeIdentity } from "${reference}"; export const yesCommands = () => commandRuntimeIdentity;\n`);
   volume.writeFileSync(directory + "/dist/index.d.ts", `import type { CommandDefinition } from "${reference}"; export declare function yesCommands(): CommandDefinition;\n`);
   volume.writeFileSync(directory + "/package.json", JSON.stringify({
-    name, private: true, type: "module", version: defect === "drift" ? "0.0.2" : "0.0.1", dependencies: {}, devDependencies: {},
+    name: published && defect !== "published-identity" ? "@poe-platform/" + name : name,
+    private: !published, type: "module", version: ["drift", "published-version"].includes(defect) ? "0.0.2" : "0.0.1", dependencies: {}, devDependencies: {},
     exports: { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } },
   }));
   if (defect === "symlink") {
@@ -37,14 +39,14 @@ it.each(["admitted", "linked", "filesystem-link", "unqualified-link", "filesyste
   }
   for (const suffix of ["js", "d.ts"]) volume.writeFileSync(core + "/dist/commands/yes/index." + suffix, `export * from "${name}";\n`);
   const manifest = JSON.parse(volume.readFileSync(core + "/package.json", "utf8").toString());
-  manifest.devDependencies[name] = "*";
+  manifest.devDependencies[name] = published ? "npm:@poe-platform/" + name + "@0.0.1" : "*";
   manifest.poeCode.integration.privateWorkspaces[name] = {
     version: "0.0.1", dependencies: {}, devDependencies: {},
     optionalModules: { ".": defect === "source" ? "./src/commands/yes/index.js" : "./dist/commands/yes/index.js" },
   };
   manifest.poeCode.integration.privateWorkspaces["safe-bash-contracts"].publicAlias = defect === "alias" ? "@poe-platform/safe-bash/hidden" : "@poe-platform/safe-bash/contracts";
   volume.writeFileSync(core + "/package.json", JSON.stringify(manifest));
-  if (!["admitted", "linked", "filesystem-link"].includes(defect)) await expect(buildOptionalPackage(options)).rejects.toThrow();
+  if (!["admitted", "linked", "filesystem-link", "published"].includes(defect)) await expect(buildOptionalPackage(options)).rejects.toThrow();
   else {
     await expect(buildOptionalPackage(options)).resolves.toMatchObject({ status: 0 });
     expect(volume.readFileSync(core + "/dist/opt-in/commands/yes/index.js", "utf8")).toContain(defect === "filesystem-link" ? '@poe-platform/safe-fs' : '@poe-platform/safe-bash/contracts/command');

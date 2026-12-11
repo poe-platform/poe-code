@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import glob from "fast-glob";
 import ts from "typescript";
-import { rewriteModuleSpecifiers } from "../../../scripts/package-safe.mjs";
+import { rewriteModuleSpecifiers } from "../../../scripts/module-specifiers.mjs";
 import { assertSafeOutputDirectory } from "../../../scripts/guard-package-dist.mjs";
 
 function below(directory, filename) {

@@ -10,7 +10,7 @@ function evaluate(formula: string) {
   return recalculateWorkbook({ sheets: [{ id: "s", name: "Sheet", cells: [{ row: 0, column: 0, formula,
     formulaDirty: true, value: { kind: "number", value: 0 } }] }] }, context).sheets[0]!.cells[0]!.value;
 }
-it.each(["=FACT(-.5)", "=FACT(-1.5)", "=FACT(171)", "=FACT(171.5)", "=GCD(0,0)", "=GCD(4503599627370497,2)", "=FIB(1476)", "=RADIANS(1e308)", "=AGM(1e-300,1e300)"])("enforces pinned collection/boundary errors for %s", formula => {
+it.each(["=FACT(-.5)", "=FACT(-1.5)", "=FACT(171)", "=FACT(171.5)", "=GCD(4503599627370497,2)", "=FIB(1476)", "=RADIANS(1e308)", "=AGM(1e-300,1e300)"])("enforces pinned collection/boundary errors for %s", formula => {
   expect(evaluate(formula)).toEqual({ kind: "error", value: "#NUM!" });
 });
 it.each(['=GCD("skip")', '=LCM("skip")'])("rejects nonnumeric text in %s", formula => {

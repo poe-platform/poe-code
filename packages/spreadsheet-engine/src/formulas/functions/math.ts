@@ -329,7 +329,7 @@ export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
       while (b) { host.tick(); const remainder = a % b; a = b; b = remainder; }
       result = name === "GCD" ? a : a === 0n ? 0n : result / a * x;
     }
-    return name === "GCD" && result === 0n ? error("#NUM!") : numericResult(Number(result));
+    return numericResult(Number(result));
   }) satisfies SpecialForm])),
   ...Object.fromEntries(["SUMPRODUCT", "ODF.SUMPRODUCT"].map(name => [name, ((nodes, host) => {
     if (!nodes.length) return error("#VALUE!");

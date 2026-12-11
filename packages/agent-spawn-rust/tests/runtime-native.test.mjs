@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import { test, beforeEach, afterEach } from "node:test";
+import { findPackageJSON } from "node:module";
+import { pathToFileURL } from "node:url";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { hostExecutionEnvFactory } from "@poe-code/process-runner";
-import { registerExecutionEnvFactory } from "@poe-code/agent-harness-tools";
 
 const own = await import("../dist/index.js");
+const oracle = import.meta.resolve("@poe-code/agent-spawn");
+// Register with the published oracle's dependencies, which may be nested versions.
+const { registerExecutionEnvFactory } = await import(new URL(
+  "./dist/index.js", pathToFileURL(findPackageJSON("@poe-code/agent-harness-tools", oracle))
+));
+const { hostExecutionEnvFactory } = await import(new URL(
+  "./dist/index.js", pathToFileURL(findPackageJSON("@poe-code/process-runner", oracle))
+));
 registerExecutionEnvFactory(hostExecutionEnvFactory);
-const original = await import(new URL("./runtime.js", import.meta.resolve("@poe-code/agent-spawn")));
+const original = await import(new URL("./runtime.js", oracle));
 let memory;
 beforeEach(async () => {
   memory = createMemoryFuseFileSystem();

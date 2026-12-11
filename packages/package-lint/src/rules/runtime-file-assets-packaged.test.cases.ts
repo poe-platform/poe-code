@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addRootShipping,
   addWorkflowPublishing,
+  makeWorkspace,
   makeWorkspaceWithPackageFiles,
   pkgJson
 } from "../fixtures.js";
@@ -16,6 +17,30 @@ async function publishedModel(files: Record<string, string>, packedFiles: string
 }
 
 describe("runtime-file-assets-packaged", () => {
+  it.each(["published-package", "bundled-dependency", "root-files"])(
+    "checks the own manifest in its actual %s artifact", async (surface) => {
+      const model = addWorkflowPublishing(await makeWorkspace({
+        "/repo/package.json": pkgJson({
+          name: "root", files: surface === "root-files" ? ["packages/a/dist"] : ["dist"]
+        }),
+        "/repo/packages/a/package.json": pkgJson({
+          name: "a", private: surface !== "published-package", files: ["dist"]
+        }),
+        "/repo/packages/a/src/cli.ts": `
+          import { readFileSync } from "node:fs";
+          readFileSync(new URL("../package.json", import.meta.url), "utf8");
+        `,
+        "/repo/packages/a/dist/cli.js": "export {};",
+        "/repo/packages/consumer/package.json": pkgJson({
+          name: "consumer", bundledDependencies: surface === "bundled-dependency" ? ["a"] : []
+        })
+      }), surface === "published-package" ? ["packages/a"] : ["packages/consumer"]);
+      expect(runtimeFileAssetsPackaged.run(model)).toMatchObject(surface === "root-files"
+        ? [{ package: "a", detail: { missing: ["root-files"] } }]
+        : []);
+    }
+  );
+
   it("errors when a referenced source asset is missing from dist", async () => {
     const model = await publishedModel(
       {

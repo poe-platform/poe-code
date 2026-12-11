@@ -55,6 +55,24 @@ describe("loadPackageFileView", () => {
 });
 
 describe("createNpmPacklistProvider", () => {
+  it("includes only the package's own mandatory manifest outside its files allowlist", async () => {
+    const fs = memLintFs({
+      "/repo/package.json": JSON.stringify({ files: ["dist", "!package.json"] }),
+      "/repo/dist/index.js": "export {};",
+      "/repo/nested/package.json": JSON.stringify({ name: "nested" })
+    });
+    expect(await createNpmPacklistProvider(fs).listPackageFiles("/repo", ".")).toEqual(
+      new Set(["dist/index.js", "package.json"])
+    );
+  });
+
+  it("does not invent a missing package manifest", async () => {
+    const fs = memLintFs({ "/repo/dist/index.js": "export {};" });
+    expect(await createNpmPacklistProvider(fs).listPackageFiles("/repo", ".")).toEqual(
+      new Set(["dist/index.js"])
+    );
+  });
+
   it("applies file exclusions to the complete package inventory", async () => {
     const fs = memLintFs({
       "/repo/package.json": JSON.stringify({ files: ["dist", "!dist/corpus", "!**/*.js.map"] }),
@@ -64,7 +82,7 @@ describe("createNpmPacklistProvider", () => {
       "/repo/dist/corpus-tools/index.js": "export {};"
     });
     expect(await createNpmPacklistProvider(fs).listPackageFiles("/repo", ".")).toEqual(
-      new Set(["dist/index.js", "dist/corpus-tools/index.js"])
+      new Set(["dist/index.js", "dist/corpus-tools/index.js", "package.json"])
     );
   });
 
@@ -81,6 +99,7 @@ describe("createNpmPacklistProvider", () => {
     expect(await createNpmPacklistProvider(fs).listPackageFiles("/repo", ".")).toEqual(
       new Set([
         "dist/index.js",
+        "package.json",
         "packages/safe-fs/dist/index.d.ts",
         "packages/safe-fs/dist/contracts/filesystem.d.ts"
       ])
@@ -91,7 +110,7 @@ describe("createNpmPacklistProvider", () => {
     const fs = memLintFs({
       "/repo/package.json": JSON.stringify({ files: ["packages/safe-fs/dist/**/*.d.ts"] })
     });
-    expect(await createNpmPacklistProvider(fs).listPackageFiles("/repo", ".")).toEqual(new Set());
+    expect(await createNpmPacklistProvider(fs).listPackageFiles("/repo", ".")).toEqual(new Set(["package.json"]));
   });
 
   it("lists package files from package.json files entries through the provided filesystem", async () => {
@@ -105,7 +124,7 @@ describe("createNpmPacklistProvider", () => {
 
     const files = await createNpmPacklistProvider(fs).listPackageFiles("/repo", "packages/agent");
 
-    expect([...files].sort()).toEqual(["README.md", "dist/index.js", "dist/templates/x.md"]);
+    expect([...files].sort()).toEqual(["README.md", "dist/index.js", "dist/templates/x.md", "package.json"]);
   });
 
   it("applies negated suffix exclusions in collectPackageFiles and createNpmPacklistProvider", async () => {
@@ -130,6 +149,7 @@ describe("createNpmPacklistProvider", () => {
     const listed = await createNpmPacklistProvider(fs).listPackageFiles("/repo", ".");
     expect([...listed].sort()).toEqual([
       "dist/index.js",
+      "package.json",
       "packages/safe-fs/dist/index.d.ts",
       "packages/safe-fs/dist/index.js"
     ]);

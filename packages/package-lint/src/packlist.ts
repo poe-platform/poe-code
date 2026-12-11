@@ -59,7 +59,10 @@ async function listFallbackPackFiles(fs: LintFs, packageRoot: string): Promise<S
     : [];
   if (allowlist.length === 0) return listAllFiles(fs, packageRoot);
 
-  return collectPackageFiles(packageRoot, allowlist, fs);
+  const files = await collectPackageFiles(packageRoot, allowlist, fs);
+  // npm always includes the package's own manifest, regardless of its files list.
+  files.add("package.json");
+  return files;
 }
 
 export function createNpmPacklistProvider(fs?: LintFs): PacklistProvider {

@@ -192,7 +192,7 @@ it.each([false, true])(
       explicit ? { packlistProvider: createNpmPacklistProvider(fs) } : {}
     );
     expect(model.packageFiles.get(".")!.files).toEqual(
-      new Set(["dist/types/safe-fs/index.d.ts", "dist/types/safe-fs/nested/contracts.d.ts"])
+      new Set(["dist/types/safe-fs/index.d.ts", "dist/types/safe-fs/nested/contracts.d.ts", "package.json"])
     );
   }
 );

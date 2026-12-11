@@ -99,6 +99,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     for (let at = first; at < end; at++) {
       const token = await index.token(at);
+      const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
       if (token.kind === "start-name" && await index.name(token.range) === "a") {
         uri = undefined;
@@ -135,8 +136,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await runs.add({position, size: 1});
         if (trim < 0) trim = length;
         last = ++length; hasTabs = true;
-      } else if (token.kind === "text" || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
-        const counted = token.kind === "start-name" && !lineBreak;
+      } else if (token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
+        const counted = token.kind === "start-name" && !lineBreak && !pageCount;
         let run;
         if (counted) {
           let count = 1;
@@ -155,7 +156,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             await storage.write(position + offset, buffer.subarray(0, Math.min(buffer.length, count - offset)));
           }
           run = {position, size: count};
-        } else run = lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
+        } else run = pageCount ? {position: await storage.append(Uint8Array.of(49)), size: 1}
+          : lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
           : await retainXmlText(storage, xml.read(token.range), signal, false);
         const decoder = new TextDecoder(); let offset = length;
         const inspect = (text: string) => { for (const char of text) {
@@ -167,17 +169,24 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         inspect(decoder.decode());
         const color = await colors.get(BigInt(at));
         const family = await families.get(BigInt(at));
-        if (counted || size !== undefined || bold !== undefined || italic || color || family || uri) {
+        if (pageCount || counted || size !== undefined || bold !== undefined || italic || color || family || uri) {
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : 11) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[90] = counted ? 2 : 0;
+          bytes[91] = pageCount ? 2 : 0;
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           bytes[89] = Number(family ?? 0n);
           const position = storage.allocate(96); await storage.write(position, bytes);
           await formats.add({position, size: 96});
         }
         await runs.add(run); length += run.size;
+        if (pageCount) {
+          // Retain one field marker; cached contents are not document text.
+          for await (const field of index.elements(at, end, ["page-count"], true)) {
+            at = field.end; break;
+          }
+        }
       }
     }
     if (trim >= 0) {

@@ -35,11 +35,14 @@ const fromKelvin: Readonly<Record<string, (n: number) => number>> = {
   Rank: n => n * 9 / 5, Reau: n => (n - 273.15) * 4 / 5
 };
 export const engineeringExtraFunctions: Readonly<Record<string, FunctionImplementation>> = {
-  CONVERT: (args, host) => {
+  ...Object.fromEntries(["CONVERT", "EXCEL.CONVERT"].map(name => [name, ((args, host) => {
     const n = numberArg(args, 0, host), from = textArg(args, 1, host), to = textArg(args, 2, host);
-    if (toKelvin[from] && fromKelvin[to]) {
-      const kelvin = toKelvin[from](n);
-      return kelvin < 0 ? error("#NUM!") : numericResult(from === to ? n : fromKelvin[to](kelvin));
+    const sourcePrefix = name === "EXCEL.CONVERT" ? conversionUnits.prefixes.find(([prefix]) => from === prefix + "K") : undefined;
+    const destinationPrefix = name === "EXCEL.CONVERT" ? conversionUnits.prefixes.find(([prefix]) => to === prefix + "K") : undefined;
+    const sourceTemperature = toKelvin[sourcePrefix ? "K" : from], destinationTemperature = fromKelvin[destinationPrefix ? "K" : to];
+    if (sourceTemperature && destinationTemperature) {
+      const kelvin = sourceTemperature(n * (sourcePrefix?.[1] ?? 1));
+      return kelvin < 0 ? error("#NUM!") : numericResult(from === to ? n : destinationTemperature(kelvin) / (destinationPrefix?.[1] ?? 1));
     }
     for (const [units, prefixes] of groups) {
       host.tick(); const source = unit(from, units, prefixes);
@@ -50,7 +53,7 @@ export const engineeringExtraFunctions: Readonly<Record<string, FunctionImplemen
       return numericResult(((n * source[1]) / source[0]) * destination[0] / destination[1]);
     }
     return error("#N/A");
-  },
+  }) satisfies FunctionImplementation])),
   HEXREP: (args, host) => {
     const n = numberArg(args, 0, host);
     if (n === 0) return str("0x0p+0");

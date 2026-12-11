@@ -32,6 +32,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "EXCEL." + name, { signature: "ff", flags: "GNM_FUNC_SIMPLE", group: "fn-numtheory" }
   ])),
   "EXCEL.MMULT": numericFunctionDescriptors.MMULT,
+  "EXCEL.COUNT": statisticsFunctionDescriptors.COUNT!,
   "EXCEL.BESSELI": numericFunctionDescriptors.BESSELI,
   "EXCEL.BESSELJ": numericFunctionDescriptors.BESSELJ,
   "EXCEL.BESSELK": numericFunctionDescriptors.BESSELK,

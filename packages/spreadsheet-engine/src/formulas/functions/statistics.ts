@@ -10,23 +10,26 @@ import { parseExpression } from "../parser.js";
 import type { FormulaNode } from "../ast.js";
 import type { CellValue } from "@poe-code/spreadsheet-ast";
 
-const aggregates = ['AVEDEV', 'AVERAGE', 'AVERAGEA', 'COUNT', 'COUNTA', 'DEVSQ', 'GEOMEAN', 'HARMEAN', 'KURT', 'KURTP', 'MAX', 'MAXA', 'MEDIAN', 'MIN', 'MINA', 'MODE', 'MODE.MULT', 'SKEW', 'SKEWP', 'STDEV', 'STDEVA', 'STDEVP', 'STDEVPA', 'VAR', 'VARA', 'VARP', 'VARPA'];
+const aggregates = ['AVEDEV', 'AVERAGE', 'AVERAGEA', 'COUNT', 'EXCEL.COUNT', 'COUNTA', 'DEVSQ', 'GEOMEAN', 'HARMEAN', 'KURT', 'KURTP', 'MAX', 'MAXA', 'MEDIAN', 'MIN', 'MINA', 'MODE', 'MODE.MULT', 'SKEW', 'SKEWP', 'STDEV', 'STDEVA', 'STDEVP', 'STDEVPA', 'VAR', 'VARA', 'VARP', 'VARPA'];
 export function statisticalAggregate(name: string, values: readonly Value[], host: FunctionHost): Value {
   const xs: number[] = [], includeText = ['AVERAGEA','COUNTA','MAXA','MINA','STDEVA','STDEVPA','VARA','VARPA'].includes(name);
+  const count = name === 'COUNT' || name === 'EXCEL.COUNT';
   for (let value of values) {
     if (name !== 'COUNTA' && (value.kind === 'string' || value.kind === 'boolean')) {
       const number = numeric(value);
+      // Excel ignores invalid direct text; native Gnumeric COUNT reports #VALUE!.
+      if (number === undefined && name === 'EXCEL.COUNT') continue;
       if (number === undefined && (!includeText || name === 'AVERAGEA')) return error('#VALUE!');
       if (number !== undefined) value = numericResult(number);
     }
     if (name === 'COUNTA') { for (const cell of collect(value,host)) { if (cell.kind === 'blank') continue; if (xs.length >= host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded'); xs.push(0); } continue; }
-    const numbers = statisticalNumbers(value, host, includeText, name === 'COUNT');
+    const numbers = statisticalNumbers(value, host, includeText, count);
     if (!Array.isArray(numbers)) return numbers;
     if (numbers.length > host.context.limits.cells - xs.length) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded');
     for (const number of numbers) { host.tick(); xs.push(number); }
   }
   const n = xs.length;
-  if (name === 'COUNT' || name === 'COUNTA') return numericResult(n);
+  if (count || name === 'COUNTA') return numericResult(n);
   if (['MAX','MAXA','MIN','MINA'].includes(name)) return numericResult(n ? xs.reduce((a,b) => name.startsWith('MAX') ? Math.max(a,b) : Math.min(a,b)) : 0);
   if (!n) return error(['MEDIAN','MODE','MODE.MULT'].includes(name) ? '#N/A' : '#DIV/0!');
   const mean = statisticalMean(xs, host);

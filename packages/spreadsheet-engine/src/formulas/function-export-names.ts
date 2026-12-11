@@ -6,6 +6,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   ...excelStatisticsNames,
   "ORG.OPENOFFICE.STYLE": "_xlfn.ORG.OPENOFFICE.STYLE",
   "ODF.QUOTIENT": "QUOTIENT",
+  "EXCEL.COUNT": "COUNT",
+  "COUNT": "_xlfngnumeric.COUNT",
   "EXCEL.MMULT": "MMULT",
   "EXCEL.BESSELI": "BESSELI",
   "BESSELI": "_xlfngnumeric.BESSELI",

@@ -432,7 +432,7 @@
     },
     "safe-bash-command-pandoc#test:unit": {
       "dependsOn": [
-        "^build"
+        "build"
       ]
     },
     "terminal-png-mcp-rust#test:unit": {

@@ -1,6 +1,7 @@
 import { retainOdtRtf } from "./retained-odt-rtf.js";
 import { OdtDocxParts } from "./retained-odt-docx-parts.js";
 import { isWordPackage } from "./docx-parts.js";
+import { retainWord97Text } from "./retained-word97.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import {scopeFuseFileSystem,resolveFusePublicationTarget,resolveFusePath,mkdirFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
@@ -56,7 +57,8 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       signal.throwIfAborted();
       const source = sources.get(resolvePath(cwd, input));
       if (!source) { stderr = `Error: source file could not be loaded: ${input}\n`; break; }
-      if (isBinaryWordInput(await storage.read(source.position, Math.min(8, source.size)))) {
+      const binaryWord = isBinaryWordInput(await storage.read(source.position, Math.min(8, source.size)));
+      if (binaryWord && !["txt", "pdf"].includes(format)) {
         stderr = "Error: Unsupported binary Word input; save as DOCX or RTF before converting\n";
         break;
       }
@@ -96,7 +98,24 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
         continue;
       }
-      if (plainTableConversion(input) || input.toLowerCase().endsWith(".csv") || (input.toLowerCase().endsWith(".xlsx") && !["xlsx", "ods", "pdf"].includes(format) && !spreadsheetTextConversion(input))) {
+      if (binaryWord) {
+        try {
+          const document = format === "pdf" ? new RetainedOfficeBlocks(storage, signal) : undefined;
+          output = await retainWord97Text(storage, source, context, document);
+          if (document) {
+            const pdf = await retainTextPdf(storage, document, document.snapshot(), stem, context, filterOptions);
+            const position = storage.allocate(pdf.size);
+            let size = 0;
+            for await (const bytes of pdf.read()) {
+              signal.throwIfAborted(); await storage.write(position + size, bytes); size += bytes.length;
+            }
+            output = {position, size};
+          }
+        } catch (error) {
+          signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
+          messages.length = 0; break;
+        }
+      } else if (plainTableConversion(input) || input.toLowerCase().endsWith(".csv") || (input.toLowerCase().endsWith(".xlsx") && !["xlsx", "ods", "pdf"].includes(format) && !spreadsheetTextConversion(input))) {
         try { output = await retainSpreadsheetConversion(storage, source, context, format, stem, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1), plainTableConversion(input) ? input.toLowerCase().endsWith(".md") ? "markdown" : "text" : input.toLowerCase().endsWith(".csv") ? "csv" : "xlsx"); }
         catch (error) {
           signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;

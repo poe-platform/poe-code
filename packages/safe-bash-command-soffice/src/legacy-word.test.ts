@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -14,7 +15,7 @@ const fixtures = ["simple.doc", "Word6.doc", "word2.doc"].map(name => ({ name,
 for (const route of ["command", "async", "sync"] as const)
   for (const { name, bytes } of fixtures)
     for (const format of ["docx", "pdf", "txt", "cat"])
-      for (const existing of [false, true]) it(`${route} rejects binary Word ${name} to ${format}, existing=${existing}`, async () => {
+      for (const existing of [false, true]) it(`${route} handles binary Word ${name} to ${format}, existing=${existing}`, async () => {
         const files = new Map<string, Uint8Array>([[`/${name}`, bytes.slice()]]), output = `/${name.slice(0, -4)}.${format}`;
         if (existing) files.set(output, encoder.encode("KEEP"));
         const before = new Map([...files].map(([path, value]) => [path, value.slice()]));
@@ -36,6 +37,13 @@ for (const route of ["command", "async", "sync"] as const)
             files.set(path, await readFuseFile(fs, path));
           }
         } else result = await (route === "async" ? runSofficeCli : runSofficeCliSync)(args, files);
+        if (name === "simple.doc" && route !== "sync" && ["txt", "pdf"].includes(format)) {
+          assert.equal(result.exitCode, 0, result.stderr);
+          const converted = files.get(output)!;
+          assert.equal((format === "pdf" ? PdfDocument.load(converted).extractText() : decoder.decode(converted)).trim(), sentence);
+          assert.deepEqual(files.get(`/${name}`), bytes);
+          return;
+        }
         assert.equal(result.exitCode, 1, result.stderr);
         assert.ok(result.stderr.includes("Unsupported binary Word"), result.stderr);
         assert.equal(result.stdout, "");
@@ -44,7 +52,7 @@ for (const route of ["command", "async", "sync"] as const)
 
 for (const name of ["input", "input.txt", "input.md", "input.html", "input.rtf", "input.docx"])
   it(`detects binary Word bytes independent of the filename ${name}`, async () => {
-    const fs = createMemoryFuseFileSystem(), bytes = fixtures[0]!.bytes;
+    const fs = createMemoryFuseFileSystem(), bytes = fixtures[1]!.bytes;
     await writeFuseFile(fs, `/${name}`, bytes);
     await writeFuseFile(fs, "/input.pdf", encoder.encode("KEEP"));
     let stderr = "";

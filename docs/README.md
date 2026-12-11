@@ -29,7 +29,6 @@ Start here when you need the shortest path to the right document.
 - [Design language JSON](DESIGN_LANGUAGE_JSON.md)
 - [Design language Markdown](DESIGN_LANGUAGE_MARKDOWN.md)
 - [Prompt documents](PROMPT_DOCUMENTS.md)
-- [Changelog notes](changelog/README.md)
 
 ## Plans
 

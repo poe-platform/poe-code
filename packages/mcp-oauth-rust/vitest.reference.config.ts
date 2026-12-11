@@ -88,7 +88,7 @@ export default defineConfig({
     include: ["packages/mcp-oauth/src/**/*.test.ts"],
     // Browser bundling and desktop-API rejection are platform-specific, not Rust Node contracts.
     // These remain covered by mcp-oauth's own unit suite; shared browser API tests run here too.
-    exclude: ["packages/mcp-oauth/src/client/portable-crypto.test.ts", "packages/mcp-oauth/src/portable-provider.test.ts"],
+    exclude: ["packages/mcp-oauth/src/client/portable-crypto.test.ts", "packages/mcp-oauth/src/portable-provider.test.ts", "packages/mcp-oauth/src/browser-declarations.test.ts"],
     // Apply the fixture crypto mock to the published store as well as the native adapter.
     server: { deps: { inline: ["auth-store"] } },
     cache: false,

@@ -249,6 +249,7 @@ fn walk_fuse_path<'a>(
 pub(super) fn confirm_owning_layer(
     fs: &dyn FuseFileSystem, proof: &FuseFollowConfirmation, root: FuseInode,
     owner_link: &FuseAncestorBinding, controls: &FuseOptions<'_>,
+    relocations: &[(Vec<u8>, Vec<u8>)],
 ) -> Result<(), String> {
     let options = ResolveFusePathOptions {
         operation: controls.clone(),
@@ -274,7 +275,9 @@ pub(super) fn confirm_owning_layer(
     };
     let status = controls.check().and_then(|()| {
         if !ancestors.contains(owner_link) { return Err("EAGAIN: backing symlink changed binding".into()); }
-        if *path != proof.canonical { return Err("ENOTSUP: backing filesystem cannot confirm the overlay symlink namespace".into()); }
+        let relocated = relocations.iter().find(|(source, _)| path.starts_with(source) && (path.len() == source.len() || path.get(source.len()) == Some(&b'/')))
+            .map(|(source, destination)| [destination.as_slice(), &path[source.len()..]].concat());
+        if relocated.as_ref().unwrap_or(path) != &proof.canonical { return Err("ENOTSUP: backing filesystem cannot confirm the overlay symlink namespace".into()); }
         Ok(())
     });
     io::combine_cleanup(status, references.forget())

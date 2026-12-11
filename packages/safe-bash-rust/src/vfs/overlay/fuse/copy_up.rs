@@ -130,6 +130,7 @@ impl OverlayFuse {
             }
             let lower = node.lower.ok_or("EBADF: overlay copy-up has no source")?;
             let before = self.shared.layers[1].getattr(lower, None, &crate::vfs::fuse::FuseGetattrOptions { operation: options.clone(), expected: None })?;
+            let mut origin = if before.metadata.kind == VfsEntryKind::Symlink { Some(self.prepare_origin(id, options)?) } else { None };
             if before.metadata.kind == VfsEntryKind::File
                 && before.metadata.nlink.is_some_and(|count| count > 1)
             {
@@ -258,6 +259,7 @@ impl OverlayFuse {
                 }
                 state.generation = state.generation.wrapping_add(1);
             }
+            if let Some(origin) = &mut origin { self.attach_origin(id, origin); }
             let mut revision = copied.stat.revision;
             if before.metadata.kind != VfsEntryKind::File {
                 let observations = self.observations(guards)?;

@@ -35,6 +35,7 @@ impl OverlayFuse {
         drop(state);
         if detached {
             self.record(self.shared.layers[0].forget(copied.ino, 1));
+            self.release_origins(copied.node, false);
         }
         self.record(self.forget_backing(retired));
     }

@@ -2467,6 +2467,103 @@ fn overlay_rename_symlink_does_not_follow_it_and_preserves_alias_noops() {
 }
 
 #[test]
+fn copied_lower_symlinks_keep_their_owning_layer_after_rename_and_hardlink() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    let link = block_on(lower.symlink(lower.root(), b"source", b"missing", &Default::default())).unwrap(); lower.forget(link.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+    block_on(fs.rename(fs.root(), b"source", fs.root(), b"renamed", &Default::default())).unwrap();
+    let named = fs.lookup(fs.root(), b"renamed", &Default::default()).unwrap();
+    let alias = block_on(fs.link(named.ino, fs.root(), b"alias", &Default::default())).unwrap();
+    fs.forget(named.ino, 1).unwrap(); fs.forget(alias.ino, 1).unwrap();
+    seed(upper.as_ref(), b"/missing", b"upper");
+    for name in [b"/renamed".as_slice(), b"/alias".as_slice()] {
+        assert!(block_on(read_fuse_file(&fs, name, &Default::default())).unwrap_err().starts_with("ENOENT:"));
+    }
+    seed(lower.as_ref(), b"/missing", b"lower");
+    let retained = lower.lookup(lower.root(), b"source", &Default::default()).unwrap();
+    lower.forget(retained.ino, 1).unwrap();
+    assert_eq!(block_on(read_fuse_file(&fs, b"/renamed", &Default::default())).unwrap(), b"upper");
+    block_on(fs.unlink(fs.root(), b"renamed", &Default::default())).unwrap();
+    assert_eq!(block_on(read_fuse_file(&fs, b"/alias", &Default::default())).unwrap(), b"upper");
+    block_on(lower.unlink(lower.root(), b"source", &Default::default())).unwrap();
+    assert!(block_on(read_fuse_file(&fs, b"/alias", &Default::default())).unwrap_err().starts_with("ENOENT:"));
+    block_on(fs.unlink(fs.root(), b"alias", &Default::default())).unwrap();
+    assert!(lower.getattr(retained.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn copied_lower_symlink_directory_moves_preserve_suffixes_and_revoke_sources() {
+    for target in [b"file".as_slice(), b"dir", b".", b"..", b"/file"] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        for name in [b"tree".as_slice(), b"else"] {
+            let dir = block_on(lower.mkdir(lower.root(), name, Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+        }
+        let tree = lower.lookup(lower.root(), b"tree", &Default::default()).unwrap();
+        let dir = block_on(lower.mkdir(tree.ino, b"dir", Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+        for path in [b"/file".as_slice(), b"/tree/file", b"/tree/dir/file"] { seed(lower.as_ref(), path, b"value"); }
+        let link = block_on(lower.symlink(tree.ino, b"link", target, &Default::default())).unwrap(); lower.forget(link.ino, 1).unwrap(); lower.forget(tree.ino, 1).unwrap();
+        let fs = OverlayFuse::new(lower.clone(), Arc::new(MemoryVfs::new().fuse())).unwrap();
+        for index in 0..32 {
+            let (from, to) = if index % 2 == 0 { (b"tree".as_slice(), b"moved".as_slice()) } else { (b"moved".as_slice(), b"tree".as_slice()) };
+            block_on(fs.rename(fs.root(), from, fs.root(), to, &Default::default())).unwrap();
+            let suffix = if target.ends_with(b"file") { b"".as_slice() } else { b"/file".as_slice() };
+            let operand = [b"/".as_slice(), to, b"/link", suffix].concat();
+            assert_eq!(block_on(read_fuse_file(&fs, &operand, &Default::default())).unwrap(), b"value");
+        }
+        let named = fs.lookup(fs.root(), b"tree", &Default::default()).unwrap();
+        let link = fs.lookup(named.ino, b"link", &Default::default()).unwrap();
+        if target == b"file" {
+            let other = fs.lookup(fs.root(), b"else", &Default::default()).unwrap();
+            assert!(block_on(fs.link(link.ino, other.ino, b"alias", &Default::default())).unwrap_err().starts_with("ENOTSUP:"));
+            assert!(fs.lookup(other.ino, b"alias", &Default::default()).unwrap_err().starts_with("ENOENT:")); fs.forget(other.ino, 1).unwrap();
+        }
+        fs.forget(link.ino, 1).unwrap(); fs.forget(named.ino, 1).unwrap();
+        let source = lower.lookup(lower.root(), b"tree", &Default::default()).unwrap();
+        block_on(lower.unlink(source.ino, b"link", &Default::default())).unwrap(); lower.forget(source.ino, 1).unwrap();
+        let suffix = if target.ends_with(b"file") { b"".as_slice() } else { b"/file".as_slice() };
+        assert!(block_on(read_fuse_file(&fs, &[b"/tree/link".as_slice(), suffix].concat(), &Default::default())).unwrap_err().starts_with("ENOENT:"));
+        block_on(fs.destroy()).unwrap();
+    }
+}
+
+#[test]
+fn copied_lower_symlinks_preserve_retained_scope_roots_and_refuse_escape() {
+    let lower = Arc::new(MemoryVfs::new().fuse());
+    let directory = block_on(lower.mkdir(lower.root(), b"dir", Some(0o755), &Default::default())).unwrap();
+    for (name, target) in [(b"here".as_slice(), b".".as_slice()), (b"outside".as_slice(), b"..".as_slice())] {
+        let link = block_on(lower.symlink(directory.entry.ino, name, target, &Default::default())).unwrap(); lower.forget(link.ino, 1).unwrap();
+    }
+    lower.forget(directory.entry.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower, Arc::new(MemoryVfs::new().fuse())).unwrap();
+    block_on(fs.rename(fs.root(), b"dir", fs.root(), b"moved", &Default::default())).unwrap();
+    let root = fs.lookup(fs.root(), b"moved", &Default::default()).unwrap();
+    let options = ResolveFusePathOptions { root: Some(root.ino), ..Default::default() };
+    let mut resolved = resolve_fuse_path(&fs, b"/here", &options).unwrap();
+    assert_eq!(resolved.entry.ino, root.ino); resolved.forget().unwrap();
+    assert!(resolve_fuse_path(&fs, b"/outside", &options).err().unwrap().starts_with("EACCES:"));
+    fs.forget(root.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn lower_symlink_hardlink_redirect_refusal_does_not_copy_the_source() {
+    let lower = Arc::new(MemoryVfs::new().fuse()); let upper = Arc::new(MemoryVfs::new().fuse());
+    for name in [b"a".as_slice(), b"b"] {
+        let dir = block_on(lower.mkdir(lower.root(), name, Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap();
+    }
+    seed(lower.as_ref(), b"/a/file", b"lower");
+    let source = lower.lookup(lower.root(), b"a", &Default::default()).unwrap();
+    let link = block_on(lower.symlink(source.ino, b"link", b"file", &Default::default())).unwrap(); lower.forget(link.ino, 1).unwrap(); lower.forget(source.ino, 1).unwrap();
+    let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
+    let from = fs.lookup(fs.root(), b"a", &Default::default()).unwrap(); let to = fs.lookup(fs.root(), b"b", &Default::default()).unwrap();
+    let link = fs.lookup(from.ino, b"link", &Default::default()).unwrap();
+    assert!(block_on(fs.link(link.ino, to.ino, b"alias", &Default::default())).unwrap_err().starts_with("ENOTSUP:"));
+    for name in [b"a".as_slice(), b"b"] { assert!(upper.lookup(upper.root(), name, &Default::default()).unwrap_err().starts_with("ENOENT:")); }
+    assert_eq!(block_on(read_fuse_file(&fs, b"/a/link", &Default::default())).unwrap(), b"lower");
+    fs.forget(link.ino, 1).unwrap(); fs.forget(from.ino, 1).unwrap(); fs.forget(to.ino, 1).unwrap(); block_on(fs.destroy()).unwrap();
+}
+
+#[test]
 fn overlay_rename_reparents_retained_source_and_retires_old_parent() {
     let lower = Arc::new(MemoryVfs::new().fuse());
     for name in [b"from".as_slice(), b"to".as_slice()] { let dir = block_on(lower.mkdir(lower.root(), name, Some(0o755), &Default::default())).unwrap(); lower.forget(dir.entry.ino, 1).unwrap(); }

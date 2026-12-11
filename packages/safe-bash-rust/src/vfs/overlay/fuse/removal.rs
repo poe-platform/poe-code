@@ -204,6 +204,7 @@ impl OverlayFuse {
                 };
                 let receipt = if directory { self.shared.layers[0].rmdir(upper, name, &mapped).await? } else { self.shared.layers[0].unlink(upper, name, &mapped).await? };
                 self.hide_entry(parent, name, entry.ino, whiteout, directory);
+                self.release_origins(entry.ino.id, true);
                 drop(_removing);
                 receipt.map(|receipt| Ok(FuseRemovalReceipt { entry: self.qualify(entry.ino.id, 0, receipt.entry)?, parent: self.qualify(parent.id, 0, receipt.parent)? })).transpose()
             } else {
@@ -214,6 +215,7 @@ impl OverlayFuse {
                     Some(stat)
                 } else { None };
                 FuseAtomicObservation::commit(&observations, &controls, || { self.hide_entry(parent, name, entry.ino, whiteout, directory); Ok(()) })?;
+                self.release_origins(entry.ino.id, true);
                 drop(_removing);
                 parent_stat.map(|parent_stat| {
                     let mut stat = entry.stat; stat.metadata.nlink = Some(0); stat.revision = selected_revision;

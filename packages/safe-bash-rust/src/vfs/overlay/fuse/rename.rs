@@ -108,6 +108,15 @@ impl OverlayFuse {
             let result = async {
                 if directory && source_node.lower.is_some() { self.materialize_tree(entry.ino, &controls, &guards, &mut observed).await?; }
                 let source_node = self.shared.state.lock().unwrap().nodes[&entry.ino.id].clone();
+                let mut origin = if source_node.upper.is_none() && entry.stat.metadata.kind == VfsEntryKind::Symlink {
+                    Some(self.prepare_origin(entry.ino.id, &controls)?)
+                } else { None };
+                let destination_path = {
+                    let state = self.shared.state.lock().unwrap();
+                    [b"/".as_slice(), Self::child_path(&state, destination.id, new_name).join(&b'/').as_slice()].concat()
+                };
+                if let Some(origin) = &origin { self.origin_destination(origin, &destination_path)?; }
+                let moved_origins = self.relocated_origins(entry.ino.id, &destination_path, directory)?;
                 let guards = FuseMutationOptions { observations: &observed, ..guards };
                 self.observations(&guards)?;
                 let added: usize = [origin_whiteout.as_ref(), target_whiteout.as_ref()].into_iter().flatten().map(|(_, bytes)| *bytes).sum();
@@ -167,10 +176,12 @@ impl OverlayFuse {
                         self.shared.layers[0].publish_symlink(upper_target, new_name, link_target.as_ref().unwrap(), &mapped).await?.ino
                     }
                 };
+                if let Some(origin) = &mut origin { self.attach_origin(entry.ino.id, origin); }
                 self.hide_entry(parent, name, entry.ino, origin_whiteout, directory);
                 self.hide_entry(destination, new_name, replaced.as_ref().map_or(entry.ino, |(_, entry)| entry.ino), target_whiteout, directory);
                 let lower = {
                     let mut state = self.shared.state.lock().unwrap();
+                    for (id, moves) in moved_origins { state.origins.get_mut(&id).unwrap().moves = moves; }
                     state.nodes.get_mut(&parent.id).unwrap().dependents -= 1;
                     let node = state.nodes.get_mut(&entry.ino.id).unwrap();
                     node.parent = Some(destination.id); node.name = new_name.to_vec(); node.upper = Some(upper_source);
@@ -191,6 +202,7 @@ impl OverlayFuse {
                 self.keep_copies();
                 drop(changing);
                 for lower in lower { self.record(self.shared.layers[1].forget(lower, 1)); }
+                if let Some((_, replaced)) = &replaced { self.release_origins(replaced.ino.id, true); }
                 Ok(())
             }.await;
             drop(copying);

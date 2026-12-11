@@ -129,6 +129,7 @@ impl Cleanup {
             self.backing.remove(&FuseCleanupOptions { operation: options.operation.clone(), observations: &observations }).await?;
             if let Some(fs) = active_fs {
                 fs.hide_entry(self.parent, &self.name, self.ino, whiteout, self.directory);
+                fs.release_origins(self.ino.id, true);
             }
             Ok(())
         }

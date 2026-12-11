@@ -383,6 +383,7 @@ impl OverlayFuse {
             }
             for (binding, lookup, whiteout) in companions {
                 self.hide_entry(binding.parent, &binding.name, lookup.ino, whiteout, false);
+                self.release_origins(lookup.ino.id, true);
             }
             let backing = published.entry.ino;
             match self.adopt_upper(parent, name, published.entry) {

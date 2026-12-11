@@ -195,6 +195,7 @@ impl OverlayFuse {
             };
         state.generation = state.generation.wrapping_add(1);
         drop(state);
+        if let Some(prior) = prior.filter(|prior| *prior != id) { self.release_origins(prior, true); }
         if reused {
             self.record(self.shared.layers[0].forget(entry.ino, 1));
         }

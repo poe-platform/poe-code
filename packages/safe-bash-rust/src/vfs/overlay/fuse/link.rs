@@ -92,6 +92,16 @@ impl OverlayFuse {
             }
             let guards = FuseMutationOptions { observations: &observations, ..guards };
             self.observations(&guards)?;
+            let mut origin = if before.metadata.kind == VfsEntryKind::Symlink && (layer == 1 || self.shared.state.lock().unwrap().origins.contains_key(&ino.id)) {
+                Some(self.prepare_origin(ino.id, &controls)?)
+            } else { None };
+            if let Some(origin) = &origin {
+                let destination = {
+                    let state = self.shared.state.lock().unwrap();
+                    [b"/".as_slice(), Self::child_path(&state, parent.id, name).join(&b'/').as_slice()].concat()
+                };
+                self.origin_destination(origin, &destination)?;
+            }
             let (upper_source, copied) = self.copy_up(ino.id, &controls, &guards).await?;
             let (upper_parent, _) = self.copy_up(parent.id, &controls, &guards).await?;
             let expected = match &options.expected {
@@ -105,7 +115,10 @@ impl OverlayFuse {
             }).await?;
             let backing = linked.ino;
             match self.adopt_upper(parent, name, linked) {
-                Ok(entry) => Ok(entry),
+                Ok(entry) => {
+                    if let Some(origin) = &mut origin { self.attach_origin(entry.ino.id, origin); }
+                    Ok(entry)
+                },
                 Err(reason) => { self.record(self.shared.layers[0].forget(backing, 1)); Err(reason) }
             }
         }.await;

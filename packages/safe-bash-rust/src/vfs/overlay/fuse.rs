@@ -9,6 +9,7 @@ mod publication;
 mod removal;
 mod rename;
 mod namespace;
+mod origin;
 use crate::CancellationToken;
 use crate::vfs::fuse::*;
 use crate::vfs::{EntryIdentity, VfsEntryKind};
@@ -112,6 +113,7 @@ struct State {
     whiteout_bytes: usize,
     removing: Vec<Vec<Vec<u8>>>,
     nodes: HashMap<u64, Node>,
+    origins: HashMap<u64, origin::Origin>,
     files: HashMap<u64, File>,
     directories: HashMap<u64, Directory>,
     operations: HashMap<u64, CancellationToken>,
@@ -368,6 +370,7 @@ impl OverlayFuse {
             return;
         };
         if id == 1
+            || state.origins.contains_key(&id)
             || node.references != 0
             || node.opens != 0
             || node.closing != 0
@@ -901,11 +904,12 @@ impl FuseFileSystem for OverlayFuse {
                         std::mem::take(&mut state.files),
                         std::mem::take(&mut state.directories),
                         std::mem::take(&mut state.nodes),
+                        std::mem::take(&mut state.origins),
                         state.failure.take(),
                     ))
                 }
             };
-            let Some((files, directories, mut nodes, failure)) = work else {
+            let Some((files, directories, mut nodes, origins, failure)) = work else {
                 self.shared.destroyed.cancelled().await;
                 return self
                     .shared.state
@@ -921,6 +925,7 @@ impl FuseFileSystem for OverlayFuse {
                 result: Err("EIO: overlay destruction interrupted".into()),
             };
             let mut result = failure.map_or(Ok(()), Err);
+            for origin in origins.into_values() { result = result.and(self.forget_origin(origin)); }
             for file in files.into_values() {
                 let next = self.close_backing(&Held::File(file, FuseReleaseOptions { discard: true }));
                 result = result.and(next);
@@ -1615,6 +1620,11 @@ impl FuseFileSystem for OverlayFuse {
         if node.parent != Some(proof.link.parent.id) || node.name != proof.link.name {
             return Err("EAGAIN: followed overlay symlink changed binding".into());
         }
+        if let Some(origin) = state.origins.get(&proof.link.ino.id).cloned() {
+            let _operation = self.operation(&mut state, vec![proof.root, proof.link.parent, proof.link.ino], None)?;
+            drop(state);
+            return self.confirm_origin(proof, origin, controls);
+        }
         let (layer, ino) = node.selected();
         let backing = |id| -> Result<FuseInode, String> {
             let node = self.node(&state, id)?;
@@ -1626,7 +1636,7 @@ impl FuseFileSystem for OverlayFuse {
         let _operation = self.operation(&mut state, vec![proof.root, proof.link.parent, proof.link.ino], None)?;
         drop(state);
         let binding = FuseAncestorBinding { parent, name: proof.link.name.clone(), ino };
-        crate::vfs::fuse_runtime::confirm_owning_layer(self.shared.layers[layer].as_ref(), proof, root, &binding, controls)
+        crate::vfs::fuse_runtime::confirm_owning_layer(self.shared.layers[layer].as_ref(), proof, root, &binding, controls, &[])
     }
     fn readlink(&self, ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
         options.check()?;

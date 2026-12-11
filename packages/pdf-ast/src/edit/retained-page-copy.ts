@@ -229,8 +229,6 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         if (pageMap && await pageMap.get(BigInt(node.objectNumber)) === undefined) await pageMap.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
         let value = await clone(original.value, depth + 1, content);
         if (original.stream) {
-          // Decrypted encoded streams can change length, so admit a retained
-          // snapshot before constructing the target stream's /Length.
           let uncompress = options.uncompressStreams;
           if (uncompress && original.value.kind === "dict") {
             const filter = await sourceValue(dictGet(original.value, "Filter") ?? dictGet(original.value, "F"));
@@ -242,21 +240,25 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           const decode = uncompress || (options.normalizeContent && (original.decoded || content));
           const input = document.objects.decodeStream(original.objectNumber, original.generationNumber, { raw: !decode });
           const compress = options.compressStreams && !options.normalizeContent && value.kind === "dict" && !dictGet(value, "Filter");
-          const source = compress ? await stageDeflatedPdf(input, storage, signal) : await PdfFileSource.fromStream(storage.fs, storage.directory, options.normalizeContent && content ? normalizeContentChunks(input, storage, signal) : input, { signal });
+          // Only transformed streams need staging to discover their length.
+          // Unchanged encoded bytes flow straight into the owned output store.
+          const source = compress ? await stageDeflatedPdf(input, storage, signal)
+            : document.encryption || decode ? await PdfFileSource.fromStream(storage.fs, storage.directory, options.normalizeContent && content ? normalizeContentChunks(input, storage, signal) : input, { signal }) : undefined;
+          const length = source?.size ?? original.stream.end - original.stream.start;
           let streamFailed = false;
           try {
             if (compress && value.kind === "dict") {
               value = { ...value, entries: value.entries.filter(entry => entry.key.decoded !== "Length") };
-              dictSet(value, "Filter", cosName("FlateDecode")); dictSet(value, "Length", cosNumber(source.size));
+              dictSet(value, "Filter", cosName("FlateDecode")); dictSet(value, "Length", cosNumber(length));
             }
             if (decode && value.kind === "dict") {
               value = { ...value, entries: value.entries.filter(entry => !["Filter", "DecodeParms", "Length"].includes(entry.key.decoded)) };
-              dictSet(value, "Length", cosNumber(source.size));
+              dictSet(value, "Length", cosNumber(length));
             }
-            await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value, stream: { ...(original.decoded ? { decoded: true } : {}), length: source.size, chunks: source.stream(0, source.size, signal) } });
+            await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value, stream: { ...(original.decoded ? { decoded: true } : {}), length, chunks: source ? source.stream(0, length, signal) : input } });
           }
           catch (error) { streamFailed = true; throw error; }
-          finally { await source.close().catch(error => { if (!streamFailed) throw error; }); }
+          finally { await source?.close().catch(error => { if (!streamFailed) throw error; }); }
         } else await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value });
         return reference;
       }

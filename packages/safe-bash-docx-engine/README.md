@@ -35,6 +35,8 @@ Appending a paragraph to a supported modern comment synchronizes its last-paragr
 metadata and reply links while preserving its durable identity and earlier content.
 Plain text-box assignment retains paragraph identities, paragraph properties and
 shape geometry; unsupported bindings remain preserve-only.
+Scalar control fills discard balanced spelling and grammar hints within replaced
+text, preserving control properties, formatting and proofing hints elsewhere.
 Bookmark inspection and renaming support paragraph and document-body boundaries
 without moving their markers. Reference policies also apply to these ranges;
 unsafe, overlapping, or cross-story boundaries remain rejected.

@@ -171,9 +171,28 @@ function retainedControlTrivia(xml: DocumentXmlEditor, node: XmlElement, budget:
 function textReplacement(xml: DocumentXmlEditor, content: XmlElement, text: string, budget: DocumentBudget, font?: string): string {
   const { one: child } = controlChildren(xml, budget);
   const w = content.namespace; const nodes = walk(content, budget);
-  if (nodes.some(node => node.namespace !== w || !["sdtContent", "p", "pPr", "r", "rPr", "t", "tab", "br", "cr"].includes(node.localName) &&
+  // Cached proofing hints are stale after scalar replacement. Only discard whole
+  // ranges inside the replaced content; a boundary outside it must stay untouched.
+  budget.charge("retainedBytes", 192);
+  const proofing = new Set<XmlElement>(), openProofs = new Set<string>();
+  for (const owner of nodes) {
+    budget.charge("work", 1);
+    if (owner !== content && (owner.namespace !== w || owner.localName !== "p")) continue;
+    for (const marker of owner.children) {
+      budget.charge("work", 1);
+      if (marker.namespace !== w || marker.localName !== "proofErr") continue;
+      const type = attr(marker, "type");
+      if (!type || !["spellStart", "spellEnd", "gramStart", "gramEnd"].includes(type) || marker.children.length || marker.text.trim()) throw new UnsupportedEditError("Malformed control proofing hint.");
+      const kind = type.slice(0, 4), start = type.endsWith("Start");
+      if (start === openProofs.has(kind)) throw new UnsupportedEditError("Control proofing hints must form complete ranges.");
+      if (start) openProofs.add(kind); else openProofs.delete(kind);
+      budget.charge("retainedBytes", 32); proofing.add(marker);
+    }
+  }
+  if (openProofs.size) throw new UnsupportedEditError("Control proofing hints must form complete ranges.");
+  if (nodes.some(node => node.namespace !== w || !proofing.has(node) && !["sdtContent", "p", "pPr", "r", "rPr", "t", "tab", "br", "cr"].includes(node.localName) &&
     !nodes.some(owner => ["pPr", "rPr"].includes(owner.localName) && walk(owner, budget).includes(node)))) throw new UnsupportedEditError("Only ordinary text containers support scalar filling.");
-  if (content.children.some(n => !["r", "p"].includes(n.localName)) || content.children.some(n => n.localName === "p") && content.children.some(n => n.localName !== "p")) throw new UnsupportedEditError("Mixed text containers are unsupported.");
+  if (content.children.some(n => !proofing.has(n) && !["r", "p"].includes(n.localName)) || content.children.some(n => n.localName === "p") && content.children.some(n => n.localName !== "p")) throw new UnsupportedEditError("Mixed text containers are unsupported.");
   const first = nodes.find(n => n.namespace === w && n.localName === "r"); const prefix = content.name.includes(":") ? content.name.slice(0, content.name.indexOf(":") + 1) : "";
   const name = (local: string) => prefix + local; const properties = first && child(first, "rPr");
   let propertyXml = properties ? xml.sourceXml(properties) : "";

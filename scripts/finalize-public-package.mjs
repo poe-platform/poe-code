@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripCsvkitWasmDebug, stripWasmDebug } from "./strip-wasm-debug.mjs";
+import { shareBundledFontData } from "../packages/safe-bash/scripts/share-bundled-font-data.mjs";
 
 export function publicBundledManifest(manifest) {
   const result = structuredClone(manifest);
@@ -36,6 +37,7 @@ export function removeDevelopmentArtifacts(directory) {
     }
   }
   if (JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8")).name !== "@poe-platform/safe-bash") return;
+  shareBundledFontData(directory);
   for (const filename of [
     "dist/node_modules/@antonz/python-wasi/dist/python.wasm",
     "dist/node_modules/safe-bash-command-ruby/dist/runtime/ruby.wasm"

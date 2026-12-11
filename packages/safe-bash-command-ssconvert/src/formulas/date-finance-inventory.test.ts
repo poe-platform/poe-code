@@ -60,7 +60,7 @@ const released = [
   ],
   [
     "NETWORKDAYS",
-    "ff|?A",
+    "nn|?A", // Date references retain their input types.
     "fn-date"
   ],
   [

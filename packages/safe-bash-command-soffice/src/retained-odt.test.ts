@@ -89,6 +89,8 @@ for (const extension of ["odt", "ods", "odp"]) for (const format of extension ==
     const document = (element: XmlElement): unknown => {
       if (element.localName === "jc" && element.attributes.length === 1 && element.attributes[0]?.value === "left") return undefined;
       if (element.localName === "spacing" && element.attributes.length === 2 && element.attributes.every(attribute => ["before", "after"].includes(attribute.localName) && attribute.value === "0")) return undefined;
+      // The byte SDK's legacy Heading1 reference is replaced by a direct outline rank.
+      if (element.localName === "pStyle" && element.attributes[0]?.value === "Heading1") return {name: "w:outlineLvl", namespace: element.namespace, attributes: element.attributes.map(attribute => ({...attribute, value: "0"})), text: element.text, children: []};
       const children = element.children.map(document).filter(child => child !== undefined);
       if (element.localName === "pPr" && !children.length && !element.attributes.length && !element.text) return undefined;
       return {name: element.name, namespace: element.namespace, attributes: element.attributes, text: element.text, children};

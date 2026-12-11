@@ -126,16 +126,27 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   if (html) await markup(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(options.htmlTitle!)}</title></head><body>\n`);
   if (docx) await markup(docxDocumentPrefix);
   const name = async (token: XmlLexicalToken): Promise<string> => {
-    if (token.range.length > 16) return "";
+    if (token.range.length > 18) return "";
     let result = "";
     for await (const bytes of xml.read(token.range)) result += decoder.decode(bytes);
     return result;
   };
-  const opening = async (): Promise<boolean> => {
+  let outlineLevel = 0;
+  const opening = async (heading = false): Promise<boolean> => {
+    outlineLevel = 0;
+    let attribute = "";
     for (;;) {
+      signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) return false;
       if (next.value.kind === "start-end") return !next.value.empty;
+      if (heading && next.value.kind === "attribute-name") attribute = await name(next.value);
+      if (heading && next.value.kind === "attribute-value" && attribute === "text:outline-level" && next.value.range.length <= 32) {
+        let value = "";
+        for await (const bytes of xml.value(next.value.range, true)) value += decoder.decode(bytes);
+        const level = Number(value);
+        if (Number.isInteger(level) && level >= 1) outlineLevel = Math.min(level, 9) - 1;
+      }
     }
   };
   async function* textUntil(end?: string): AsyncGenerator<Uint8Array> {
@@ -254,9 +265,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const value = await paragraphs?.alignment.get(BigInt(token.range.start));
     const breakBefore = await paragraphs?.breaks.get(BigInt(token.range.start));
     const list = await lists?.get(BigInt(token.range.start));
-    const before = await paragraphs?.before.get(BigInt(token.range.start)) ?? 0n;
-    const after = await paragraphs?.after.get(BigInt(token.range.start)) ?? 0n;
-    return `<w:p><w:pPr>${tag === "text:h" ? '<w:pStyle w:val="Heading1"/>' : ""}${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${paragraphs ? `<w:spacing w:before="${before}" w:after="${after}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/></w:pPr>`;
+    const before = await paragraphs?.before.get(BigInt(token.range.start));
+    const after = await paragraphs?.after.get(BigInt(token.range.start));
+    return `<w:p><w:pPr>${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${before !== undefined || after !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}</w:pPr>`;
   };
   const table = async () => {
     let rows = 0;
@@ -299,7 +310,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.value.kind !== "start-name") continue;
       const tag = await name(next.value);
       if (!["text:h", "text:p", "table:table"].includes(tag)) continue;
-      if (!await opening()) {
+      if (!await opening(docx && tag === "text:h")) {
         if (docx && await lists?.get(BigInt(next.value.range.start))) { await markup(await paragraphStart(tag, next.value) + "</w:p>"); blocks++; }
         continue;
       }

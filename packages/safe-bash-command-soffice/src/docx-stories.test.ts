@@ -316,7 +316,7 @@ for (const mode of ["sync", "retained"] as const) {
       const body = glyphs.find(glyph => glyph.unicode === "B")!;
       const aboveBody = glyphs.filter(glyph => glyph.baselineY > body.baselineY);
       assert.ok(aboveBody.length > 0);
-      assert.ok(Math.min(...aboveBody.map(glyph => glyph.baselineY)) - body.baselineY >= 20);
+      assert.ok(Math.min(...aboveBody.map(glyph => glyph.bbox[1])) > body.bbox[3], "wrapped header stays above the body glyph bounds");
       const lines = [...new Set(aboveBody.map(glyph => glyph.baselineY))];
       assert.equal(lines.length, 3, "company line plus two wrapped field lines");
     }

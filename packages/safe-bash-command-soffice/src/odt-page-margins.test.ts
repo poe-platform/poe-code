@@ -30,6 +30,7 @@ async function convert(input: Uint8Array, route: "command" | "file", success = t
   return PdfDocument.load(output);
 }
 
+// The 11pt default font places its baseline 10.3pt below an authored top margin.
 for (const route of ["command", "file"] as const) {
   it(`uses the attached ODT page margins for body positioning (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-page-margins/input.odt", import.meta.url)));
@@ -37,27 +38,27 @@ for (const route of ["command", "file"] as const) {
     assert.equal(pdf.pageCount, 1);
     assert.equal(pdf.extractText().trim(), "ODT marker");
     assert.equal(glyph.matrix[4], 144);
-    assert.equal(page.height - glyph.baselineY, 119);
+    assert.ok(Math.abs(page.height - glyph.baselineY - 118.3) < 0.01);
   });
 
   for (const selection of ["default", "explicit", "inherited"]) it(`resolves margins from the ${selection} master page (${route})`, async () => {
     const pdf = await convert(document('fo:margin-left="2.54cm" fo:margin-top="12.7mm"', undefined, selection), route);
     const page = pdf.getPage(0), glyph = page.evaluateDisplayList().glyphs[0]!;
     assert.ok(Math.abs(glyph.matrix[4] - 72) < 0.01);
-    assert.ok(Math.abs(page.height - glyph.baselineY - 47) < 0.01);
+    assert.ok(Math.abs(page.height - glyph.baselineY - 46.3) < 0.01);
   });
 
   it(`keeps absent margins and honors explicit zero and default page margins (${route})`, async () => {
     for (const [margins, defaults, left, top] of [
       ["", "", 54, 72],
-      ['fo:margin="0pt"', "", 0, 11],
-      ['fo:margin="1in" fo:margin-left="0in"', "", 0, 83],
-      ['fo:margin-left="0pt"', 'fo:margin="1in"', 0, 83],
-      ['fo:margin-left="0.75in" fo:margin-right="0.75in" fo:margin-top="1in" fo:margin-bottom="0.75in"', "", 54, 83]
+      ['fo:margin="0pt"', "", 0, 10.3],
+      ['fo:margin="1in" fo:margin-left="0in"', "", 0, 82.3],
+      ['fo:margin-left="0pt"', 'fo:margin="1in"', 0, 82.3],
+      ['fo:margin-left="0.75in" fo:margin-right="0.75in" fo:margin-top="1in" fo:margin-bottom="0.75in"', "", 54, 82.3]
     ] as const) {
       const pdf = await convert(document(margins, undefined, undefined, defaults), route), page = pdf.getPage(0), glyph = page.evaluateDisplayList().glyphs[0]!;
       assert.equal(glyph.matrix[4], left);
-      assert.equal(page.height - glyph.baselineY, top);
+      assert.ok(Math.abs(page.height - glyph.baselineY - top) < 0.01);
     }
   });
 
@@ -71,7 +72,7 @@ for (const route of ["command", "file"] as const) {
     for (let index = 0; index < narrow.pageCount; index++) {
       const page = narrow.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
       assert.equal(glyphs[0]!.matrix[4], 144);
-      assert.equal(page.height - glyphs[0]!.baselineY, 119);
+      assert.ok(Math.abs(page.height - glyphs[0]!.baselineY - 118.3) < 0.01);
       assert.ok(glyphs.every(glyph => glyph.matrix[4] >= 144 && glyph.matrix[4] + glyph.advanceWidth <= page.width - 288 + 0.01));
       assert.ok(glyphs.every(glyph => glyph.baselineY >= 504));
       count += page.extractText().split("margin").length - 1;

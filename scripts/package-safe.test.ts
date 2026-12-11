@@ -295,7 +295,14 @@ it.each(["workspace", "root", "undeclared-root"])("admits only declared portable
     version: commandManifest.version, dependencies: {}, devDependencies: commandManifest.devDependencies, portable: true,
   });
   expect(commandManifest.files).toEqual(["dist", "LICENSE"]);
-  expect(commandManifest.scripts.test).toBe("cargo test --locked --tests && node --import tsx --test --test-concurrency=1 src/*.test.ts");
+  for (const script of ["test", "test:unit"]) {
+    expect(commandManifest.scripts[script].split(" && ")).toEqual([
+      "cargo test --locked --tests",
+      "node --import tsx --test --test-concurrency=4 src/*.test.ts",
+      "cd ../..",
+      "vitest run packages/safe-bash-command-ffmpeg/tests/",
+    ]);
+  }
   const adapter = ts.createSourceFile("ffmpeg.ts", readFileSync(new URL("../packages/safe-bash/src/commands/ffmpeg/index.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest);
   expect(adapter.statements.some(statement => ts.isExportDeclaration(statement)
     && statement.exportClause === undefined && statement.moduleSpecifier

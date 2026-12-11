@@ -42,7 +42,7 @@ export class RetainedSlide {
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 6);
     this.paragraphs = new SlideRecords(storage, 4); this.boxes = new SlideRecords(storage, 15);
-    this.images = new SlideRecords(storage, 7); this.tables = new SlideRecords(storage, 4);
+    this.images = new SlideRecords(storage, 13); this.tables = new SlideRecords(storage, 4);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
 }
@@ -196,10 +196,10 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     await paint(await layout(0,22,Infinity,true),40,pageHeight-40);
   }
   for(let index=0;index<slide.images.count;index++){
-    const [position,size,x,y,width,height,rotation]=await slide.images.get(index), image=await retainPdfImage(storage,{position:position!,size:size!,width:width!,height:height!},signal);
+    const [position,size,x,y,width,height,rotation,left,top,right,bottom,flipH,flipV]=await slide.images.get(index), image=await retainPdfImage(storage,{position:position!,size:size!,width:width!,height:height!},signal);
     if(!image)throw new Error("Invalid PPTX image");
     if(image.jpeg)await decodeJpegToStorage({size:size!,read:(offset,length)=>storage.read(position!+offset,length)},storage,signal);
-    await pdf.image(image,{x:x!,y:y!,width:width!,height:height!,rotation:rotation!});
+    await pdf.image(image,{x:x!+(flipH?width!:0),y:y!+(flipV?height!:0),width:flipH?-width!:width!,height:flipV?-height!:height!,rotation:rotation!},[left!,top!,right!,bottom!]);
   }
   let cursorY=330;
   if(slide.boxes.count){

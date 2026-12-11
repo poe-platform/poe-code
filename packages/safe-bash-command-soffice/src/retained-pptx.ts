@@ -1,3 +1,4 @@
+import { docxImageCrop } from "./docx-image-crop.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
@@ -567,8 +568,16 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const off=await pair(index,pic.open+1,pic.end,'off','x','y',true),extent=await pair(index,pic.open+1,pic.end,'ext','cx','cy');
           if(!off||!extent||![...off,...extent].every(Number.isFinite)||extent[0]<=0||extent[1]<=0)throw new Error('Invalid PPTX picture placement');
           const x=off[0]/12700,y=(slideCy-off[1]-extent[1])/12700,width=extent[0]/12700,height=extent[1]/12700;
+          const crop = await docxImageCrop(index,pic) ?? [0,0,0,0];
+          let flipH=false,flipV=false;
           let angle=0;
           for await(const transform of index.elements(pic.open+1,pic.end,['xfrm'])){
+            for (const name of ['flipH','flipV']) {
+              const range=await index.attribute(transform,name);
+              if(range && range.length>64)throw new Error('Invalid PPTX picture reflection');
+            }
+            flipH=['1','true'].includes(await attributeText(index,transform,'flipH') ?? '');
+            flipV=['1','true'].includes(await attributeText(index,transform,'flipV') ?? '');
             const range=await index.attribute(transform,'rot');
             if(range){
               let value='';
@@ -583,7 +592,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             }
             break;
           }
-          await presentation.images.add([media.position,media.size,x,y,width,height,(angle%21600000)/60000]);
+          await presentation.images.add([media.position,media.size,x,y,width,height,(angle%21600000)/60000,...crop,Number(flipH),Number(flipV)]);
         }
       }
       for await(const frame of index.elements(0,index.count,['graphicFrame'])){

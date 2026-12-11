@@ -68,8 +68,9 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         const paragraphs = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
         options.docx.metadata["word/header1.xml"] = `<?xml version="1.0" encoding="UTF-8"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${paragraphs.map(text => `<w:p><w:r><w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r></w:p>`).join("")}</w:hdr>`;
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>');
-        section = '<w:sectPr><w:headerReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="header"/></w:sectPr>';
+        section = '<w:headerReference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="header"/>';
       }
+      if (styles) section = `<w:sectPr>${section}<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/></w:sectPr>`;
     }
     const result = await extract(xml, storage, signal, options, resources, section, bold);
     failed = false;

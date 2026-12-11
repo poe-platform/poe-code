@@ -26,6 +26,7 @@ export interface DocxPageSize {
   sectionIndex?: number;
   width: number;
   height: number;
+  orientation?: "portrait" | "landscape";
   margins?: DocxStories["margins"] | undefined;
   pageNumberStart?: number | undefined;
   pageNumberFormat?: string;

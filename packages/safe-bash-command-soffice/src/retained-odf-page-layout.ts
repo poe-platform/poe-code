@@ -32,6 +32,12 @@ export async function retainOdfPageLayouts(styles: OfficeXml, storage: PagedStor
     let properties: OfficeElement | undefined;
     if (layout) for await (const element of styles.elements(layout.position, layout.position + layout.size, ["page-layout-properties"], true)) {
       properties = element;
+      const orientation = await styles.attribute(element, "print-orientation");
+      if (orientation && orientation.length <= 9) {
+        let value = "";
+        for await (const bytes of styles.xml.value(orientation, true)) value += new TextDecoder().decode(bytes);
+        if (value === "portrait" || value === "landscape") size.orientation = value;
+      }
       for (const dimension of ["width", "height"] as const) {
         const range = await styles.attribute(element, `page-${dimension}`);
         if (!range) continue;

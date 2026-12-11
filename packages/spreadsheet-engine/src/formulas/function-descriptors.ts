@@ -1,9 +1,13 @@
+import { excelMathImports } from "./function-export-names.js";
 import { statisticsFunctionDescriptors } from "./statistics-function-descriptors.js";
 import { dateFinanceFunctionDescriptors } from "./date-finance-function-descriptors.js";
 import { numericFunctionDescriptors } from "./numeric-function-descriptors.js";
 /** Released Gnumeric 1.12.61 descriptors; source binding in function-coverage.json. */
 export const functionDescriptors: Readonly<Record<string, { readonly signature: string | null; readonly flags: string; readonly group: string }>> = {
   ...numericFunctionDescriptors,
+  ...Object.fromEntries(Object.entries(excelMathImports).map(([name, internal]) => [internal, {
+    ...numericFunctionDescriptors[name as keyof typeof numericFunctionDescriptors], signature: "N"
+  }])),
   ...statisticsFunctionDescriptors,
   ...dateFinanceFunctionDescriptors,
   "CHISQ.DIST": {

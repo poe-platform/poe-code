@@ -1,7 +1,15 @@
 import { excelStatisticsNames, odfStatisticsNames } from "./statistics-export-names.js";
 import { excelDateFinanceNames, odfDateFinanceNames } from "./date-finance-export-names.js";
+// Excel math arguments accept numeric text, but never date/time text.
+export const excelMathImports: Readonly<Record<string, string>> = Object.freeze(Object.fromEntries([
+  "SIN", "COS", "TAN", "SIGN", "EXP", "ASIN", "ACOS", "ATAN", "SINH", "COSH", "TANH",
+  "ASINH", "ACOSH", "ATANH", "COT", "CSC", "SEC", "COTH", "CSCH", "SECH", "ACOT", "ACOTH"
+].map(name => [name, "EXCEL." + name])));
+
 /** Released XLSX renames and unique implementation-status prefixes. */
 export const excelNumericFunctionNames: Readonly<Record<string, string>> = Object.freeze({
+  ...Object.fromEntries(Object.entries(excelMathImports).map(([name, internal]) => [internal,
+    ["COT", "CSC", "SEC", "COTH", "CSCH", "SECH", "ACOT", "ACOTH"].includes(name) ? "_xlfn." + name : name])),
   ...excelDateFinanceNames,
   ...excelStatisticsNames,
   "NEGBINOM.DIST": "_xlfn.NEGBINOM.DIST",

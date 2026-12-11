@@ -10,7 +10,7 @@ import { DocxStoryTable } from "./docx-story-table.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 
-export interface DocxStoryStyle { size?: number; bold?: boolean; underline?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
+export interface DocxStoryStyle { size?: number; bold?: boolean; italic?: boolean; underline?: boolean; color?: string | undefined; fontFamily?: DocxFontFamily | undefined }
 
 export interface DocxStoryLine<Image> {
   height: number;
@@ -66,7 +66,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.size === style.size && last.bold === style.bold && last.underline === style.underline && last.color === style.color && last.fontFamily === style.fontFamily) last.text += text;
+    if (last && "text" in last && last.size === style.size && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.color === style.color && last.fontFamily === style.fontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string): void {
@@ -173,11 +173,11 @@ export class DocxStoryLines<Image = never> {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
   }
   add(text: string, style: DocxStoryStyle = {}): void {
-    if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.underline !== style.underline || this.style.color !== style.color || this.style.fontFamily !== style.fontFamily) {
+    if (this.style.size !== style.size || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.color !== style.color || this.style.fontFamily !== style.fontFamily) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
     const font = style.fontFamily === "Caladea" || style.fontFamily === "Carlito" || style.fontFamily === "NotoSerif"
-      ? docxEmbeddedFont(style.bold ? "Bold" : "Regular", style.fontFamily) : docxFontName(style.fontFamily, !!style.bold);
+      ? docxEmbeddedFont(style.bold ? style.italic ? "BoldItalic" : "Bold" : style.italic ? "Italic" : "Regular", style.fontFamily) : docxFontName(style.fontFamily, !!style.bold, !!style.italic);
     const size = style.size ?? 11;
     for (const character of text) {
       if (character === "\n") { this.endLine(); continue; }
@@ -199,7 +199,7 @@ export class DocxStoryLines<Image = never> {
     }
   }
   private flushText(): void {
-    if (this.line) this.runs.push({text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, underline: !!this.style.underline, color: this.style.color, fontFamily: this.style.fontFamily});
+    if (this.line) this.runs.push({text: this.line, x: this.textX, ...(this.style.size === undefined ? {} : {size: this.style.size}), bold: !!this.style.bold, ...(this.style.italic === undefined ? {} : {italic: this.style.italic}), underline: !!this.style.underline, color: this.style.color, fontFamily: this.style.fontFamily});
     this.line = "";
   }
   addImage(image: Image, width: number, height: number): void {
@@ -240,11 +240,11 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     const first = footer[0]!, last = footer.at(-1)!;
     let ascent = 0, descent = 0;
     for (const run of first.runs) if ("text" in run)
-      ascent = Math.max(ascent, docxParagraphAscent(run.size ?? 11, run.bold, false, run.fontFamily));
+      ascent = Math.max(ascent, docxParagraphAscent(run.size ?? 11, run.bold, run.italic, run.fontFamily));
     for (const run of last.runs) if ("text" in run) {
       const size = run.size ?? 11;
-      descent = Math.max(descent, Math.round(docxFontHeight(size, run.bold, false, run.fontFamily) * 20) / 20
-        - docxParagraphAscent(size, run.bold, false, run.fontFamily));
+      descent = Math.max(descent, Math.round(docxFontHeight(size, run.bold, run.italic, run.fontFamily) * 20) / 20
+        - docxParagraphAscent(size, run.bold, run.italic, run.fontFamily));
     }
     if (!first.runs.length) ascent = docxParagraphAscent(11);
     if (!last.runs.length) descent = Math.round(docxFontHeight(11) * 20) / 20 - docxParagraphAscent(11);

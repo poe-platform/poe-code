@@ -776,7 +776,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const color = run.color ?? "000000";
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
             await pdf.append(`q\n${rgb} rg\nBT\n1 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
-            const advance = await pdf.text(run.text, !!run.bold, run.size ?? 11, false, run.fontFamily);
+            const advance = await pdf.text(run.text, !!run.bold, run.size ?? 11, run.italic, run.fontFamily);
             await pdf.append("ET\n");
             if (run.underline) {
               const size = run.size ?? 11, left = finalLayout.left + run.x;

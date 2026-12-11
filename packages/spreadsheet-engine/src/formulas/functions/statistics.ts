@@ -136,7 +136,15 @@ export const statisticsFunctions: Readonly<Record<string, FunctionImplementation
     }
     return admitMatrix(counts.map(n => [numericResult(n)]),h);
   },
-  PROB: (a,h) => { const pairs = statisticalPairs(a[0]!,a[1]!,h); if (!Array.isArray(pairs)) return pairs; const [xs,ps] = pairs; if (!xs.length || ps.some(p => p < 0 || p > 1) || Math.abs(sum(ps,h.tick) - 1) > 1e-7) return error('#NUM!'); const lo = numberArg(a,2,h), hi = numberArg(a,3,h,lo); return numericResult(sum(ps.filter((_,i) => xs[i]! >= lo && xs[i]! <= hi),h.tick)); },
+  PROB: (a,h) => {
+    const pairs = statisticalPairs(a[0]!,a[1]!,h);
+    if (!Array.isArray(pairs)) return pairs;
+    const [xs,ps] = pairs;
+    if (!xs.length) return error('#DIV/0!');
+    if (ps.some(p => p < 0 || p > 1) || Math.abs(sum(ps,h.tick) - 1) > 1e-7) return error('#NUM!');
+    const lo = numberArg(a,2,h), hi = numberArg(a,3,h,lo);
+    return numericResult(sum(ps.filter((_,i) => xs[i]! >= lo && xs[i]! <= hi),h.tick));
+  },
 };
 export function subtotalSpecialForm(aggregate: boolean, nodes: Parameters<SpecialForm>[0], host: FunctionHost): Value {
   if (aggregate && (nodes.length < 3 || nodes.length > 255)) return error("#VALUE!");

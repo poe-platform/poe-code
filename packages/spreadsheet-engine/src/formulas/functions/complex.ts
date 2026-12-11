@@ -338,6 +338,7 @@ export const complexFunctions: Readonly<Record<string, FunctionImplementation>> 
     const original = scalarArg(args, 0, host);
     if (name === "IMREAL" && (original.kind === "number" || original.kind === "boolean")) return original;
     const z = parse(original, host);
+    if (name === "IMARGUMENT" && z?.re === 0 && z.im === 0) return error("#DIV/0!");
     return z ? numericResult(name === "IMREAL" ? z.re : name === "IMAGINARY" ? z.im : name === "IMABS" ? nativeHypot(z.re, z.im) : Math.atan2(z.im, z.re)) : error("#NUM!");
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["IMSUB", "IMDIV", "IMPOWER"].map(name => [name, ((args, host) => {

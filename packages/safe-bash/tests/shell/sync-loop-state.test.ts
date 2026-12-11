@@ -1,10 +1,11 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import { createStreamFormatCommands } from "../../src/commands/stream-format/index.js";
 import { createTacCommands } from "../../src/commands/tac/index.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -88,7 +89,7 @@ const cases = [
 for (const [name, source, expected] of cases) {
   test(`sync loops preserve ${name}`, async () => {
     if (name.startsWith('zero-iteration') || name.startsWith('assign ')) {
-      const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+      const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stderr, "");
       assert.equal(native.stdout, expected);
@@ -118,7 +119,7 @@ for (const locale of ["LC_ALL", "LC_CTYPE", "LC_COLLATE", "LANG"]) {
       const source = 's=a/b; arr=(a); for i in 0 0; do ' + locale + '=C; echo "' + expansion + '"; done';
       // The macOS system Bash predates @Q, but supports trims and subscripts.
       if (expansion !== "${s@Q}") {
-        const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+        const native = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
         assert.equal(native.status, 0, native.stderr);
         assert.equal(native.stdout, expected + "\n" + expected + "\n");
         assert.equal(native.stderr, "");
@@ -134,7 +135,7 @@ for (const locale of ["LC_ALL", "LC_CTYPE", "LC_COLLATE", "LANG"]) {
 for (const expansion of ["${@:2}", "${@#prefix}", "${@/a/b}", "${#@}", "$@", "${@}"]) {
   test(`getopts expands ${expansion} like Bash`, async () => {
     const source = `set -- -x -a; getopts ":ab" opt "${expansion}"; echo "$?:$opt:$OPTARG:$OPTIND"`;
-    const expected = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const expected = recordedNative(import.meta.url, 2, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
       const result = await shell.exec(source);
@@ -195,7 +196,7 @@ for (const [name, setup, assignment, expansion, expected] of deferredExpansionCa
       // macOS ships Bash 3, which has no associative arrays. Keep that case's
       // explicit expected bytes; compare the remaining syntax with host Bash.
       if (name !== "associative subscript") {
-        const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+        const bash = recordedNative(import.meta.url, 3, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
         assert.equal(bash.status, 0, bash.stderr);
         assert.equal(bash.stdout, `${expected}\n`);
       }
@@ -214,7 +215,7 @@ for (const [name, source, expected] of [
   ["zero iterations", 'v=""; k=old; m=old; for ((j=0;j<0;j++)); do k="item$j"; m=${v:-$k}; done; echo "$k|$m"', 'old|old\n'],
 ] as const) {
   test(`arithmetic loop dependency ordering: ${name}`, async () => {
-    const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 4, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     assert.equal(bash.stdout, expected);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
@@ -247,7 +248,7 @@ for (const loop of ['for ((j=0;j<2;j++))', 'for j in {0..1}', 'for ((j=0;j<1;j++
   ]) {
     test(`sync loop command semantics: ${loop} ${body}`, async () => {
       const source = `unset ZZx; ZZa=1; acc=""; x=0; y=initial; arr=(4 5); false; ${loop}; do ${body}; done; printf '%s\\n' "$acc|$x|$y|$a|$k"`;
-      const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+      const bash = recordedNative(import.meta.url, 5, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
       assert.equal(bash.status, 0, bash.stderr);
       const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
       try {
@@ -284,7 +285,7 @@ for (const [label, source] of [
   ],
 ] as const) {
   test(`wave 90 sync loop parity: ${label}`, async () => {
-    const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 6, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
@@ -331,7 +332,7 @@ for (const [label, source] of [
   ],
 ] as const) {
   test(`wave 91 sync loop parity: ${label}`, async () => {
-    const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 7, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const commands = new CommandRegistry([...basicCommands(), ...predicateCommands()]);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
@@ -371,7 +372,7 @@ for (const [label, source] of [
   ],
 ] as const) {
   test(`wave 92 sync loop parity: ${label}`, async () => {
-    const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 8, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const commands = new CommandRegistry([...basicCommands(), ...predicateCommands()]);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
@@ -395,7 +396,7 @@ for (const [label, source] of [
   ],
 ] as const) {
   test(`wave 93 sync loop parity: ${label}`, async () => {
-    const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 9, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const commands = new CommandRegistry([...basicCommands(), ...predicateCommands()]);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands });
@@ -419,7 +420,7 @@ for (const [label, source] of [
   ],
 ] as const) {
   test(`wave 94 sync loop parity: ${label}`, async () => {
-    const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 10, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const { createStandardCommands } = await import("../../src/commands/index.js");
     const commands = new CommandRegistry(createStandardCommands());
@@ -444,7 +445,7 @@ for (const [label, source] of [
   ],
 ] as const) {
   test(`wave 95 sync loop parity: ${label}`, async () => {
-    const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 11, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const { createStandardCommands } = await import("../../src/commands/index.js");
     const commands = new CommandRegistry(createStandardCommands());
@@ -469,7 +470,7 @@ for (const [label, source] of [
   ],
 ] as const) {
   test(`wave 96 sync loop parity: ${label}`, async () => {
-    const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 12, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const { createStandardCommands } = await import("../../src/commands/index.js");
     const commands = new CommandRegistry(createStandardCommands());
@@ -518,7 +519,7 @@ for (const [label, source] of [
   ],
 ] as const) {
   test(`wave 97 sync loop parity: ${label}`, async () => {
-    const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 13, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(bash.status, 0, bash.stderr);
     const { createStandardCommands } = await import("../../src/commands/index.js");
     const { createStreamFormatCommands } = await import("../../src/commands/stream-format/index.js");
@@ -929,8 +930,8 @@ for (const locale of ["C", "C.UTF-8"]) {
     test(`loop-local Unicode agrees with Bash in ${locale}: ${loop}`, async () => {
       const body = 's="é😀x"; arr=([0]="$s"); len="${#s}"; alen="${#arr[0]}"';
       const source = 'declare -a arr; ' + loop.replace("BODY", body) + '; printf "%s|%s\\n" "$len" "$alen"';
-      const env = { ...process.env, LC_ALL: locale };
-      const bash = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { env, encoding: "utf8" });
+      const env = { LC_ALL: locale };
+      const bash = recordedNative(import.meta.url, 14, "bash", ["--noprofile", "--norc", "-c", source], { env, encoding: "utf8" });
       assert.equal(bash.status, 0, bash.stderr);
       const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()), env: { LC_ALL: locale } });
       try {
@@ -1323,7 +1324,7 @@ for (const length of [512, 513, 600, 4096]) {
       if [[ $s == ?* ]]; then echo "ANY:$i"; fi
       if [[ $s == [x]* ]]; then echo "CLASS:$i"; fi
     done`;
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const native = recordedNative(import.meta.url, 15, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(native.status, 0, native.stderr);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {
@@ -1360,7 +1361,7 @@ for (const [name, script, expected] of [
 for (const loop of ["for i in 1 2", "for ((i=0;i<2;i++))", "while ((i++<2))", "until ((i++>=2))"]) {
   test(`nested negative slice length reports an expansion error in ${loop}`, async () => {
     const source = `arr=(a b c); k=1; i=0; ${loop}; do k=-1; for j in "\${arr[@]:0:$k}"; do echo "j=[$j]"; done; done`;
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const native = recordedNative(import.meta.url, 16, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(native.status, 1);
     assert.equal(native.stdout, "");
     assert.ok(native.stderr.includes("substring expression < 0"));

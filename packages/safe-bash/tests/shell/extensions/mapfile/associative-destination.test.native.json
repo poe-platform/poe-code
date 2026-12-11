@@ -1,0 +1,32 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A rows=([keep]=original); calls=0; callback() { calls=$((calls + 1)); }; exec 3<&0; mapfile -u3 -t  rows; printf 'rc=%s,calls=%s\\\\n' \\\"$?\\\" \\\"$calls\\\"; printf 'keys=<%s>,values=<%s>\\\\n' \\\"${!rows[@]}\\\" \\\"${rows[@]}\\\"; cat <&3\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"6f6e650a74776f0a\",null,null]": {
+    "stdout": "cmM9MSxjYWxscz0wCmtleXM9PGtlZXA+LHZhbHVlcz08b3JpZ2luYWw+Cm9uZQp0d28K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbWFwZmlsZTogcm93czogbm90IGFuIGluZGV4ZWQgYXJyYXkK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A rows=([keep]=original); calls=0; callback() { calls=$((calls + 1)); }; exec 3<&0; mapfile -u3 -t -C callback -c1 rows; printf 'rc=%s,calls=%s\\\\n' \\\"$?\\\" \\\"$calls\\\"; printf 'keys=<%s>,values=<%s>\\\\n' \\\"${!rows[@]}\\\" \\\"${rows[@]}\\\"; cat <&3\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"6f6e650a74776f0a\",null,null]": {
+    "stdout": "cmM9MSxjYWxscz0wCmtleXM9PGtlZXA+LHZhbHVlcz08b3JpZ2luYWw+Cm9uZQp0d28K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbWFwZmlsZTogcm93czogbm90IGFuIGluZGV4ZWQgYXJyYXkK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A rows=([keep]=original); calls=0; callback() { calls=$((calls + 1)); }; exec 3<&0; mapfile -u3 -t -O2 -s1 -C callback -c1 rows; printf 'rc=%s,calls=%s\\\\n' \\\"$?\\\" \\\"$calls\\\"; printf 'keys=<%s>,values=<%s>\\\\n' \\\"${!rows[@]}\\\" \\\"${rows[@]}\\\"; cat <&3\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"6f6e650a74776f0a\",null,null]": {
+    "stdout": "cmM9MSxjYWxscz0wCmtleXM9PGtlZXA+LHZhbHVlcz08b3JpZ2luYWw+Cm9uZQp0d28K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbWFwZmlsZTogcm93czogbm90IGFuIGluZGV4ZWQgYXJyYXkK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A rows=([keep]=original); calls=0; callback() { calls=$((calls + 1)); }; exec 3<&0; readarray -u3 -t  rows; printf 'rc=%s,calls=%s\\\\n' \\\"$?\\\" \\\"$calls\\\"; printf 'keys=<%s>,values=<%s>\\\\n' \\\"${!rows[@]}\\\" \\\"${rows[@]}\\\"; cat <&3\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"6f6e650a74776f0a\",null,null]": {
+    "stdout": "cmM9MSxjYWxscz0wCmtleXM9PGtlZXA+LHZhbHVlcz08b3JpZ2luYWw+Cm9uZQp0d28K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZGFycmF5OiByb3dzOiBub3QgYW4gaW5kZXhlZCBhcnJheQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A rows=([keep]=original); calls=0; callback() { calls=$((calls + 1)); }; exec 3<&0; readarray -u3 -t -C callback -c1 rows; printf 'rc=%s,calls=%s\\\\n' \\\"$?\\\" \\\"$calls\\\"; printf 'keys=<%s>,values=<%s>\\\\n' \\\"${!rows[@]}\\\" \\\"${rows[@]}\\\"; cat <&3\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"6f6e650a74776f0a\",null,null]": {
+    "stdout": "cmM9MSxjYWxscz0wCmtleXM9PGtlZXA+LHZhbHVlcz08b3JpZ2luYWw+Cm9uZQp0d28K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZGFycmF5OiByb3dzOiBub3QgYW4gaW5kZXhlZCBhcnJheQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A rows=([keep]=original); calls=0; callback() { calls=$((calls + 1)); }; exec 3<&0; readarray -u3 -t -O2 -s1 -C callback -c1 rows; printf 'rc=%s,calls=%s\\\\n' \\\"$?\\\" \\\"$calls\\\"; printf 'keys=<%s>,values=<%s>\\\\n' \\\"${!rows[@]}\\\" \\\"${rows[@]}\\\"; cat <&3\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},\"6f6e650a74776f0a\",null,null]": {
+    "stdout": "cmM9MSxjYWxscz0wCmtleXM9PGtlZXA+LHZhbHVlcz08b3JpZ2luYWw+Cm9uZQp0d28K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZGFycmF5OiByb3dzOiBub3QgYW4gaW5kZXhlZCBhcnJheQo=",
+    "status": 0
+  }
+}

@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { setup } from "./helpers.js";
 import { prepareArithmetic } from "../../src/shell/arithmetic.js";
 import { compilePureSmiProgram, intToStr, runIntArithForLoop, runIntForLoop, sharedLoopIntRegs } from "../../src/shell/sync-extra-evaluators.js";
@@ -14,7 +15,7 @@ for (const header of ["for ((i=0;i<3;i++))", "for i in {1..3}"]) {
       context.after(() => shell.dispose());
       const source = `unset k; set -a; ${header}; do y=$(( ${expression} )); done; set +a`;
       const report = 'printf "k=%s y=%s i=%s\\n" "${k-UNSET}" "$y" "$i"';
-      const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", `${source}; ${report}`], { encoding: "utf8" });
+      const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", `${source}; ${report}`], { encoding: "utf8" });
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stderr, "");
       // Repeated function calls exercise both initial and cached loop plans.
@@ -23,7 +24,7 @@ for (const header of ["for ((i=0;i<3;i++))", "for i in {1..3}"]) {
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, native.stdout.repeat(2));
       const exported = await shell.exec(`f() { ${source}; }; f; f; envget k y i`);
-      const nativeEnv = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", `${source}; /bin/bash -c 'printf "%s|%s|%s" "\${k-<unset>}" "$y" "$i"'`], { encoding: "utf8" });
+      const nativeEnv = recordedNative(import.meta.url, 1, "/bin/bash", ["--noprofile", "--norc", "-c", `${source}; /bin/bash -c 'printf "%s|%s|%s" "\${k-<unset>}" "$y" "$i"'`], { encoding: "utf8" });
       assert.equal(nativeEnv.status, 0, nativeEnv.stderr);
       assert.equal(nativeEnv.stderr, "");
       assert.equal(exported.exitCode, 0, exported.stderr);

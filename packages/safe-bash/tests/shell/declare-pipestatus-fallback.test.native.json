@@ -1,0 +1,32 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(1); f() { unset \\\"PIPESTATUS[0]\\\"; }; f; printf '%s\\\\n' \\\"$?:${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(1); eval 'unset \\\"PIPESTATUS[0]\\\"; eval \\\"\\\"'; printf '%s\\\\n' \\\"$?:${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false; declare -a a=(1 2); printf '%s\\\\n' \\\"pipe=${PIPESTATUS[0]} status=$?\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "cGlwZT0wIHN0YXR1cz0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false; declare -a a; printf '%s\\\\n' \\\"pipe=${PIPESTATUS[0]} status=$?\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "cGlwZT0wIHN0YXR1cz0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(old); a+=(new); declare -a b=([0]=$(printf '%s\\\\n' hi | cat)); printf '%s\\\\n' \\\"${a[*]}:${b[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "b2xkIG5ldzpoaQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(old); a+=(new); declare -a b=($(printf '%s\\\\n' hi | cat)); printf '%s\\\\n' \\\"${a[*]}:${b[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "b2xkIG5ldzpoaQo=",
+    "stderr": "",
+    "status": 0
+  }
+}

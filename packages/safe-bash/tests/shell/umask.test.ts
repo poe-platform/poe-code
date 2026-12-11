@@ -1,3 +1,4 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { createDeviceFuseFileSystem, mkdirFusePath, openFuseFile, readFuseFile, resolveFuseParent, resolveFusePath, scopeFuseFileSystem, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
@@ -200,7 +201,7 @@ test("nested creation scopes preserve revision authority and caller cancellation
   }
 });
 
-import { spawnSync } from "node:child_process";
+
 
 test("umask masks new files, directories and redirects without changing existing modes", async () => {
   const fs = createMemoryFuseFileSystem();
@@ -391,7 +392,7 @@ test("umask output and symbolic operations agree with Bash", async () => {
       "umask 022; umask 10000; umask; umask a=rw; umask; umask -- 002; umask",
       "umask 022; umask u=,g=,o=; umask; umask a+r,a-w,a+x; umask",
     ]) {
-      const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+      const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
       assert.ifError(native.error);
       const result = await shell.exec(source);
       assert.equal(result.stdout, native.stdout, source);

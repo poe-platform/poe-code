@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { setup } from "./helpers.js";
 import { ShellLimitError } from "../../src/shell/types.js";
@@ -27,7 +28,7 @@ for (const [source, stdout, exitCode, diagnostic] of [
   ['i=0; n=5; let "i+=1" "n=16#f"; echo "$?:$i:$n"', "0:1:15\n", 0, ""],
   ['echo "$((36#z)):$((64#_)):$((0)):$((007))"', "35:63:0:7\n", 0, ""],
 ] as const) test(`explicit arithmetic bases retain their spelling: ${source}`, async context => {
-  const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], {
+  const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], {
     encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5000,
   });
   assert.ifError(native.error);
@@ -57,7 +58,7 @@ for (const [source, stdout, exitCode = 0] of [
   ['n=9007199254740993; a[0]=$n; echo "$((++a[$(echo 0)]))"; echo "${a[0]}"', "9007199254740994\n9007199254740994\n"],
   ['n=9007199254740993; for ((i=0;i<2;i++)); do ((++n)); done; echo "$n"', "9007199254740995\n"],
 ] as const) test(`decimal arithmetic retains integer precision: ${source}`, async context => {
-  const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], {
+  const native = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", source], {
     encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 10000,
   });
   assert.ifError(native.error);
@@ -196,7 +197,7 @@ for (const [name, source, stdout, minimumVersion] of cases) {
   test(`arithmetic expansion native control: ${name}`, context => {
     if (minimumVersion) {
       // GNU Bash introduced double-quoted arithmetic identifiers in 4.4.
-      const version = spawnSync("bash", ["--noprofile", "--norc", "-c", 'printf "%s.%s" "${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}"'], { encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C" }, timeout: 10000 });
+      const version = recordedNative(import.meta.url, 2, "bash", ["--noprofile", "--norc", "-c", 'printf "%s.%s" "${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}"'], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 10000 });
       assert.ifError(version.error);
       assert.equal(version.status, 0);
       assert.equal(version.stderr, "");
@@ -207,7 +208,7 @@ for (const [name, source, stdout, minimumVersion] of cases) {
         return;
       }
     }
-    const result = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C" }, timeout: 10000 });
+    const result = recordedNative(import.meta.url, 3, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 10000 });
     assert.ifError(result.error);
     assert.equal(result.status, 0);
     assert.equal(result.stderr, "");
@@ -235,7 +236,7 @@ for (const [name, source] of [
   ["quotes from parameter are data", 'rows=\'"3"\'; printf "%s\\n" "$(($rows-1))"'],
   ["command text from parameter is not executed", 'rows=\'$(printf 3)\'; printf "%s\\n" "$(($rows-1))"'],
 ] as const) test(`arithmetic expansion rejects ${name}`, async () => {
-  const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C" }, timeout: 10000 });
+  const native = recordedNative(import.meta.url, 4, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 10000 });
   assert.ifError(native.error);
   assert.equal(native.status, 1);
   assert.equal(native.stdout, "");
@@ -457,7 +458,7 @@ test("wave 42: dynamic pattern trim/replace, printf -v %x/%X/%o/%u, shift in fun
       'for (( i = 0; i < 8; i++ )); do step_pipe "/var/log/app_${i}.log"; done',
       'echo "$out_p"',
     ].join("\n");
-    const expected = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", script], {
+    const expected = recordedNative(import.meta.url, 5, "/bin/bash", ["--noprofile", "--norc", "-c", script], {
       encoding: "utf8",
       env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
     });
@@ -535,7 +536,7 @@ test("wave 43: static (( ... )) in functions/while, dynamic [[ == ]]/case globs,
     'run_row "  raw_42 : skip : val_99  "',
     'echo "$acc:$count:$hits:$c1:$c2:$row_out"',
   ].join("\n");
-  const expected = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", script], {
+  const expected = recordedNative(import.meta.url, 6, "/bin/bash", ["--noprofile", "--norc", "-c", script], {
     encoding: "utf8",
     env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
   });
@@ -611,8 +612,8 @@ test("wave 49: propagates multi-level continue/break across sync/async loops and
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "145|v01|m02\n");
   await context.test("native associative-array comparison requires Bash 4 or later", nativeContext => {
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", `if (( BASH_VERSINFO[0] < 4 )); then exit 77; fi\n${source}`], {
-      encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C" }, timeout: 5000,
+    const native = recordedNative(import.meta.url, 7, "bash", ["--noprofile", "--norc", "-c", `if (( BASH_VERSINFO[0] < 4 )); then exit 77; fi\n${source}`], {
+      encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5000,
     });
     assert.ifError(native.error);
     if (native.status === 77) { nativeContext.skip("Host Bash lacks associative arrays"); return; }
@@ -631,8 +632,8 @@ for (const [source, stdout] of [
     const { shell } = setup({ limits: { maxLoopIterations: 50 } });
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], {
-      encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C" }, timeout: 5000,
+    const native = recordedNative(import.meta.url, 8, "bash", ["--noprofile", "--norc", "-c", source], {
+      encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5000,
     });
     assert.ifError(native.error);
     assert.equal(native.status, 0, native.stderr);

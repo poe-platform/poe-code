@@ -1,0 +1,7 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"cd /tmp; \\n      echo \\\"<${!DIR*}>\\\" \\\"<${!DIR@}>\\\"\\n      echo \\\"<$DIRSTACK>\\\" \\\"<${DIRSTACK}>\\\"\\n      x=$DIRSTACK; echo \\\"<$x>\\\"\\n      d=DIRSTACK; echo \\\"<${!d}>\\\"\\n      echo \\\"<${!DIR*}>\\\" \\\"<${!DIR@}>\\\"\\n      f() { echo \\\"<${!FUNC*}>\\\" \\\"<${!FUNC@}>\\\" \\\"<$FUNCNAME>\\\"; }; f\\n      pushd / >/dev/null; echo \\\"<$DIRSTACK>\\\"\\n      x=$DIRSTACK; echo \\\"<$x>\\\" \\\"<${!d}>\\\" \\\"<${DIRSTACK[*]}>\\\"\\n      popd >/dev/null; echo \\\"<$DIRSTACK>\\\"\\n      [[ $DIRSTACK == /tmp ]] && echo conditional\\n    \"],{},null,null,null]": {
+    "stdout": "PERJUlNUQUNLPiA8RElSU1RBQ0s+CjwvdG1wPiA8L3RtcD4KPC90bXA+CjwvdG1wPgo8RElSU1RBQ0s+IDxESVJTVEFDSz4KPEZVTkNOQU1FPiA8RlVOQ05BTUU+IDxmPgo8Lz4KPC8+IDwvPiA8LyAvdG1wPgo8L3RtcD4KY29uZGl0aW9uYWwK",
+    "stderr": "",
+    "status": 0
+  }
+}

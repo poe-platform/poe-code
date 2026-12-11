@@ -1,0 +1,1002 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do echo \\\"hello_$i\\\"; done; echo \\\"last=$_\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG9fMQpoZWxsb18yCmhlbGxvXzMKbGFzdD1oZWxsb18zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ $i == 9 ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ $i == 9 ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ \\\"$i\\\" == \\\"9\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ \\\"$i\\\" == \\\"9\\\" ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do ((i == 9)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do ((i == 9)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do if [[ $i == 9 ]]; then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do if [[ $i == 9 ]]; then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ $i == 9 ]] && ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ $i == 9 ]] && ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ $i == 9 ]] || ((0)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ $i == 9 ]] || ((0)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ $i == 9 ]] || ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do [[ $i == 9 ]] || ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do if ((i<3)); then ((1)); else ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do if ((i<3)); then ((1)); else ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do if ((i<3)); then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do if ((i<3)); then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do case $i in 3) ((0));; *) ((1));; esac; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do case $i in 3) ((0));; *) ((1));; esac; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do for j in 1 2; do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do for j in 1 2; do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do for ((j=0; j<2; j++)); do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..3}; do for ((j=0; j<2; j++)); do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do echo \\\"hello_$i\\\"; done; echo \\\"last=$_\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG9fMQpoZWxsb18yCmhlbGxvXzMKbGFzdD1oZWxsb18zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ $i == 9 ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ $i == 9 ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ \\\"$i\\\" == \\\"9\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ \\\"$i\\\" == \\\"9\\\" ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do ((i == 9)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do ((i == 9)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do if [[ $i == 9 ]]; then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do if [[ $i == 9 ]]; then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ $i == 9 ]] && ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ $i == 9 ]] && ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ $i == 9 ]] || ((0)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ $i == 9 ]] || ((0)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ $i == 9 ]] || ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ $i == 9 ]] || ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do if ((i<3)); then ((1)); else ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do if ((i<3)); then ((1)); else ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do if ((i<3)); then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do if ((i<3)); then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do case $i in 3) ((0));; *) ((1));; esac; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do case $i in 3) ((0));; *) ((1));; esac; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do for j in 1 2; do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do for j in 1 2; do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do for ((j=0; j<2; j++)); do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(1 2 3); for i in \\\"${items[@]}\\\"; do for ((j=0; j<2; j++)); do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do echo \\\"hello_$i\\\"; done; echo \\\"last=$_\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG9fMQpoZWxsb18yCmhlbGxvXzMKbGFzdD1oZWxsb18zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ $i == 9 ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ $i == 9 ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ \\\"$i\\\" == \\\"9\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ \\\"$i\\\" == \\\"9\\\" ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do ((i == 9)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do ((i == 9)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do if [[ $i == 9 ]]; then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do if [[ $i == 9 ]]; then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ $i == 9 ]] && ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ $i == 9 ]] && ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ $i == 9 ]] || ((0)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ $i == 9 ]] || ((0)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ $i == 9 ]] || ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do [[ $i == 9 ]] || ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do if ((i<3)); then ((1)); else ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do if ((i<3)); then ((1)); else ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do if ((i<3)); then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do if ((i<3)); then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do case $i in 3) ((0));; *) ((1));; esac; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do case $i in 3) ((0));; *) ((1));; esac; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do for j in 1 2; do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do for j in 1 2; do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do for ((j=0; j<2; j++)); do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in $(seq 1 3); do for ((j=0; j<2; j++)); do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do echo \\\"hello_$i\\\"; done; echo \\\"last=$_\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG9fMQpoZWxsb18yCmhlbGxvXzMKbGFzdD1oZWxsb18zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ $i == 9 ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ $i == 9 ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ \\\"$i\\\" == \\\"9\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ \\\"$i\\\" == \\\"9\\\" ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do ((i == 9)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do ((i == 9)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do if [[ $i == 9 ]]; then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do if [[ $i == 9 ]]; then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ $i == 9 ]] && ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ $i == 9 ]] && ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ $i == 9 ]] || ((0)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ $i == 9 ]] || ((0)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ $i == 9 ]] || ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do [[ $i == 9 ]] || ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do if ((i<3)); then ((1)); else ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do if ((i<3)); then ((1)); else ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do if ((i<3)); then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do if ((i<3)); then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do case $i in 3) ((0));; *) ((1));; esac; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do case $i in 3) ((0));; *) ((1));; esac; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do for j in 1 2; do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do for j in 1 2; do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do for ((j=0; j<2; j++)); do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1; i<=3; i++)); do for ((j=0; j<2; j++)); do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); echo \\\"hello_$i\\\"; done; echo \\\"last=$_\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG9fMQpoZWxsb18yCmhlbGxvXzMKbGFzdD1oZWxsb18zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ $i == 9 ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ $i == 9 ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ \\\"$i\\\" == \\\"9\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ \\\"$i\\\" == \\\"9\\\" ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); ((i == 9)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); ((i == 9)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); if [[ $i == 9 ]]; then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); if [[ $i == 9 ]]; then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ $i == 9 ]] && ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ $i == 9 ]] && ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ $i == 9 ]] || ((0)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ $i == 9 ]] || ((0)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ $i == 9 ]] || ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); [[ $i == 9 ]] || ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); if ((i<3)); then ((1)); else ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); if ((i<3)); then ((1)); else ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); if ((i<3)); then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); if ((i<3)); then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); case $i in 3) ((0));; *) ((1));; esac; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); case $i in 3) ((0));; *) ((1));; esac; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); for j in 1 2; do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); for j in 1 2; do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); for ((j=0; j<2; j++)); do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i<3)); do ((i+=1)); for ((j=0; j<2; j++)); do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); echo \\\"hello_$i\\\"; done; echo \\\"last=$_\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG9fMQpoZWxsb18yCmhlbGxvXzMKbGFzdD1oZWxsb18zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ $i == 9 ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ $i == 9 ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ \\\"$i\\\" == \\\"9\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ \\\"$i\\\" == \\\"9\\\" ]]; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); ((i == 9)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); ((i == 9)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); if [[ $i == 3 ]]; then ((0)); else ((1)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); if [[ $i == 9 ]]; then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); if [[ $i == 9 ]]; then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ $i == 9 ]] && ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ $i == 9 ]] && ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ $i == 9 ]] || ((0)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ $i == 9 ]] || ((0)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ $i == 9 ]] || ((1)); done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); [[ $i == 9 ]] || ((1)); done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); if ((i<3)); then ((1)); else ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); if ((i<3)); then ((1)); else ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); if ((i<3)); then ((0)); fi; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); if ((i<3)); then ((0)); fi; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); case $i in 3) ((0));; *) ((1));; esac; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); case $i in 3) ((0));; *) ((1));; esac; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); for j in 1 2; do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); for j in 1 2; do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); for ((j=0; j<2; j++)); do ((0)); done; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i>=3)); do ((i+=1)); for ((j=0; j<2; j++)); do ((0)); done; done; echo \\\"status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=before; false; for i in; do value=after; ((0)); done; echo \\\"$?:${PIPESTATUS[*]}:$value\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDoxOmJlZm9yZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=before; false; for ((i=0; i<0; i++)); do value=after; ((0)); done; echo \\\"$?:${PIPESTATUS[*]}:$value\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDoxOmJlZm9yZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false | true; for i in {1..2}; do case x in y) ((1));; esac; done; echo \\\"$?:${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDoxIDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false | true; for i in {1..2}; do for j in; do ((1)); done; done; echo \\\"$?:${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDoxIDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false | true; for i in {1..2}; do for ((j=0; j<0; j++)); do ((1)); done; done; echo \\\"$?:${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDoxIDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..2}; do echo marker; if ((i==1)); then ((0)); fi; done; echo \\\"arg=$_ status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bWFya2VyCm1hcmtlcgphcmc9bWFya2VyIHN0YXR1cz0wIHBpcGU9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..2}; do echo marker; [[ \\\"$i\\\" == \\\"1\\\" ]]; done; echo \\\"arg=$_ status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bWFya2VyCm1hcmtlcgphcmc9bWFya2VyIHN0YXR1cz0xIHBpcGU9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..2}; do echo marker; j=0; while ((j<1)); do ((j+=1)); done; done; echo \\\"arg=$_ status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bWFya2VyCm1hcmtlcgphcmc9IHN0YXR1cz0wIHBpcGU9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..2}; do echo marker; j=0; until ((j>=1)); do ((j+=1)); ((0)); done; done; echo \\\"arg=$_ status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bWFya2VyCm1hcmtlcgphcmc9IHN0YXR1cz0xIHBpcGU9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..2}; do echo marker; if ((i==2)); then continue; fi; done; echo \\\"arg=$_ status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bWFya2VyCm1hcmtlcgphcmc9Y29udGludWUgc3RhdHVzPTAgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in {1..2}; do echo marker; if ((i==2)); then break; fi; done; echo \\\"arg=$_ status=$? pipe=${PIPESTATUS[*]}\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bWFya2VyCm1hcmtlcgphcmc9YnJlYWsgc3RhdHVzPTAgcGlwZT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; ref=value; count=0; while [[ -v \\\"$ref\\\" ]]; do\\n      ((count+=1)); if ((count==2)); then break; fi; ref='value[0+0]'\\n    done; echo \\\"$count\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; ref=value; count=0; until [[ ! -v \\\"$ref\\\" ]]; do\\n      ((count+=1)); if ((count==2)); then break; fi; ref='value[0+0]'\\n    done; echo \\\"$count\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { j=0; until ((j>=1)); do ((j+=1)); ((0)); done; }; for i in {1..2}; do f argument; done; echo \\\"$?:${PIPESTATUS[*]}:$_\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxOmFyZ3VtZW50Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=a; for i in {1..2}; do\\n        if [[ $x < b ]]; then r1=yes; else r1=no; fi\\n        if [[ ! ($x < b) ]]; then r2=yes; else r2=no; fi\\n        echo \\\"$r1:$r2\\\"\\n      done\"],{\"LANG\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eWVzOm5vCnllczpubwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=é; for i in {1..2}; do\\n        if [[ $x < b ]]; then r1=yes; else r1=no; fi\\n        if [[ ! ($x < b) ]]; then r2=yes; else r2=no; fi\\n        echo \\\"$r1:$r2\\\"\\n      done\"],{\"LANG\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bm86eWVzCm5vOnllcwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=a; for i in {1..2}; do\\n        if [[ $x < b ]]; then r1=yes; else r1=no; fi\\n        if [[ ! ($x < b) ]]; then r2=yes; else r2=no; fi\\n        echo \\\"$r1:$r2\\\"\\n      done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eWVzOm5vCnllczpubwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=é; for i in {1..2}; do\\n        if [[ $x < b ]]; then r1=yes; else r1=no; fi\\n        if [[ ! ($x < b) ]]; then r2=yes; else r2=no; fi\\n        echo \\\"$r1:$r2\\\"\\n      done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bm86eWVzCm5vOnllcwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=a; for i in {1..2}; do\\n        if [[ $x < b ]]; then r1=yes; else r1=no; fi\\n        if [[ ! ($x < b) ]]; then r2=yes; else r2=no; fi\\n        echo \\\"$r1:$r2\\\"\\n      done\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eWVzOm5vCnllczpubwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=é; for i in {1..2}; do\\n        if [[ $x < b ]]; then r1=yes; else r1=no; fi\\n        if [[ ! ($x < b) ]]; then r2=yes; else r2=no; fi\\n        echo \\\"$r1:$r2\\\"\\n      done\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bm86eWVzCm5vOnllcwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; for i in {1..3}; do \\n      if [[ -v \\\"value[0+0]\\\" ]]; then result=yes; else result=no; fi\\n      if [[ ! -v \\\"value[0+0]\\\" ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eWVzOm5vCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; for i in {1..3}; do [[ -v \\\"value[0+0]\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=1; for i in {1..3}; do \\n      if [[ $value -eq 7 ]]; then result=yes; else result=no; fi\\n      if [[ ! ($value -eq 7) ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"; value='1+2*3'\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bm86eWVzCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; items=(1 2 3); for i in \\\"${items[@]}\\\"; do \\n      if [[ -v \\\"value[0+0]\\\" ]]; then result=yes; else result=no; fi\\n      if [[ ! -v \\\"value[0+0]\\\" ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eWVzOm5vCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; items=(1 2 3); for i in \\\"${items[@]}\\\"; do [[ -v \\\"value[0+0]\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=1; items=(1 2 3); for i in \\\"${items[@]}\\\"; do \\n      if [[ $value -eq 7 ]]; then result=yes; else result=no; fi\\n      if [[ ! ($value -eq 7) ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"; value='1+2*3'\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bm86eWVzCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; for i in $(seq 1 3); do \\n      if [[ -v \\\"value[0+0]\\\" ]]; then result=yes; else result=no; fi\\n      if [[ ! -v \\\"value[0+0]\\\" ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eWVzOm5vCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; for i in $(seq 1 3); do [[ -v \\\"value[0+0]\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=1; for i in $(seq 1 3); do \\n      if [[ $value -eq 7 ]]; then result=yes; else result=no; fi\\n      if [[ ! ($value -eq 7) ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"; value='1+2*3'\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bm86eWVzCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; for ((i=1; i<=3; i++)); do \\n      if [[ -v \\\"value[0+0]\\\" ]]; then result=yes; else result=no; fi\\n      if [[ ! -v \\\"value[0+0]\\\" ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eWVzOm5vCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; for ((i=1; i<=3; i++)); do [[ -v \\\"value[0+0]\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=1; for ((i=1; i<=3; i++)); do \\n      if [[ $value -eq 7 ]]; then result=yes; else result=no; fi\\n      if [[ ! ($value -eq 7) ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"; value='1+2*3'\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bm86eWVzCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; i=0; while ((i<3)); do ((i+=1)); \\n      if [[ -v \\\"value[0+0]\\\" ]]; then result=yes; else result=no; fi\\n      if [[ ! -v \\\"value[0+0]\\\" ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eWVzOm5vCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; i=0; while ((i<3)); do ((i+=1)); [[ -v \\\"value[0+0]\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=1; i=0; while ((i<3)); do ((i+=1)); \\n      if [[ $value -eq 7 ]]; then result=yes; else result=no; fi\\n      if [[ ! ($value -eq 7) ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"; value='1+2*3'\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bm86eWVzCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; i=0; until ((i>=3)); do ((i+=1)); \\n      if [[ -v \\\"value[0+0]\\\" ]]; then result=yes; else result=no; fi\\n      if [[ ! -v \\\"value[0+0]\\\" ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eWVzOm5vCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=defined; i=0; until ((i>=3)); do ((i+=1)); [[ -v \\\"value[0+0]\\\" ]]; done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=1; i=0; until ((i>=3)); do ((i+=1)); \\n      if [[ $value -eq 7 ]]; then result=yes; else result=no; fi\\n      if [[ ! ($value -eq 7) ]]; then inverse=yes; else inverse=no; fi\\n      echo \\\"$result:$inverse\\\"; value='1+2*3'\\n    done\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bm86eWVzCnllczpubwp5ZXM6bm8K",
+    "stderr": "",
+    "status": 0
+  }
+}

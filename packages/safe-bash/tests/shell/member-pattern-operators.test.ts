@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spawnSync } from 'node:child_process';
+
 import { setup } from './helpers.js';
 import { basicCommands } from '../../src/commands/basic.js';
 
@@ -65,7 +66,7 @@ for (const selector of ['@', '*', 'a[@]', 'a[*]']) {
           `joined=${expansion}; report "$joined"; echo "i=$i"`,
         ])),
       ].join('\n');
-      const native = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source], {
+      const native = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', source], {
         encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
       });
       assert.equal(native.error, undefined);

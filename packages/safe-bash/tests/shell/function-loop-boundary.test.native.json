@@ -1,0 +1,82 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { break; echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aGVscGVyCml0ZW06MQpoZWxwZXIKaXRlbToyCmVuZAo=",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogYnJlYWs6IG9ubHkgbWVhbmluZ2Z1bCBpbiBhIGBmb3InLCBgd2hpbGUnLCBvciBgdW50aWwnIGxvb3AKZW52aXJvbm1lbnQ6IGxpbmUgMTogYnJlYWs6IG9ubHkgbWVhbmluZ2Z1bCBpbiBhIGBmb3InLCBgd2hpbGUnLCBvciBgdW50aWwnIGxvb3AK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { g() { break; echo helper; }; g; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aGVscGVyCml0ZW06MQpoZWxwZXIKaXRlbToyCmVuZAo=",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogYnJlYWs6IG9ubHkgbWVhbmluZ2Z1bCBpbiBhIGBmb3InLCBgd2hpbGUnLCBvciBgdW50aWwnIGxvb3AKZW52aXJvbm1lbnQ6IGxpbmUgMTogYnJlYWs6IG9ubHkgbWVhbmluZ2Z1bCBpbiBhIGBmb3InLCBgd2hpbGUnLCBvciBgdW50aWwnIGxvb3AK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { for j in a b; do echo inner:$j; break; echo unreachable; done; echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aW5uZXI6YQpoZWxwZXIKaXRlbToxCmlubmVyOmEKaGVscGVyCml0ZW06MgplbmQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { for j in a b; do echo inner:$j; break 2; echo unreachable; done; echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aW5uZXI6YQpoZWxwZXIKaXRlbToxCmlubmVyOmEKaGVscGVyCml0ZW06MgplbmQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { v='a b'; for j in a b; do echo inner:$j; break; done; echo $v; echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aW5uZXI6YQphIGIKaGVscGVyCml0ZW06MQppbm5lcjphCmEgYgpoZWxwZXIKaXRlbToyCmVuZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { return 7; }; for i in 1 2; do f; echo status:$?; break; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzOjcKZW5kCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { . <(printf '%s' 'break'); echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aGVscGVyCml0ZW06MQpoZWxwZXIKaXRlbToyCmVuZAo=",
+    "stderr": "L2Rldi9mZC82MzogbGluZSAxOiBicmVhazogb25seSBtZWFuaW5nZnVsIGluIGEgYGZvcicsIGB3aGlsZScsIG9yIGB1bnRpbCcgbG9vcAovZGV2L2ZkLzYzOiBsaW5lIDE6IGJyZWFrOiBvbmx5IG1lYW5pbmdmdWwgaW4gYSBgZm9yJywgYHdoaWxlJywgb3IgYHVudGlsJyBsb29wCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { :; }; for i in 1 2; do . <(printf '%s' 'break'); echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "ZW5kCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { continue; echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aGVscGVyCml0ZW06MQpoZWxwZXIKaXRlbToyCmVuZAo=",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogY29udGludWU6IG9ubHkgbWVhbmluZ2Z1bCBpbiBhIGBmb3InLCBgd2hpbGUnLCBvciBgdW50aWwnIGxvb3AKZW52aXJvbm1lbnQ6IGxpbmUgMTogY29udGludWU6IG9ubHkgbWVhbmluZ2Z1bCBpbiBhIGBmb3InLCBgd2hpbGUnLCBvciBgdW50aWwnIGxvb3AK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { g() { continue; echo helper; }; g; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aGVscGVyCml0ZW06MQpoZWxwZXIKaXRlbToyCmVuZAo=",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogY29udGludWU6IG9ubHkgbWVhbmluZ2Z1bCBpbiBhIGBmb3InLCBgd2hpbGUnLCBvciBgdW50aWwnIGxvb3AKZW52aXJvbm1lbnQ6IGxpbmUgMTogY29udGludWU6IG9ubHkgbWVhbmluZ2Z1bCBpbiBhIGBmb3InLCBgd2hpbGUnLCBvciBgdW50aWwnIGxvb3AK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { for j in a b; do echo inner:$j; continue; echo unreachable; done; echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aW5uZXI6YQppbm5lcjpiCmhlbHBlcgppdGVtOjEKaW5uZXI6YQppbm5lcjpiCmhlbHBlcgppdGVtOjIKZW5kCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { for j in a b; do echo inner:$j; continue 2; echo unreachable; done; echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aW5uZXI6YQppbm5lcjpiCmhlbHBlcgppdGVtOjEKaW5uZXI6YQppbm5lcjpiCmhlbHBlcgppdGVtOjIKZW5kCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { v='a b'; for j in a b; do echo inner:$j; continue; done; echo $v; echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aW5uZXI6YQppbm5lcjpiCmEgYgpoZWxwZXIKaXRlbToxCmlubmVyOmEKaW5uZXI6YgphIGIKaGVscGVyCml0ZW06MgplbmQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { return 7; }; for i in 1 2; do f; echo status:$?; continue; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzOjcKc3RhdHVzOjcKZW5kCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { . <(printf '%s' 'continue'); echo helper; }; for i in 1 2; do f; echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "aGVscGVyCml0ZW06MQpoZWxwZXIKaXRlbToyCmVuZAo=",
+    "stderr": "L2Rldi9mZC82MzogbGluZSAxOiBjb250aW51ZTogb25seSBtZWFuaW5nZnVsIGluIGEgYGZvcicsIGB3aGlsZScsIG9yIGB1bnRpbCcgbG9vcAovZGV2L2ZkLzYzOiBsaW5lIDE6IGNvbnRpbnVlOiBvbmx5IG1lYW5pbmdmdWwgaW4gYSBgZm9yJywgYHdoaWxlJywgb3IgYHVudGlsJyBsb29wCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { :; }; for i in 1 2; do . <(printf '%s' 'continue'); echo item:$i; done; echo end\"],{},null,null,null]": {
+    "stdout": "ZW5kCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

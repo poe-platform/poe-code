@@ -1,9 +1,10 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { standardCommands } from "../../src/commands/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
@@ -66,7 +67,7 @@ for (const wrap of [(s: string) => s, (s: string) => `for i in 1 2; do ${s}; don
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     context.after(() => shell.dispose());
     const source = `HOME=/home/alice; ${wrap('case /home/alice/foo in (~/foo) echo matched ;; (*) echo wrong ;; esac')}`;
-    const expected = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const expected = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(expected.error, undefined);
     const result = await shell.exec(source);
     assert.equal(result.exitCode, expected.status);

@@ -1,0 +1,412 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; [[ seed =~ (seed) ]]; :; [[ ab =~ (a)(b) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; [[ a =~ (a) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; [[ no =~ (a)(b) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YWI+OjxhPjo8Yj46MwowOjxhPjo8YT46PD46MgoxOjw+Ojw+Ojw+OjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; [[ seed =~ (seed) ]]; :; for i in 1 2; do [[ ab =~ (a)(b) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; [[ a =~ (a) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; [[ no =~ (a)(b) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YWI+OjxhPjo8Yj46MwowOjxhPjo8YT46PD46MgoxOjw+Ojw+Ojw+OjAKMDo8YWI+OjxhPjo8Yj46MwowOjxhPjo8YT46PD46MgoxOjw+Ojw+Ojw+OjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; [[ seed =~ (seed) ]]; export BASH_REMATCH; [[ ab =~ (a)(b) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; [[ a =~ (a) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; [[ no =~ (a)(b) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YWI+OjxhPjo8Yj46MwowOjxhPjo8YT46PD46MgoxOjw+Ojw+Ojw+OjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; [[ seed =~ (seed) ]]; export BASH_REMATCH; for i in 1 2; do [[ ab =~ (a)(b) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; [[ a =~ (a) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; [[ no =~ (a)(b) ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YWI+OjxhPjo8Yj46MwowOjxhPjo8YT46PD46MgoxOjw+Ojw+Ojw+OjAKMDo8YWI+OjxhPjo8Yj46MwowOjxhPjo8YT46PD46MgoxOjw+Ojw+Ojw+OjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='hello\\nworld'; [[ $subject =~ ^(.+)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8aGVsbG8Kd29ybGQ+OjxoZWxsbwp3b3JsZD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; [[ $subject =~ ^foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; [[ $subject =~ ^(foo)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; [[ $subject =~ ^(a?)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YT46PGE+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a]'; [[ $subject =~ ^[]a]+$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YV0+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b\\n'; [[ $subject =~ ^[^]a]+$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8Ygo+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; [[ $subject =~ ^[]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject=']'; [[ $subject =~ ^[]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8XT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='ba]'; [[ $subject =~ ^[^]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b'; [[ $subject =~ ^[^]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8Yj46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; [[ $subject =~ ^(?:foo)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; [[ $subject =~ ^(?=foo)foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; [[ $subject =~ ^(?!bar)foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='hello\\nworld'; for i in 1 2; do [[ $subject =~ ^(.+)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8aGVsbG8Kd29ybGQ+OjxoZWxsbwp3b3JsZD46PD4KMDo8aGVsbG8Kd29ybGQ+OjxoZWxsbwp3b3JsZD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; for i in 1 2; do [[ $subject =~ ^foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8PgoxOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; for i in 1 2; do [[ $subject =~ ^(foo)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8PgoxOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; for i in 1 2; do [[ $subject =~ ^(a?)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YT46PGE+Ojw+CjA6PGE+OjxhPjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a]'; for i in 1 2; do [[ $subject =~ ^[]a]+$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YV0+Ojw+Ojw+CjA6PGFdPjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b\\n'; for i in 1 2; do [[ $subject =~ ^[^]a]+$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8Ygo+Ojw+Ojw+CjA6PGIKPjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; for i in 1 2; do [[ $subject =~ ^[]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YT46PD46PD4KMDo8YT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject=']'; for i in 1 2; do [[ $subject =~ ^[]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8XT46PD46PD4KMDo8XT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='ba]'; for i in 1 2; do [[ $subject =~ ^[^]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8PgoxOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b'; for i in 1 2; do [[ $subject =~ ^[^]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8Yj46PD46PD4KMDo8Yj46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?:foo)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8PgoyOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?=foo)foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8PgoyOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?!bar)foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8PgoyOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='hello\\nworld'; for i in 1 2; do [[ $subject =~ ^(.+)$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8aGVsbG8Kd29ybGQ+OjxoZWxsbwp3b3JsZD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; for i in 1 2; do [[ $subject =~ ^foo$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; for i in 1 2; do [[ $subject =~ ^(foo)$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; for i in 1 2; do [[ $subject =~ ^(a?)$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YT46PGE+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a]'; for i in 1 2; do [[ $subject =~ ^[]a]+$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YV0+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b\\n'; for i in 1 2; do [[ $subject =~ ^[^]a]+$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8Ygo+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; for i in 1 2; do [[ $subject =~ ^[]a]$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject=']'; for i in 1 2; do [[ $subject =~ ^[]a]$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8XT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='ba]'; for i in 1 2; do [[ $subject =~ ^[^]a]$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b'; for i in 1 2; do [[ $subject =~ ^[^]a]$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8Yj46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?:foo)$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?=foo)foo$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?!bar)foo$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='hello\\nworld'; [[ $subject =~ ^(.+)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8aGVsbG8Kd29ybGQ+OjxoZWxsbwp3b3JsZD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; [[ $subject =~ ^foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; [[ $subject =~ ^(foo)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; [[ $subject =~ ^(a?)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8YT46PGE+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a]'; [[ $subject =~ ^[]a]+$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8YV0+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b\\n'; [[ $subject =~ ^[^]a]+$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8Ygo+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; [[ $subject =~ ^[]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8YT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject=']'; [[ $subject =~ ^[]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8XT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='ba]'; [[ $subject =~ ^[^]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b'; [[ $subject =~ ^[^]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8Yj46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; [[ $subject =~ ^(?:foo)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; [[ $subject =~ ^(?=foo)foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; [[ $subject =~ ^(?!bar)foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='hello\\nworld'; for i in 1 2; do [[ $subject =~ ^(.+)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8aGVsbG8Kd29ybGQ+OjxoZWxsbwp3b3JsZD46PD4KMDo8aGVsbG8Kd29ybGQ+OjxoZWxsbwp3b3JsZD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; for i in 1 2; do [[ $subject =~ ^foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8PgoxOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; for i in 1 2; do [[ $subject =~ ^(foo)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8PgoxOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; for i in 1 2; do [[ $subject =~ ^(a?)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8YT46PGE+Ojw+CjA6PGE+OjxhPjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a]'; for i in 1 2; do [[ $subject =~ ^[]a]+$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8YV0+Ojw+Ojw+CjA6PGFdPjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b\\n'; for i in 1 2; do [[ $subject =~ ^[^]a]+$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8Ygo+Ojw+Ojw+CjA6PGIKPjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; for i in 1 2; do [[ $subject =~ ^[]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8YT46PD46PD4KMDo8YT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject=']'; for i in 1 2; do [[ $subject =~ ^[]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8XT46PD46PD4KMDo8XT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='ba]'; for i in 1 2; do [[ $subject =~ ^[^]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8PgoxOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b'; for i in 1 2; do [[ $subject =~ ^[^]a]$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8Yj46PD46PD4KMDo8Yj46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?:foo)$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8PgoyOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?=foo)foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8PgoyOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?!bar)foo$ ]]; say \\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8PgoyOjw+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='hello\\nworld'; for i in 1 2; do [[ $subject =~ ^(.+)$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8aGVsbG8Kd29ybGQ+OjxoZWxsbwp3b3JsZD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; for i in 1 2; do [[ $subject =~ ^foo$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo\\n'; for i in 1 2; do [[ $subject =~ ^(foo)$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; for i in 1 2; do [[ $subject =~ ^(a?)$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8YT46PGE+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a]'; for i in 1 2; do [[ $subject =~ ^[]a]+$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8YV0+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b\\n'; for i in 1 2; do [[ $subject =~ ^[^]a]+$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8Ygo+Ojw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='a'; for i in 1 2; do [[ $subject =~ ^[]a]$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8YT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject=']'; for i in 1 2; do [[ $subject =~ ^[]a]$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8XT46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='ba]'; for i in 1 2; do [[ $subject =~ ^[^]a]$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='b'; for i in 1 2; do [[ $subject =~ ^[^]a]$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDo8Yj46PD46PD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?:foo)$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?=foo)foo$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { printf '%s\\\\n' \\\"$*\\\"; }; subject='foo'; for i in 1 2; do [[ $subject =~ ^(?!bar)foo$ ]]; result=\\\"$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>\\\"; done; say \\\"$result\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Mjo8Pjo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  }
+}

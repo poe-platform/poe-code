@@ -1,0 +1,147 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { echo \\\"step 1: $1\\\"; echo \\\"step 2: $@\\\"; }; f a b\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RlcCAxOiBhCnN0ZXAgMjogYSBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ echo \\\"block 1\\\"; echo \\\"block 2: $(echo sub)\\\"; }\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmxvY2sgMQpibG9jayAyOiBzdWIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"if true; then echo \\\"if 1\\\"; [ -f /nonexistent ]; fi\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aWYgMQo=",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"case x in x) echo first; [ -d /nonexistent ]; esac\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Zmlyc3QK",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { echo starting; local out=\\\"$@\\\"; echo \\\"out=$out\\\"; }; f a b\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhcnRpbmcKb3V0PWEgYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(1 2); y=3; a=0; { (( a += 1 )); (( x = $y << 1 )); }; echo \\\"a=$a x=$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YT0xIHg9Ngo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; (( a++, b = 1 / 0 )); echo \\\"a=$a\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YT0xCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiBhKyssIGIgPSAxIC8gMCA6IGRpdmlzaW9uIGJ5IDAgKGVycm9yIHRva2VuIGlzICIwICIpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=\\\"foo bar\\\"; (( a++, x = b )); echo \\\"a=$a\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YT0xCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiBmb28gYmFyOiBzeW50YXggZXJyb3IgaW4gZXhwcmVzc2lvbiAoZXJyb3IgdG9rZW4gaXMgImJhciIpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=\\\"c[2]=4\\\"; ((a++,x=b)); echo \\\"$a:${c[2]}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTo0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=\\\"c[2]++\\\"; ((a++,x=b)); echo \\\"$a:${c[2]}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=\\\"a++\\\"; ((a++,x=b)); echo \\\"$a:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MjoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=\\\"a++\\\"; echo \\\"$((a++,x=b)):$a\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=94906266; ((a++,x=b)); echo \\\"$a:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTo5NDkwNjI2Ngo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=0; c=\\\"a++\\\"; ((a++,b++,x=c)); echo \\\"$a:$b:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MjoxOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=\\\"b\\\"; ((a++,x=b)); echo \\\"$a\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiBiOiBleHByZXNzaW9uIHJlY3Vyc2lvbiBsZXZlbCBleGNlZWRlZCAoZXJyb3IgdG9rZW4gaXMgImIiKQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=\\\"c\\\"; c=\\\"b\\\"; ((a++,x=b)); echo \\\"$a\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiBjOiBleHByZXNzaW9uIHJlY3Vyc2lvbiBsZXZlbCBleGNlZWRlZCAoZXJyb3IgdG9rZW4gaXMgImMiKQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for n in 1 2; do a=0; b=\\\"c[2]=4\\\"; ((a++,x=b)); echo \\\"$a:${c[2]}\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTo0CjE6NAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; b=\\\"c[2]=4\\\"; echo \\\"$((a++,x=b)):$a:${c[2]}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "NDoxOjQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; ((x=$((a++)) << 1)); echo \\\"$a:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -a; one=42; (( anum = $one )); declare -p anum\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAteCBhbnVtPSI0MiIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ echo first; printf \\\"%q\\\\n\\\" \\\"a b\\\"; }\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Zmlyc3QKYVwgYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ echo first; export out=\\\"$(echo value)\\\"; echo \\\"$out\\\"; }\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Zmlyc3QKdmFsdWUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { echo first; local out=$(true); echo \\\"out=$out\\\"; }; f\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Zmlyc3QKb3V0PQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ a=0; (( a++, b=1/0 )); echo \\\"$a\\\"; }; echo done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQpkb25lCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiBhKyssIGI9MS8wIDogZGl2aXNpb24gYnkgMCAoZXJyb3IgdG9rZW4gaXMgIjAgIikK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=0; ! (( a++, b=1/0 )); echo \\\"$a:$?\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiBhKyssIGI9MS8wIDogZGl2aXNpb24gYnkgMCAoZXJyb3IgdG9rZW4gaXMgIjAgIikK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"[ ! != x -a y = y ]\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IFs6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 2
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"[ ! = ! -a x = x ]\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IFs6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 2
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"[ 1 -eq 1 -a 2 -eq 99999999999999999999999 ]\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IFs6IDk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OiBpbnRlZ2VyIGV4cHJlc3Npb24gZXhwZWN0ZWQK",
+    "status": 2
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"[ 1 -eq 1 -a 2 -eq -9223372036854775809 ]\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IFs6IC05MjIzMzcyMDM2ODU0Nzc1ODA5OiBpbnRlZ2VyIGV4cHJlc3Npb24gZXhwZWN0ZWQK",
+    "status": 2
+  }
+}

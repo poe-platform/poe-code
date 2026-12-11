@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
@@ -27,7 +28,7 @@ for (const loop of ['for i in 0 1 2', 'for ((i=0;i<3;i++))', 'i=0; while ((i<3))
       test(`${loop}: ${name} in ${assign ? 'assignment' : 'echo'}`, async () => {
         const value = assign ? `out="${expansion}"; echo "out=$out"` : `echo "${expansion}"`;
         const script = `${initialization}; count=0; ${loop}; do echo before; ${value}; ((count++)); ${update ?? ':'}; ${loop.includes('while') ? '((i++))' : ':'}; done; echo "count=$count"`;
-        const native = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } });
+        const native = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } });
         assert.ifError(native.error);
         const { shell, commands } = setup({ env: { LC_ALL: 'C' } });
         for (const command of basicCommands()) commands.register(command);

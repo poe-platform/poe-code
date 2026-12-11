@@ -1,0 +1,82 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; set -- \\\"${ref[0]}\\\"; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTo8PjxvbmU+ZW5k",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; set -- \\\"${ref[1]}\\\"; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTo8PjxvbmU+ZW5k",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; set -- \\\"${ref[*]}\\\"; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTo8PjxvbmU+ZW5k",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; set -- \\\"${ref[@]}\\\"; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjxvbmU+ZW5k",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; set -- ${ref[0]}; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjxvbmU+ZW5k",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; set -- ${ref[1]}; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjxvbmU+ZW5k",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; set -- ${ref[*]}; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjxvbmU+ZW5k",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; set -- ${ref[@]}; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjxvbmU+ZW5k",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; for i in 1 2; do set -- \\\"${ref[0]}\\\"; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; done; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTo8PjE6PD48b25lPmVuZA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; for i in 1 2; do set -- \\\"${ref[1]}\\\"; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; done; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTo8PjE6PD48b25lPmVuZA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; for i in 1 2; do set -- \\\"${ref[*]}\\\"; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; done; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTo8PjE6PD48b25lPmVuZA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; for i in 1 2; do set -- \\\"${ref[@]}\\\"; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; done; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjA6PD48b25lPmVuZA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; for i in 1 2; do set -- ${ref[0]}; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; done; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjA6PD48b25lPmVuZA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; for i in 1 2; do set -- ${ref[1]}; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; done; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjA6PD48b25lPmVuZA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; for i in 1 2; do set -- ${ref[*]}; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; done; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjA6PD48b25lPmVuZA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(zero one); declare -n ref=\\\"arr[1]\\\"; for i in 1 2; do set -- ${ref[@]}; printf '%s:<%s>' \\\"$#\\\" \\\"$*\\\"; done; printf '<%s>end' \\\"$ref\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDo8PjA6PD48b25lPmVuZA==",
+    "stderr": "",
+    "status": 0
+  }
+}

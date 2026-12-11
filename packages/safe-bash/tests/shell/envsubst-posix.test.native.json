@@ -1,0 +1,392 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; printf '%s' '[$A]' | envsubst '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; out=$(printf '%s' '[$A]' | envsubst '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; printf '%s' '[$A]' | envsubst '$A' --variables\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; out=$(printf '%s' '[$A]' | envsubst '$A' --variables); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' --variables); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; printf '%s' '[$A]' | envsubst -v '$A'\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; out=$(printf '%s' '[$A]' | envsubst -v '$A'); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst -v '$A'); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; printf '%s' '[$A]' | envsubst -- '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; out=$(printf '%s' '[$A]' | envsubst -- '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst -- '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; out=$(printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; printf '%s' '[$A]' | envsubst '' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; out=$(printf '%s' '[$A]' | envsubst '' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst '$A' --variables\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst '$A' --variables); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' --variables); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst -v '$A'\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst -v '$A'); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst -v '$A'); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst -- '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst -- '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst -- '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst '$A' --help\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst '$A' --help); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' --help); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst '' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst '' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; printf '%s' '[$A]' | envsubst '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; out=$(printf '%s' '[$A]' | envsubst '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; printf '%s' '[$A]' | envsubst '$A' --variables\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; out=$(printf '%s' '[$A]' | envsubst '$A' --variables); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' --variables); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; printf '%s' '[$A]' | envsubst -v '$A'\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; out=$(printf '%s' '[$A]' | envsubst -v '$A'); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst -v '$A'); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; printf '%s' '[$A]' | envsubst -- '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; out=$(printf '%s' '[$A]' | envsubst -- '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst -- '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; out=$(printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; printf '%s' '[$A]' | envsubst '$A' --help\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; out=$(printf '%s' '[$A]' | envsubst '$A' --help); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' --help); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; printf '%s' '[$A]' | envsubst '' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; out=$(printf '%s' '[$A]' | envsubst '' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export POSIXLY_CORRECT=; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst '$A' --variables\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst '$A' --variables); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '$A' --variables); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst -v '$A'\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst -v '$A'); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst -v '$A'); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "QQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst -- '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst -- '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst -- '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | POSIXLY_CORRECT=1 envsubst '$A' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "ZW52c3Vic3Q6IHRvbyBtYW55IGFyZ3VtZW50cwplbnZzdWJzdDogdG9vIG1hbnkgYXJndW1lbnRzCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; printf '%s' '[$A]' | envsubst '' -v\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; out=$(printf '%s' '[$A]' | envsubst '' -v); status=$?; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset POSIXLY_CORRECT; POSIXLY_CORRECT=1; for ((i=0;i<2;i++)); do out=$(printf '%s' '[$A]' | envsubst '' -v); status=$?; done; printf %s \\\"$out\\\"; exit \\\"$status\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  }
+}

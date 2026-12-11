@@ -1,3 +1,4 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
@@ -28,7 +29,7 @@ for (const middleware of [false, true]) {
       const shell = new Shell({ fs: (createMemoryFuseFileSystem()), onInternalError: error => { errors.push(error); } }).use(standardCommands());
       context.after(() => shell.dispose());
       if (middleware) shell.use((_context, next) => next());
-      const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", timeout: 2000 });
+      const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", timeout: 2000 });
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stderr, "");
       assert.equal(native.stdout, expected);
@@ -142,7 +143,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
       BASH_ARGV0=; printf '<%s>\\n' "$0:$BASH_ARGV0"
       unset BASH_ARGV0; BASH_ARGV0=ordinary; printf '%s\\n' "$0:$BASH_ARGV0" "$#:$1:$2"
     `;
-    const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source, "label", "one", "two words"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000 });
+    const native = recordedNative(import.meta.url, 1, "/bin/bash", ["--noprofile", "--norc", "-c", source, "label", "one", "two words"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000 });
     assert.equal(native.status, 0, native.stderr);
     assert.equal(native.stderr, "");
     await script(fs, "/program", source);

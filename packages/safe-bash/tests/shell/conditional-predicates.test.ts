@@ -1,11 +1,10 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { linkFusePath, mkdirFusePath, readFuseFile, renameFusePath, setattrFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
+
 import { predicateCommands } from "../../src/commands/predicates.js";
 import { filesystemCommands } from "../../src/commands/filesystem.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -110,7 +109,7 @@ test("conditional virtual terminal predicates match native bash", async () => {
   const { shell } = setup();
   for (const definition of basicCommands()) shell.commands.register(definition);
   const source = '[[ -t 1 ]]; a=$?; [[ -t invalid ]]; b=$?; [[ -t -1 ]]; c=$?; printf "%s\\n" "$a" "$b" "$c"';
-  const oracle = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C", BASH_ENV: "/dev/null" } });
+  const oracle = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C", BASH_ENV: "/dev/null" } });
   assert.equal(oracle.error, undefined);
   assert.equal(oracle.signal, null);
   assert.equal(oracle.status, 0);
@@ -329,8 +328,8 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
     const { fs, shell } = setup();
     t.after(() => shell.dispose());
     for (const definition of [...predicateCommands(), ...basicCommands()]) shell.commands.register(definition);
-    const fixture = fileURLToPath(new URL("./helpers.ts", import.meta.url));
-    await writeFuseFile(fs, "/sample", readFileSync(fixture));
+    const fixture = "/sample";
+    await writeFuseFile(fs, fixture, new TextEncoder().encode("sample\n"));
     const source = `
       exec 3<"$1"
       ${command} -f /dev/fd/3${closing}; echo "file=$?"
@@ -344,8 +343,8 @@ for (const [command, closing] of [["[[", " ]]"], ["test", ""], ["[", " ]"]] as c
       exec 3<&-
       ${command} -e /dev/fd/3${closing}; echo "closed=$?"
     `;
-    const oracle = spawnSync("bash", ["--noprofile", "--norc", "-c", source, "bash", fixture], {
-      encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C", BASH_ENV: "/dev/null" },
+    const oracle = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", source, "bash", fixture], {
+      encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C", BASH_ENV: "/dev/null" },
     });
     assert.equal(oracle.error, undefined);
     assert.equal(oracle.signal, null);

@@ -1,0 +1,112 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPSgpCmRlY2xhcmUgLS0gcD0iYVswXSIKeD11bnNldCBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbMF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPSgpCmRlY2xhcmUgLS0gcD0iYVswXSIKeD11bnNldCBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbMF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(\\\"\\\"); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPShbMF09IiIpCmRlY2xhcmUgLS0gcD0iYVswXSIKeD11bnNldCBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbMF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(\\\"\\\"); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9CmNvbnRpbnVlZApkZWNsYXJlIC1hIGE9KFswXT0iIikKZGVjbGFyZSAtLSBwPSJhWzBdIgp4PXVuc2V0IG9wZXJhbmQ9dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(kept); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9a2VwdApjb250aW51ZWQKZGVjbGFyZSAtYSBhPShbMF09ImtlcHQiKQpkZWNsYXJlIC0tIHA9ImFbMF0iCng9dW5zZXQgb3BlcmFuZD11bnNldAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:-new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9bmV3CmNvbnRpbnVlZApkZWNsYXJlIC1hIGE9KCkKZGVjbGFyZSAtLSBwPSJhWzBdIgp4PXVuc2V0IG9wZXJhbmQ9dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(); p=x; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9bmV3CmNvbnRpbnVlZApkZWNsYXJlIC1hIGE9KCkKZGVjbGFyZSAtLSBwPSJ4Igp4PW5ldyBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${a[0]:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9bmV3CmNvbnRpbnVlZApkZWNsYXJlIC1hIGE9KFswXT0ibmV3IikKZGVjbGFyZSAtLSBwPSJhWzBdIgp4PXVuc2V0IG9wZXJhbmQ9dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; declare -A a=(); p=\\\"a[key]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtQSBhPSgpCmRlY2xhcmUgLS0gcD0iYVtrZXldIgp4PXVuc2V0IG9wZXJhbmQ9dW5zZXQK",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFba2V5XTogaW52YWxpZCB2YXJpYWJsZSBuYW1lCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(); p=\\\"a[@]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPSgpCmRlY2xhcmUgLS0gcD0iYVtAXSIKeD11bnNldCBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbQF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=${operand:=expanded}}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPSgpCmRlY2xhcmUgLS0gcD0iYVswXSIKeD11bnNldCBvcGVyYW5kPWV4cGFuZGVkCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbMF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPSgpCmRlY2xhcmUgLS0gcD0iYVswXSIKeD11bnNldCBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbMF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPSgpCmRlY2xhcmUgLS0gcD0iYVswXSIKeD11bnNldCBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbMF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(\\\"\\\"); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPShbMF09IiIpCmRlY2xhcmUgLS0gcD0iYVswXSIKeD11bnNldCBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbMF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(\\\"\\\"); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9CmNvbnRpbnVlZApkZWNsYXJlIC1hIGE9KFswXT0iIikKZGVjbGFyZSAtLSBwPSJhWzBdIgp4PXVuc2V0IG9wZXJhbmQ9dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(kept); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9a2VwdApjb250aW51ZWQKZGVjbGFyZSAtYSBhPShbMF09ImtlcHQiKQpkZWNsYXJlIC0tIHA9ImFbMF0iCng9dW5zZXQgb3BlcmFuZD11bnNldAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:-new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9bmV3CmNvbnRpbnVlZApkZWNsYXJlIC1hIGE9KCkKZGVjbGFyZSAtLSBwPSJhWzBdIgp4PXVuc2V0IG9wZXJhbmQ9dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(); p=x; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9bmV3CmNvbnRpbnVlZApkZWNsYXJlIC1hIGE9KCkKZGVjbGFyZSAtLSBwPSJ4Igp4PW5ldyBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${a[0]:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dmFsdWU9bmV3CmNvbnRpbnVlZApkZWNsYXJlIC1hIGE9KFswXT0ibmV3IikKZGVjbGFyZSAtLSBwPSJhWzBdIgp4PXVuc2V0IG9wZXJhbmQ9dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; declare -A a=(); p=\\\"a[key]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtQSBhPSgpCmRlY2xhcmUgLS0gcD0iYVtrZXldIgp4PXVuc2V0IG9wZXJhbmQ9dW5zZXQK",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFba2V5XTogaW52YWxpZCB2YXJpYWJsZSBuYW1lCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(); p=\\\"a[@]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=new}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPSgpCmRlY2xhcmUgLS0gcD0iYVtAXSIKeD11bnNldCBvcGVyYW5kPXVuc2V0Cg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbQF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -u; a=(); p=\\\"a[0]\\\"; trap 'declare -p a p; printf \\\"x=%s operand=%s\\\\n\\\" \\\"${x-unset}\\\" \\\"${operand-unset}\\\"' EXIT; printf \\\"value=%s\\\\n\\\" \\\"${!p:=${operand:=expanded}}\\\"; printf \\\"continued\\\\n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtYSBhPSgpCmRlY2xhcmUgLS0gcD0iYVswXSIKeD11bnNldCBvcGVyYW5kPWV4cGFuZGVkCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFbMF06IGludmFsaWQgdmFyaWFibGUgbmFtZQo=",
+    "status": 1
+  }
+}

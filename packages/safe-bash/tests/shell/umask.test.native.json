@@ -1,0 +1,27 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"umask 022; umask; umask -S; umask -p; umask -pS\"],{},null,null,null]": {
+    "stdout": "MDAyMgp1PXJ3eCxnPXJ4LG89cngKdW1hc2sgMDAyMgp1bWFzayAtUyB1PXJ3eCxnPXJ4LG89cngK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"umask 077; umask -S 027; umask; umask -pS 002\"],{},null,null,null]": {
+    "stdout": "dT1yd3gsZz1yeCxvPQowMDI3CnU9cnd4LGc9cnd4LG89cngK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"umask 027; umask g=rwx,o=; umask; umask u-x,g+w,o=r; umask\"],{},null,null,null]": {
+    "stdout": "MDAwNwowMTAzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"umask 022; umask 10000; umask; umask a=rw; umask; umask -- 002; umask\"],{},null,null,null]": {
+    "stdout": "MDAyMgowMTExCjAwMDIK",
+    "stderr": "YmFzaDogbGluZSAxOiB1bWFzazogMTAwMDA6IG9jdGFsIG51bWJlciBvdXQgb2YgcmFuZ2UK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"umask 022; umask u=,g=,o=; umask; umask a+r,a-w,a+x; umask\"],{},null,null,null]": {
+    "stdout": "MDc3NwowMjIyCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

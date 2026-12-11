@@ -1,0 +1,202 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf \\\"%s\\\" \\\"$BASH_VERSION\\\"\"],{},null,null,null]": {
+    "stdout": "NS4yLjIxKDEpLXJlbGVhc2U=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true | false; x=\\\"PIPESTATUS[0 + 1]\\\"; (( y = x + 5 )); echo \\\"y=$y exit=$?\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "eT01IGV4aXQ9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true | false; declare -i dummy=1; x=\\\"PIPESTATUS[1]\\\"; (( y = x + 5 )); echo \\\"y=$y exit=$?\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "eT01IGV4aXQ9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true | false; declare -n ref=\\\"PIPESTATUS[1]\\\"; (( y = ref + 5 )); echo \\\"y=$y exit=$?\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "eT01IGV4aXQ9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true | false; declare -n ref=PIPESTATUS; (( y = ref + 5 )); echo \\\"y=$y exit=$?\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "eT01IGV4aXQ9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf \\\"42\\\" | { mapfile -t arr; side=0; x=\\\"(side += 1) + arr[0]\\\"; (( c = x )); echo \\\"side=$side c=$c\\\"; }\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c2lkZT0xIGM9NDMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf \\\"café\\\\n\\\" | { mapfile -t arr; printf \\\"%s\\\\n\\\" \\\"${arr[0]}\\\"; }\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y2Fmw6kK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\nx=LINENO; [[ $x -gt 0 ]]; echo $?\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\nx=LINENO; echo \\\"$(( $x + 10 ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=\\\"0123456789abcdef\\\"\\narr=(a b c d e f g h i j k l m n o p)\\na=10\\n[[ LINENO -eq 0 ]] && eq0=\\\"YES\\\" || eq0=\\\"NO\\\"\\necho \\\"sub_lineno=${s:LINENO:2}\\\"\\necho \\\"arr_lineno=${arr[LINENO]}\\\"\\necho \\\"sub_expr=${s:LINENO+1:2}\\\"\\necho \\\"arr_expr=${arr[LINENO+1]}\\\"\\necho \\\"arith_expr=$(( $a + LINENO ))\\\"\\necho \\\"eq0=$eq0\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3ViX2xpbmVubz01NgphcnJfbGluZW5vPWcKc3ViX2V4cHI9ODkKYXJyX2V4cHI9agphcml0aF9leHByPTE5CmVxMD1OTwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=0123456789abcdef\\nfor i in 1 2; do\\n  x=${s:LINENO:2}\\n  echo \\\"$x\\\" \\\"${s:LINENO+1:2}\\\" \\\"${s:1:LINENO}\\\"\\ndone\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzQgNTYgMTIzNAozNCA1NiAxMjM0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=0123456789abcdef\\nf() {\\n  for i in 1 2; do\\n    x=${s:LINENO:2}\\n    echo \\\"$x\\\" \\\"${s:1:LINENO+1}\\\"\\n  done\\n}\\nf\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "NDUgMTIzNDU2CjQ1IDEyMzQ1Ngo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=0123456789abcdef; arr=(a b c d e f g h i j k l m n o p); text=($s)\\necho \\\"${text[0]:LINENO:2}\\\" \\\"${arr[*]:LINENO:2}\\\" \\\"${arr[@]:1:LINENO}\\\"\\necho \\\"${s:1:LINENO}\\\" \\\"${text[0]:1:LINENO+1}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MjMgYyBkIGIgYwoxMjMgMTIzNAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=0123456789abcdef; arr=(a b c d e f g h i j k l m n o p)\\ndeclare -n line=LINENO\\necho \\\"${s:line:2}\\\" \\\"${arr[line]}\\\" \\\"$(( 10 + line ))\\\"\\n[[ line -eq LINENO ]] && echo equal\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzQgZCAxMwplcXVhbAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=0123456789abcdef; arr=(a b c d e f g h i j k l m n o p)\\n: 4\\necho \\\"${s:_:2}\\\" \\\"${arr[_]}\\\" \\\"$(( 10 + _ ))\\\"\\n: 4\\n[[ _ -eq 4 ]] && echo equal\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "NDUgZSAxNAplcXVhbAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=0123456789abcdef; arr=(a b c d e f g h i j k l m n o p); f=4\\nf() {\\n  echo \\\"${s:FUNCNAME:2}\\\" \\\"${arr[FUNCNAME]}\\\" \\\"$(( 10 + FUNCNAME ))\\\"\\n  [[ FUNCNAME -eq 4 ]] && echo equal\\n}\\nf\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "NDUgZSAxNAplcXVhbAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=0123456789abcdef; arr=(a b c d)\\nfalse | true\\necho \\\"${s:PIPESTATUS:2}\\\" \\\"${arr[PIPESTATUS]}\\\" \\\"$(( 10 + PIPESTATUS ))\\\"\\nfalse | true\\n[[ PIPESTATUS -eq 1 ]] && echo equal\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTIgYiAxMQplcXVhbAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 11 12 13 14 15 16 17 18 19)\\necho \\\"$(( arr[LINENO] + 1 ))\\\" \\\"$(( arr[$LINENO] + 1 ))\\\"\\necho \\\"$(( $a + arr[LINENO] ))\\\" \\\"$(( arr[LINENO+1] ))\\\"\\n: 4\\necho \\\"$(( arr[_] + 1 ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTMgMTMKMTMgMTQKMTUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\necho \\\"$(( a + LINENO + 1 ))\\\" \\\"$(( (a + LINENO) * 2 ))\\\"\\n[[ LINENO -eq 3 ]] && echo equal\\n[[ 0 -ne LINENO ]] && echo different\\n[[ LINENO+1 -gt 5 ]] && echo greater\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTMgMjQKZXF1YWwKZGlmZmVyZW50CmdyZWF0ZXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=0\\nfor i in 1 2; do\\n  ((n++))\\n  [[ LINENO -eq 4 ]] && echo \\\"$n\\\"\\ndone\\necho \\\"total:$n\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoyCnRvdGFsOjIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i n\\nfor i in 1 2; do\\n  n=LINENO\\n  echo \\\"$n\\\"\\ndone\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MwozCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"empty=; echo \\\"$(( 10 + missing ))\\\" \\\"$(( 10 + empty ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTAgMTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a + LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a - LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Nwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a * LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a / LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a % LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a + $LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a - $LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Nwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a * $LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a / $LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a % $LINENO ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a + ${LINENO} ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a - ${LINENO} ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Nwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a * ${LINENO} ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a / ${LINENO} ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=10\\n\\necho \\\"$(( $a % ${LINENO} ))\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do\\n  x=$(( i + LINENO ))\\n  echo \\\"$x\\\" \\\"$(( $i + LINENO ))\\\"\\ndone\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MyA0CjQgNQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1;i<=2;i++)); do\\n  x=$(( i + LINENO ))\\n  echo \\\"$x\\\" \\\"$(( $i + LINENO ))\\\"\\ndone\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MyA0CjQgNQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++<2)); do\\n  x=$(( i + LINENO ))\\n  echo \\\"$x\\\" \\\"$(( $i + LINENO ))\\\"\\ndone\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MyA0CjQgNQo=",
+    "stderr": "",
+    "status": 0
+  }
+}

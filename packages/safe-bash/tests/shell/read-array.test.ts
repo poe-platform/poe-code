@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
@@ -35,7 +36,7 @@ for (const name of ["FUNCNAME", "BASH_ARGV", "BASH_ARGC", "BASH_SOURCE", "BASH_L
     test(`read ${option} ${name} preserves protected arrays and consumes one record`, async () => {
       const protectedArray = name !== "arr" && name !== "PIPESTATUS";
       const source = `f(){ before="\${${name}[*]}"; read ${option} ${name}; s=$?; after="\${${name}[*]}"; read -r next; printf '%s:%s\\n' "$s" "$next"; ${protectedArray ? '[[ "$before" = "$after" ]]' : "true"}; }; f <<< $'one two\\nnext'`;
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
+      const native = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
       assert.ifError(native.error);
       assert.equal(native.status, 0);
       assert.equal(native.stdout, `${protectedArray ? 1 : 0}:next\n`);
@@ -58,7 +59,7 @@ for (const loop of [false, true]) test(`read -a FUNCNAME keeps the active functi
   try {
     const body = 'read -r -a FUNCNAME <<< "X Y"; echo "$?:${FUNCNAME[*]}";';
     const source = `f(){ ${loop ? `for ((i=0; i<3; i++)); do ${body} done;` : body} }; f`;
-    const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", 'exec "$BASH" /dev/stdin <<< "$1"', "bash", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
+    const native = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", 'exec "$BASH" /dev/stdin <<< "$1"', "bash", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
     assert.ifError(native.error);
     assert.equal(native.status, 0);
     assert.equal(native.stdout, "1:f main\n".repeat(loop ? 3 : 1));
@@ -84,7 +85,7 @@ for (const command of [
     t.after(() => shell.dispose());
     for (const builtin of basicCommands()) commands.register(builtin);
     const source = `${command}; echo "$?:\${PIPESTATUS[*]}"; true; echo "\${PIPESTATUS[*]}"`;
-    const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], {
+    const native = recordedNative(import.meta.url, 2, bashExecutable, ["--noprofile", "--norc", "-c", source], {
       input: command.includes("<<<") ? undefined : "X Y\n", encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000,
     });
     assert.ifError(native.error);
@@ -116,7 +117,7 @@ for (const option of ["-u0", "-t1"]) {
       try {
         const source = `${before ? `${before}; ` : ""}{ read ${option} ${destinations}; rc=$?; read rest; printf '%s|%s|%s|%s' "$rc" "\${a[${element}]-unset}" "$rest" "${before === "i=0" ? "$i" : "$first"}"; }`;
         if (!modernBashSkip) {
-          const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { input: "one two\nthree\n", encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
+          const native = recordedNative(import.meta.url, 3, bashExecutable, ["--noprofile", "--norc", "-c", source], { input: "one two\nthree\n", encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
           assert.ifError(native.error);
           assert.equal(native.status, 0);
           assert.equal(native.stdout, output);
@@ -166,7 +167,7 @@ for (const [label, source] of [
     const stdin = "one two three\nTAIL\n";
     try {
       // These cases redirect read from a here-string; writing unused stdin can race child exit with EPIPE.
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
+      const native = recordedNative(import.meta.url, 4, bashExecutable, ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
       assert.equal(native.error, undefined);
       assert.equal(native.signal, null);
       const result = await shell.exec(source, { stdin });
@@ -200,7 +201,7 @@ for (const [destinations, first, last] of [
     for (const command of basicCommands()) commands.register(command);
     const source = `printf 'one two\\nnext\\n' | { x=old; z=old; read ${destinations}; rc=$?; read y; printf '%s|%s|%s|%s\\n' "$rc" "$x" "$y" "$z"; }`;
     try {
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
+      const native = recordedNative(import.meta.url, 5, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
       assert.equal(native.error, undefined);
       assert.equal(native.status, 0);
       const expected = `${destinations.includes("bad-name") ? 1 : 0}|${first}|${destinations.startsWith("bad-name") ? "one two" : "next"}|${last}\n`;
@@ -240,7 +241,7 @@ for (const target of ["items", "'items[0]'", "'fresh[0]'"]) {
       for (const command of basicCommands()) commands.register(command);
       const source = `${initialize} declare -a items=(one two); marker=original; IFS=: marker=temporary read ${target} <<< 'a:b'; printf '<%s>' "\${IFS+x}" "$IFS" "$marker" "\${items[@]}" "\${fresh[@]}"`;
       try {
-        const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
+        const native = recordedNative(import.meta.url, 6, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
         assert.equal(native.error, undefined);
         assert.equal(native.status, 0);
         const result = await shell.exec(source);
@@ -260,7 +261,7 @@ for (const option of ["-u 0", "-u0", "-u +00", "-p SYNTHETIC_PROMPT", "-pSYNTHET
       assert.equal(result.stdout, '["abcd","TAIL"]');
       assert.equal(result.stderr, "");
       assert.equal(result.exitCode, 0);
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", `read ${option} first; code=$?; read -r rest; printf '["%s","%s"]' "$first" "$rest"; exit "$code"`], { input: "abcd\nTAIL\n", encoding: "utf8", env: { LC_ALL: "C", TZ: "UTC" }, timeout: 10000 });
+      const native = recordedNative(import.meta.url, 7, bashExecutable, ["--noprofile", "--norc", "-c", `read ${option} first; code=$?; read -r rest; printf '["%s","%s"]' "$first" "$rest"; exit "$code"`], { input: "abcd\nTAIL\n", encoding: "utf8", env: { LC_ALL: "C", TZ: "UTC" }, timeout: 10000 });
       assert.equal(native.error, undefined);
       assert.equal(result.stdout, native.stdout);
       assert.equal(result.stderr, native.stderr);
@@ -372,7 +373,7 @@ for (const [options, status, rest, members, invalidName] of [
     const diagnostic = invalidName === undefined ? "" : `shell: line 1: read: \`${invalidName}': not a valid identifier\n`;
     const expected = `${status}|${rest}|${members}`;
     try {
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source, "shell"], { input: "one two\nthree\n", encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
+      const native = recordedNative(import.meta.url, 8, bashExecutable, ["--noprofile", "--norc", "-c", source, "shell"], { input: "one two\nthree\n", encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
       assert.equal(native.error, undefined);
       assert.equal(native.status, 0);
       assert.equal(native.stdout, expected);

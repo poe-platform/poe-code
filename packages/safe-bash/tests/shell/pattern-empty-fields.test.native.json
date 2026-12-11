@@ -1,0 +1,212 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- ${a[@]}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- ${a[@]}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- \\\"${a[@]}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- \\\"${a[@]}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- ${a[@]#a}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- ${a[@]#a}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- \\\"${a[@]#a}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- \\\"${a[@]#a}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- ${a[@]##a}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- ${a[@]##a}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- \\\"${a[@]##a}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- \\\"${a[@]##a}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- ${a[@]%x}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- ${a[@]%x}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- \\\"${a[@]%x}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- \\\"${a[@]%x}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- ${a[@]%%x}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- ${a[@]%%x}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- \\\"${a[@]%%x}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- \\\"${a[@]%%x}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- ${a[@]/a/}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- ${a[@]/a/}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- \\\"${a[@]/a/}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- \\\"${a[@]/a/}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- ${a[@]//a/}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- ${a[@]//a/}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- \\\"${a[@]//a/}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- \\\"${a[@]//a/}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- ${a[@]/#a/}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- ${a[@]/#a/}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- \\\"${a[@]/#a/}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- \\\"${a[@]/#a/}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- ${a[@]/%a/}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- ${a[@]/%a/}; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=' :'; a=('' ':b'); set -- \\\"${a[@]/%a/}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=$' :\\\\xff'; a=('' ':b'); set -- \\\"${a[@]/%a/}\\\"; args \\\"$@\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ADpiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=:; set -- ax \\\"\\\" bx; set -- ${@//x/y}; args \\\"$@\\\"\"],{},null,null,null]": {
+    "stdout": "YXkAAGJ5AA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=:; set -- ax \\\"\\\" bx; set -- \\\"${@//x/y}\\\"; args \\\"$@\\\"\"],{},null,null,null]": {
+    "stdout": "YXkAAGJ5AA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=:; a=(ax \\\"\\\" bx); set -- ${a[@]//x/y}; args \\\"$@\\\"\"],{},null,null,null]": {
+    "stdout": "YXkAAGJ5AA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=:; a=(ax \\\"\\\" bx); set -- \\\"${a[@]//x/y}\\\"; args \\\"$@\\\"\"],{},null,null,null]": {
+    "stdout": "YXkAAGJ5AA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=:; a=(ax \\\"\\\" bx); set -- ${a[@]#a}; args \\\"$@\\\"\"],{},null,null,null]": {
+    "stdout": "eAAAYngA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; IFS=:; a=(ax \\\"\\\" bx); set -- \\\"${a[@]#a}\\\"; args \\\"$@\\\"\"],{},null,null,null]": {
+    "stdout": "eAAAYngA",
+    "stderr": "",
+    "status": 0
+  }
+}

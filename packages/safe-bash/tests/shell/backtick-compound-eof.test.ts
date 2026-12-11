@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { readFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { Shell, agentCommands, createMemoryFuseFileSystem, parseShell, ShellSyntaxError, ShellLimitError } from "../../src/index.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs";
@@ -48,7 +49,7 @@ for (const backend of ["memory", "s3"] as const) {
     'printf \'<%s>\\n\' "$(printf %s a\\"b)"; echo after',
     'printf \'<%s>\\n\' "`echo valid`"; echo after',
   ]) test(`closed backtick quote EOF: ${backend}: ${JSON.stringify(source)}`, async () => {
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C" } });
+    const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
     assert.ifError(native.error);
     assert.equal(native.signal, null);
     const fs: FuseFileSystem = backend === "memory" ? createMemoryFuseFileSystem()

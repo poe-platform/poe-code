@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { basicCommands, printfCommand } from "../../src/commands/basic.js";
@@ -40,7 +41,7 @@ for (const nounset of ["+u", "-u"]) {
     const { shell } = setup({ env: { LC_ALL: "C" } });
     shell.register(printfCommand);
     const source = `set ${nounset}; ${initialize}; trap 'declare -p a p; printf "x=%s operand=%s\\n" "\${x-unset}" "\${operand-unset}"' EXIT; printf "value=%s\\n" "${expansion}"; printf "continued\\n"`;
-    const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C", PATH: process.env.PATH } });
+    const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C", PATH: "/usr/bin:/bin" } });
     try {
       assert.equal(native.error, undefined);
       assert.equal(native.status, expectedStatus, native.stderr);

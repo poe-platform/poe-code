@@ -1,9 +1,10 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { bashExecutable, modernBashSkip } from "../helpers/bash-oracle.js";
 import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
@@ -75,7 +76,7 @@ for (const source of [
 ]) test(`xtrace matches Bash: ${source}`, { skip: modernBashSkip }, async context => {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
   context.after(() => shell.dispose());
-  const expected = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
+  const expected = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
   assert.ifError(expected.error);
   const actual = await shell.exec(source);
   assert.deepEqual({ stdout: actual.stdout, stderr: actual.stderr, exitCode: actual.exitCode }, { stdout: expected.stdout, stderr: expected.stderr, exitCode: expected.status });

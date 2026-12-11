@@ -1,5 +1,6 @@
+import { recordedNative } from "../../../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { basicCommands } from "../../../../src/commands/basic.js";
 import { streamCommands } from "../../../../src/commands/streams.js";
@@ -21,7 +22,7 @@ for (const command of ["mapfile", "readarray"]) {
         context.after(() => shell.dispose());
         const source = `declare -A rows=([keep]=original); calls=0; callback() { calls=$((calls + 1)); }; exec 3<&0; ${command} -u3 -t ${options} rows; printf 'rc=%s,calls=%s\\n' "$?" "$calls"; printf 'keys=<%s>,values=<%s>\\n' "\${!rows[@]}" "\${rows[@]}"; cat <&3`;
         const input = "one\ntwo\n";
-        const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source, "shell"], {
+        const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source, "shell"], {
           input, encoding: "utf8", env: { LC_ALL: "C", PATH: "/usr/bin:/bin" },
         });
         assert.ifError(native.error);

@@ -1,0 +1,7 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf \\\"%s\\\" \\\"$BASH_VERSION\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "NS4yLjIxKDEpLXJlbGVhc2U=",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -103,7 +104,7 @@ for (const source of cases) test(`fast-path Bash parity: ${source}`, async () =>
   // negated bracket. Its equivalent escaped spelling avoids that oracle bug.
   // Keep the original source under test, including both ! and ^ spellings.
   const oracleSource = source.replaceAll("[!]]/", "[!\\]]/").replaceAll("[^]]/", "[^\\]]/");
-  const bash = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", oracleSource], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
+  const bash = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", oracleSource], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
   assert.ifError(bash.error);
   const shell = createShell();
   try {

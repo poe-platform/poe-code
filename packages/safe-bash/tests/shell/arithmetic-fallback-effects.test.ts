@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { evaluateArithmeticReferences, prepareArithmetic, type ArithmeticReferences } from "../../src/shell/arithmetic.js";
@@ -23,7 +24,7 @@ for (const [expression, stdout, diagnostic] of [
 ] as const) {
   test(`arithmetic comma preserves completed writes: ${expression}`, async context => {
     const source = `x=0; (( ${expression} )); echo "$?:$x"`;
-    const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], {
+    const native = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], {
       encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000,
     });
     assert.ifError(native.error);
@@ -50,7 +51,7 @@ for (const [route, body] of [
 ] as const) {
   test(`malformed comma operand retains writes in ${route}`, async context => {
     const source = `x=0; expression='x++, 09'; trap 'echo "$x"' EXIT; ${body}`;
-    const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], {
+    const native = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", source], {
       encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000,
     });
     assert.ifError(native.error);
@@ -139,7 +140,7 @@ for (const [name, initialization, expression, expected] of [
         const { shell, commands } = setup({ limits });
         for (const command of basicCommands()) commands.register(command);
         context.after(() => shell.dispose());
-        const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], {
+        const native = recordedNative(import.meta.url, 2, bashExecutable, ["--noprofile", "--norc", "-c", source], {
           encoding: "utf8", env: { LC_ALL: "C", BASH_ENV: "/dev/null" }, timeout: 2000,
         });
         assert.ifError(native.error);

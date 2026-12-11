@@ -1,0 +1,37 @@
+{
+  "[0,\"envsubst\",[\"--version\"],{},null,null,null]": {
+    "stdout": "ZW52c3Vic3QgKEdOVSBnZXR0ZXh0LXJ1bnRpbWUpIDAuMjEKQ29weXJpZ2h0IChDKSAyMDAzLTIwMjAgRnJlZSBTb2Z0d2FyZSBGb3VuZGF0aW9uLCBJbmMuCkxpY2Vuc2UgR1BMdjMrOiBHTlUgR1BMIHZlcnNpb24gMyBvciBsYXRlciA8aHR0cHM6Ly9nbnUub3JnL2xpY2Vuc2VzL2dwbC5odG1sPgpUaGlzIGlzIGZyZWUgc29mdHdhcmU6IHlvdSBhcmUgZnJlZSB0byBjaGFuZ2UgYW5kIHJlZGlzdHJpYnV0ZSBpdC4KVGhlcmUgaXMgTk8gV0FSUkFOVFksIHRvIHRoZSBleHRlbnQgcGVybWl0dGVkIGJ5IGxhdy4KV3JpdHRlbiBieSBCcnVubyBIYWlibGUuCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"-c\",\"export A=$'\\\\xff' B=$'\\\\xfe' TEXT='é'; printf '%s' '[$A][${B}][$TEXT]' | envsubst\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/9dW/5dW8OpXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"-c\",\"export A=$'\\\\xff' B=$'\\\\xfe' TEXT='é'; value=$(printf '%s' '[$A][${B}][$TEXT]' | envsubst); printf '%s' \\\"$value\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/9dW/5dW8OpXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"-c\",\"export A=$'\\\\xff' B=$'\\\\xfe' TEXT='é'; printf '%s' '[$A][${B}][$TEXT]' | envsubst '$A ${B}'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/9dW/5dWyRURVhUXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"-c\",\"export A=$'\\\\xff' B=$'\\\\xfe' TEXT='é'; value=$(printf '%s' '[$A][${B}][$TEXT]' | envsubst '$A ${B}'); printf '%s' \\\"$value\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/9dW/5dWyRURVhUXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"-c\",\"export A=$'\\\\xff'; f() { local A=$'\\\\xfe'; printf '%s' '$A' | envsubst; }; f\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "/g==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"-c\",\"A=$'\\\\xff' envsubst <<<'$A'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "/wo=",
+    "stderr": "",
+    "status": 0
+  }
+}

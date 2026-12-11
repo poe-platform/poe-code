@@ -1,0 +1,132 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf \\\"%s\\\" \\\"$BASH_VERSION\\\"\"],{},null,null,null]": {
+    "stdout": "NS4yLjIxKDEpLXJlbGVhc2U=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=(0); stop=(2); step=(1);  declare -A map; for ((i=start;i<2;i++)); do map[key]=$i; done; printf '%s\\\\n' \\\"${map[key]}\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "MQoyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=(0); stop=(2); step=(1);  declare -A map; for ((i=0;i<stop;i++)); do map[key]=$i; done; printf '%s\\\\n' \\\"${map[key]}\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "MQoyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=(0); stop=(2); step=(1);  declare -A map; for ((i=0;i<2;i+=step)); do map[key]=$i; done; printf '%s\\\\n' \\\"${map[key]}\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "MQoyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=(0); stop=(2); step=(1); i=(0); declare -A map; for ((i=0;i<2;i++)); do map[key]=$i; done; printf '%s\\\\n' \\\"${map[key]}\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "MQoyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$(printf \\\"k_%s\\\" \\\"$i\\\")]=$i; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEKYmVmb3JlOjIKYWZ0ZXI6MDoyOgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$(printf \\\"k_%s\\\" \\\"$i\\\")]=$i; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"; }; f\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEKYmVmb3JlOjIKYWZ0ZXI6MDoyOgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; arr=(); k=abc; n=0; for ((i=0;i<3;i++)); do arr+=(\\\"$i\\\"); map[$(printf \\\"k_%s\\\" \\\"$i\\\")]=$i; done; printf '%s\\\\n' \\\"${arr[*]}\\\" \\\"$n\\\" \\\"${map[$k]}\\\"\"],{},null,null,null]": {
+    "stdout": "MCAxIDIKMAoK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; k=\\\"\\\"; map[$k]=$i; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAK",
+    "stderr": "YmFzaDogbGluZSAxOiBtYXBbJGtdOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; k=\\\"\\\"; map[$k]=$i; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"; }; f\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAK",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogbWFwWyRrXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 1
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; arr=(); k=abc; n=0; for ((i=0;i<3;i++)); do arr+=(\\\"$i\\\"); k=\\\"\\\"; map[$k]=$i; done; printf '%s\\\\n' \\\"${arr[*]}\\\" \\\"$n\\\" \\\"${map[$k]}\\\"\"],{},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBtYXBbJGtdOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$k]=$i; k=\\\"\\\"; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEK",
+    "stderr": "YmFzaDogbGluZSAxOiBtYXBbJGtdOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$k]=$i; k=\\\"\\\"; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"; }; f\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEK",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogbWFwWyRrXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 1
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; arr=(); k=abc; n=0; for ((i=0;i<3;i++)); do arr+=(\\\"$i\\\"); map[$k]=$i; k=\\\"\\\"; done; printf '%s\\\\n' \\\"${arr[*]}\\\" \\\"$n\\\" \\\"${map[$k]}\\\"\"],{},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBtYXBbJGtdOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; k=\\\"${k#?}\\\"; map[$k]=$i; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEKYmVmb3JlOjIK",
+    "stderr": "YmFzaDogbGluZSAxOiBtYXBbJGtdOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; k=\\\"${k#?}\\\"; map[$k]=$i; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"; }; f\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEKYmVmb3JlOjIK",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogbWFwWyRrXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 1
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; arr=(); k=abc; n=0; for ((i=0;i<3;i++)); do arr+=(\\\"$i\\\"); k=\\\"${k#?}\\\"; map[$k]=$i; done; printf '%s\\\\n' \\\"${arr[*]}\\\" \\\"$n\\\" \\\"${map[$k]}\\\"\"],{},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBtYXBbJGtdOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$((n++))]=$i; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEKYmVmb3JlOjIKYWZ0ZXI6Mzo6Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$((n++))]=$i; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"; }; f\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEKYmVmb3JlOjIKYWZ0ZXI6Mzo6Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; arr=(); k=abc; n=0; for ((i=0;i<3;i++)); do arr+=(\\\"$i\\\"); map[$((n++))]=$i; done; printf '%s\\\\n' \\\"${arr[*]}\\\" \\\"$n\\\" \\\"${map[$k]}\\\"\"],{},null,null,null]": {
+    "stdout": "MCAxIDIKMwoK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$k]=$(printf \\\"%s\\\" \\\"$i\\\"); done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEKYmVmb3JlOjIKYWZ0ZXI6MDo6Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$k]=$(printf \\\"%s\\\" \\\"$i\\\"); done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"; }; f\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEKYmVmb3JlOjIKYWZ0ZXI6MDo6Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; arr=(); k=abc; n=0; for ((i=0;i<3;i++)); do arr+=(\\\"$i\\\"); map[$k]=$(printf \\\"%s\\\" \\\"$i\\\"); done; printf '%s\\\\n' \\\"${arr[*]}\\\" \\\"$n\\\" \\\"${map[$k]}\\\"\"],{},null,null,null]": {
+    "stdout": "MCAxIDIKMAoyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$k]=$i; k=\\\"$kxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\\"; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEK",
+    "stderr": "YmFzaDogbGluZSAxOiBtYXBbJGtdOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\\\n' \\\"$i\\\"; map[$k]=$i; k=\\\"$kxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\\"; done; printf 'after:%s:%s:%s\\\\n' \\\"$n\\\" \\\"${map[k_2]}\\\" \\\"${map[abc]}\\\"; }; f\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjAKYmVmb3JlOjEK",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogbWFwWyRrXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 1
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map; arr=(); k=abc; n=0; for ((i=0;i<3;i++)); do arr+=(\\\"$i\\\"); map[$k]=$i; k=\\\"$kxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\\"; done; printf '%s\\\\n' \\\"${arr[*]}\\\" \\\"$n\\\" \\\"${map[$k]}\\\"\"],{},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBtYXBbJGtdOiBiYWQgYXJyYXkgc3Vic2NyaXB0Cg==",
+    "status": 1
+  }
+}

@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
@@ -18,7 +19,7 @@ for (const name of ["FUNCNAME", "BASH_ARGV", "BASH_ARGC", "BASH_SOURCE", "BASH_L
           assert.deepEqual(result.stdoutBytes, new TextEncoder().encode(name === "dest" ? "0:1\n" : "1:0\n"));
           assert.equal(result.stderr, "");
           await context.test("GNU Bash comparison", { skip: modernBashSkip }, () => {
-            const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { LC_ALL: "C.UTF-8" }, timeout: 2000 });
+            const native = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { LC_ALL: "C.UTF-8" }, timeout: 2000 });
             assert.ifError(native.error);
             assert.equal(native.status, result.exitCode);
             assert.deepEqual(new Uint8Array(native.stdout), result.stdoutBytes);
@@ -48,7 +49,7 @@ for (const name of ["FUNCNAME", "BASH_ARGV", "BASH_ARGC", "BASH_SOURCE", "BASH_L
       assert.deepEqual(result.stdoutBytes, new TextEncoder().encode(name === "dest" ? "ab0:1\n" : "ab0:0\n"));
       assert.equal(result.stderr, "");
       await context.test("GNU Bash comparison", { skip: modernBashSkip }, () => {
-        const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { LC_ALL: "C.UTF-8" }, timeout: 2000 });
+        const native = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { LC_ALL: "C.UTF-8" }, timeout: 2000 });
         assert.ifError(native.error);
         assert.equal(native.status, result.exitCode);
         assert.deepEqual(new Uint8Array(native.stdout), result.stdoutBytes);
@@ -72,7 +73,7 @@ for (const [initial, subscript, stdout, diagnostic] of [
 ] as const) {
   test(`printf -v formats before rejecting an array destination: ${initial}; a[${subscript}]`, async context => {
     const script = `${initial}; key=''; n=old; printf -v 'a[${subscript}]' 'X%n' n; echo "$?:$n:\${#a[@]}:\${a[0]}:\${a[1]}:\${a[keep]}"`;
-    const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", script, "shell"], {
+    const oracle = recordedNative(import.meta.url, 2, "/bin/bash", ["--noprofile", "--norc", "-c", script, "shell"], {
       env: { PATH: "/usr/bin:/bin", LC_ALL: "C.UTF-8" }, timeout: 2000,
     });
     assert.ifError(oracle.error);
@@ -108,7 +109,7 @@ for (const [name, script] of [
   ["builtin and command dispatch", `builtin printf 'ab%n' n; command printf 'abc%n' m; printf '|%s|%s' "$n" "$m"`],
 ] as const) {
   test(`printf %n: ${name}`, async () => {
-    const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000 });
+    const oracle = recordedNative(import.meta.url, 3, bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000 });
     assert.ifError(oracle.error);
     assert.equal(oracle.signal, null);
     const { shell, commands } = setup({ env: { LC_ALL: "C" } });

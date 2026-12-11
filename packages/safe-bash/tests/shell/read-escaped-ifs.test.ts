@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { readExtension } from "../../src/shell/extensions/read/index.js";
@@ -8,7 +9,7 @@ import { setup } from "./helpers.js";
 
 // Bash 5.2 has the escaped multibyte splitting bug too. Always check the
 // captured Bash 5.3 results, and compare live when that oracle is available.
-const version = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", '((BASH_VERSINFO[0] > 5 || BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 3))'], { timeout: 2000 });
+const version = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", '((BASH_VERSINFO[0] > 5 || BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 3))'], { timeout: 2000 });
 assert.ifError(version.error);
 assert.equal(version.signal, null);
 assert.ok(version.status === 0 || version.status === 1);
@@ -35,7 +36,7 @@ for (const separator of [":", "é", "€", "🎈"]) {
           const source = `IFS='${separator}'; a=(old stale tail); x=old; y=old; REPLY=keep; read ${options} ${array ? "-a a" : "x y"} <<< '${input}'; code=$?; printf '<%s>\\n' ${array ? '"${a[@]}"' : '"$x" "$y"'}; printf 'status=%s IFS=%s REPLY=%s\\n' "$code" "$IFS" "$REPLY"; exit "$code"`;
           const expectedOutput = new TextEncoder().encode(values.map(value => `<${value}>\n`).join("") + `status=0 IFS=${separator} REPLY=keep\n`);
           if (bash53) {
-            const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], {
+            const native = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", source], {
               env: { LC_ALL: "C.UTF-8" }, timeout: 2000,
             });
             assert.ifError(native.error);
@@ -62,7 +63,7 @@ for (const locale of ["C", "C.UTF-8"]) {
       for (const command of basicCommands()) commands.register(command);
       const input = new TextEncoder().encode(`a\\${separator}b${separator}c\nTAIL\n`);
       const source = `IFS='${separator}'; read -n3 -a a; code=$?; IFS= read -r rest; IFS= read -r tail; printf '%s\\n' "$code" "\${a[@]}" "$rest" "$tail"; exit "$code"`;
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], {
+      const native = recordedNative(import.meta.url, 2, bashExecutable, ["--noprofile", "--norc", "-c", source], {
         input, env: { LC_ALL: locale }, timeout: 2000,
       });
       assert.ifError(native.error);

@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spawnSync } from 'node:child_process';
+
 import { setup } from './helpers.js';
 
 for (const [source, expected, diagnostics] of [
@@ -40,7 +41,7 @@ for (const [source, expected] of [
   ['unset u; a=(); set -- ${u:-pre"${a[@]}"post}', ['prepost']],
   ['unset u; a=("" "two words"); set -- ${u:-"${a[@]}"}', ['', 'two words']],
 ] as const) test(`quoted array fallback preserves argument count: ${source}`, async t => {
-  const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? '/bin/bash', ['--noprofile', '--norc', '-c', `${source}; printf '%s\\0' "$#"; for arg do printf '%s\\0' "$arg"; done`], { encoding: 'utf8', env: { LC_ALL: 'C', PATH: process.env.PATH } });
+  const native = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', `${source}; printf '%s\\0' "$#"; for arg do printf '%s\\0' "$arg"; done`], { encoding: 'utf8', env: { LC_ALL: 'C', PATH: "/usr/bin:/bin" } });
   assert.equal(native.error, undefined);
   assert.equal(native.status, 0, native.stderr);
   assert.equal(native.stderr, '');
@@ -62,7 +63,7 @@ for (const nounset of ['+u', '-u']) for (const selector of ['@', '*']) {
   ]) test(`scalar member substring matches Bash: ${nounset}, ${initialize}, [${selector}]:${slice}`, async () => {
     const expansion = '${a[' + selector + ']:' + slice + '}';
     const source = `set ${nounset}; ${initialize}; args "${expansion}"`;
-    const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? '/bin/bash', ['--noprofile', '--norc', '-c', `args() { printf '%s\\0' "$#" "$@"; }; ${source}`], { encoding: 'utf8', env: { LC_ALL: 'C', PATH: process.env.PATH } });
+    const native = recordedNative(import.meta.url, 1, '/bin/bash', ['--noprofile', '--norc', '-c', `args() { printf '%s\\0' "$#" "$@"; }; ${source}`], { encoding: 'utf8', env: { LC_ALL: 'C', PATH: "/usr/bin:/bin" } });
     assert.equal(native.error, undefined);
     assert.equal(native.status, 0, native.stderr);
     assert.equal(native.stderr, '');
@@ -215,7 +216,7 @@ for (const nounset of [false, true]) for (const selector of ['@', '*']) for (con
 
 test('array trimming, substitution and slices match native Bash', async () => {
   const source = 'a=(dir/foo.txt dir/bar.txt); args "${a[@]##*/}" "${a[*]%.txt}" "${a[0]//o/O}" "${a[@]:1:1}" "${a[0]:4:3}"';
-  const native = spawnSync('/bin/bash', ['-c', `args() { printf '%s\\0' "$@"; }; ${source}`], { encoding: 'utf8' });
+  const native = recordedNative(import.meta.url, 2, '/bin/bash', ['-c', `args() { printf '%s\\0' "$@"; }; ${source}`], { encoding: 'utf8' });
   assert.equal(native.error, undefined);
   assert.equal(native.signal, null);
   assert.equal(native.status, 0, native.stderr);

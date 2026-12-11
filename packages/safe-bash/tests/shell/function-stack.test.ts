@@ -1,9 +1,10 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/core.js";
 
 for (const middleware of [false, true]) {
@@ -62,7 +63,7 @@ for (const middleware of [false, true]) {
       ["child standard input", "bash -s <<'SOURCE'\nf() { echo \"${FUNCNAME[*]}|${BASH_LINENO[*]}\"; }; f\nSOURCE"],
     ] as const) {
       test(`function stack ${name}: middleware=${middleware}, budget=${maxExpansionBytes}`, async t => {
-        const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", 'exec "$BASH" /dev/stdin <<< "$1"', "bash", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
+        const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", 'exec "$BASH" /dev/stdin <<< "$1"', "bash", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
         assert.ifError(native.error);
         assert.equal(native.status, 0, native.stderr);
         const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } }).use(agentCommands());

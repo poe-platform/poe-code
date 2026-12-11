@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { standardCommands } from "../../src/commands/index.js";
@@ -185,7 +186,7 @@ for (const middleware of [false, true]) {
       `;
       const source = `source /dev/stdin; echo "rc:$?"; f; echo "after:\${BASH_SOURCE[*]}:\${#BASH_SOURCE[@]}"`;
       const nativeSource = source.replace("source /dev/stdin;", `source /dev/stdin <<'SOURCE'\n${input}\nSOURCE\n`);
-      const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", nativeSource], { encoding: "utf8", timeout: 2000 });
+      const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", nativeSource], { encoding: "utf8", timeout: 2000 });
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stderr, "");
       const fs = createMemoryFuseFileSystem();

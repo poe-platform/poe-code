@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { standardCommands } from "../../src/commands/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -36,7 +37,7 @@ for (const ordinary of [false, true]) {
     test(`directory stack tildes: ${name} (ordinary=${ordinary})`, async context => {
       const env = { HOME: "/", LC_ALL: "C", PATH: "/usr/bin:/bin" };
       const source = `pushd /usr >/dev/null; pushd /dev >/dev/null; ${script}`;
-      const expected = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { cwd: "/", env, encoding: "utf8", timeout: 2000 });
+      const expected = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], { cwd: "/", env, encoding: "utf8", timeout: 2000 });
       assert.ifError(expected.error);
       assert.equal(expected.signal, null);
       assert.equal(expected.status, 0, expected.stderr);

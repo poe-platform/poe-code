@@ -1,0 +1,317 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( x=1, 09 )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4PTEsIDA5OiB2YWx1ZSB0b28gZ3JlYXQgZm9yIGJhc2UgKGVycm9yIHRva2VuIGlzICIwOSIpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( x++, 1+ )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDErIDogc3ludGF4IGVycm9yOiBvcGVyYW5kIGV4cGVjdGVkIChlcnJvciB0b2tlbiBpcyAiKyAiKQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( x=1, 1/0 )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4PTEsIDEvMCA6IGRpdmlzaW9uIGJ5IDAgKGVycm9yIHRva2VuIGlzICIwICIpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( 09, x=1 )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiAwOTogdmFsdWUgdG9vIGdyZWF0IGZvciBiYXNlIChlcnJvciB0b2tlbiBpcyAiMDkiKQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( x=1, 2 )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( x++, x++, 09, x++ )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToyCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIHgrKywgMDk6IHZhbHVlIHRvbyBncmVhdCBmb3IgYmFzZSAoZXJyb3IgdG9rZW4gaXMgIjA5IikK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( x++, 09, x++ )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDA5OiB2YWx1ZSB0b28gZ3JlYXQgZm9yIGJhc2UgKGVycm9yIHRva2VuIGlzICIwOSIpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( 09, x++, 2 )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiAwOTogdmFsdWUgdG9vIGdyZWF0IGZvciBiYXNlIChlcnJvciB0b2tlbiBpcyAiMDkiKQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( x++, 0 && (x++, 09) )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDAgJiYgKHgrKywgMDk6IHZhbHVlIHRvbyBncmVhdCBmb3IgYmFzZSAoZXJyb3IgdG9rZW4gaXMgIjA5IikK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( x++, 1 || (x++, 09) )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDEgfHwgKHgrKywgMDk6IHZhbHVlIHRvbyBncmVhdCBmb3IgYmFzZSAoZXJyb3IgdG9rZW4gaXMgIjA5IikK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; (( x++, (1 ? 2 : x++), 09 )); echo \\\"$?:$x\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssICgxID8gMiA6IHgrKyksIDA5OiB2YWx1ZSB0b28gZ3JlYXQgZm9yIGJhc2UgKGVycm9yIHRva2VuIGlzICIwOSIpCg==",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; expression='x++, 09'; trap 'echo \\\"$x\\\"' EXIT; (( $expression ))\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDA5OiB2YWx1ZSB0b28gZ3JlYXQgZm9yIGJhc2UgKGVycm9yIHRva2VuIGlzICIwOSIpCg==",
+    "status": 1
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; expression='x++, 09'; trap 'echo \\\"$x\\\"' EXIT; value=$(( x++, 09 ))\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHgrKywgMDk6IHZhbHVlIHRvbyBncmVhdCBmb3IgYmFzZSAoZXJyb3IgdG9rZW4gaXMgIjA5IikK",
+    "status": 1
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; expression='x++, 09'; trap 'echo \\\"$x\\\"' EXIT; let \\\"x++, 09\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGxldDogeCsrLCAwOTogdmFsdWUgdG9vIGdyZWF0IGZvciBiYXNlIChlcnJvciB0b2tlbiBpcyAiMDkiKQo=",
+    "status": 1
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; expression='x++, 09'; trap 'echo \\\"$x\\\"' EXIT; for (( x++, 09; 0; )); do :; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDA5OiB2YWx1ZSB0b28gZ3JlYXQgZm9yIGJhc2UgKGVycm9yIHRva2VuIGlzICIwOSIpCg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=1000; x=0; expression='x += 1, (z * 100000) + 1'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( x += 1, (z * 100000) + 1 ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=1000; x=0; expression='x += 1, (z * 100000) + 1'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; value=$(( x += 1, (z * 100000) + 1 ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=1000; x=0; expression='x += 1, (z * 100000) + 1'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( x += 1, (z * 100000) + 1; 0; )); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=1000; x=0; expression='x += 1, (z * 100000) + 1'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( ; x += 1, (z * 100000) + 1; )); do break; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=1000; x=0; expression='x += 1, (z * 100000) + 1'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for ((turn=0; turn<1; x += 1, (z * 100000) + 1, turn++)); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=1000; x=0; expression='x += 1, (z * 100000) + 1'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( $expression ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; big=100000000; expression='i++, arr[i] += big'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( i++, arr[i] += big ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDoxOjEwIDEwMDAwMDAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; big=100000000; expression='i++, arr[i] += big'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; value=$(( i++, arr[i] += big ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDoxOjEwIDEwMDAwMDAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; big=100000000; expression='i++, arr[i] += big'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( i++, arr[i] += big; 0; )); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDoxOjEwIDEwMDAwMDAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; big=100000000; expression='i++, arr[i] += big'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( ; i++, arr[i] += big; )); do break; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDoxOjEwIDEwMDAwMDAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; big=100000000; expression='i++, arr[i] += big'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for ((turn=0; turn<1; i++, arr[i] += big, turn++)); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDoxOjEwIDEwMDAwMDAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; big=100000000; expression='i++, arr[i] += big'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( $expression ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDoxOjEwIDEwMDAwMDAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='x += 1, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( x += 1, arr[i] ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='x += 1, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; value=$(( x += 1, arr[i] ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='x += 1, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( x += 1, arr[i]; 0; )); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='x += 1, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( ; x += 1, arr[i]; )); do break; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='x += 1, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for ((turn=0; turn<1; x += 1, arr[i], turn++)); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='x += 1, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( $expression ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=0; expression='i--, arr[i] += 5'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( i--, arr[i] += 5 ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDotMToxMCAyMCAzMCA0NQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=0; expression='i--, arr[i] += 5'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; value=$(( i--, arr[i] += 5 ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDotMToxMCAyMCAzMCA0NQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=0; expression='i--, arr[i] += 5'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( i--, arr[i] += 5; 0; )); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDotMToxMCAyMCAzMCA0NQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=0; expression='i--, arr[i] += 5'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( ; i--, arr[i] += 5; )); do break; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDotMToxMCAyMCAzMCA0NQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=0; expression='i--, arr[i] += 5'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for ((turn=0; turn<1; i--, arr[i] += 5, turn++)); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDotMToxMCAyMCAzMCA0NQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=0; expression='i--, arr[i] += 5'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( $expression ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDotMToxMCAyMCAzMCA0NQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='arr[0]++, x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( arr[0]++, x++, arr[i] ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMSAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='arr[0]++, x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; value=$(( arr[0]++, x++, arr[i] ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMSAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='arr[0]++, x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( arr[0]++, x++, arr[i]; 0; )); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMSAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='arr[0]++, x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( ; arr[0]++, x++, arr[i]; )); do break; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMSAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='arr[0]++, x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for ((turn=0; turn<1; arr[0]++, x++, arr[i], turn++)); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMSAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; expression='arr[0]++, x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( $expression ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTotMToxMSAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; z=1000; expression='x += 1, (x += 2, (z * 100000) + arr[i])'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( x += 1, (x += 2, (z * 100000) + arr[i]) ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; z=1000; expression='x += 1, (x += 2, (z * 100000) + arr[i])'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; value=$(( x += 1, (x += 2, (z * 100000) + arr[i]) ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; z=1000; expression='x += 1, (x += 2, (z * 100000) + arr[i])'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( x += 1, (x += 2, (z * 100000) + arr[i]); 0; )); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; z=1000; expression='x += 1, (x += 2, (z * 100000) + arr[i])'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( ; x += 1, (x += 2, (z * 100000) + arr[i]); )); do break; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; z=1000; expression='x += 1, (x += 2, (z * 100000) + arr[i])'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for ((turn=0; turn<1; x += 1, (x += 2, (z * 100000) + arr[i]), turn++)); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i=-1; z=1000; expression='x += 1, (x += 2, (z * 100000) + arr[i])'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( $expression ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MzotMToxMCAyMCAzMCA0MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i='j+1'; j=0; expression='x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( x++, arr[i] ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpqKzE6MTAgMjAgMzAgNDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i='j+1'; j=0; expression='x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; value=$(( x++, arr[i] ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpqKzE6MTAgMjAgMzAgNDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i='j+1'; j=0; expression='x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( x++, arr[i]; 0; )); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpqKzE6MTAgMjAgMzAgNDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i='j+1'; j=0; expression='x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( ; x++, arr[i]; )); do break; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpqKzE6MTAgMjAgMzAgNDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i='j+1'; j=0; expression='x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for ((turn=0; turn<1; x++, arr[i], turn++)); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpqKzE6MTAgMjAgMzAgNDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; i='j+1'; j=0; expression='x++, arr[i]'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( $expression ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpqKzE6MTAgMjAgMzAgNDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=0; expression='x++, 1 / z'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( x++, 1 / z ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDEgLyB6IDogZGl2aXNpb24gYnkgMCAoZXJyb3IgdG9rZW4gaXMgInogIikK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=0; expression='x++, 1 / z'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; value=$(( x++, 1 / z ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHgrKywgMSAvIHogOiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAieiAiKQo=",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=0; expression='x++, 1 / z'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( x++, 1 / z; 0; )); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDEgLyB6OiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAieiIpCg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=0; expression='x++, 1 / z'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for (( ; x++, 1 / z; )); do break; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDEgLyB6OiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAieiIpCg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=0; expression='x++, 1 / z'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; for ((turn=0; turn<1; x++, 1 / z, turn++)); do :; done\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDEgLyB6LCB0dXJuKys6IGRpdmlzaW9uIGJ5IDAgKGVycm9yIHRva2VuIGlzICJ6LCB0dXJuKysiKQo=",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(10 20 30 40); x=0; i=0; z=0; expression='x++, 1 / z'; trap 'echo \\\"$x:$i:${arr[*]}\\\"' EXIT; (( $expression ))\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTowOjEwIDIwIDMwIDQwCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6ICgoOiB4KyssIDEgLyB6IDogZGl2aXNpb24gYnkgMCAoZXJyb3IgdG9rZW4gaXMgInogIikK",
+    "status": 1
+  }
+}

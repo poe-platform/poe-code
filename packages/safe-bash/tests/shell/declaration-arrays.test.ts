@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
@@ -83,7 +84,7 @@ for (const [source, stdout] of controlDeclarations) {
     const { shell, commands } = setup();
     context.after(() => shell.dispose());
     for (const command of basicCommands()) commands.register(command);
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { env: { PATH: process.env.PATH!, LC_ALL: "C" } });
+    const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
     assert.equal(native.status, 0);
     assert.equal(native.stdout.toString(), stdout);
     assert.equal(native.stderr.toString(), "");
@@ -135,7 +136,7 @@ for (const [source, stdout] of cases) {
       assert.ok(result.stderr.length > 0);
       return;
     }
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { env: { PATH: process.env.PATH!, LC_ALL: "C" } });
+    const native = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", source], { env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
     assert.equal(native.status, 0);
     assert.deepEqual(Buffer.from(result.stdoutBytes), native.stdout);
   });

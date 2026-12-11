@@ -1,3 +1,4 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
@@ -11,7 +12,7 @@ import { createStreamFormatCommands } from "../../src/commands/stream-format/ind
 import { predicateCommands } from "../../src/commands/predicates.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { textCommands } from "../../src/commands/text.js";
@@ -231,7 +232,7 @@ for (const [expansion, expected] of [
       for (const command of basicCommands()) shell.commands.register(command);
       context.after(() => shell.dispose());
       const script = `${setup} arr=(one two three); empty=(); b=(${expansion}); echo "\${#b[@]}"; printf '<%s>\\n' "\${b[@]}"`;
-      const bash = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8" });
+      const bash = recordedNative(import.meta.url, 0, "/bin/bash", ["-c", script], { encoding: "utf8" });
       assert.equal(bash.status, 0);
       const result = await shell.exec(script);
       assert.equal(bash.stdout, expected);
@@ -277,7 +278,7 @@ for (const script of [
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
     for (const command of basicCommands()) shell.commands.register(command);
     context.after(() => shell.dispose());
-    const bash = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8" });
+    const bash = recordedNative(import.meta.url, 1, "/bin/bash", ["-c", script], { encoding: "utf8" });
     const result = await shell.exec(script);
     assert.equal(result.stdout, bash.stdout);
     assert.equal(result.stderr, "");
@@ -1401,7 +1402,7 @@ test("matches bash for Wave 81 array slice/keys for-loops, unquoted $var for-loo
   ].join("\n");
   const res = await shell.exec(script);
   assert.equal(res.exitCode, 0);
-  const bashRes = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+  const bashRes = recordedNative(import.meta.url, 2, "bash", ["-c", script], { encoding: "utf8" });
   if (bashRes.status === 0) {
     assert.equal(res.stdout, bashRes.stdout);
   }
@@ -1441,7 +1442,7 @@ test("matches bash for Wave 82 array subscript mutations in ((...)) and multi-wo
   ].join("\n");
   const res = await shell.exec(script);
   assert.equal(res.exitCode, 0);
-  const bashRes = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+  const bashRes = recordedNative(import.meta.url, 3, "bash", ["-c", script], { encoding: "utf8" });
   if (bashRes.status === 0 && bashRes.stderr === "") {
     assert.equal(res.stdout, bashRes.stdout);
   }
@@ -1518,7 +1519,7 @@ test("Wave 84: nested loops, while read < file / <<< here-string, indexed array 
     'printf "%d|%s|%s|%d|%d|%d|%d|%s|%s\n" "${#arr[@]}" "${arr[0]}" "${arr[39]}" "$count" "$sum" "$hsSum" "$pipeLines" "$(head -n 1 /tmp/w84_mapped.txt)" "$(tail -n 1 /tmp/w84_mapped.txt)"',
   ].join("\n");
   const res = await shell.exec(script);
-  const oracle = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8" });
+  const oracle = recordedNative(import.meta.url, 4, "/bin/bash", ["-c", script], { encoding: "utf8" });
   assert.equal(res.exitCode, 0, res.stderr);
   assert.equal(res.stdout, oracle.stdout);
   await shell.dispose();
@@ -1569,7 +1570,7 @@ test("Wave 85: break/continue in loops, while read with continue, and nested arr
     'printf "%s|%s|%d|%d\n" "$st1" "$st2" "$confSum" "$gridSum"',
   ].join("\n");
   const res = await shell.exec(script);
-  const oracle = spawnSync("/bin/bash", ["-c", script], { encoding: "utf8" });
+  const oracle = recordedNative(import.meta.url, 5, "/bin/bash", ["-c", script], { encoding: "utf8" });
   assert.equal(res.exitCode, 0, res.stderr);
   assert.equal(res.stdout, oracle.stdout);
   await shell.dispose();

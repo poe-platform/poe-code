@@ -1,0 +1,57 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"y='0'; a=0; for i in {1..5}; do y=$((y - i)); done; echo $y\"],{},null,null,null]": {
+    "stdout": "LTE1Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"y='0'; msg='a   b'; a=0; for i in {1..5}; do y=$((y + i)); done; echo $msg\"],{},null,null,null]": {
+    "stdout": "YSBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"y='0'; IFS='5'; a=0; for i in {1..5}; do y=$((y + 30)); done; echo $y\"],{},null,null,null]": {
+    "stdout": "MSAwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"y='1+2'; a='99'; a=0; for i in {1..5}; do y=$((y + a + i)); a=$((a + 1)); done; echo $y\"],{},null,null,null]": {
+    "stdout": "MjgK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=010; for i in {1..3}; do s=$((s + i)); done; echo $s\"],{},null,null,null]": {
+    "stdout": "MTQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=-010; for i in {1..3}; do s=$((s + i)); done; echo $s\"],{},null,null,null]": {
+    "stdout": "LTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=5; s=0; for i in {1..10}; do s=$((s + i)); done; echo $s\"],{},null,null,null]": {
+    "stdout": "IAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=5; s=0; for i in {1..10}; do s=$((s + i)); done; echo $s\"],{},null,null,null]": {
+    "stdout": "IAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=; s=0; for i in {1..10}; do s=$((s + i)); done; echo $s\"],{},null,null,null]": {
+    "stdout": "NTUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset IFS; s=0; for i in {1..10}; do s=$((s + i)); done; echo $s\"],{},null,null,null]": {
+    "stdout": "NTUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"acc=0; for i in {1..5}; do acc=$((acc + 11)); IFS=$((i)); done; echo $acc\"],{},null,null,null]": {
+    "stdout": "IAo=",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -e; eval \\\"echo HELLO; false\\\"; echo unreachable\"],{},null,null,null]": {
+    "stdout": "SEVMTE8K",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=0; eval '((n++)); printf \\\"%04x\\\\n\\\" 10'; echo \\\"n=$n\\\"\"],{},null,null,null]": {
+    "stdout": "MDAwYQpuPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=0; eval '((n++)); eval \\\"echo inner; false\\\"; printf \\\"%04x\\\\n\\\" 10'; echo \\\"n=$n\\\"\"],{},null,null,null]": {
+    "stdout": "aW5uZXIKMDAwYQpuPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false; echo \\\"$(for ((i=1; i<=2; i++)); do echo \\\"item_$i\\\"; done) | pipe0=${PIPESTATUS[0]}\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlbV8xCml0ZW1fMiB8IHBpcGUwPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; set -a; out=\\\"$(for ((i=1; i<=2; i++)); do echo \\\"item_$i\\\"; done)\\\"; declare -p i\"],{},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtLSBpPSIwIgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=9; out=\\\"$(for ((i = 1; i<=2; i++)); do echo \\\"item_$i\\\"; done)\\\"; echo \\\"$out:$i\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlbV8xCml0ZW1fMjo5Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=$'\\\\377'; out=\\\"$(for ((i=1; i<=2; i++)); do echo \\\"item_$i\\\"; done)\\\"; printf \\\"%s\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "/w==",
+    "stderr": "",
+    "status": 0
+  }
+}

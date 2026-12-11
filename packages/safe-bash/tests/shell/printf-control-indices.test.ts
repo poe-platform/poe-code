@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
@@ -12,7 +13,7 @@ for (const name of ["IFS", "OPTIND"]) {
       for (const command of basicCommands()) commands.register(command);
       try {
         const script = `printf -v ${name}[${index}] %s 7; rc=$?; printf "%s/%s/%s" "$rc" "\${${name}[${index}]}" "\${!${name}[*]}"`;
-        const oracle = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", script], {
+        const oracle = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", script], {
           env: { LC_ALL: "C" }, timeout: 2000,
         });
         assert.ifError(oracle.error);
@@ -55,7 +56,7 @@ for (const [script, stdout] of [
     const { shell, commands } = setup({ env: { LC_ALL: "C.UTF-8" } });
     for (const command of basicCommands()) commands.register(command);
     try {
-      const oracle = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", script], {
+      const oracle = recordedNative(import.meta.url, 1, "/bin/bash", ["--noprofile", "--norc", "-c", script], {
         env: { LC_ALL: "C.UTF-8" }, timeout: 2000,
       });
       assert.ifError(oracle.error);

@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
@@ -33,7 +34,7 @@ for (const [command, stdout] of cases) {
     ]) });
     try {
       const source = `x=0; ${command}`;
-      const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", timeout: 2000 });
+      const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", timeout: 2000 });
       assert.equal(native.error, undefined);
       assert.equal(native.status, 0);
       assert.equal(native.stdout, stdout);

@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { Shell, createMemoryFuseFileSystem, FsError, agentCommands } from "../../src/index.js";
 
@@ -403,7 +404,7 @@ test("physical option reporting and predicates follow enable and disable", async
     done
   `;
   const result = await shell.exec(source);
-  const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], {
+  const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], {
     cwd: "/", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000,
   });
   assert.equal(native.error, undefined);

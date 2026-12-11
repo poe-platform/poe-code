@@ -1,0 +1,57 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -v IFS[0] %s 7; rc=$?; printf \\\"%s/%s/%s\\\" \\\"$rc\\\" \\\"${IFS[0]}\\\" \\\"${!IFS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MC83LzA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -v IFS[1] %s 7; rc=$?; printf \\\"%s/%s/%s\\\" \\\"$rc\\\" \\\"${IFS[1]}\\\" \\\"${!IFS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MC83LzAgMQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -v OPTIND[0] %s 7; rc=$?; printf \\\"%s/%s/%s\\\" \\\"$rc\\\" \\\"${OPTIND[0]}\\\" \\\"${!OPTIND[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MC83LzA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -v OPTIND[1] %s 7; rc=$?; printf \\\"%s/%s/%s\\\" \\\"$rc\\\" \\\"${OPTIND[1]}\\\" \\\"${!OPTIND[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MC83LzAgMQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -a -b; OPTIND=1; printf -v OPTIND[0] %s 2; rc=$?; getopts ab k; echo \\\"$rc:$k:$OPTIND\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDphOjIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=\\\" \\\"; a=OLD; line=\\\"one:two\\\"; printf -v IFS %s :; rc=$?; set -- $line; echo \\\"$rc|$#|$1|$2|$IFS\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MHwyfG9uZXx0d298Ogo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -a -b; OPTIND=1; printf -v OPTIND %s 2; rc=$?; getopts ab k; echo \\\"$rc:$k:$OPTIND\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDpiOjMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=\\\" \\\"; a=OLD; line=\\\"one:two\\\"; printf -v a[0] %s :; rc=$?; set -- $line; echo \\\"$rc|$#|$1|$2|$IFS\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MHwxfG9uZTp0d298fCAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=\\\" \\\"; line=one:two; printf -v IFS[1] %s extra; printf -v IFS %s :; set -- $line; printf \\\"%s/%s/%s/%s\\\" \\\"$#\\\" \\\"$1\\\" \\\"$2\\\" \\\"${IFS[1]}\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MS9vbmU6dHdvLy9leHRyYQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -a -b; printf -v OPTIND[1] %s 7; printf -v OPTIND %s 2; getopts ab k; printf \\\"%s/%s/%s\\\" \\\"$k\\\" \\\"$OPTIND\\\" \\\"${OPTIND[1]}\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "Yi8zLzc=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -ab; printf -v OPTIND[0] %s 7; getopts ab k; printf \\\"%s/%s/\\\" \\\"$k\\\" \\\"$OPTIND\\\"; getopts ab k; printf \\\"%s/%s\\\" \\\"$k\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "YS8xL2IvMg==",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -1,7 +1,8 @@
+import { recordedNative } from "../../../helpers/recorded-native.js";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { arraysExtension } from "../../../../src/shell/extensions/arrays/index.js";
@@ -23,7 +24,7 @@ for (const bounded of [false, true]) {
     ['OPTIND+=1+1; printf %s "$OPTIND"', "3"],
   ] as const) {
     test(`OPTIND integer attribute: ${source} (bounded=${bounded})`, async () => {
-      const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+      const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stdout, expected);
       assert.equal(native.stderr, "");
@@ -63,7 +64,7 @@ for (const [source, line, prefix] of [
   ["OPTIND='?'\nprintf done", 1, ""],
 ] as const) {
   test(`integer destination failure identifies its source: ${source}`, async () => {
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+    const native = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
     assert.equal(native.status, 1, native.stderr);
     assert.equal(native.stdout, "");
     assert.ok(native.stderr.startsWith(`bash: line ${line}: ${prefix}?: `), native.stderr);
@@ -88,7 +89,7 @@ declare -p OPTARG
 getopts ab: o
 OPTARG=after
 declare -p OPTARG`;
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+    const native = recordedNative(import.meta.url, 2, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
     assert.equal(native.status, 0, native.stderr);
     const { shell } = runtimeSetup(bounded ? { limits: { maxExpansionBytes: 4096 } } : {});
     try {
@@ -108,7 +109,7 @@ OPTIND=1
 getopts ab: o -b 2+3
 printf '%s|%s|%s|%s\\n' "$?" "$o" "$OPTARG" "$OPTIND"
 declare -p OPTARG`;
-        const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+        const native = recordedNative(import.meta.url, 3, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
         assert.equal(native.status, 0, native.stderr);
         const { shell } = runtimeSetup(bounded ? { limits: { maxExpansionBytes: 4096 } } : {});
         try {
@@ -129,7 +130,7 @@ for (const bounded of [false, true]) {
         const source = `${declaration} OPTARG=([0]=old [1]=keep)
 ${assignment}
 printf '%s|%s|%s\\n' "$?" "\${OPTARG[0]-unset}" "\${OPTARG[1]-unset}"`;
-        const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+        const native = recordedNative(import.meta.url, 4, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
         assert.equal(native.status, 0, native.stderr);
         assert.equal(native.stderr, "");
         assert.equal(native.stdout, "0|new|keep\n");
@@ -151,7 +152,7 @@ for (const bounded of [false, true]) {
       const source = `flag=old; OPTARG=old
 ${command}
 printf 'status=%s flag=%s OPTARG=%s OPTIND=%s\\n' "$?" "$flag" "$OPTARG" "$OPTIND"`;
-      const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+      const native = recordedNative(import.meta.url, 5, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stderr, "");
       assert.ok(native.stdout.startsWith("getopts: getopts optstring name [arg ...]\n"));
@@ -327,7 +328,7 @@ for (const [name, source, expected] of [
 ] as const) {
   test(`OPTIND arithmetic resolves ${name} like Bash`, async () => {
     const script = `${source}; printf '%s\\n' "$OPTIND"`;
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", script], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+    const native = recordedNative(import.meta.url, 6, "bash", ["--noprofile", "--norc", "-c", script], { encoding: "utf8", env: { LC_ALL: "C" } });
     assert.equal(native.status, 0, native.stderr);
     assert.equal(native.stdout, `${expected}\n`);
     assert.equal(native.stderr, "");

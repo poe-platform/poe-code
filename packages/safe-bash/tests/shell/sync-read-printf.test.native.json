@@ -1,0 +1,417 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -ai fields; read -a fields <<< '2+3 MiX'; code=$?; printf '%s\\\\n' \\\"${fields[@]}\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "NQowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -au fields; read -a fields <<< '2+3 MiX'; code=$?; printf '%s\\\\n' \\\"${fields[@]}\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MiszCk1JWAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -al fields; read -a fields <<< '2+3 MiX'; code=$?; printf '%s\\\\n' \\\"${fields[@]}\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MiszCm1peAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -a fields; read -a fields <<< '2+3 MiX'; code=$?; printf '%s\\\\n' \\\"${fields[@]}\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MiszCk1pWAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; for item in 1; do i=$((i+1)); read a <<< \\\"héllo\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9aMOpbGxvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; while ((i<1)); do i=$((i+1)); read a <<< \\\"héllo\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9aMOpbGxvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; until ((i>=1)); do i=$((i+1)); read a <<< \\\"héllo\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9aMOpbGxvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; for ((j=0;j<1;j++)); do i=$((i+1)); read a <<< \\\"héllo\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9aMOpbGxvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; for item in 1; do i=$((i+1)); read a <<< 'a\\\\b'; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9YWIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; while ((i<1)); do i=$((i+1)); read a <<< 'a\\\\b'; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9YWIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; until ((i>=1)); do i=$((i+1)); read a <<< 'a\\\\b'; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9YWIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; for ((j=0;j<1;j++)); do i=$((i+1)); read a <<< 'a\\\\b'; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9YWIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=$'l1\\\\nl2'; i=0; for item in 1; do i=$((i+1)); read a <<< \\\"$s\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9bDEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=$'l1\\\\nl2'; i=0; while ((i<1)); do i=$((i+1)); read a <<< \\\"$s\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9bDEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=$'l1\\\\nl2'; i=0; until ((i>=1)); do i=$((i+1)); read a <<< \\\"$s\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9bDEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=$'l1\\\\nl2'; i=0; for ((j=0;j<1;j++)); do i=$((i+1)); read a <<< \\\"$s\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9bDEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -a; i=0; for item in 1; do i=$((i+1)); read a <<< \\\"hello\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -a; i=0; while ((i<1)); do i=$((i+1)); read a <<< \\\"hello\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -a; i=0; until ((i>=1)); do i=$((i+1)); read a <<< \\\"hello\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -a; i=0; for ((j=0;j<1;j++)); do i=$((i+1)); read a <<< \\\"hello\\\"; done; echo \\\"i=$i a=$a\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGE9aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export arr; declare -a arr; i=0; for item in 1; do i=$((i+1)); read -a arr <<< \\\"hello world\\\"; done; echo \\\"i=$i arr=${arr[*]}\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGFycj1oZWxsbyB3b3JsZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export arr; declare -a arr; i=0; while ((i<1)); do i=$((i+1)); read -a arr <<< \\\"hello world\\\"; done; echo \\\"i=$i arr=${arr[*]}\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGFycj1oZWxsbyB3b3JsZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export arr; declare -a arr; i=0; until ((i>=1)); do i=$((i+1)); read -a arr <<< \\\"hello world\\\"; done; echo \\\"i=$i arr=${arr[*]}\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGFycj1oZWxsbyB3b3JsZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export arr; declare -a arr; i=0; for ((j=0;j<1;j++)); do i=$((i+1)); read -a arr <<< \\\"hello world\\\"; done; echo \\\"i=$i arr=${arr[*]}\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIGFycj1oZWxsbyB3b3JsZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; for item in 1; do i=$((i+1)); read _ <<< \\\"hello\\\"; done; echo \\\"i=$i \\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; while ((i<1)); do i=$((i+1)); read _ <<< \\\"hello\\\"; done; echo \\\"i=$i \\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; until ((i>=1)); do i=$((i+1)); read _ <<< \\\"hello\\\"; done; echo \\\"i=$i \\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" i=0; for ((j=0;j<1;j++)); do i=$((i+1)); read _ <<< \\\"hello\\\"; done; echo \\\"i=$i \\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i dummy=0; arr=(x y); i=0; for item in 1; do i=$((i+1)); printf -v out \\\"%s,\\\" \\\"${arr[@]}\\\"; done; echo \\\"i=$i out=$out\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIG91dD14LHksCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i dummy=0; arr=(x y); i=0; while ((i<1)); do i=$((i+1)); printf -v out \\\"%s,\\\" \\\"${arr[@]}\\\"; done; echo \\\"i=$i out=$out\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIG91dD14LHksCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i dummy=0; arr=(x y); i=0; until ((i>=1)); do i=$((i+1)); printf -v out \\\"%s,\\\" \\\"${arr[@]}\\\"; done; echo \\\"i=$i out=$out\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIG91dD14LHksCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i dummy=0; arr=(x y); i=0; for ((j=0;j<1;j++)); do i=$((i+1)); printf -v out \\\"%s,\\\" \\\"${arr[@]}\\\"; done; echo \\\"i=$i out=$out\\\"\"],{},null,null,null]": {
+    "stdout": "aT0xIG91dD14LHksCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for i in 1 2; do count=$((count+1));  printf \\\"[%05s]\\\\n\\\" \\\"abc\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgYWJjXQpbICBhYmNdCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for ((i=1;i<=2;i++)); do count=$((count+1));  printf \\\"[%05s]\\\\n\\\" \\\"abc\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgYWJjXQpbICBhYmNdCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for i in 1 2; do count=$((count+1));  printf \\\"[%130s]\\\\n\\\" \\\"abc\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBhYmNdClsgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgYWJjXQpjb3VudD0yCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for ((i=1;i<=2;i++)); do count=$((count+1));  printf \\\"[%130s]\\\\n\\\" \\\"abc\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBhYmNdClsgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgYWJjXQpjb3VudD0yCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for i in 1 2; do count=$((count+1));  printf \\\"[%.130s]\\\\n\\\" \\\"abc\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "W2FiY10KW2FiY10KY291bnQ9Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for ((i=1;i<=2;i++)); do count=$((count+1));  printf \\\"[%.130s]\\\\n\\\" \\\"abc\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "W2FiY10KW2FiY10KY291bnQ9Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for i in 1 2; do count=$((count+1)); printf -v pad \\\"%04d\\\" \\\"$i\\\"; printf \\\"[%d]\\\\n\\\" \\\"$pad\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzFdClsyXQpjb3VudD0yCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for ((i=1;i<=2;i++)); do count=$((count+1)); printf -v pad \\\"%04d\\\" \\\"$i\\\"; printf \\\"[%d]\\\\n\\\" \\\"$pad\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzFdClsyXQpjb3VudD0yCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for i in 1 2; do count=$((count+1));  printf \\\"[%d]\\\\n\\\" \\\"$hex\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzE2XQpbMTZdCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for ((i=1;i<=2;i++)); do count=$((count+1));  printf \\\"[%d]\\\\n\\\" \\\"$hex\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzE2XQpbMTZdCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for i in 1 2; do count=$((count+1));  printf \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$negative\\\" \\\"$positive\\\" \\\"$positive\\\" \\\"$negative\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzE4NDQ2NzQ0MDczNzA5NTUxNjE1XVthXVtBXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3XQpbMTg0NDY3NDQwNzM3MDk1NTE2MTVdW2FdW0FdWzE3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NzddCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for ((i=1;i<=2;i++)); do count=$((count+1));  printf \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$negative\\\" \\\"$positive\\\" \\\"$positive\\\" \\\"$negative\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzE4NDQ2NzQ0MDczNzA5NTUxNjE1XVthXVtBXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3XQpbMTg0NDY3NDQwNzM3MDk1NTE2MTVdW2FdW0FdWzE3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NzddCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for i in 1 2; do count=$((count+1));  printf \\\"[%d]\\\\n\\\" \\\"$big\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzEwMDAwMDAwMDAwMDAwMDBdClsxMDAwMDAwMDAwMDAwMDAwXQpjb3VudD0yCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for ((i=1;i<=2;i++)); do count=$((count+1));  printf \\\"[%d]\\\\n\\\" \\\"$big\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzEwMDAwMDAwMDAwMDAwMDBdClsxMDAwMDAwMDAwMDAwMDAwXQpjb3VudD0yCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for i in 1 2; do count=$((count+1));  printf \\\"[%d][%i][%.0d][%.0i][%04d]\\\\n\\\" \\\"-0\\\" \\\"-0\\\" \\\"-0\\\" \\\"-0\\\" \\\"-0\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzBdWzBdW11bXVswMDAwXQpbMF1bMF1bXVtdWzAwMDBdCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0;  for ((i=1;i<=2;i++)); do count=$((count+1));  printf \\\"[%d][%i][%.0d][%.0i][%04d]\\\\n\\\" \\\"-0\\\" \\\"-0\\\" \\\"-0\\\" \\\"-0\\\" \\\"-0\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzBdWzBdW11bXVswMDAwXQpbMF1bMF1bXVtdWzAwMDBdCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0; unicode=é; for i in 1 2; do count=$((count+1));  printf \\\"[%.1s][%5s]\\\\n\\\" \\\"$unicode\\\" \\\"$unicode\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "W8NdWyAgIMOpXQpbw11bICAgw6ldCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"hex=0x10; negative=-1; positive=+10; big=1000000000000000; count=0; unicode=é; for ((i=1;i<=2;i++)); do count=$((count+1));  printf \\\"[%.1s][%5s]\\\\n\\\" \\\"$unicode\\\" \\\"$unicode\\\"; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "W8NdWyAgIMOpXQpbw11bICAgw6ldCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=-2;i<0;i++)); do echo before; printf \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; done;  echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxODQ0Njc0NDA3MzcwOTU1MTYxNF1bZmZmZmZmZmZmZmZmZmZmZV1bRkZGRkZGRkZGRkZGRkZGRV1bMTc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nl0KYmVmb3JlClsxODQ0Njc0NDA3MzcwOTU1MTYxNV1bZmZmZmZmZmZmZmZmZmZmZl1bRkZGRkZGRkZGRkZGRkZGRl1bMTc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3N10KZmluaXNoZWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=-2;i<0;i++)); do echo before; printf -v formatted \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; output+=$formatted; done; printf \\\"%s\\\" \\\"$output\\\"; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmJlZm9yZQpbMTg0NDY3NDQwNzM3MDk1NTE2MTRdW2ZmZmZmZmZmZmZmZmZmZmVdW0ZGRkZGRkZGRkZGRkZGRkVdWzE3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NzZdClsxODQ0Njc0NDA3MzcwOTU1MTYxNV1bZmZmZmZmZmZmZmZmZmZmZl1bRkZGRkZGRkZGRkZGRkZGRl1bMTc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3N10KZmluaXNoZWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=-2;i<0;i++)); do echo before; printf -v formatted \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; done; printf \\\"%s\\\" \\\"$formatted\\\"; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmJlZm9yZQpbMTg0NDY3NDQwNzM3MDk1NTE2MTVdW2ZmZmZmZmZmZmZmZmZmZmZdW0ZGRkZGRkZGRkZGRkZGRkZdWzE3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NzddCmZpbmlzaGVkCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=start;i>limit;i--)); do echo before; printf \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; done;  echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxODQ0Njc0NDA3MzcwOTU1MTYxNV1bZmZmZmZmZmZmZmZmZmZmZl1bRkZGRkZGRkZGRkZGRkZGRl1bMTc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3N10KYmVmb3JlClsxODQ0Njc0NDA3MzcwOTU1MTYxNF1bZmZmZmZmZmZmZmZmZmZmZV1bRkZGRkZGRkZGRkZGRkZGRV1bMTc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nl0KZmluaXNoZWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=start;i>limit;i--)); do echo before; printf -v formatted \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; output+=$formatted; done; printf \\\"%s\\\" \\\"$output\\\"; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmJlZm9yZQpbMTg0NDY3NDQwNzM3MDk1NTE2MTVdW2ZmZmZmZmZmZmZmZmZmZmZdW0ZGRkZGRkZGRkZGRkZGRkZdWzE3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NzddClsxODQ0Njc0NDA3MzcwOTU1MTYxNF1bZmZmZmZmZmZmZmZmZmZmZV1bRkZGRkZGRkZGRkZGRkZGRV1bMTc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nl0KZmluaXNoZWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=start;i>limit;i--)); do echo before; printf -v formatted \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; done; printf \\\"%s\\\" \\\"$formatted\\\"; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmJlZm9yZQpbMTg0NDY3NDQwNzM3MDk1NTE2MTRdW2ZmZmZmZmZmZmZmZmZmZmVdW0ZGRkZGRkZGRkZGRkZGRkVdWzE3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3NzZdCmZpbmlzaGVkCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=1;i>-4;i-=2)); do echo before; printf \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; done;  echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxXVsxXVsxXVsxXQpiZWZvcmUKWzE4NDQ2NzQ0MDczNzA5NTUxNjE1XVtmZmZmZmZmZmZmZmZmZmZmXVtGRkZGRkZGRkZGRkZGRkZGXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3XQpiZWZvcmUKWzE4NDQ2NzQ0MDczNzA5NTUxNjEzXVtmZmZmZmZmZmZmZmZmZmZkXVtGRkZGRkZGRkZGRkZGRkZEXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc1XQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=1;i>-4;i-=2)); do echo before; printf -v formatted \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; output+=$formatted; done; printf \\\"%s\\\" \\\"$output\\\"; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmJlZm9yZQpiZWZvcmUKWzFdWzFdWzFdWzFdClsxODQ0Njc0NDA3MzcwOTU1MTYxNV1bZmZmZmZmZmZmZmZmZmZmZl1bRkZGRkZGRkZGRkZGRkZGRl1bMTc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3N10KWzE4NDQ2NzQ0MDczNzA5NTUxNjEzXVtmZmZmZmZmZmZmZmZmZmZkXVtGRkZGRkZGRkZGRkZGRkZEXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc1XQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=1;i>-4;i-=2)); do echo before; printf -v formatted \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; done; printf \\\"%s\\\" \\\"$formatted\\\"; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmJlZm9yZQpiZWZvcmUKWzE4NDQ2NzQ0MDczNzA5NTUxNjEzXVtmZmZmZmZmZmZmZmZmZmZkXVtGRkZGRkZGRkZGRkZGRkZEXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc1XQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=1;i>-4;i=i-2)); do echo before; printf \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; done;  echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxXVsxXVsxXVsxXQpiZWZvcmUKWzE4NDQ2NzQ0MDczNzA5NTUxNjE1XVtmZmZmZmZmZmZmZmZmZmZmXVtGRkZGRkZGRkZGRkZGRkZGXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3XQpiZWZvcmUKWzE4NDQ2NzQ0MDczNzA5NTUxNjEzXVtmZmZmZmZmZmZmZmZmZmZkXVtGRkZGRkZGRkZGRkZGRkZEXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc1XQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=1;i>-4;i=i-2)); do echo before; printf -v formatted \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; output+=$formatted; done; printf \\\"%s\\\" \\\"$output\\\"; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmJlZm9yZQpiZWZvcmUKWzFdWzFdWzFdWzFdClsxODQ0Njc0NDA3MzcwOTU1MTYxNV1bZmZmZmZmZmZmZmZmZmZmZl1bRkZGRkZGRkZGRkZGRkZGRl1bMTc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3N10KWzE4NDQ2NzQ0MDczNzA5NTUxNjEzXVtmZmZmZmZmZmZmZmZmZmZkXVtGRkZGRkZGRkZGRkZGRkZEXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc1XQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=-1; limit=-3; output=; for ((i=1;i>-4;i=i-2)); do echo before; printf -v formatted \\\"[%u][%x][%X][%o]\\\\n\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\" \\\"$i\\\"; done; printf \\\"%s\\\" \\\"$formatted\\\"; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmJlZm9yZQpiZWZvcmUKWzE4NDQ2NzQ0MDczNzA5NTUxNjEzXVtmZmZmZmZmZmZmZmZmZmZkXVtGRkZGRkZGRkZGRkZGRkZEXVsxNzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc1XQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { echo \\\"function:$1\\\"; }; for ((i=1;i<=2;i++)); do echo \\\"before:$i\\\"; if [[ $i == 1 ]]; then echo \\\"if:$i\\\"; fi; echo \\\"after:$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjEKaWY6MQphZnRlcjoxCmJlZm9yZToyCmFmdGVyOjIKZmluaXNoZWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { echo \\\"function:$1\\\"; }; for ((i=1;i<=2;i++)); do echo \\\"before:$i\\\"; case \\\"$i\\\" in 1) echo \\\"case:$i\\\" ;; esac; echo \\\"after:$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjEKY2FzZToxCmFmdGVyOjEKYmVmb3JlOjIKYWZ0ZXI6MgpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { echo \\\"function:$1\\\"; }; for ((i=1;i<=2;i++)); do echo \\\"before:$i\\\"; f \\\"$i\\\"; echo \\\"after:$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlOjEKZnVuY3Rpb246MQphZnRlcjoxCmJlZm9yZToyCmZ1bmN0aW9uOjIKYWZ0ZXI6MgpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for value in 7 08; do printf \\\"[%d]\\\\n\\\" \\\"$value\\\"; done\"],{},null,null,null]": {
+    "stdout": "WzddClswXQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHByaW50ZjogMDg6IGludmFsaWQgb2N0YWwgbnVtYmVyCg==",
+    "status": 1
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for i in 1 2; do printf \\\"[%d][%d]\\\\n\\\" \\\"$((count+=1))\\\" 0x10; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "WzFdWzE2XQpbMl1bMTZdCmNvdW50PTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<2;i++)); do printf \\\"[%d]\\\\n\\\" \\\"$i$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "WzBdClsxMV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<2;i++)); do printf -v i \\\"%s\\\" 0x10; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "WzE2XQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1999;i<=2000;i++)); do printf \\\"[%04d][%s]\\\\n\\\" \\\"$i\\\" \\\"$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "WzE5OTldWzE5OTldClsyMDAwXVsyMDAwXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=abc; for ((i=1;i<=2;i++)); do echo before; x=${v:i=1000000000000000}; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxMDAwMDAwMDAwMDAwMDAwXQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=0; for ((i=1;i<=2;i++)); do echo before; n=\\\"i=1000000000000000\\\"; ((x+=n)); printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxMDAwMDAwMDAwMDAwMDAwXQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=0; for ((i=1;i<=2;i++)); do echo before; n=\\\"i=1000000000000000\\\"; if ((n)); then echo yes; fi; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCnllcwpbMTAwMDAwMDAwMDAwMDAwMF0KZmluaXNoZWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(text); for ((i=1;i<=2;i++)); do echo before; x=${a[i=16]}; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxNl0KZmluaXNoZWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(x); v=abc; for ((i=1;i<=2;i++)); do echo before; a+=(\\\"${v:i=1000000000000000}\\\"); printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxMDAwMDAwMDAwMDAwMDAwXQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1;i<=2;i++)); do echo before; read -r i <<< 1000000000000000; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxMDAwMDAwMDAwMDAwMDAwXQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((REPLY=1;REPLY<=2;REPLY++)); do echo before; read -r <<< 0x10; printf \\\"[%d]\\\\n\\\" \\\"$REPLY\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxNl0KZmluaXNoZWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"start=1000000000000000; limit=1000000000000002; for ((i=start;i<limit;i++)); do echo before; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxMDAwMDAwMDAwMDAwMDAwXQpiZWZvcmUKWzEwMDAwMDAwMDAwMDAwMDFdCmZpbmlzaGVkCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1;i<=2;i++)); do echo before; declare i=0x10; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxNl0KZmluaXNoZWQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1;i<=2;i++)); do echo before; export x=ok i=1000000000000000; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxMDAwMDAwMDAwMDAwMDAwXQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1;i<=2;i++)); do echo before; declare -i n=\\\"i=1000000000000000\\\"; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxMDAwMDAwMDAwMDAwMDAwXQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=\\\"i=1000000000000000\\\"; for ((i=1;i<=2;i++)); do echo before; declare -i x=\\\"$n\\\"; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxMDAwMDAwMDAwMDAwMDAwXQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=1;i<=2;i++)); do echo before; read -ra i <<< 1000000000000000; printf \\\"[%d]\\\\n\\\" \\\"$i\\\"; done; echo finished\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlClsxMDAwMDAwMDAwMDAwMDAwXQpmaW5pc2hlZAo=",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" c=0; { c=$((c+1)); echo \\\"step:$c\\\"; arr=(a b); }; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjphIGIgZmluYWw6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" c=0; if true; then c=$((c+1)); echo \\\"step:$c\\\"; arr=(a b); fi; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjphIGIgZmluYWw6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" c=0; case x in x) c=$((c+1)); echo \\\"step:$c\\\"; arr=(a b);; esac; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjphIGIgZmluYWw6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" c=0; f(){ c=$((c+1)); echo \\\"step:$c\\\"; arr=(a b); }; f; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjphIGIgZmluYWw6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" c=0; { c=$((c+1)); echo \\\"step:$c\\\"; arr=(); }; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjogZmluYWw6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" c=0; if true; then c=$((c+1)); echo \\\"step:$c\\\"; arr=(); fi; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjogZmluYWw6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" c=0; case x in x) c=$((c+1)); echo \\\"step:$c\\\"; arr=();; esac; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjogZmluYWw6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" c=0; f(){ c=$((c+1)); echo \\\"step:$c\\\"; arr=(); }; f; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjogZmluYWw6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(); c=0; { c=$((c+1)); echo \\\"step:$c\\\"; arr[0]=hello; }; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjpoZWxsbyBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(); c=0; if true; then c=$((c+1)); echo \\\"step:$c\\\"; arr[0]=hello; fi; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjpoZWxsbyBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(); c=0; case x in x) c=$((c+1)); echo \\\"step:$c\\\"; arr[0]=hello;; esac; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjpoZWxsbyBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(); c=0; f(){ c=$((c+1)); echo \\\"step:$c\\\"; arr[0]=hello; }; f; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjpoZWxsbyBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(x); c=0; { c=$((c+1)); echo \\\"step:$c\\\"; arr+=(y z); }; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjp4IHkgeiBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(x); c=0; if true; then c=$((c+1)); echo \\\"step:$c\\\"; arr+=(y z); fi; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjp4IHkgeiBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(x); c=0; case x in x) c=$((c+1)); echo \\\"step:$c\\\"; arr+=(y z);; esac; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjp4IHkgeiBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(x); c=0; f(){ c=$((c+1)); echo \\\"step:$c\\\"; arr+=(y z); }; f; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjp4IHkgeiBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; { c=$((c+1)); echo \\\"step:$c\\\"; arr[$(true; echo k)]=val; }; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjp2YWwgMSBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; if true; then c=$((c+1)); echo \\\"step:$c\\\"; arr[$(true; echo k)]=val; fi; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjp2YWwgMSBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; case x in x) c=$((c+1)); echo \\\"step:$c\\\"; arr[$(true; echo k)]=val;; esac; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjp2YWwgMSBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; f(){ c=$((c+1)); echo \\\"step:$c\\\"; arr[$(true; echo k)]=val; }; f; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjp2YWwgMSBmaW5hbDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; { c=$((c+1)); echo \\\"step:$c\\\"; arr[a]+=val; }; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjoxdmFsIGZpbmFsOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; if true; then c=$((c+1)); echo \\\"step:$c\\\"; arr[a]+=val; fi; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjoxdmFsIGZpbmFsOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; case x in x) c=$((c+1)); echo \\\"step:$c\\\"; arr[a]+=val;; esac; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjoxdmFsIGZpbmFsOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; f(){ c=$((c+1)); echo \\\"step:$c\\\"; arr[a]+=val; }; f; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCmFycjoxdmFsIGZpbmFsOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; { c=$((c+1)); echo \\\"step:$c\\\"; arr[\\\"\\\"]=val; }; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFyclsiIl06IGJhZCBhcnJheSBzdWJzY3JpcHQK",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; if true; then c=$((c+1)); echo \\\"step:$c\\\"; arr[\\\"\\\"]=val; fi; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFyclsiIl06IGJhZCBhcnJheSBzdWJzY3JpcHQK",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; case x in x) c=$((c+1)); echo \\\"step:$c\\\"; arr[\\\"\\\"]=val;; esac; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IGFyclsiIl06IGJhZCBhcnJheSBzdWJzY3JpcHQK",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A arr; arr[a]=1; c=0; f(){ c=$((c+1)); echo \\\"step:$c\\\"; arr[\\\"\\\"]=val; }; f; echo \\\"arr:${arr[*]} final:$c\\\"\"],{},null,null,null]": {
+    "stdout": "c3RlcDoxCg==",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogYXJyWyIiXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 1
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\": parent_arg; echo \\\"$( if true; then echo sub_arg; fi )\\\" \\\"$_\\\"; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3ViX2FyZyBwYXJlbnRfYXJnCnBhcmVudF9hcmcK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\": parent_arg; echo \\\"$( if true; then echo ﻿sub_arg; fi )\\\" \\\"$_\\\"; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "77u/c3ViX2FyZyBwYXJlbnRfYXJnCnBhcmVudF9hcmcK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\": parent_arg; echo \\\"$( case x in (x) echo sub_arg;; esac )\\\" \\\"$_\\\"; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3ViX2FyZyBwYXJlbnRfYXJnCnBhcmVudF9hcmcK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\": parent_arg; echo \\\"$( for ((i=0;i<2;i++)); do echo sub_arg; done )\\\" \\\"$_\\\"; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3ViX2FyZwpzdWJfYXJnIHBhcmVudF9hcmcKcGFyZW50X2FyZwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\": parent_arg; echo \\\"$( f(){ if true; then echo sub_arg; fi; }; f )\\\" \\\"$_\\\"; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3ViX2FyZyBwYXJlbnRfYXJnCnBhcmVudF9hcmcK",
+    "stderr": "",
+    "status": 0
+  }
+}

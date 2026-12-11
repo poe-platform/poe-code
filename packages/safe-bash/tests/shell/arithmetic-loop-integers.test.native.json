@@ -1,0 +1,102 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + k )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az1VTlNFVCB5PTIgaT0zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + k )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "PHVuc2V0PnwyfDM=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + k++ )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az0zIHk9NCBpPTMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + k++ )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "M3w0fDM=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + --k )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az0tMyB5PS0xIGk9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + --k )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "LTN8LTF8Mw==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + (k = 7) )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az03IHk9OSBpPTMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + (k = 7) )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "N3w5fDM=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + (k += 2) )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az02IHk9OCBpPTMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for ((i=0;i<3;i++)); do y=$(( i + (k += 2) )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "Nnw4fDM=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + k )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az1VTlNFVCB5PTMgaT0zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + k )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "PHVuc2V0PnwzfDM=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + k++ )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az0zIHk9NSBpPTMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + k++ )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "M3w1fDM=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + --k )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az0tMyB5PTAgaT0zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + --k )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "LTN8MHwz",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + (k = 7) )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az03IHk9MTAgaT0zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + (k = 7) )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "N3wxMHwz",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + (k += 2) )); done; set +a; printf \\\"k=%s y=%s i=%s\\\\n\\\" \\\"${k-UNSET}\\\" \\\"$y\\\" \\\"$i\\\"\"],{},null,null,null]": {
+    "stdout": "az02IHk9OSBpPTMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset k; set -a; for i in {1..3}; do y=$(( i + (k += 2) )); done; set +a; /bin/bash -c 'printf \\\"%s|%s|%s\\\" \\\"${k-<unset>}\\\" \\\"$y\\\" \\\"$i\\\"'\"],{},null,null,null]": {
+    "stdout": "Nnw5fDM=",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "[0,\"bash\",[\"-c\",\" arr=(one two three); empty=(); b=(\\\"${arr[@]}\\\"); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "Mwo8b25lPgo8dHdvPgo8dGhyZWU+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"set -f; arr=(one two three); empty=(); b=(\\\"${arr[@]}\\\"); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "Mwo8b25lPgo8dHdvPgo8dGhyZWU+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\" arr=(one two three); empty=(); b=(\\\"${arr[@]:1:2}\\\"); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "Mgo8dHdvPgo8dGhyZWU+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"set -f; arr=(one two three); empty=(); b=(\\\"${arr[@]:1:2}\\\"); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "Mgo8dHdvPgo8dGhyZWU+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\" arr=(one two three); empty=(); b=(\\\"${arr[@]#t}\\\"); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "Mwo8b25lPgo8d28+CjxocmVlPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"set -f; arr=(one two three); empty=(); b=(\\\"${arr[@]#t}\\\"); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "Mwo8b25lPgo8d28+CjxocmVlPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\" arr=(one two three); empty=(); b=(\\\"${empty[@]}\\\"); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "MAo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"set -f; arr=(one two three); empty=(); b=(\\\"${empty[@]}\\\"); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "MAo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\" arr=(one two three); empty=(); b=(pre\\\"${arr[@]}\\\"post); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "Mwo8cHJlb25lPgo8dHdvPgo8dGhyZWVwb3N0Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"set -f; arr=(one two three); empty=(); b=(pre\\\"${arr[@]}\\\"post); echo \\\"${#b[@]}\\\"; printf '<%s>\\\\n' \\\"${b[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "Mwo8cHJlb25lPgo8dHdvPgo8dGhyZWVwb3N0Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"-c\",\"arr=(one two three); x=\\\"${arr[@]}\\\"; echo \\\"<$x>\\\"\"],{},null,null,null]": {
+    "stdout": "PG9uZSB0d28gdGhyZWU+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"-c\",\"arr=(one two three); case \\\"${arr[@]}\\\" in \\\"one two three\\\") echo match;; esac\"],{},null,null,null]": {
+    "stdout": "bWF0Y2gK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"-c\",\"arr=(one two three); [[ \\\"${arr[@]}\\\" == \\\"one two three\\\" ]]; echo \\\"$?\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"-c\",\"arr=(one two three); read -r x <<< \\\"${arr[@]}\\\"; echo \\\"<$x>\\\"\"],{},null,null,null]": {
+    "stdout": "PG9uZSB0d28gdGhyZWU+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"-c\",\"a=0; let \\\"a += 1\\\" \\\"b = a + 2\\\"; echo \\\"$? $a $b\\\"; let \\\"a = 0\\\"; echo \\\"$? $a\\\"\"],{},null,null,null]": {
+    "stdout": "MCAxIDMKMSAwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"-c\",\"items=\\\"$(printf \\\"%d \\\" {1..600})\\\"\\nsum1=0\\nfor x in $items; do\\n  ((sum1 += x))\\ndone\\narr=({1..600})\\nsum2=0\\nfor x in \\\"${arr[@]:50:500}\\\"; do\\n  ((sum2 += x))\\ndone\\nsum3=0\\nfor k in \\\"${!arr[@]}\\\"; do\\n  ((sum3 += arr[k]))\\ndone\\nstep() {\\n  local v=\\\"$1\\\"\\n  if ((v % 2 == 0)); then\\n    ((sum4 += v * 3))\\n  else\\n    ((sum4 += v))\\n  fi\\n}\\nv=outer_keep\\nsum4=0\\nfor ((i = 1; i <= 600; i++)); do\\n  step \\\"$i\\\"\\ndone\\nadd_item() {\\n  ((sum5 += $1 * 2))\\n}\\nsum5=0\\nfor ((i = 1; i <= 600; i++)); do\\n  add_item \\\"$i\\\"\\ndone\\necho \\\"$sum1:$sum2:$sum3:$sum4:$sum5:$v\\\"\"],{},null,null,null]": {
+    "stdout": "MTgwMzAwOjE1MDI1MDoxODAzMDA6MzYwOTAwOjM2MDYwMDpvdXRlcl9rZWVwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"-c\",\"counts=({1..16})\\nfor ((i = 0; i < 600; i++)); do\\n  ((counts[i % 16] += i))\\ndone\\ndeclare -A freq=([alpha]=0 [beta]=0 [gamma]=0)\\nfor ((i = 0; i < 600; i++)); do\\n  case $((i % 3)) in\\n    0) ((freq[alpha]++)) ;;\\n    1) ((freq[beta] += 2)) ;;\\n    2) ((freq[gamma] += 3)) ;;\\n  esac\\ndone\\na1=({1..300})\\na2=({301..600})\\nsum=0\\nfor x in \\\"${a1[@]}\\\" \\\"${a2[@]}\\\"; do\\n  ((sum += x))\\ndone\\necho \\\"${counts[0]}:${counts[15]}:${freq[alpha]}:${freq[beta]}:${freq[gamma]}:$sum\\\"\"],{},null,null,null]": {
+    "stdout": "MTEyNDk6MTEyMjc6MjAwOjQwMDo2MDA6MTgwMzAwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"-c\",\"arr=()\\nfor ((i = 0; i < 40; i++)); do\\n  arr[$i]=\\\"val_$i\\\"\\n  arr+=(\\\"extra_$i\\\" \\\"pair_$((i * 2))\\\")\\ndone\\nfor ((i = 0; i < 12; i++)); do\\n  for ((j = 0; j < 8; j++)); do\\n    printf \\\"%02d:%02d\\n\\\" \\\"$i\\\" \\\"$j\\\"\\n  done\\ndone > /tmp/w84_grid.txt\\nsum=0; count=0\\nwhile IFS=: read -r r c; do\\n  ((sum += 10#$r + 10#$c))\\n  ((count++))\\ndone < /tmp/w84_grid.txt\\nwhile IFS=: read -r r c; do\\n  printf \\\"%s=%s\\n\\\" \\\"$r\\\" \\\"$c\\\"\\ndone < /tmp/w84_grid.txt > /tmp/w84_mapped.txt\\nhsData=$(printf \\\"10:20\\n30:40\\n50:60\\\")\\nhsSum=0\\nwhile IFS=: read -r a b; do\\n  ((hsSum += a + b))\\ndone <<< \\\"$hsData\\\"\\npipeLines=$(while IFS=: read -r a b; do printf \\\"%s+%s\\n\\\" \\\"$a\\\" \\\"$b\\\"; done <<< \\\"$hsData\\\" | wc -l)\\nprintf \\\"%d|%s|%s|%d|%d|%d|%d|%s|%s\\n\\\" \\\"${#arr[@]}\\\" \\\"${arr[0]}\\\" \\\"${arr[39]}\\\" \\\"$count\\\" \\\"$sum\\\" \\\"$hsSum\\\" \\\"$pipeLines\\\" \\\"$(head -n 1 /tmp/w84_mapped.txt)\\\" \\\"$(tail -n 1 /tmp/w84_mapped.txt)\\\"\"],{},null,null,null]": {
+    "stdout": "ODF8dmFsXzB8dmFsXzM5fDk2fDg2NHwyMTB8M3wwMD0wMHwxMT0wNwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"-c\",\"sum1=0\\nfor ((i = 0; i < 100; i++)); do\\n  if ((i % 2 == 0)); then continue; fi\\n  if ((i > 75)); then break; fi\\n  ((sum1 += i))\\ndone\\nst1=\\\"$?|$i|$sum1\\\"\\nsum2=0\\nfor ((j = 0; j < 100; j++)); do\\n  ((j % 3 == 0)) && continue\\n  ((j > 60)) && break\\n  ((sum2 += j))\\ndone\\nst2=\\\"$?|$j|$sum2\\\"\\nfor ((k = 1; k <= 40; k++)); do\\n  if ((k % 4 == 0)); then echo \\\"# skip $k\\\"; else echo \\\"item:$k\\\"; fi\\ndone > /tmp/w85_conf.txt\\nconfSum=0\\nwhile IFS=: read -r tag val; do\\n  [[ $tag == \\\"#\\\"* ]] && continue\\n  ((val > 30)) && break\\n  ((confSum += val))\\ndone < /tmp/w85_conf.txt\\na=({1..12}); b=({1..10}); gridSum=0\\nfor x in \\\"${a[@]}\\\"; do\\n  for y in \\\"${b[@]}\\\"; do\\n    ((y == 5)) && continue\\n    ((y > 8)) && break\\n    ((gridSum += x * y))\\n  done\\ndone\\nprintf \\\"%s|%s|%d|%d\\n\\\" \\\"$st1\\\" \\\"$st2\\\" \\\"$confSum\\\" \\\"$gridSum\\\"\"],{},null,null,null]": {
+    "stdout": "MHw3N3wxNDQ0fDB8NjF8MTIwMHwzNTN8MjQxOAo=",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -1,0 +1,232 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do if (( 1 )); then echo STEP1; (( count++ )); echo -e \\\"STEP2\\\\tTAB\\\"; fi; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIJVEFCCmNvdW50PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do case x in x) echo STEP1; (( count++ )); echo -e \\\"STEP2\\\\tTAB\\\";; esac; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIJVEFCCmNvdW50PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do { echo STEP1; (( count++ )); echo -e \\\"STEP2\\\\tTAB\\\"; }; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIJVEFCCmNvdW50PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); echo -e \\\"STEP2\\\\tTAB\\\"; }; fn; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIJVEFCCmNvdW50PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); echo -e \\\"STEP2\\\\tTAB\\\"; }; fn argument; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIJVEFCCmNvdW50PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do if (( 1 )); then echo STEP1; (( count++ )); echo -n STEP2; fi; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDJjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do case x in x) echo STEP1; (( count++ )); echo -n STEP2;; esac; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDJjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do { echo STEP1; (( count++ )); echo -n STEP2; }; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDJjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); echo -n STEP2; }; fn; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDJjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); echo -n STEP2; }; fn argument; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDJjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do if (( 1 )); then echo STEP1; (( count++ )); printf \\\"%04x\\\\n\\\" 15; fi; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKMDAwZgpjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do case x in x) echo STEP1; (( count++ )); printf \\\"%04x\\\\n\\\" 15;; esac; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKMDAwZgpjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do { echo STEP1; (( count++ )); printf \\\"%04x\\\\n\\\" 15; }; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKMDAwZgpjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); printf \\\"%04x\\\\n\\\" 15; }; fn; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKMDAwZgpjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); printf \\\"%04x\\\\n\\\" 15; }; fn argument; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKMDAwZgpjb3VudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do if (( 1 )); then echo STEP1; (( count++ )); echo \\\"$(echo STEP2)\\\"; fi; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do case x in x) echo STEP1; (( count++ )); echo \\\"$(echo STEP2)\\\";; esac; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do { echo STEP1; (( count++ )); echo \\\"$(echo STEP2)\\\"; }; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); echo \\\"$(echo STEP2)\\\"; }; fn; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); echo \\\"$(echo STEP2)\\\"; }; fn argument; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do if (( 1 )); then echo STEP1; (( count++ )); echo $'STEP2\\\\0TAIL'; fi; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do case x in x) echo STEP1; (( count++ )); echo $'STEP2\\\\0TAIL';; esac; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do { echo STEP1; (( count++ )); echo $'STEP2\\\\0TAIL'; }; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); echo $'STEP2\\\\0TAIL'; }; fn; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; for _ in 1; do fn(){ echo STEP1; (( count++ )); echo $'STEP2\\\\0TAIL'; }; fn argument; done; echo \\\"count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "U1RFUDEKU1RFUDIKY291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; inc=\\\"count += 10\\\"; fn(){ (( $inc )); echo done; }; for _ in 1; do res=$(fn); done; echo \\\"res=[$res] count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "cmVzPVtkb25lXSBjb3VudD0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; inc=\\\"count += 10\\\"; fn(){ (( $inc )); echo -e \\\"done\\\\t1\\\"; }; for _ in 1; do res=$(fn); done; echo \\\"res=[$res] count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "cmVzPVtkb25lCTFdIGNvdW50PTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; inc=\\\"count += 10\\\"; fn(){ (( $inc )); printf \\\"%04x\\\\n\\\" 15; }; for _ in 1; do res=$(fn); done; echo \\\"res=[$res] count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "cmVzPVswMDBmXSBjb3VudD0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; inc=\\\"count += 10\\\"; fn(){ (( inc )); echo done; }; for _ in 1; do res=$(fn); done; echo \\\"res=[$res] count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "cmVzPVtkb25lXSBjb3VudD0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; inc=\\\"count += 10\\\"; fn(){ (( inc )); echo -e \\\"done\\\\t1\\\"; }; for _ in 1; do res=$(fn); done; echo \\\"res=[$res] count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "cmVzPVtkb25lCTFdIGNvdW50PTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"count=0; inc=\\\"count += 10\\\"; fn(){ (( inc )); printf \\\"%04x\\\\n\\\" 15; }; for _ in 1; do res=$(fn); done; echo \\\"res=[$res] count=$count\\\"\"],{},null,null,null]": {
+    "stdout": "cmVzPVswMDBmXSBjb3VudD0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn(){ local a=1; echo INNER; }; a=outer; for _ in 1; do : OUTER; x=\\\"$(fn 1)\\\" y=\\\"$_\\\"; done; echo \\\"$x $y $a\\\"\"],{},null,null,null]": {
+    "stdout": "SU5ORVIgT1VURVIgb3V0ZXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -a; target=exported_arith_var; for _ in 1; do (( $target = 42 )); done; declare -p exported_arith_var\"],{},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAteCBleHBvcnRlZF9hcml0aF92YXI9IjQyIgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; for _ in 1; do if (( $x < LINENO )); then echo yes; else echo no; fi; done\"],{},null,null,null]": {
+    "stdout": "eWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; for _ in 1 2; do (( $x < LINENO )); echo \\\"$?\\\"; done\"],{},null,null,null]": {
+    "stdout": "MAowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; ( for _ in 1; do if (( $x < BASH_SUBSHELL )); then echo yes; else echo no; fi; done )\"],{},null,null,null]": {
+    "stdout": "eWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo \\\"$BASH_SUBSHELL\\\"; ( echo \\\"$BASH_SUBSHELL\\\"; ( echo \\\"$BASH_SUBSHELL\\\"; ); ); echo \\\"$BASH_SUBSHELL\\\"\"],{},null,null,null]": {
+    "stdout": "MAoxCjIKMAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo \\\"$(echo \\\"$BASH_SUBSHELL\\\")\\\"; echo \\\"$(echo \\\"$((BASH_SUBSHELL))\\\")\\\"; echo \\\"$BASH_SUBSHELL\\\"\"],{},null,null,null]": {
+    "stdout": "MQoxCjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ echo \\\"$BASH_SUBSHELL\\\"; }; for _ in 1 2; do x=$(f); y=$(echo \\\"$((BASH_SUBSHELL))\\\"); echo \\\"$x $y $BASH_SUBSHELL\\\"; done\"],{},null,null,null]": {
+    "stdout": "MSAxIDAKMSAxIDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo ignored | { echo \\\"$BASH_SUBSHELL\\\"; }; echo \\\"$BASH_SUBSHELL\\\"\"],{},null,null,null]": {
+    "stdout": "MQowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"SECONDS=100; x=50; for _ in 1; do if (( $x < SECONDS )); then echo yes; else echo no; fi; done\"],{},null,null,null]": {
+    "stdout": "eWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"RANDOM=1; x=0; for _ in 1; do if (( $x < RANDOM )); then echo yes; else echo no; fi; done\"],{},null,null,null]": {
+    "stdout": "eWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ if true; then echo sub_arg; fi; }; : parent_arg; echo \\\"$(f)\\\" \\\"$_\\\"; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3ViX2FyZyBwYXJlbnRfYXJnCnBhcmVudF9hcmcK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ echo first; echo sub_arg; }; : parent_arg; echo \\\"$(f)\\\" \\\"$_\\\"; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "Zmlyc3QKc3ViX2FyZyBwYXJlbnRfYXJnCnBhcmVudF9hcmcK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ local a=1; echo sub_arg; }; : parent_arg; echo \\\"$(f)\\\" \\\"$_\\\"; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3ViX2FyZyBwYXJlbnRfYXJnCnBhcmVudF9hcmcK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ echo é_arg; }; : parent_arg; echo \\\"$(f)\\\" \\\"$_\\\"; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "w6lfYXJnIHBhcmVudF9hcmcKcGFyZW50X2FyZwo=",
+    "stderr": "",
+    "status": 0
+  }
+}

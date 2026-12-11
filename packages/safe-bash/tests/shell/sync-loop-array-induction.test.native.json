@@ -1,0 +1,497 @@
+{
+  "[0,\"bash\",[\"-c\",\"arr=(); for i in 1 2 3; do arr+=(\\\"$i\\\"); done; echo \\\"${arr[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "MSAyIDMK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(); for ((i=0;i<3;i++)); do arr+=(\\\"$i\\\"); done; echo \\\"${arr[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "MCAxIDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(zero); for i in 1 2; do arr[$((i+1))]=\\\"v$i\\\"; done; echo \\\"${arr[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "emVybyB2MSB2Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(zero); for ((i=1;i<=2;i++)); do arr[$((i+1))]=\\\"v$i\\\"; done; echo \\\"${arr[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "emVybyB2MSB2Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(zero); j=0; while ((j++<2)); do arr[$((i+1))]=\\\"v$i\\\"; done; echo \\\"${arr[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "emVybyB2Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(zero); for ((i=0;i<3;i++)); do arr[$((i+1))]=\\\"v$i\\\"; done; echo \\\"${arr[@]}\\\"\"],{},null,null,null]": {
+    "stdout": "emVybyB2MCB2MSB2Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"readonly -a arr=(zero); for i in 1 2; do arr+=(\\\"$i\\\"); done\"],{},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBhcnI6IHJlYWRvbmx5IHZhcmlhYmxlCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"-c\",\"readonly -a arr=(zero); for ((i=1;i<=2;i++)); do arr+=(\\\"$i\\\"); done\"],{},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBhcnI6IHJlYWRvbmx5IHZhcmlhYmxlCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"-c\",\"readonly -a arr=(zero); j=0; while ((j++<2)); do arr+=(\\\"$i\\\"); done\"],{},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBhcnI6IHJlYWRvbmx5IHZhcmlhYmxlCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"-c\",\"readonly -a arr=(zero); for ((i=0;i<3;i++)); do arr+=(\\\"$i\\\"); done\"],{},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBhcnI6IHJlYWRvbmx5IHZhcmlhYmxlCg==",
+    "status": 1
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do echo \\\"$arr\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gYgpoZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do echo \\\"$arr\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gYgpoZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do echo \\\"$arr\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gYgpoZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do printf '%s\\\\n' \\\"$arr\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do printf '%s\\\\n' \\\"$arr\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do printf '%s\\\\n' \\\"$arr\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do x=\\\"$arr\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do x=\\\"$arr\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do x=\\\"$arr\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do echo \\\"${arr}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gYgpoZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do echo \\\"${arr}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gYgpoZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do echo \\\"${arr}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gYgpoZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do printf '%s\\\\n' \\\"${arr}\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do printf '%s\\\\n' \\\"${arr}\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do printf '%s\\\\n' \\\"${arr}\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do x=\\\"${arr}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do x=\\\"${arr}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do x=\\\"${arr}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do echo \\\"${#arr}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "NSBiCjUgYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do echo \\\"${#arr}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "NSBiCjUgYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do echo \\\"${#arr}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "NSBiCjUgYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do printf '%s\\\\n' \\\"${#arr}\\\"; done\"],{},null,null,null]": {
+    "stdout": "NQo1Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do printf '%s\\\\n' \\\"${#arr}\\\"; done\"],{},null,null,null]": {
+    "stdout": "NQo1Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do printf '%s\\\\n' \\\"${#arr}\\\"; done\"],{},null,null,null]": {
+    "stdout": "NQo1Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do x=\\\"${#arr}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "NQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do x=\\\"${#arr}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "NQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do x=\\\"${#arr}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "NQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do echo \\\"${arr:-fb}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gYgpoZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do echo \\\"${arr:-fb}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gYgpoZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do echo \\\"${arr:-fb}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8gYgpoZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do printf '%s\\\\n' \\\"${arr:-fb}\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do printf '%s\\\\n' \\\"${arr:-fb}\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do printf '%s\\\\n' \\\"${arr:-fb}\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do x=\\\"${arr:-fb}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do x=\\\"${arr:-fb}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do x=\\\"${arr:-fb}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do echo \\\"${arr^}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8gYgpIZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do echo \\\"${arr^}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8gYgpIZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do echo \\\"${arr^}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8gYgpIZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do printf '%s\\\\n' \\\"${arr^}\\\"; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8KSGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do printf '%s\\\\n' \\\"${arr^}\\\"; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8KSGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do printf '%s\\\\n' \\\"${arr^}\\\"; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8KSGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do x=\\\"${arr^}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "SGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do x=\\\"${arr^}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "SGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do x=\\\"${arr^}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "SGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do echo \\\"${arr#h}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "ZWxsbyBiCmVsbG8gYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do echo \\\"${arr#h}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "ZWxsbyBiCmVsbG8gYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do echo \\\"${arr#h}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "ZWxsbyBiCmVsbG8gYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do printf '%s\\\\n' \\\"${arr#h}\\\"; done\"],{},null,null,null]": {
+    "stdout": "ZWxsbwplbGxvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do printf '%s\\\\n' \\\"${arr#h}\\\"; done\"],{},null,null,null]": {
+    "stdout": "ZWxsbwplbGxvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do printf '%s\\\\n' \\\"${arr#h}\\\"; done\"],{},null,null,null]": {
+    "stdout": "ZWxsbwplbGxvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do x=\\\"${arr#h}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "ZWxsbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do x=\\\"${arr#h}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "ZWxsbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do x=\\\"${arr#h}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "ZWxsbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do echo \\\"${arr/h/H}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8gYgpIZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do echo \\\"${arr/h/H}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8gYgpIZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do echo \\\"${arr/h/H}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8gYgpIZWxsbyBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do printf '%s\\\\n' \\\"${arr/h/H}\\\"; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8KSGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do printf '%s\\\\n' \\\"${arr/h/H}\\\"; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8KSGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do printf '%s\\\\n' \\\"${arr/h/H}\\\"; done\"],{},null,null,null]": {
+    "stdout": "SGVsbG8KSGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do x=\\\"${arr/h/H}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "SGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do x=\\\"${arr/h/H}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "SGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do x=\\\"${arr/h/H}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "SGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do echo \\\"${arr:0:2}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGUgYgpoZSBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do echo \\\"${arr:0:2}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGUgYgpoZSBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do echo \\\"${arr:0:2}\\\" b; done\"],{},null,null,null]": {
+    "stdout": "aGUgYgpoZSBiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do printf '%s\\\\n' \\\"${arr:0:2}\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGUKaGUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do printf '%s\\\\n' \\\"${arr:0:2}\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGUKaGUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do printf '%s\\\\n' \\\"${arr:0:2}\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGUKaGUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do x=\\\"${arr:0:2}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do x=\\\"${arr:0:2}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do x=\\\"${arr:0:2}\\\"; done; echo \\\"$x\\\"\"],{},null,null,null]": {
+    "stdout": "aGUK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for i in 1 2; do [[ \\\"$arr\\\" == hello ]] && echo ok || echo bad; done\"],{},null,null,null]": {
+    "stdout": "b2sKb2sK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); for ((i=1;i<=2;i++)); do [[ \\\"$arr\\\" == hello ]] && echo ok || echo bad; done\"],{},null,null,null]": {
+    "stdout": "b2sKb2sK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(hello world); j=0; while ((j++<2)); do [[ \\\"$arr\\\" == hello ]] && echo ok || echo bad; done\"],{},null,null,null]": {
+    "stdout": "b2sKb2sK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=([2]=world); for i in 1 2; do echo \\\"${arr:-fb}\\\" \\\"${#arr}\\\"; done\"],{},null,null,null]": {
+    "stdout": "ZmIgMApmYiAwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=([2]=world); for ((i=1;i<=2;i++)); do echo \\\"${arr:-fb}\\\" \\\"${#arr}\\\"; done\"],{},null,null,null]": {
+    "stdout": "ZmIgMApmYiAwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=([2]=world); j=0; while ((j++<2)); do echo \\\"${arr:-fb}\\\" \\\"${#arr}\\\"; done\"],{},null,null,null]": {
+    "stdout": "ZmIgMApmYiAwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(); for i in 1 2; do read -ra arr <<< \\\"hello world\\\"; echo \\\"$arr\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(); for ((i=1;i<=2;i++)); do read -ra arr <<< \\\"hello world\\\"; echo \\\"$arr\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(); j=0; while ((j++<2)); do read -ra arr <<< \\\"hello world\\\"; echo \\\"$arr\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(); for i in 1 2; do mapfile -t arr <<< \\\"hello\\\"; echo \\\"$arr\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(); for ((i=1;i<=2;i++)); do mapfile -t arr <<< \\\"hello\\\"; echo \\\"$arr\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"arr=(); j=0; while ((j++<2)); do mapfile -t arr <<< \\\"hello\\\"; echo \\\"$arr\\\"; done\"],{},null,null,null]": {
+    "stdout": "aGVsbG8KaGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for i in {1..2}; do IFS=: read -r i <<< \\\"abc\\\"; printf '%d\\\\n' \\\"$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "MAowCg==",
+    "stderr": "YmFzaDogbGluZSAxOiBwcmludGY6IGFiYzogaW52YWxpZCBudW1iZXIKYmFzaDogbGluZSAxOiBwcmludGY6IGFiYzogaW52YWxpZCBudW1iZXIK",
+    "status": 1
+  },
+  "[0,\"bash\",[\"-c\",\"for i in {1..2}; do read -r \\\"i\\\" <<< \\\"abc\\\"; printf '%d\\\\n' \\\"$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "MAowCg==",
+    "stderr": "YmFzaDogbGluZSAxOiBwcmludGY6IGFiYzogaW52YWxpZCBudW1iZXIKYmFzaDogbGluZSAxOiBwcmludGY6IGFiYzogaW52YWxpZCBudW1iZXIK",
+    "status": 1
+  },
+  "[0,\"bash\",[\"-c\",\"for i in {1..2}; do printf -v \\\"i\\\" %s abc; printf '%d\\\\n' \\\"$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "MAowCg==",
+    "stderr": "YmFzaDogbGluZSAxOiBwcmludGY6IGFiYzogaW52YWxpZCBudW1iZXIKYmFzaDogbGluZSAxOiBwcmludGY6IGFiYzogaW52YWxpZCBudW1iZXIK",
+    "status": 1
+  },
+  "[0,\"bash\",[\"-c\",\"i=0; while ((i<2)); do IFS=: read -r i <<< \\\"10000000000000000\\\"; printf \\\"%d\\\\n\\\" \\\"$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "MTAwMDAwMDAwMDAwMDAwMDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for REPLY in 1 2; do IFS=: read -r <<< \\\"abc\\\"; printf \\\"%d\\\\n\\\" \\\"$REPLY\\\"; done\"],{},null,null,null]": {
+    "stdout": "MAowCg==",
+    "stderr": "YmFzaDogbGluZSAxOiBwcmludGY6IGFiYzogaW52YWxpZCBudW1iZXIKYmFzaDogbGluZSAxOiBwcmludGY6IGFiYzogaW52YWxpZCBudW1iZXIK",
+    "status": 1
+  }
+}

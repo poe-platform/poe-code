@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { setup } from "./helpers.js";
 import { getCommandArguments } from "../../src/contracts/index.js";
 import { ShellLimitError } from "../../src/shell/types.js";
@@ -54,7 +55,7 @@ for (const extension of [false, true]) {
     });
     for (const options of ["--help", "-t --help", "-d : --help", "--help -Q"]) {
       test(`${command} prints help without reading or clearing arrays: ${options}, extension=${extension}`, async () => {
-        const expected = spawnSync("bash", ["--noprofile", "--norc", "-c", `${command} ${options}`], { encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C" } });
+        const expected = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", `${command} ${options}`], { encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" } });
         assert.equal(expected.status, 2);
         assert.equal(expected.stderr, "");
         assert.ok(expected.stdout.startsWith(`${command}: ${command} `));

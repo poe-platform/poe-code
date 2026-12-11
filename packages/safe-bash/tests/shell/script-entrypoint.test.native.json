@@ -1,0 +1,27 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '%s\\\\n' 'echo \\\"$0\\\"' | bash --noprofile --norc -s -- one\"],{},null,null,null]": {
+    "stdout": "YmFzaAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '%s\\\\n' 'echo \\\"$#\\\"' | bash --noprofile --norc -s -- one\"],{},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '%s\\\\n' 'echo \\\"$@\\\"' | bash --noprofile --norc -s -- one\"],{},null,null,null]": {
+    "stdout": "b25lCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"bash -c 'echo \\\"$0\\\"' label one\"],{},null,null,null]": {
+    "stdout": "bGFiZWwK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\n      printf '%s\\\\n' \\\"$0:$BASH_ARGV0\\\" \\\"$#:$1:$2\\\"\\n      BASH_ARGV0=tool; printf '%s\\\\n' \\\"$0:$BASH_ARGV0\\\"\\n      ( BASH_ARGV0=subshell; printf '%s\\\\n' \\\"$0:$BASH_ARGV0\\\" )\\n      printf '%s\\\\n' \\\"$(BASH_ARGV0=substitution; printf '%s' \\\"$0:$BASH_ARGV0\\\")\\\" \\\"$0:$BASH_ARGV0\\\"\\n      bash -c 'printf \\\"%s\\\\n\\\" \\\"$0:$BASH_ARGV0\\\"; BASH_ARGV0=child; printf \\\"%s\\\\n\\\" \\\"$0:$BASH_ARGV0\\\"' nested\\n      printf -v BASH_ARGV0 '%s' formatted; printf '%s\\\\n' \\\"$0:$BASH_ARGV0\\\"\\n      read -r BASH_ARGV0 <<< read; printf '%s\\\\n' \\\"$0:$BASH_ARGV0\\\"\\n      declare BASH_ARGV0=declared; printf '%s\\\\n' \\\"$0:$BASH_ARGV0\\\"\\n      BASH_ARGV0=; printf '<%s>\\\\n' \\\"$0:$BASH_ARGV0\\\"\\n      unset BASH_ARGV0; BASH_ARGV0=ordinary; printf '%s\\\\n' \\\"$0:$BASH_ARGV0\\\" \\\"$#:$1:$2\\\"\\n    \",\"label\",\"one\",\"two words\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bGFiZWw6bGFiZWwKMjpvbmU6dHdvIHdvcmRzCnRvb2w6dG9vbApzdWJzaGVsbDpzdWJzaGVsbApzdWJzdGl0dXRpb246c3Vic3RpdHV0aW9uCnRvb2w6dG9vbApuZXN0ZWQ6bmVzdGVkCmNoaWxkOmNoaWxkCmZvcm1hdHRlZDpmb3JtYXR0ZWQKcmVhZDpyZWFkCmRlY2xhcmVkOmRlY2xhcmVkCjw6Pgo6b3JkaW5hcnkKMjpvbmU6dHdvIHdvcmRzCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

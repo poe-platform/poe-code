@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -44,7 +45,7 @@ for (const bounded of [false, true]) for (const loop of [false, true]) {
   ] as const) test(`subscripted element nameref: ${expansion}, bounded=${bounded}, loop=${loop}`, async context => {
     const body = `set -- ${expansion}; printf '%s:<%s>' "$#" "$*";`;
     const source = `arr=(zero one); declare -n ref="arr[1]"; ${loop ? `for i in 1 2; do ${body} done;` : body} printf '<%s>end' "$ref"`;
-    const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C", PATH: process.env.PATH } });
+    const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C", PATH: "/usr/bin:/bin" } });
     assert.equal(native.error, undefined);
     assert.equal(native.status, 0);
     assert.equal(native.stderr.length, 0);

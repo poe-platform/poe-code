@@ -1,0 +1,107 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf \\\"%s\\\" \\\"$BASH_VERSION\\\"\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "NS4yLjIxKDEpLXJlbGVhc2U=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; unset u; s=yes; printf '<%s>\\\\n' ${u-~/dir} ${u:-~/dir} ${s+~/dir} ${s:+~/dir} ${u:=~/dir}; printf '<%s>\\\\n' \\\"$u\\\"\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC9ob21lL2FsaWNlL2Rpcj4KPC9ob21lL2FsaWNlL2Rpcj4KPC9ob21lL2FsaWNlL2Rpcj4KPC9ob21lL2FsaWNlL2Rpcj4KPC9ob21lL2FsaWNlL2Rpcj4KPC9ob21lL2FsaWNlL2Rpcj4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; p=~/a:~/b:~+/c:~-/d; printf '<%s>\\\\n' \\\"$p\\\"\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC9ob21lL2FsaWNlL2E6L2hvbWUvYWxpY2UvYjovL2M6L3Zhci9sb2cvZD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; export ex=~/a:~/b; declare dx=~/a:~/b; readonly rx=~/a:~/b; f() { local lx=~/a:~/b; printf '<%s>\\\\n' \\\"$lx\\\"; }; f; printf '<%s>\\\\n' \\\"$ex\\\" \\\"$dx\\\" \\\"$rx\\\"\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC9ob21lL2FsaWNlL2E6L2hvbWUvYWxpY2UvYj4KPC9ob21lL2FsaWNlL2E6L2hvbWUvYWxpY2UvYj4KPC9ob21lL2FsaWNlL2E6L2hvbWUvYWxpY2UvYj4KPC9ob21lL2FsaWNlL2E6L2hvbWUvYWxpY2UvYj4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; HOME=/h; echo a=~ b=~/x c=x:~; env X=~/y printenv X; echo PREFIX=~/p\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "YT0vaCBiPS9oL3ggYz14Oi9oCi9oL3kKUFJFRklYPS9oL3AK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; printf '<%s>\\\\n' a=\\\"~\\\" a=\\\\~ a=~\\\"\\\" a=~/\\\"x\\\" a=x\\\\:~ a=x:~ a+=~/x a=~/x:~/y\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGE9fj4KPGE9fj4KPGE9fj4KPGE9L2hvbWUvYWxpY2UveD4KPGE9eDp+Pgo8YT14Oi9ob21lL2FsaWNlPgo8YSs9L2hvbWUvYWxpY2UveD4KPGE9L2hvbWUvYWxpY2UveDovaG9tZS9hbGljZS95Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; name=a; value='a=~'; printf '<%s>\\\\n' a-b=~ 1a=~ =~/x \\\"a\\\"=~ a\\\\=~ $name=~ $value a=~missing\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGEtYj1+Pgo8MWE9fj4KPD1+L3g+CjxhPX4+CjxhPX4+CjxhPX4+CjxhPX4+CjxhPX5taXNzaW5nPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; HOME='/home/a b:*'; value='one two'; printf '<%s>\\\\n' a=$value a=~ a=~/x a=~/$value\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGE9b25lPgo8dHdvPgo8YT0vaG9tZS9hIGI6Kj4KPGE9L2hvbWUvYSBiOioveD4KPGE9L2hvbWUvYSBiOiovb25lPgo8dHdvPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; echo a=~ | cat; env X=~/y printenv X | cat; value=$(printf '%s' a=x:~); printf '<%s>\\\\n' \\\"$value\\\"; echo a=~ >&1\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "YT0vaG9tZS9hbGljZQovaG9tZS9hbGljZS95CjxhPXg6L2hvbWUvYWxpY2U+CmE9L2hvbWUvYWxpY2UK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; printf '%s\\\\n' 'a=/home/alice' | grep a=~; for i in 1 2; do printf '%s\\\\n' 'a=/home/alice' | grep a=~; done\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "YT0vaG9tZS9hbGljZQphPS9ob21lL2FsaWNlCmE9L2hvbWUvYWxpY2UK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; for value in a=~ b=x:~; do printf '<%s>\\\\n' \\\"$value\\\"; done; for i in 1 2; do echo a=~; done\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGE9L2hvbWUvYWxpY2U+CjxiPXg6L2hvbWUvYWxpY2U+CmE9L2hvbWUvYWxpY2UKYT0vaG9tZS9hbGljZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; sh -c 'printf \\\"<%s>\\\\n\\\" a=~ b=x:~; export a=~/x; printf \\\"<%s>\\\\n\\\" \\\"$a\\\"'\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGE9fj4KPGI9eDp+Pgo8L2hvbWUvYWxpY2UveD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; printf '<%s>\\\\n' ~+ ~+/sub ~- ~-/sub; unset OLDPWD; printf '<%s>\\\\n' ~-\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC8+CjwvL3N1Yj4KPC92YXIvbG9nPgo8L3Zhci9sb2cvc3ViPgo8fi0+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; printf '<%s>\\\\n' ~\\\"\\\" ~\\\"foo\\\" ~'' ~\\\"/foo\\\" ~/\\\"foo\\\" \\\"~\\\"/foo ~\\\\+ ~missing\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PH4+Cjx+Zm9vPgo8fj4KPH4vZm9vPgo8L2hvbWUvYWxpY2UvZm9vPgo8fi9mb28+Cjx+Kz4KPH5taXNzaW5nPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; IFS=' :'; x='a '; y=': b'; printf '<%s>\\\\n' $x$y; x=' '; y=':b'; printf '<%s>\\\\n' \\\"a\\\"$x$y\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGE+CjxiPgo8YT4KPGI+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; IFS=' :'; x='a '; y=' b '; z=': c'; printf '<%s>\\\\n' $x$y$z; printf '<%s>\\\\n' $x\\\"\\\"$z $x/end; x='a:'; y=':b'; printf '<%s>\\\\n' $x$y\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGE+CjxiPgo8Yz4KPGE+Cjw+CjxjPgo8YT4KPC9lbmQ+CjxhPgo8Pgo8Yj4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; IFS=' :'; printf '<%s>\\\\n' ~ ${u:-~/dir}; p=~/a:~/b; printf '<%s>\\\\n' \\\"$p\\\"\"],{\"HOME\":\"/home/a b:*\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC9ob21lL2EgYjoqPgo8L2hvbWUvYSBiOiovZGlyPgo8L2hvbWUvYSBiOiovYTovaG9tZS9hIGI6Ki9iPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; unset u; printf '<%s>\\\\n' \\\"${u:-~/dir}\\\" ${u:-~\\\"\\\"} ${u:-~/a:~/b}; p=~\\\"\\\":~/b; q=~/a\\\\:~/b; printf '<%s>\\\\n' \\\"$p\\\" \\\"$q\\\"\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PH4vZGlyPgo8fj4KPC9ob21lL2FsaWNlL2E6fi9iPgo8fjovaG9tZS9hbGljZS9iPgo8L2hvbWUvYWxpY2UvYTp+L2I+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; IFS=' :'; x=$'a\\\\377 '; y=$': b\\\\376'; printf '<%s>\\\\n' $x$y\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGH/Pgo8Yv4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; IFS=' :'; x='a '; z=':c'; printf '<%s>\\\\n' $x\\\"\\\" $x''$z $x${missing}\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGE+Cjw+CjxhPgo8Pgo8Yz4KPGE+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OLDPWD=/var/log; IFS=' :'; x=$'a\\\\377 '; z=$':c\\\\376'; printf '<%s>\\\\n' $x\\\"\\\"$z\"],{\"HOME\":\"/home/alice\",\"LC_ALL\":\"C\",\"OLDPWD\":\"/var/log\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGH/Pgo8Pgo8Y/4+Cg==",
+    "stderr": "",
+    "status": 0
+  }
+}

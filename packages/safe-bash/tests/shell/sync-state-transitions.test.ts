@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -129,8 +130,8 @@ test("compound loops preserve multi-arg unset, export, let, and quoted array exp
     done
     echo "$acc:$last:$EXP_A:$EXP_B"
   `;
-  const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], {
-    encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C" }, timeout: 5000,
+  const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], {
+    encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 5000,
   });
   assert.ifError(native.error);
   assert.equal(native.status, 0, native.stderr);

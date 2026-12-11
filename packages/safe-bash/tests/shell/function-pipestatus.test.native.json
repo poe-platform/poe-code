@@ -1,0 +1,32 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false; f() { :; }; printf '%s\\\\n' \\\"status=$? pipestatus=${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZXN0YXR1cz0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true | false; f() { :; }; printf '%s\\\\n' \\\"status=$? pipestatus=${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZXN0YXR1cz0wIDEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { :; }; printf '%s\\\\n' \\\"count=${#PIPESTATUS[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y291bnQ9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false; f() { :; } > /dev/null; printf '%s\\\\n' \\\"status=$? pipestatus=${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZXN0YXR1cz0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false; ! f() { :; }; printf '%s\\\\n' \\\"status=$? pipestatus=${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgcGlwZXN0YXR1cz0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false; readonly PIPESTATUS; f() { :; }; printf '%s\\\\n' \\\"status=$? pipestatus=${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgcGlwZXN0YXR1cz0wCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

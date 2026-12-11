@@ -1,0 +1,147 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; v=\\\"a b\\\"; { x=$((x+1)); echo \\\"ran:$x\\\"; echo $v; }; echo \\\"final:$x\\\"\"],{},null,null,null]": {
+    "stdout": "cmFuOjEKYSBiCmZpbmFsOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; v=\\\"a b\\\"; if [ $x -eq 0 ]; then x=$((x+1)); echo \\\"ran:$x\\\"; echo $v; fi; echo \\\"final:$x\\\"\"],{},null,null,null]": {
+    "stdout": "cmFuOjEKYSBiCmZpbmFsOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; v=\\\"a b\\\"; case \\\"ok\\\" in ok) x=$((x+1)); echo \\\"ran:$x\\\"; echo $v ;; esac; echo \\\"final:$x\\\"\"],{},null,null,null]": {
+    "stdout": "cmFuOjEKYSBiCmZpbmFsOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; v=\\\"a b\\\"; eval 'x=$((x+1)); echo \\\"ran:$x\\\"; echo $v'; echo \\\"final:$x\\\"\"],{},null,null,null]": {
+    "stdout": "cmFuOjEKYSBiCmZpbmFsOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { x=$((x+1)); echo \\\"ran:$x:$1\\\"; echo $v; }; x=0; v=\\\"a b\\\"; f arg1; echo \\\"final:$x\\\"\"],{},null,null,null]": {
+    "stdout": "cmFuOjE6YXJnMQphIGIKZmluYWw6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; v=\\\"hello\\\"; while [ $i -lt 5 ]; do echo \\\"iter:$i\\\"; if [ $i -eq 3 ]; then v=\\\"a b c\\\"; fi; echo $v; i=$((i + 1)); done\"],{},null,null,null]": {
+    "stdout": "aXRlcjowCmhlbGxvCml0ZXI6MQpoZWxsbwppdGVyOjIKaGVsbG8KaXRlcjozCmEgYiBjCml0ZXI6NAphIGIgYwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; v=\\\"hello\\\"; while [ $i -lt 5 ]; do i=$((i + 1)); echo \\\"iter:$i\\\"; if [ $i -eq 3 ]; then v=\\\"a b c\\\"; fi; echo $v; done\"],{},null,null,null]": {
+    "stdout": "aXRlcjoxCmhlbGxvCml0ZXI6MgpoZWxsbwppdGVyOjMKYSBiIGMKaXRlcjo0CmEgYiBjCml0ZXI6NQphIGIgYwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; v=\\\"hello\\\"; until [ $i -ge 5 ]; do echo \\\"iter:$i\\\"; if [ $i -eq 3 ]; then v=\\\"a b c\\\"; fi; echo $v; i=$((i + 1)); done\"],{},null,null,null]": {
+    "stdout": "aXRlcjowCmhlbGxvCml0ZXI6MQpoZWxsbwppdGVyOjIKaGVsbG8KaXRlcjozCmEgYiBjCml0ZXI6NAphIGIgYwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; v=\\\"hello\\\"; until [ $i -ge 5 ]; do i=$((i + 1)); echo \\\"iter:$i\\\"; if [ $i -eq 3 ]; then v=\\\"a b c\\\"; fi; echo $v; done\"],{},null,null,null]": {
+    "stdout": "aXRlcjoxCmhlbGxvCml0ZXI6MgpoZWxsbwppdGVyOjMKYSBiIGMKaXRlcjo0CmEgYiBjCml0ZXI6NQphIGIgYwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2)); do ((i+=1)); ((count+=1)); if ((i==1)); then { ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; }; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then { ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; }; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2)); do ((i+=1)); ((count+=1)); if ((i==1)); then { ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; }; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then { ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; }; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2)); do ((i+=1)); ((count+=1)); if ((i==1)); then if true; then ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; fi; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then if true; then ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; fi; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2)); do ((i+=1)); ((count+=1)); if ((i==1)); then if true; then ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; fi; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then if true; then ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; fi; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2)); do ((i+=1)); ((count+=1)); if ((i==1)); then case yes in yes) ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\";; esac; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then case yes in yes) ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\";; esac; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2)); do ((i+=1)); ((count+=1)); if ((i==1)); then case yes in yes) ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\";; esac; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then case yes in yes) ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\";; esac; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2)); do ((i+=1)); ((count+=1)); if ((i==1)); then eval '((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"'; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then eval '((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"'; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2)); do ((i+=1)); ((count+=1)); if ((i==1)); then eval '((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"'; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then eval '((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"'; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2)); do ((i+=1)); ((count+=1)); if ((i==1)); then f() { ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; }; f; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; while ((i<2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then f() { ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; }; f; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2)); do ((i+=1)); ((count+=1)); if ((i==1)); then f() { ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; }; f; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyOjI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; true; i=0; count=0; hits=0; unset x; until ((i>=2051)); do ((i+=1)); ((count+=1)); if ((i==2050)); then f() { ((hits+=1)); echo prefix; x=1; x=(1 2); echo \\\"x=${x[1]}\\\"; }; f; fi; done; echo \\\"$i:$count:$hits\\\"\"],{},null,null,null]": {
+    "stdout": "cHJlZml4Cng9MgoyMDUxOjIwNTE6MQo=",
+    "stderr": "",
+    "status": 0
+  }
+}

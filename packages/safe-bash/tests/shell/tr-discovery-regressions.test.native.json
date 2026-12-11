@@ -1,0 +1,17 @@
+{
+  "[0,\"bash\",[\"-c\",\"s=\\\"hi\\\"; for i in 1 2; do s=\\\"café\\\"; printf \\\"%d\\\\n\\\" \\\"$(wc -w <<< \\\"$s\\\")\\\"; done\"],{},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"s=\\\"hi\\\"; for ((i=0;i<2;i++)); do s=\\\"café\\\"; printf \\\"%d\\\\n\\\" \\\"$(wc -w <<< \\\"$s\\\")\\\"; done\"],{},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"s=\\\"hi\\\"; i=0; while ((i++<2)); do s=\\\"café\\\"; printf \\\"%d\\\\n\\\" \\\"$(wc -w <<< \\\"$s\\\")\\\"; done\"],{},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

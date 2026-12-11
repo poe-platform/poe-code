@@ -1,9 +1,10 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { setup } from "./helpers.js";
 import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 
@@ -33,7 +34,7 @@ for (const [argumentsSource, word, expected] of [
   ['', '${0+"x y" z}', ["x y", "z"]],
 ] as const) test(`numeric parameter alternate preserves quote boundaries: set -- ${argumentsSource}; ${word}`, async t => {
   const source = `set -- ${argumentsSource}; set -- ${word}; printf '%s\\0' "$#"; for arg do printf '%s\\0' "$arg"; done`;
-  const native = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C", PATH: process.env.PATH } });
+  const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C", PATH: "/usr/bin:/bin" } });
   assert.equal(native.error, undefined);
   assert.equal(native.status, 0, native.stderr);
   assert.equal(native.stderr, "");

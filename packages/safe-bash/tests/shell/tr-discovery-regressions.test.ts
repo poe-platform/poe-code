@@ -1,9 +1,10 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { standardCommands } from "../../src/commands/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 
@@ -25,7 +26,7 @@ for (const [name, setup, body] of [
       const source = `${setup} ${loop}; do ${body}; done`;
       const expected = name === "Unicode word count"
         // BSD wc pads its count; compare the numeric result in GNU-style output.
-        ? spawnSync("/bin/bash", ["-c", source.replace('echo "$(wc', 'printf "%d\\n" "$(wc')], { encoding: "utf8" })
+        ? recordedNative(import.meta.url, 0, "/bin/bash", ["-c", source.replace('echo "$(wc', 'printf "%d\\n" "$(wc')], { encoding: "utf8" })
         : undefined;
       const result = await shell.exec(source);
       assert.equal(result.exitCode, 0);

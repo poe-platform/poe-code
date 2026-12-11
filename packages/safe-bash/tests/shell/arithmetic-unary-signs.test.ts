@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
@@ -28,7 +29,7 @@ for (const [source, stdout, exitCode = 0] of [
   ['x=2; value="++(x++)"; echo "$((value)):$x"', "2:3\n"],
   ['x=2; for ((i=0;i<2;i++)); do echo "$((++(x++))):$x"; done', "2:3\n3:4\n"],
 ] as const) test(`arithmetic unary signs match Bash: ${source}`, async context => {
-  const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], {
+  const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], {
     encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 10000,
   });
   assert.ifError(native.error);

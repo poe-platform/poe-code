@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { standardCommands } from "../../src/commands/index.js";
@@ -43,7 +44,7 @@ for (const [name, source] of cases) test(name, async () => {
   const script = source.replaceAll("export -p", "export -p | grep 'declare -x [xy]=' || true");
   // Feed identical substitution bytes without creating any host files.
   const nativeScript = script.replace('printf \'%s\' "$v" > /fields', ":").replace("cat /fields", 'printf \'%s\' "$v"');
-  const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", nativeScript], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
+  const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", nativeScript], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } });
   assert.equal(native.error, undefined);
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env: { PATH: "/usr/bin:/bin" } });
   shell.use(standardCommands());

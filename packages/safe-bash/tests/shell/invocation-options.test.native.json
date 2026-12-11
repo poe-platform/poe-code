@@ -1,0 +1,87 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; x=1; [[ $x == 1 ]]; (( x++ )); for i in a b; do :; done; case $x in 2) :;; esac\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "KyB4PTEKKyBbWyAxID09IDEgXV0KKyAoKCAgeCsrICApKQorIGZvciBpIGluIGEgYgorIDoKKyBmb3IgaSBpbiBhIGIKKyA6CisgY2FzZSAkeCBpbgorIDoK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; [[ -n foo && ! -z bar ]]; [[ '' && $(echo unreachable) ]]; [[ a == b || a == a ]]\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "KyBbWyAtbiBmb28gXV0KKyBbWyAhIC16IGJhciBdXQorIFtbIC1uICcnIF1dCisgW1sgYSA9PSBiIF1dCisgW1sgYSA9PSBhIF1dCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; x='a b'; for i in \\\"$x\\\" c; do [[ $i == \\\"$x\\\" ]]; done; case \\\"$x\\\" in *) :;; esac\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "KyB4PSdhIGInCisgZm9yIGkgaW4gIiR4IiBjCisgW1sgYSBiID09IFxhXCBcYiBdXQorIGZvciBpIGluICIkeCIgYworIFtbIGMgPT0gXGFcIFxiIF1dCisgY2FzZSAiJHgiIGluCisgOgo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"LC_ALL=C.UTF-8; set -x; [[ abc == \\\"ab\\\"* ]]; [[ ab == a\\\\b ]]; [[ é == \\\"é\\\" ]]; [[ x != \\\"y\\\" ]]\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "KyBbWyBhYmMgPT0gXGFcYiogXV0KKyBbWyBhYiA9PSBhXGIgXV0KKyBbWyDDqSA9PSBcw6kgXV0KKyBbWyB4ICE9IFx5IF1dCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"PS4='trace: '; set -x; x=1; (( $x + 2 )); (( x++ )); [[ $x -eq 2 ]]; for i; do :; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "dHJhY2U6IHg9MQp0cmFjZTogKCggIDEgKyAyICApKQp0cmFjZTogKCggIHgrKyAgKSkKdHJhY2U6IFtbIDIgLWVxIDIgXV0K",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; [[ abc =~ a.c ]]; [[ abc =~ \\\"abc\\\" ]]\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "KyBbWyBhYmMgPX4gYS5jIF1dCisgW1sgYWJjID1+IGFiYyBdXQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; [[ ! abc =~ x ]]; [[ $(echo once) == once ]]; (( $(echo 1) )); for i in; do :; done; case $(echo x) in y) :;; esac\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "KyBbWyAhIGFiYyA9fiB4IF1dCisrIGVjaG8gb25jZQorIFtbIG9uY2UgPT0gb25jZSBdXQorKyBlY2hvIDEKKyAoKCAgMSAgKSkKKyBjYXNlICQoZWNobyB4KSBpbgorKyBlY2hvIHgK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- a b; set -x; for i; do :; done; set +x; [[ a == a ]]; (( 1 )); for i in a; do :; done; case a in a) :;; esac\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "KyBmb3IgaSBpbiAiJEAiCisgOgorIGZvciBpIGluICIkQCIKKyA6Cisgc2V0ICt4Cg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; echo \\\"$(echo inner)\\\"; set +x\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aW5uZXIK",
+    "stderr": "KysgZWNobyBpbm5lcgorIGVjaG8gaW5uZXIKKyBzZXQgK3gK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"PS4='line $LINENO: '; set -x; echo hello; set +x\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "bGluZSAxOiBlY2hvIGhlbGxvCmxpbmUgMTogc2V0ICt4Cg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; f() { echo \\\"$1\\\"; }; f 'hello world'; (echo subshell); set +x\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG8gd29ybGQKc3Vic2hlbGwK",
+    "stderr": "KyBmICdoZWxsbyB3b3JsZCcKKyBlY2hvICdoZWxsbyB3b3JsZCcKKyBlY2hvIHN1YnNoZWxsCisgc2V0ICt4Cg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; echo '' 'a\\\"b' \\\"a'b\\\" 'a$b'; set +x\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "IGEiYiBhJ2IgYSRiCg==",
+    "stderr": "KyBlY2hvICcnICdhImInICdhJ1wnJ2InICdhJGInCisgc2V0ICt4Cg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -ex; false; echo unreachable\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "KyBmYWxzZQo=",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; shopt -oq xtrace; echo \\\"${SHELLOPTS##*:}\\\"; set +x\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "eHRyYWNlCg==",
+    "stderr": "KyBzaG9wdCAtb3EgeHRyYWNlCisgZWNobyB4dHJhY2UKKyBzZXQgK3gK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; PS4='> '; echo hello; set +x\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG8K",
+    "stderr": "KyBQUzQ9Jz4gJwo+IGVjaG8gaGVsbG8KPiBzZXQgK3gK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -x; echo hello 2>&-; echo after\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG8KYWZ0ZXIK",
+    "stderr": "KyBlY2hvIGhlbGxvCisgZWNobyBhZnRlcgo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset PS4; set -x; echo hello; (echo subshell)\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aGVsbG8Kc3Vic2hlbGwK",
+    "stderr": "ZWNobyBoZWxsbwplY2hvIHN1YnNoZWxsCg==",
+    "status": 0
+  }
+}

@@ -1,0 +1,207 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export x=before; for x in {1..2}; do unset x; done; echo \\\"${x-unset}\\\"; x=after; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; unset fn; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; fn=value; unset fn; type -t fn; unset fn; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZnVuY3Rpb24KdW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; fn=(); unset fn; type -t fn\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZnVuY3Rpb24K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; export fn; unset fn; type -t fn\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZnVuY3Rpb24K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export y=before;  for x in {1..2}; do unset y; y=new; done; set +a; echo \\\"$y\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bmV3Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export y=before; set -a; for x in {1..2}; do unset y; y=new; done; set +a; echo \\\"$y\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bmV3CmRlY2xhcmUgLXggeD0iMiIKZGVjbGFyZSAteCB5PSJuZXciCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; for x in {1..2}; do unset fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; fn=value; for x in {1..2}; do unset fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; for x in {1..2}; do unset -v fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZnVuY3Rpb24K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; fn=value; for x in {1..2}; do unset -v fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZnVuY3Rpb24K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export y=before;  for ((i=0;i<2;i++)); do unset y; y=new; done; set +a; echo \\\"$y\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bmV3Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export y=before; set -a; for ((i=0;i<2;i++)); do unset y; y=new; done; set +a; echo \\\"$y\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bmV3CmRlY2xhcmUgLXggeT0ibmV3Igo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; for ((i=0;i<2;i++)); do unset fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; fn=value; for ((i=0;i<2;i++)); do unset fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; for ((i=0;i<2;i++)); do unset -v fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZnVuY3Rpb24K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; fn=value; for ((i=0;i<2;i++)); do unset -v fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZnVuY3Rpb24K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export y=before;  i=0; while ((i++<2)); do unset y; y=new; done; set +a; echo \\\"$y\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bmV3Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export y=before; set -a; i=0; while ((i++<2)); do unset y; y=new; done; set +a; echo \\\"$y\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bmV3CmRlY2xhcmUgLXggeT0ibmV3Igo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; i=0; while ((i++<2)); do unset fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; fn=value; i=0; while ((i++<2)); do unset fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; i=0; while ((i++<2)); do unset -v fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZnVuY3Rpb24K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo alive; }; fn=value; i=0; while ((i++<2)); do unset -v fn; done; type -t fn || echo unset\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZnVuY3Rpb24K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\rfoo\\\\r \\\\tbar\\\\r\\\\n'; :; out=; for w in $v; do out=\\\"$out[$w]\\\"; done; printf '%s' \\\"$out\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Ww1mb28NXVtiYXINXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\rfoo\\\\r \\\\tbar\\\\r\\\\n'; :; out=; for w in $(printf '%s' \\\"$v\\\"); do out=\\\"$out[$w]\\\"; done; printf '%s' \\\"$out\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Ww1mb28NXVtiYXINXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\vfoo\\\\v \\\\tbar\\\\v\\\\n'; :; out=; for w in $v; do out=\\\"$out[$w]\\\"; done; printf '%s' \\\"$out\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Wwtmb28LXVtiYXILXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\vfoo\\\\v \\\\tbar\\\\v\\\\n'; :; out=; for w in $(printf '%s' \\\"$v\\\"); do out=\\\"$out[$w]\\\"; done; printf '%s' \\\"$out\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Wwtmb28LXVtiYXILXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\ffoo\\\\f \\\\tbar\\\\f\\\\n'; :; out=; for w in $v; do out=\\\"$out[$w]\\\"; done; printf '%s' \\\"$out\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Wwxmb28MXVtiYXIMXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\ffoo\\\\f \\\\tbar\\\\f\\\\n'; :; out=; for w in $(printf '%s' \\\"$v\\\"); do out=\\\"$out[$w]\\\"; done; printf '%s' \\\"$out\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Wwxmb28MXVtiYXIMXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=before; empty=; set -a; for x in $empty; do :; done; set +a; echo \\\"${x-unset}\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset x; empty=; set -a; for x in $empty; do :; done; set +a; echo \\\"${x-unset}\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export x=before; empty=; set -a; for x in $empty; do :; done; set +a; echo \\\"${x-unset}\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmRlY2xhcmUgLXggeD0iYmVmb3JlIgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\rfoo\\\\r \\\\tbar\\\\r\\\\n'; out=; for i in 1 2; do for w in $v; do out=\\\"$out[$w]\\\"; done; done; printf '%s' \\\"$out\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Ww1mb28NXVtiYXINXVsNZm9vDV1bYmFyDV0=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\rfoo\\\\r \\\\tbar\\\\r\\\\n'; set -- $v; printf '[%s][%s]' \\\"$1\\\" \\\"$2\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Ww1mb28NXVtiYXINXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\vfoo\\\\v \\\\tbar\\\\v\\\\n'; out=; for i in 1 2; do for w in $v; do out=\\\"$out[$w]\\\"; done; done; printf '%s' \\\"$out\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Wwtmb28LXVtiYXILXVsLZm9vC11bYmFyC10=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\vfoo\\\\v \\\\tbar\\\\v\\\\n'; set -- $v; printf '[%s][%s]' \\\"$1\\\" \\\"$2\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Wwtmb28LXVtiYXILXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\ffoo\\\\f \\\\tbar\\\\f\\\\n'; out=; for i in 1 2; do for w in $v; do out=\\\"$out[$w]\\\"; done; done; printf '%s' \\\"$out\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Wwxmb28MXVtiYXIMXVsMZm9vDF1bYmFyDF0=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'\\\\ffoo\\\\f \\\\tbar\\\\f\\\\n'; set -- $v; printf '[%s][%s]' \\\"$1\\\" \\\"$2\\\"\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Wwxmb28MXVtiYXIMXQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=before; empty=; set -a; for i in 1 2; do for x in $empty; do :; done; done; set +a; echo \\\"${x-unset}\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset x; empty=; set -a; for i in 1 2; do for x in $empty; do :; done; done; set +a; echo \\\"${x-unset}\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dW5zZXQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export x=before; empty=; set -a; for i in 1 2; do for x in $empty; do :; done; done; set +a; echo \\\"${x-unset}\\\"; export -p | grep 'declare -x [xy]=' || true\"],{\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmRlY2xhcmUgLXggeD0iYmVmb3JlIgo=",
+    "stderr": "",
+    "status": 0
+  }
+}

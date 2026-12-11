@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -16,7 +17,7 @@ for (const source of [
   'i=$\'\\377\'; out="$(for ((i=1; i<=2; i++)); do echo "item_$i"; done)"; printf "%s" "$i"',
 ]) {
   test(`eval and loop substitution preserve Bash effects: ${source}`, async () => {
-    const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source]);
+    const oracle = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source]);
     assert.equal(oracle.error, undefined);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     try {

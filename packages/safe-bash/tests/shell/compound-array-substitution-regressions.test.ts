@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
@@ -26,7 +27,7 @@ for (const [initial, assignment] of assignments) {
       context.after(() => shell.dispose());
       for (const command of basicCommands()) commands.register(command);
       const source = `${initial} c=0; ${wrap(`c=$((c+1)); echo "step:$c"; ${assignment}`)}; echo "arr:${'${arr[*]}'} final:$c"`;
-      const native = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source]);
+      const native = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', source]);
       const result = await shell.exec(source);
       if (assignment === 'arr[""]=val') {
         assert.equal(result.stdout, 'step:1\n');
@@ -50,7 +51,7 @@ for (const substitution of ['if true; then echo sub_arg; fi', 'if true; then ech
       context.after(() => shell.dispose());
       for (const command of basicCommands()) commands.register(command);
       const source = `: parent_arg; echo "$( ${substitution} )" "$_"; echo "$_"`;
-      const native = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source]);
+      const native = recordedNative(import.meta.url, 1, '/bin/bash', ['--noprofile', '--norc', '-c', source]);
       const original = globalThis.Buffer;
       let result;
       try {

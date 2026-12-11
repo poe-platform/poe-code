@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -24,7 +25,7 @@ for (const extension of [false, true]) {
       const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()), extensions: extension ? [readExtension()] : [] });
       t.after(() => shell.dispose());
       const source = `declare -a${attribute} fields; read -a fields <<< '2+3 MiX'; code=$?; printf '%s\\n' "\${fields[@]}"; exit "$code"`;
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
+      const native = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 10000 });
       assert.equal(native.error, undefined);
       assert.equal(native.status, 0);
       assert.equal(native.stderr, "");
@@ -68,7 +69,7 @@ for (const [name, setup, command, output, expected] of cases) {
         assert.equal(result.stderr, "");
         assert.equal(result.stdout, `i=1 ${expected}\n`);
         if (!setup.includes("declare -l") && !setup.includes("declare -u") && !setup.includes("declare -n")) {
-          const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+          const native = recordedNative(import.meta.url, 1, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
           assert.equal(native.error, undefined);
           assert.equal(result.stdout, native.stdout);
           assert.equal(result.stderr, native.stderr);
@@ -155,7 +156,7 @@ for (const [name, args] of printfFallbackCases) {
         const body = destination === "variable" ? `printf -v formatted ${args}; printf "%s" "$formatted"`
           : `printf ${args}${destination === "file" ? ' >> /result' : ''}`;
         const result = await shell.exec(`${setup} ${loop}; do ${before} ${body}; done; ${destination === "file" ? 'cat /result;' : ''} echo "count=$count"`);
-        const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", `${setup} ${loop}; do ${before} printf ${args}; done; echo "count=$count"`]);
+        const native = recordedNative(import.meta.url, 2, "/bin/bash", ["--noprofile", "--norc", "-c", `${setup} ${loop}; do ${before} printf ${args}; done; echo "count=$count"`]);
         assert.equal(native.error, undefined);
         assert.equal(result.exitCode, native.status, result.stderr);
         assert.equal(result.stderr, native.stderr.toString());
@@ -202,7 +203,7 @@ for (const loop of [
       const printVariable = destination === "variable" ? 'printf "%s" "$formatted";' : '';
       const result = await shell.exec(`${setup} ${loop}; do echo before; ${body}; done; ${destination === "file" ? 'cat /result;' : printVariable} echo finished`);
       const nativeBody = destination === "file" ? `printf -v formatted ${args}; output+=$formatted;` : `${body};`;
-      const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", `${setup} output=; ${loop}; do echo before; ${nativeBody} done; ${destination === "file" ? 'printf "%s" "$output";' : printVariable} echo finished`], { encoding: "utf8" });
+      const native = recordedNative(import.meta.url, 3, "/bin/bash", ["--noprofile", "--norc", "-c", `${setup} output=; ${loop}; do echo before; ${nativeBody} done; ${destination === "file" ? 'printf "%s" "$output";' : printVariable} echo finished`], { encoding: "utf8" });
       assert.ifError(native.error);
       assert.equal(result.exitCode, native.status, result.stderr);
       assert.equal(result.stderr, native.stderr);
@@ -220,7 +221,7 @@ for (const body of [
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     t.after(() => shell.dispose());
     const source = `f() { echo "function:$1"; }; for ((i=1;i<=2;i++)); do ${body}; done; echo finished`;
-    const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const native = recordedNative(import.meta.url, 4, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     const result = await shell.exec(source);
     assert.equal(result.exitCode, native.status, result.stderr);
     assert.equal(result.stderr, native.stderr);
@@ -260,7 +261,7 @@ for (const source of [
   test(`printf loop admission preserves values, effects, and status: ${source}`, async t => {
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
     t.after(() => shell.dispose());
-    const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const native = recordedNative(import.meta.url, 5, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.ifError(native.error);
     const result = await shell.exec(source);
     assert.equal(result.exitCode, native.status, result.stderr);

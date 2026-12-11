@@ -1,0 +1,77 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; [ $((x+=1)) -eq $(echo 1 | cat) ]; echo \\\"x=$x status=$?\\\"\"],{},null,null,null]": {
+    "stdout": "eD0xIHN0YXR1cz0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; test $((x+=1)) -eq $(echo 1 | cat); echo \\\"x=$x status=$?\\\"\"],{},null,null,null]": {
+    "stdout": "eD0xIHN0YXR1cz0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; echo $((x+=1)) $(echo hi | cat); echo \\\"x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MSBoaQp4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; printf -v out \\\"%b\\\" $((x+=1)); echo \\\"x=$x out=$out\\\"\"],{},null,null,null]": {
+    "stdout": "eD0xIG91dD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; printf -v out \\\"%s %s\\\" $((x+=1)) $(echo hi | cat); echo \\\"x=$x out=$out\\\"\"],{},null,null,null]": {
+    "stdout": "eD0xIG91dD0xIGhpCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; f() { echo \\\"$1 $2\\\"; }; f $((x+=1)) $(echo hi | cat); echo \\\"x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MSBoaQp4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; echo \\\"${y:=$((x+=1))}\\\" $(echo hi | cat); echo \\\"x=$x y=$y\\\"\"],{},null,null,null]": {
+    "stdout": "MSBoaQp4PTEgeT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; echo \\\"${y:-$((x+=1))}\\\" $(echo hi | cat); echo \\\"x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MSBoaQp4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; a=\\\"x+=1\\\"; echo $((a)) $(echo hi | cat); echo \\\"x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MSBoaQp4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; echo \\\"${y:=default}\\\" $(echo hi | cat); echo \\\"y=$y\\\"\"],{},null,null,null]": {
+    "stdout": "ZGVmYXVsdCBoaQp5PWRlZmF1bHQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; printf \\\"%b\\\" $((x+=1)); echo \\\" x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MSB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; a=\\\"b\\\"; b=\\\"x++\\\"; echo $((a)) $(echo hi | cat); echo \\\"x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MCBoaQp4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; echo $((++x)) \\\"\\\"; echo \\\"x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MSAKeD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; echo $((x-=1)) $(echo hi | cat); echo \\\"x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "LTEgaGkKeD0tMQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=0; a=abcdef; echo \\\"${a:$((x+=1)):2}\\\" $(echo hi | cat); echo \\\"x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "YmMgaGkKeD0xCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

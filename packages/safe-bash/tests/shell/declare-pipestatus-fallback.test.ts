@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { requireArrays, stateMonitor, trackState } from "../../src/shell/arrays/state.js";
 import { InvocationScope } from "../../src/shell/cleanup.js";
@@ -25,7 +26,7 @@ for (const source of cases) {
     const { shell } = setup();
     context.after(() => shell.dispose());
     const associative = source.includes("declare -A");
-    const native = associative ? undefined : spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source.replaceAll("say ", "printf '%s\\n' ").replaceAll(" | pass", " | cat").replaceAll("declare -a a+=(new)", "a+=(new); declare -a")], { env: { LC_ALL: "C" } });
+    const native = associative ? undefined : recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source.replaceAll("say ", "printf '%s\\n' ").replaceAll(" | pass", " | cat").replaceAll("declare -a a+=(new)", "a+=(new); declare -a")], { env: { LC_ALL: "C" } });
     if (native) assert.equal(native.status, 0, native.stderr.toString());
     const result = await shell.exec(source);
     assert.equal(result.exitCode, 0, result.stderr);

@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import "../../src/shell/sync-extra-evaluators.js";
 import { Shell } from "../../src/shell/index.js";
@@ -34,7 +35,7 @@ for (const environment of [
         `for ((i=0;i<2;i++)); do out=$(${command}); status=$?; done; printf %s "$out"; exit "$status"`,
       ]) {
         const script = `${environment}; ${body}`;
-        const expected = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", script], {
+        const expected = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", script], {
           env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, encoding: "utf8", timeout: 2000,
         });
         assert.ifError(expected.error);

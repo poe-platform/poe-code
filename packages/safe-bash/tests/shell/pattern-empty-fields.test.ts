@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spawnSync } from 'node:child_process';
+
 import { setup } from './helpers.js';
 import { bashExecutable, modernBashSkip } from '../helpers/bash-oracle.js';
 
@@ -14,7 +15,7 @@ for (const operator of ['', '#a', '##a', '%x', '%%x', '/a/', '//a/', '/#a/', '/%
         const source = `IFS=${ifs}; a=('' ':b'); set -- ${quoted ? `"${expansion}"` : expansion}; args "$@"`;
         const expected = quoted ? ['', ':b'] : ['b'];
         await t.test('matches GNU Bash 5.2+', { skip: modernBashSkip }, () => {
-          const native = spawnSync(bashExecutable, ['--noprofile', '--norc', '-c', `args() { printf '%s\\0' "$@"; }; ${source}`], {
+          const native = recordedNative(import.meta.url, 0, bashExecutable, ['--noprofile', '--norc', '-c', `args() { printf '%s\\0' "$@"; }; ${source}`], {
             encoding: 'utf8', env: { LC_ALL: 'C' },
           });
           assert.ifError(native.error);
@@ -42,7 +43,7 @@ for (const [initialization, expansion, expected] of [
     t.after(() => shell.dispose());
     const source = `IFS=:; ${initialization}; set -- ${quoted ? `"${expansion}"` : expansion}; args "$@"`;
     await t.test('matches GNU Bash 5.2+', { skip: modernBashSkip }, () => {
-      const native = spawnSync(bashExecutable, ['--noprofile', '--norc', '-c', `args() { printf '%s\\0' "$@"; }; ${source}`], { encoding: 'utf8' });
+      const native = recordedNative(import.meta.url, 1, bashExecutable, ['--noprofile', '--norc', '-c', `args() { printf '%s\\0' "$@"; }; ${source}`], { encoding: 'utf8' });
       assert.equal(native.error, undefined);
       assert.equal(native.signal, null);
       assert.equal(native.status, 0, native.stderr);

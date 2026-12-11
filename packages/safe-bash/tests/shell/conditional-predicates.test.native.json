@@ -1,0 +1,22 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"[[ -t 1 ]]; a=$?; [[ -t invalid ]]; b=$?; [[ -t -1 ]]; c=$?; printf \\\"%s\\\\n\\\" \\\"$a\\\" \\\"$b\\\" \\\"$c\\\"\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQoxCjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\n      exec 3<\\\"$1\\\"\\n      [[ -f /dev/fd/3 ]]; echo \\\"file=$?\\\"\\n      [[ -s /dev/fd/3 ]]; echo \\\"size=$?\\\"\\n      [[ -d /dev/fd/3 ]]; echo \\\"directory=$?\\\"\\n      [[ -e /dev/fd/99 ]]; echo \\\"missing=$?\\\"\\n      [[ -f /dev/stdout ]] 1<&3; echo \\\"stdout=$?\\\"\\n      [[ -f /dev/stderr ]] 2<&3; echo \\\"stderr=$?\\\"\\n      [[ -f /dev/stdin ]] <&3; echo \\\"stdin=$?\\\"\\n      IFS= read -r line <&3; echo \\\"$line\\\"\\n      exec 3<&-\\n      [[ -e /dev/fd/3 ]]; echo \\\"closed=$?\\\"\\n    \",\"bash\",\"/sample\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZmlsZT0wCnNpemU9MApkaXJlY3Rvcnk9MQptaXNzaW5nPTEKc3Rkb3V0PTAKc3RkZXJyPTAKc3RkaW49MApzYW1wbGUKY2xvc2VkPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\n      exec 3<\\\"$1\\\"\\n      test -f /dev/fd/3; echo \\\"file=$?\\\"\\n      test -s /dev/fd/3; echo \\\"size=$?\\\"\\n      test -d /dev/fd/3; echo \\\"directory=$?\\\"\\n      test -e /dev/fd/99; echo \\\"missing=$?\\\"\\n      test -f /dev/stdout 1<&3; echo \\\"stdout=$?\\\"\\n      test -f /dev/stderr 2<&3; echo \\\"stderr=$?\\\"\\n      test -f /dev/stdin <&3; echo \\\"stdin=$?\\\"\\n      IFS= read -r line <&3; echo \\\"$line\\\"\\n      exec 3<&-\\n      test -e /dev/fd/3; echo \\\"closed=$?\\\"\\n    \",\"bash\",\"/sample\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZmlsZT0wCnNpemU9MApkaXJlY3Rvcnk9MQptaXNzaW5nPTEKc3Rkb3V0PTAKc3RkZXJyPTAKc3RkaW49MApzYW1wbGUKY2xvc2VkPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\n      exec 3<\\\"$1\\\"\\n      [ -f /dev/fd/3 ]; echo \\\"file=$?\\\"\\n      [ -s /dev/fd/3 ]; echo \\\"size=$?\\\"\\n      [ -d /dev/fd/3 ]; echo \\\"directory=$?\\\"\\n      [ -e /dev/fd/99 ]; echo \\\"missing=$?\\\"\\n      [ -f /dev/stdout ] 1<&3; echo \\\"stdout=$?\\\"\\n      [ -f /dev/stderr ] 2<&3; echo \\\"stderr=$?\\\"\\n      [ -f /dev/stdin ] <&3; echo \\\"stdin=$?\\\"\\n      IFS= read -r line <&3; echo \\\"$line\\\"\\n      exec 3<&-\\n      [ -e /dev/fd/3 ]; echo \\\"closed=$?\\\"\\n    \",\"bash\",\"/sample\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZmlsZT0wCnNpemU9MApkaXJlY3Rvcnk9MQptaXNzaW5nPTEKc3Rkb3V0PTAKc3RkZXJyPTAKc3RkaW49MApzYW1wbGUKY2xvc2VkPTEK",
+    "stderr": "",
+    "status": 0
+  }
+}

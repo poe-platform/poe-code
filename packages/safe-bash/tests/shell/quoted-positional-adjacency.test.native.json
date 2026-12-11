@@ -1,0 +1,72 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- ; set -- ${1+\\\"$@\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"\\\" \\\"two words\\\"; set -- ${1+\\\"$@\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgAAdHdvIHdvcmRzAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"\\\" \\\"two words\\\"; set -- ${1:+\\\"$@\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"one word\\\" \\\"\\\"; set -- ${1:+\\\"$@\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgBvbmUgd29yZAAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- ; set -- ${1-\\\"x y\\\" z}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgB4IHkAegA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"\\\"; set -- ${1-\\\"x y\\\" z}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"\\\"; set -- ${1:-\\\"x y\\\" z}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgB4IHkAegA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"a b\\\"; set -- ${1:-\\\"unused\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgBhAGIA",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"a b\\\" c; set -- pre${1+\\\"$@\\\"}post; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgBwcmVhIGIAY3Bvc3QA",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"a b\\\" c; set -- ${1+\\\"x y\\\" z}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgB4IHkAegA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"a b\\\" c; set -- ${1+${2+\\\"$@\\\"}}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgBhIGIAYwA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- \\\"a b\\\" c; set -- ${10-\\\"$@\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgBhIGIAYwA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- 1 2 3 4 5 6 7 8 9 \\\"ten words\\\"; set -- ${10+\\\"x y\\\" z}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgB4IHkAegA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- ; set -- ${0+\\\"x y\\\" z}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgB4IHkAegA=",
+    "stderr": "",
+    "status": 0
+  }
+}

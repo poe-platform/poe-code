@@ -1,11 +1,12 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
 
-const bashExecutable = process.env.SAFE_BASH_TEST_BASH ?? "bash";
-const version = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], {
+const bashExecutable = "bash";
+const version = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], {
   encoding: "utf8", timeout: 2000,
 });
 assert.ifError(version.error);
@@ -41,7 +42,7 @@ for (const inFunction of [false, true]) {
 for (const header of ["i=start;i<2;i++", "i=0;i<stop;i++", "i=0;i<2;i+=step", "i=0;i<2;i++"]) {
   test(`array bindings in arithmetic headers use normal evaluation: ${header}`, nativeComparison, async t => {
     const source = `start=(0); stop=(2); step=(1); ${header === "i=0;i<2;i++" ? "i=(0);" : ""} declare -A map; for ((${header})); do map[key]=$i; done; printf '%s\\n' "\${map[key]}" "$i"`;
-    const expected = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const expected = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.ifError(expected.error);
     const { shell, commands } = setup();
     for (const command of basicCommands()) commands.register(command);
@@ -81,7 +82,7 @@ for (const [name, body] of [
     test(`array loop preserves Bash effects and diagnostics: ${name}, function=${inFunction}`, nativeComparison, async t => {
       const code = `declare -A map; k=abc; n=0; for ((i=0;i<3;i++)); do printf 'before:%s\\n' "$i"; ${body}; done; printf 'after:%s:%s:%s\\n' "$n" "\${map[k_2]}" "\${map[abc]}"`;
       const source = inFunction ? `f() { ${code}; }; f` : code;
-      const expected = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+      const expected = recordedNative(import.meta.url, 2, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
       assert.ifError(expected.error);
       const { shell, commands } = setup();
       for (const command of basicCommands()) commands.register(command);
@@ -95,7 +96,7 @@ for (const [name, body] of [
   }
   test(`assignment-only loop preserves ${name} before execution`, nativeComparison, async t => {
     const source = `declare -A map; arr=(); k=abc; n=0; for ((i=0;i<3;i++)); do arr+=("$i"); ${body}; done; printf '%s\\n' "\${arr[*]}" "$n" "\${map[$k]}"`;
-    const expected = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const expected = recordedNative(import.meta.url, 3, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.ifError(expected.error);
     const { shell, commands } = setup();
     for (const command of basicCommands()) commands.register(command);

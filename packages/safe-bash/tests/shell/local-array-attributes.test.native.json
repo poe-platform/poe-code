@@ -1,0 +1,27 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(outer tail); f() { local arr; declare -p arr; arr=inner; declare -p arr; }; f; declare -p arr\"],{},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtLSBhcnIKZGVjbGFyZSAtLSBhcnI9ImlubmVyIgpkZWNsYXJlIC1hIGFycj0oWzBdPSJvdXRlciIgWzFdPSJ0YWlsIikK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map=([key]=outer); f() { local map=inner; declare -p map; }; f; printf \\\"%s\\\\n\\\" \\\"${map[key]}\\\"\"],{},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtLSBtYXA9ImlubmVyIgpvdXRlcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map=([key]=outer); f() { local map; declare -A map; for ((i=0;i<3;i++)); do map[key]=$i; done; printf \\\"%s\\\\n\\\" \\\"${map[key]}\\\"; }; f; f; printf \\\"%s\\\\n\\\" \\\"${map[key]}\\\"\"],{},null,null,null]": {
+    "stdout": "MgoyCm91dGVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A map=([key]=outer [other]=tail); f() { local -I map=inner; map[key]=changed; printf \\\"%s:%s:%s\\\\n\\\" \\\"${map[0]}\\\" \\\"${map[key]}\\\" \\\"${map[other]}\\\"; }; f; printf \\\"%s:%s:%s\\\\n\\\" \\\"${map[0]}\\\" \\\"${map[key]}\\\" \\\"${map[other]}\\\"\"],{},null,null,null]": {
+    "stdout": "aW5uZXI6Y2hhbmdlZDp0YWlsCjpvdXRlcjp0YWlsCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"arr=(outer tail); g() { local -I arr; arr[0]=nested; printf \\\"%s:%s\\\\n\\\" \\\"${arr[0]}\\\" \\\"${arr[1]}\\\"; }; f() { local arr; declare -a arr=(inner keep); g; printf \\\"%s:%s\\\\n\\\" \\\"${arr[0]}\\\" \\\"${arr[1]}\\\"; }; f; printf \\\"%s:%s\\\\n\\\" \\\"${arr[0]}\\\" \\\"${arr[1]}\\\"\"],{},null,null,null]": {
+    "stdout": "bmVzdGVkOmtlZXAKaW5uZXI6a2VlcApvdXRlcjp0YWlsCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

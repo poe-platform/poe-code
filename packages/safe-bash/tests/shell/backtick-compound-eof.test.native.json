@@ -1,0 +1,62 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"`printf %s a\\\\\\\"b`\\\"; echo after\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "PD4KYWZ0ZXIK",
+    "stderr": "c2hlbGw6IGNvbW1hbmQgc3Vic3RpdHV0aW9uOiBsaW5lIDE6IHVuZXhwZWN0ZWQgRU9GIHdoaWxlIGxvb2tpbmcgZm9yIG1hdGNoaW5nIGAiJwo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=`printf \\\"unterminated`; printf \\\"status=%s value=<%s>\\\\n\\\" \\\"$?\\\" \\\"$value\\\"\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTIgdmFsdWU9PD4K",
+    "stderr": "c2hlbGw6IGNvbW1hbmQgc3Vic3RpdHV0aW9uOiBsaW5lIDE6IHVuZXhwZWN0ZWQgRU9GIHdoaWxlIGxvb2tpbmcgZm9yIG1hdGNoaW5nIGAiJwo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=`\\\"unterminated`; printf \\\"status=%s value=<%s>\\\\n\\\" \\\"$?\\\" \\\"$value\\\"\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTIgdmFsdWU9PD4K",
+    "stderr": "c2hlbGw6IGNvbW1hbmQgc3Vic3RpdHV0aW9uOiBsaW5lIDE6IHVuZXhwZWN0ZWQgRU9GIHdoaWxlIGxvb2tpbmcgZm9yIG1hdGNoaW5nIGAiJwo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=`printf 'unterminated`; printf 'status=%s value=<%s>\\\\n' \\\"$?\\\" \\\"$value\\\"\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTIgdmFsdWU9PD4K",
+    "stderr": "c2hlbGw6IGNvbW1hbmQgc3Vic3RpdHV0aW9uOiBsaW5lIDE6IHVuZXhwZWN0ZWQgRU9GIHdoaWxlIGxvb2tpbmcgZm9yIG1hdGNoaW5nIGAnJwo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=`printf prior\\nprintf \\\"unterminated`; printf \\\"status=%s value=<%s>\\\\n\\\" \\\"$?\\\" \\\"$value\\\"\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTIgdmFsdWU9PHByaW9yPgo=",
+    "stderr": "c2hlbGw6IGNvbW1hbmQgc3Vic3RpdHV0aW9uOiBsaW5lIDM6IHVuZXhwZWN0ZWQgRU9GIHdoaWxlIGxvb2tpbmcgZm9yIG1hdGNoaW5nIGAiJwo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=`printf hidden; printf \\\"unterminated`; printf \\\"status=%s value=<%s>\\\\n\\\" \\\"$?\\\" \\\"$value\\\"\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTIgdmFsdWU9PD4K",
+    "stderr": "c2hlbGw6IGNvbW1hbmQgc3Vic3RpdHV0aW9uOiBsaW5lIDE6IHVuZXhwZWN0ZWQgRU9GIHdoaWxlIGxvb2tpbmcgZm9yIG1hdGNoaW5nIGAiJwo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"value=`printf prior; exit 7\\nprintf \\\"unterminated`; printf \\\"status=%s value=<%s>\\\\n\\\" \\\"$?\\\" \\\"$value\\\"\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTcgdmFsdWU9PHByaW9yPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"false && printf \\\"%s\\\" \\\"`printf %s a\\\\\\\"b`\\\"; echo after\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWZ0ZXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -e; value=`printf \\\"unterminated`; echo unreachable\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "c2hlbGw6IGNvbW1hbmQgc3Vic3RpdHV0aW9uOiBsaW5lIDE6IHVuZXhwZWN0ZWQgRU9GIHdoaWxlIGxvb2tpbmcgZm9yIG1hdGNoaW5nIGAiJwo=",
+    "status": 2
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"`if true; then`\\\"; echo after\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "PD4KYWZ0ZXIK",
+    "stderr": "c2hlbGw6IGNvbW1hbmQgc3Vic3RpdHV0aW9uOiBsaW5lIDI6IHN5bnRheCBlcnJvcjogdW5leHBlY3RlZCBlbmQgb2YgZmlsZQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"$(printf %s a\\\\\\\"b)\\\"; echo after\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "PGEiYj4KYWZ0ZXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '<%s>\\\\n' \\\"`echo valid`\\\"; echo after\",\"shell\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "PHZhbGlkPgphZnRlcgo=",
+    "stderr": "",
+    "status": 0
+  }
+}

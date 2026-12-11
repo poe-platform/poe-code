@@ -1,0 +1,147 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofooabar; printf \\\"%s\\\\n\\\" \\\"${val##*(foo)}\\\"\"],{},null,null,null]": {
+    "stdout": "YWJhcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=\\\"xx(foo)yy\\\"; printf \\\"%s\\\\n\\\" \\\"${val#*(foo)}\\\"\"],{},null,null,null]": {
+    "stdout": "eHgoZm9vKXl5Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -a; for i in 5; do (( exported_var = $i )); done; export -p\"],{},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAteCBPTERQV0QKZGVjbGFyZSAteCBQV0Q9Ii9ob21lL2tqb3Blay93b3JzcGFjZS9wb2UtY29kZS9vdXQvcmVjb3JkZWQtY29tcGFyaXNvbnMvcGFja2FnZXMvc2FmZS1iYXNoIgpkZWNsYXJlIC14IFNITFZMPSIxIgpkZWNsYXJlIC14IGV4cG9ydGVkX3Zhcj0iNSIKZGVjbGFyZSAteCBpPSI1Igo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { g=$((g + 1)); y=${1:-def}; }; g=0; for i in 1; do f hello; done; printf \\\"g=%s y=%s\\\\n\\\" \\\"$g\\\" \\\"$y\\\"\"],{},null,null,null]": {
+    "stdout": "Zz0xIHk9aGVsbG8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for s in 42; do (( RANDOM = $s )); done; a=$RANDOM; b=$RANDOM; [[ $a != \\\"$b\\\" ]]; echo \\\"$?\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"RANDOM=42; a=$RANDOM; b=$RANDOM; for s in 42; do (( RANDOM = $s )); done; c=$RANDOM; d=$RANDOM; [[ $a == \\\"$c\\\" && $b == \\\"$d\\\" && $c != \\\"$d\\\" ]]; echo \\\"$?\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for s in 42; do printf -v RANDOM \\\"%d\\\" \\\"$s\\\"; done; a=$RANDOM; b=$RANDOM; [[ $a != \\\"$b\\\" ]]; echo \\\"$?\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"RANDOM=42; a=$RANDOM; b=$RANDOM; for s in 42; do printf -v RANDOM \\\"%d\\\" \\\"$s\\\"; done; c=$RANDOM; d=$RANDOM; [[ $a == \\\"$c\\\" && $b == \\\"$d\\\" && $c != \\\"$d\\\" ]]; echo \\\"$?\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for s in 42; do read RANDOM <<< \\\"$s\\\"; done; a=$RANDOM; b=$RANDOM; [[ $a != \\\"$b\\\" ]]; echo \\\"$?\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"RANDOM=42; a=$RANDOM; b=$RANDOM; for s in 42; do read RANDOM <<< \\\"$s\\\"; done; c=$RANDOM; d=$RANDOM; [[ $a == \\\"$c\\\" && $b == \\\"$d\\\" && $c != \\\"$d\\\" ]]; echo \\\"$?\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset RANDOM; RANDOM=42; echo \\\"$RANDOM $RANDOM\\\"\"],{},null,null,null]": {
+    "stdout": "NDIgNDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for s in 42; do (( SECONDS = $s )); done; echo \\\"$SECONDS\\\"\"],{},null,null,null]": {
+    "stdout": "NDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for s in 42; do (( LINENO = $s )); done\\na=$LINENO\\nb=$LINENO\\necho \\\"$((b-a))\\\"\"],{},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val#*(foo)}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Zm9vZm9vYmFyZm9vCmZvb2Zvb2JhcmZvbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val#*(foo|bar)}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Zm9vZm9vYmFyZm9vCmZvb2Zvb2JhcmZvbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val#*foo}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Zm9vYmFyZm9vCmZvb2JhcmZvbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val#foo*}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Zm9vYmFyZm9vCmZvb2JhcmZvbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val##*(foo)}\\\"; done\"],{},null,null,null]": {
+    "stdout": "YmFyZm9vCmJhcmZvbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val##*(foo|bar)}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Cgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val##*foo}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Cgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val##foo*}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Cgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val%*(foo)}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Zm9vZm9vYmFyZm9vCmZvb2Zvb2JhcmZvbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val%*(foo|bar)}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Zm9vZm9vYmFyZm9vCmZvb2Zvb2JhcmZvbwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val%*foo}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Zm9vZm9vYmFyCmZvb2Zvb2Jhcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val%foo*}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Zm9vZm9vYmFyCmZvb2Zvb2Jhcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val%%*(foo)}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Zm9vZm9vYmFyCmZvb2Zvb2Jhcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val%%*(foo|bar)}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Cgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val%%*foo}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Cgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s extglob; val=foofoobarfoo; for i in 1 2; do printf '%s\\\\n' \\\"${val%%foo*}\\\"; done\"],{},null,null,null]": {
+    "stdout": "Cgo=",
+    "stderr": "",
+    "status": 0
+  }
+}

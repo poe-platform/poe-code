@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
@@ -30,7 +31,7 @@ for (const maxExpansionBytes of [65536, Infinity]) {
       const { shell, commands } = setup({ limits: { maxExpansionBytes, maxExpansionFields: Infinity } });
       for (const command of basicCommands()) commands.register(command);
       context.after(() => shell.dispose());
-      const native = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8', env: {} });
+      const native = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8', env: {} });
       assert.ifError(native.error);
       const result = await shell.exec(source);
       if (source.includes('export -p')) {

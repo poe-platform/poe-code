@@ -1,0 +1,192 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts ':ab:' OPTARG -j\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxqfDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts ':ab:' OPTARG -b\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxifDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts ':ab:' OPTARG -byes\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxifDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts ':ab:' OPTARG -a\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts ':ab:' OPTARG --\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts 'ab:' OPTARG -j\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "c2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIGoK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts 'ab:' OPTARG -b\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "c2hlbGw6IG9wdGlvbiByZXF1aXJlcyBhbiBhcmd1bWVudCAtLSBiCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts 'ab:' OPTARG -byes\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxifDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts 'ab:' OPTARG -a\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\n\\ngetopts 'ab:' OPTARG --\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\nOPTERR=0;\\ngetopts 'ab:' OPTARG -j\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\nOPTERR=0;\\ngetopts 'ab:' OPTARG -b\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\nOPTERR=0;\\ngetopts 'ab:' OPTARG -byes\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxifDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\nOPTERR=0;\\ngetopts 'ab:' OPTARG -a\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; \\nOPTERR=0;\\ngetopts 'ab:' OPTARG --\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts ':ab:' ref -j\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxqfDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts ':ab:' ref -b\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxifDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts ':ab:' ref -byes\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxifDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts ':ab:' ref -a\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts ':ab:' ref --\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts 'ab:' ref -j\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "c2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIGoK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts 'ab:' ref -b\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "c2hlbGw6IG9wdGlvbiByZXF1aXJlcyBhbiBhcmd1bWVudCAtLSBiCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts 'ab:' ref -byes\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxifDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts 'ab:' ref -a\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\n\\ngetopts 'ab:' ref --\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\nOPTERR=0;\\ngetopts 'ab:' ref -j\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\nOPTERR=0;\\ngetopts 'ab:' ref -b\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\nOPTERR=0;\\ngetopts 'ab:' ref -byes\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxifDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\nOPTERR=0;\\ngetopts 'ab:' ref -a\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; declare -n ref=OPTARG;\\nOPTERR=0;\\ngetopts 'ab:' ref --\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; OPTARG=temporary getopts 'ab:' OPTARG -j; printf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "c2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIGoK",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly OPTARG=old; getopts 'ab:' OPTARG -j; printf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mnx1bnNldHwyCg==",
+    "stderr": "c2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIGoKc2hlbGw6IGxpbmUgMTogT1BUQVJHOiByZWFkb25seSB2YXJpYWJsZQo=",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; OPTARG=temporary getopts 'ab:' OPTARG -b; printf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHx1bnNldHwyCg==",
+    "stderr": "c2hlbGw6IG9wdGlvbiByZXF1aXJlcyBhbiBhcmd1bWVudCAtLSBiCg==",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly OPTARG=old; getopts 'ab:' OPTARG -b; printf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mnx1bnNldHwyCg==",
+    "stderr": "c2hlbGw6IG9wdGlvbiByZXF1aXJlcyBhbiBhcmd1bWVudCAtLSBiCnNoZWxsOiBsaW5lIDE6IE9QVEFSRzogcmVhZG9ubHkgdmFyaWFibGUK",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; OPTARG=temporary getopts ':ab:' OPTARG -j; printf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxqfDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly OPTARG=old; getopts ':ab:' OPTARG -j; printf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MnxvbGR8Mgo=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogT1BUQVJHOiByZWFkb25seSB2YXJpYWJsZQpzaGVsbDogbGluZSAxOiBPUFRBUkc6IHJlYWRvbmx5IHZhcmlhYmxlCg==",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTARG=old; OPTARG=temporary getopts ':ab:' OPTARG -b; printf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxifDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly OPTARG=old; getopts ':ab:' OPTARG -b; printf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MnxvbGR8Mgo=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogT1BUQVJHOiByZWFkb25seSB2YXJpYWJsZQpzaGVsbDogbGluZSAxOiBPUFRBUkc6IHJlYWRvbmx5IHZhcmlhYmxlCg==",
+    "status": 0
+  }
+}

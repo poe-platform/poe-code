@@ -1,7 +1,8 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { standardCommands } from "../../src/index.js";
 import { setup } from "./helpers.js";
@@ -22,7 +23,7 @@ for (const mode of ["command", "stdin", "file"] as const) {
     const { shell, fs } = setup();
     shell.use(standardCommands());
     t.after(() => shell.dispose());
-    const native = spawnSync("/bin/bash", ["--noprofile", "--norc", ...entry.flags, "-c", entry.source], {
+    const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", ...entry.flags, "-c", entry.source], {
       encoding: "utf8", env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000,
     });
     assert.equal(native.error, undefined);

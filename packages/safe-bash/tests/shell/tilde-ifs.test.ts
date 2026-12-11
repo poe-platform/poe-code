@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { bashExecutable } from "../helpers/bash-oracle.js";
 import { test } from "node:test";
 import { Shell, agentCommands, createMemoryFuseFileSystem } from "../../src/core.js";
@@ -41,7 +42,7 @@ const versionedFields = new Map<string, { modern: readonly string[]; legacy: rea
   ["empty quotes after IFS whitespace", { modern: ["a", "", "a", "", "c", "a"], legacy: ["a", "a", "c", "a"] }],
   ["raw bytes before empty quoted fields", { modern: ["a\xff", "", "c\xfe"], legacy: ["a\xff", "c\xfe"] }],
 ]);
-const version = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], { env, timeout: 2000 });
+const version = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], { env, timeout: 2000 });
 assert.ifError(version.error);
 assert.equal(version.signal, null);
 assert.equal(version.status, 0);
@@ -64,7 +65,7 @@ for (const [name, script] of cases) {
     const source = `OLDPWD=/var/log; ${script}`;
     // Isolate tilde quoting from oracle-specific same-line HOME reassignment.
     const caseEnv = name === 'protected home expansion' ? { ...env, HOME: '/home/a b:*' } : env;
-    const expected = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { cwd: "/", env: caseEnv, timeout: 2000 });
+    const expected = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", source], { cwd: "/", env: caseEnv, timeout: 2000 });
     assert.equal(expected.error, undefined);
     assert.equal(expected.signal, null);
     assert.equal(expected.status, 0);

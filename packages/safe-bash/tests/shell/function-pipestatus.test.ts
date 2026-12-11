@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { setup } from "./helpers.js";
 
@@ -21,7 +22,7 @@ for (const limits of [undefined, { maxExpansionBytes: 1048576, maxExpansionField
       assert.equal(result.exitCode, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, stdout);
-      const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source.replaceAll("say ", "printf '%s\\n' ")], { env: { LC_ALL: "C" } });
+      const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source.replaceAll("say ", "printf '%s\\n' ")], { env: { LC_ALL: "C" } });
       assert.equal(native.status, 0, native.stderr.toString());
       assert.equal(result.stdout, native.stdout.toString());
     });

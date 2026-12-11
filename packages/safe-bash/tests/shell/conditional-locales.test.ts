@@ -1,5 +1,6 @@
+import { recordedStdout } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+
 import { test } from "node:test";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
 import { setup } from "./helpers.js";
@@ -12,7 +13,7 @@ for (const exported of [false, true]) {
       const capture = 'say "$?:<${BASH_REMATCH[0]}>:<${BASH_REMATCH[1]}>:<${BASH_REMATCH[2]}>:${#BASH_REMATCH[@]}"';
       const matches = `[[ ab =~ (a)(b) ]]; ${capture}; [[ a =~ (a) ]]; ${capture}; [[ no =~ (a)(b) ]]; ${capture}`;
       const source = `[[ seed =~ (seed) ]]; ${exported ? "export BASH_REMATCH" : ":"}; ${loop ? `for i in 1 2; do ${matches}; done` : matches}`;
-      const expected = execFileSync("/bin/bash", ["--noprofile", "--norc", "-c", `say() { printf '%s\\n' "$*"; }; ${source}`], {
+      const expected = recordedStdout(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", `say() { printf '%s\\n' "$*"; }; ${source}`], {
         encoding: "utf8", env: { LC_ALL: "C", BASH_ENV: "/dev/null" },
       });
       const result = await shell.exec(`${source}; envget BASH_REMATCH`, { env: { LC_ALL: "C" } });
@@ -69,7 +70,7 @@ for (const locale of ["C", "C.UTF-8"]) {
         const capture = `"$?:<\${BASH_REMATCH[0]}>:<\${BASH_REMATCH[1]}>:<\${BASH_REMATCH[2]}>"`;
         const condition = `[[ $subject =~ ${pattern} ]]; ${loop === "sync" ? "result=" : "say "}${capture}`;
         const source = `subject='${subject}'; ${loop ? `for i in 1 2; do ${condition}; done` : condition}${loop === "sync" ? '; say "$result"' : ""}`;
-        const expected = syntaxStatus?.repeat(loop === true ? 2 : 1) ?? execFileSync("/bin/bash", ["--noprofile", "--norc", "-c", `say() { printf '%s\\n' "$*"; }; ${source}`], {
+        const expected = syntaxStatus?.repeat(loop === true ? 2 : 1) ?? recordedStdout(import.meta.url, 1, "/bin/bash", ["--noprofile", "--norc", "-c", `say() { printf '%s\\n' "$*"; }; ${source}`], {
           encoding: "utf8", env: { LC_ALL: locale, BASH_ENV: "/dev/null" },
         });
         const result = await shell.exec(source, { env: { LC_ALL: locale } });

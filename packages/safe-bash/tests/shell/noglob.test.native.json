@@ -1,0 +1,7 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -uf; value='*.txt other'; printf '<%s>' *.txt $value {a,b}*.txt; case alpha.txt in *.txt) printf match;; esac; [[ alpha.txt == *.txt ]] && printf conditional; set +uf; [[ -o noglob ]] || printf disabled\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,\"/\"]": {
+    "stdout": "PCoudHh0PjwqLnR4dD48b3RoZXI+PGEqLnR4dD48YioudHh0Pm1hdGNoY29uZGl0aW9uYWxkaXNhYmxlZA==",
+    "stderr": "",
+    "status": 0
+  }
+}

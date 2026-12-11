@@ -1,5 +1,6 @@
+import { recordedNative } from "../../../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { Runtime } from "../../../../src/shell/runtime.js";
 import { ShellLimitError } from "../../../../src/shell/types.js";
@@ -30,7 +31,7 @@ for (const [spec, args] of [
       const scan = `${route === "prefix" ? "o=old " : ""}getopts ${spec} o${route === "explicit" ? ` ${args}` : route === "forwarded" ? ' "$@"' : ""}`;
       const source = `set -- ${args}; ${route === "loop" ? `while ${scan}; do ${report}; done; ${report}` : `for n in 1 2 3 4 5 6 7 8; do ${scan}; ${report}; done`}`;
       try {
-        const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source, "shell"], { env: { ...process.env, LC_ALL: "C" } });
+        const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source, "shell"], { env: { LC_ALL: "C" } });
         assert.equal(native.status, 0, native.stderr.toString());
         const result = await shell.exec(source, bounded ? { limits: { maxExpansionBytes: 65536 } } : {});
         assert.equal(result.exitCode, native.status, result.stderr);
@@ -199,7 +200,7 @@ for (const value of ["a\\xffb", "a\\x80b", "ASCII", "雪🙂"]) {
           assert.equal(result.stderr, "");
           const bytes = value === "a\\xffb" ? [97, 255, 98] : value === "a\\x80b" ? [97, 128, 98] : new TextEncoder().encode(value);
           assert.deepEqual(result.stdoutBytes, Uint8Array.from([...new TextEncoder().encode(`0:b:${attached ? 2 : 3}:`), ...bytes]));
-          const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { env: { ...process.env, LC_ALL: "C" } });
+          const native = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C" } });
           assert.equal(native.status, result.exitCode, native.stderr?.toString());
           assert.deepEqual(new Uint8Array(native.stdout), result.stdoutBytes);
           assert.equal(native.stderr.length, 0);
@@ -224,7 +225,7 @@ for (const args of ["-ab$'\\xff' -b $'\\x80'", "-ab $'\\xff' -b$'\\x80'"]) {
 test("changing to a Unicode specification retains the cluster cursor and Unicode argument values", async () => {
   const { shell } = runtimeSetup();
   const result = await shell.exec('getopts ab opt -ab; getopts é opt -a; say "$?:$opt:$OPTIND"; getopts ab opt -ab; say "$opt"; OPTIND=1; getopts a: opt -a "雪🙂"; say "$OPTARG"');
-  const native = spawnSync("bash", ["--noprofile", "--norc", "-c", 'getopts ab opt -ab; getopts é opt -a; printf "%s:%s:%s\\n" "$?" "$opt" "$OPTIND"; getopts ab opt -ab; printf "%s\\n" "$opt"; OPTIND=1; getopts a: opt -a "雪🙂"; printf "%s\\n" "$OPTARG"'], { env: { ...process.env, LC_ALL: "C" } });
+  const native = recordedNative(import.meta.url, 2, "bash", ["--noprofile", "--norc", "-c", 'getopts ab opt -ab; getopts é opt -a; printf "%s:%s:%s\\n" "$?" "$opt" "$OPTIND"; getopts ab opt -ab; printf "%s\\n" "$opt"; OPTIND=1; getopts a: opt -a "雪🙂"; printf "%s\\n" "$OPTARG"'], { env: { LC_ALL: "C" } });
   assert.deepEqual(result.stdoutBytes, new Uint8Array(native.stdout));
   assert.equal(result.stderr, "shell: illegal option -- a\n");
 });

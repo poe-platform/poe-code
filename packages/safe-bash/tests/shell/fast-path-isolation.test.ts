@@ -1,8 +1,9 @@
+import { recordedStdout } from "../helpers/recorded-native.js";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, setattrFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../src/shell/shell.js";
@@ -430,7 +431,7 @@ for (const [name, source] of [
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   context.after(() => shell.dispose());
   const script = `printf -v big '%9000s' a; { ${source}; }`;
-  const expected = execFileSync('/bin/bash', ['-c', script], { encoding: 'utf8' });
+  const expected = recordedStdout(import.meta.url, 0, '/bin/bash', ['-c', script], { encoding: 'utf8' });
   const result = await shell.exec(script);
   assert.equal(result.stderr, '');
   assert.equal(result.exitCode, 0);

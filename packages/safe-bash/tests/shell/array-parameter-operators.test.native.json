@@ -1,0 +1,262 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset u; a=(); set --; set -- ${u:-\\\"${a[@]}\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset u; a=(); set --; set -- \\\"${a[@]}\\\"; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset u; a=(\\\"\\\"); set -- \\\"\\\"; set -- ${u:-\\\"${a[@]}\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset u; a=(); set --; set -- \\\"${u:-${a[@]}}\\\"; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset u; a=(); set -- ${u-\\\"${a[@]}\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"u=set; a=(); set -- ${u:+\\\"${a[@]}\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"u=set; a=(); set -- ${u+\\\"${a[@]}\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset u; a=(); set -- ${u:-\\\"\\\"\\\"${a[@]}\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset u; a=(); set -- ${u:-\\\"${a[@]}\\\"\\\"\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset u; a=(); set -- ${u:-pre\\\"${a[@]}\\\"post}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBwcmVwb3N0AA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset u; a=(\\\"\\\" \\\"two words\\\"); set -- ${u:-\\\"${a[@]}\\\"}; printf '%s\\\\0' \\\"$#\\\"; for arg do printf '%s\\\\0' \\\"$arg\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MgAAdHdvIHdvcmRzAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[@]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[@]: -2:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[@]:0:-1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBhYgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[@]:3:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[@]:4:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[@]:0:0}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=; args \\\"${a[@]:0:0}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; unset a; args \\\"${a[@]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=(abc); args \\\"${a[@]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=(abc def ghi); args \\\"${a[@]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBkZWYA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[*]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[*]: -2:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[*]:0:-1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBhYgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[*]:3:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[*]:4:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=abc; args \\\"${a[*]:0:0}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=; args \\\"${a[*]:0:0}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; unset a; args \\\"${a[*]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=(abc); args \\\"${a[*]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set +u; a=(abc def ghi); args \\\"${a[*]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBkZWYA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[@]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[@]: -2:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[@]:0:-1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBhYgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[@]:3:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[@]:4:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[@]:0:0}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=; args \\\"${a[@]:0:0}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; unset a; args \\\"${a[@]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=(abc); args \\\"${a[@]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MAA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=(abc def ghi); args \\\"${a[@]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBkZWYA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[*]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[*]: -2:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBiAA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[*]:0:-1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBhYgA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[*]:3:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[*]:4:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=abc; args \\\"${a[*]:0:0}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=; args \\\"${a[*]:0:0}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; unset a; args \\\"${a[*]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=(abc); args \\\"${a[*]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQAA",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"args() { printf '%s\\\\0' \\\"$#\\\" \\\"$@\\\"; }; set -u; a=(abc def ghi); args \\\"${a[*]:1:1}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MQBkZWYA",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"-c\",\"args() { printf '%s\\\\0' \\\"$@\\\"; }; a=(dir/foo.txt dir/bar.txt); args \\\"${a[@]##*/}\\\" \\\"${a[*]%.txt}\\\" \\\"${a[0]//o/O}\\\" \\\"${a[@]:1:1}\\\" \\\"${a[0]:4:3}\\\"\"],{},null,null,null]": {
+    "stdout": "Zm9vLnR4dABiYXIudHh0AGRpci9mb28gZGlyL2JhcgBkaXIvZk9PLnR4dABkaXIvYmFyLnR4dABmb28A",
+    "stderr": "",
+    "status": 0
+  }
+}

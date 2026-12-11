@@ -1,7 +1,8 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -29,7 +30,7 @@ for (const mode of ["plain", "arrays", "middleware"]) {
         await writeFuseFile(fs, "/control", new TextEncoder().encode(command));
         const source = `f() { ${body}; }; for i in 1 2; do ${call}; echo item:$i; done; echo end`;
         if (mode === "plain") {
-          const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source.replaceAll(". /control", `. <(printf '%s' '${command}')`)], { encoding: "utf8", timeout: 2000 });
+          const native = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source.replaceAll(". /control", `. <(printf '%s' '${command}')`)], { encoding: "utf8", timeout: 2000 });
           assert.equal(native.error, undefined);
           assert.equal(native.status, 0, native.stderr);
           assert.equal(native.stdout, expected);

@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -15,7 +16,7 @@ for (const extension of [false, true]) {
           t.after(() => shell.dispose());
           for (const definition of basicCommands()) shell.register(definition);
           const source = `f(){ ${reference ? `declare -n ref=${name};` : ""} ${command} -tn1 ${reference ? "ref" : name}; s=$?; read -r next; echo "$s:$next"; }; f <<< $'one two\nnext'`;
-          const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C" }, timeout: 2000 });
+          const native = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C" }, timeout: 2000 });
           assert.ifError(native.error);
           assert.equal(native.status, 0);
           assert.equal(native.stderr.toString(), "");
@@ -33,7 +34,7 @@ for (const extension of [false, true]) {
         t.after(() => shell.dispose());
         for (const definition of basicCommands()) shell.register(definition);
         const source = `for i in 1 2; do ${command} -t ${name} <<< "X Y"; echo "$?"; done`;
-        const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C" }, timeout: 2000 });
+        const native = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C" }, timeout: 2000 });
         assert.ifError(native.error);
         assert.equal(native.status, 0);
         assert.equal(native.stdout.toString(), "1\n1\n");
@@ -51,7 +52,7 @@ for (const extension of [false, true]) {
         for (const definition of basicCommands()) shell.register(definition);
         const body = `${command} -t FUNCNAME <<< "X Y"; echo "$?:\${FUNCNAME[*]}"`;
         const source = `f(){ ${loop ? `for i in 1 2; do ${body}; done` : body}; }; f`;
-        const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", 'exec "$BASH" /dev/stdin <<< "$1"', "bash", source], { env: { LC_ALL: "C" }, timeout: 2000 });
+        const native = recordedNative(import.meta.url, 2, bashExecutable, ["--noprofile", "--norc", "-c", 'exec "$BASH" /dev/stdin <<< "$1"', "bash", source], { env: { LC_ALL: "C" }, timeout: 2000 });
         assert.ifError(native.error);
         assert.equal(native.status, 0);
         assert.equal(native.stderr.toString(), "");

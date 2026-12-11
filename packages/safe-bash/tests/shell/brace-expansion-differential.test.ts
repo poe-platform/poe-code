@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { Shell, ShellLimitError, agentCommands, createMemoryFuseFileSystem } from "../../src/index.js";
 import { expandBraces } from "../../src/shell/brace-expansion.js";
@@ -11,7 +12,7 @@ import { Budget, resolveLimits } from "../../src/shell/runtime.js";
 const environment = { PATH: "/usr/bin:/bin", HOME: "/home/brace", LC_ALL: "C" };
 
 function native(source: string | readonly string[]) {
-  const result = spawnSync("/bin/bash", ["--noprofile", "--norc", ...(typeof source === "string" ? ["-c", source] : source)], {
+  const result = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", ...(typeof source === "string" ? ["-c", source] : source)], {
     cwd: "/", env: environment, timeout: 2000, maxBuffer: 64 * 1024,
   });
   assert.equal(result.error, undefined);

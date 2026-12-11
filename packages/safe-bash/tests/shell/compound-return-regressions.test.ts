@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { basicCommands } from "../../src/commands/basic.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
 import { setup } from "./helpers.js";
@@ -39,7 +40,7 @@ for (const maxExpansionBytes of [65536, undefined]) {
       // Host Bash is an oracle only; all product execution uses the memory VFS.
       // Array-key scalar joining differs between macOS Bash 3.2 and pinned GNU Bash 5.2.
       const oracleSource = `say() { echo "$@"; }; ${source.replace('> /result', '> /dev/null')}`;
-      const oracle = modernBash ? runNative(oracleSource) : spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', oracleSource], { encoding: 'utf8' });
+      const oracle = modernBash ? runNative(oracleSource) : recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', oracleSource], { encoding: 'utf8' });
       assert.equal(oracle.error, undefined);
       const { shell, commands } = setup({ limits: { maxCommands: 1000, ...(maxExpansionBytes === undefined ? {} : { maxExpansionBytes }) } });
       for (const command of [...basicCommands(), ...predicateCommands()]) commands.register(command);
@@ -55,7 +56,7 @@ for (const maxExpansionBytes of [65536, undefined]) {
 
 test("readonly local declarations preserve diagnostics without replaying the body", async () => {
   const source = 'readonly a=7; cnt=0; f() { echo before; local a=1; echo "local=$? a=$a"; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done';
-  const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
+  const oracle = recordedNative(import.meta.url, 1, '/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
   const { shell, commands } = setup();
   for (const command of [...basicCommands(), ...predicateCommands()]) commands.register(command);
   try {

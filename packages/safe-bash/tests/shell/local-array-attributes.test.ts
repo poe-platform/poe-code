@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { bashExecutable, modernBashSkip } from "../helpers/bash-oracle.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
@@ -81,7 +82,7 @@ for (const [name, source] of [
   ["nested inherited locals restore each binding", 'arr=(outer tail); g() { local -I arr; arr[0]=nested; printf "%s:%s\\n" "${arr[0]}" "${arr[1]}"; }; f() { local arr; declare -a arr=(inner keep); g; printf "%s:%s\\n" "${arr[0]}" "${arr[1]}"; }; f; printf "%s:%s\\n" "${arr[0]}" "${arr[1]}"'],
 ] as const) {
   test(name, { skip: modernBashSkip }, async t => {
-    const expected = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const expected = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.ifError(expected.error);
     assert.equal(expected.status, 0, expected.stderr);
     const { shell, commands } = setup();

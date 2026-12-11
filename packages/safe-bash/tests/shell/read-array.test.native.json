@@ -1,0 +1,452 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${FUNCNAME[*]}\\\"; read -ra FUNCNAME; s=$?; after=\\\"${FUNCNAME[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${FUNCNAME[*]}\\\"; read -r -a FUNCNAME; s=$?; after=\\\"${FUNCNAME[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${FUNCNAME[*]}\\\"; read -u0 -ra FUNCNAME; s=$?; after=\\\"${FUNCNAME[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_ARGV[*]}\\\"; read -ra BASH_ARGV; s=$?; after=\\\"${BASH_ARGV[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_ARGV[*]}\\\"; read -r -a BASH_ARGV; s=$?; after=\\\"${BASH_ARGV[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_ARGV[*]}\\\"; read -u0 -ra BASH_ARGV; s=$?; after=\\\"${BASH_ARGV[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_ARGC[*]}\\\"; read -ra BASH_ARGC; s=$?; after=\\\"${BASH_ARGC[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_ARGC[*]}\\\"; read -r -a BASH_ARGC; s=$?; after=\\\"${BASH_ARGC[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_ARGC[*]}\\\"; read -u0 -ra BASH_ARGC; s=$?; after=\\\"${BASH_ARGC[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_SOURCE[*]}\\\"; read -ra BASH_SOURCE; s=$?; after=\\\"${BASH_SOURCE[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_SOURCE[*]}\\\"; read -r -a BASH_SOURCE; s=$?; after=\\\"${BASH_SOURCE[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_SOURCE[*]}\\\"; read -u0 -ra BASH_SOURCE; s=$?; after=\\\"${BASH_SOURCE[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_LINENO[*]}\\\"; read -ra BASH_LINENO; s=$?; after=\\\"${BASH_LINENO[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_LINENO[*]}\\\"; read -r -a BASH_LINENO; s=$?; after=\\\"${BASH_LINENO[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${BASH_LINENO[*]}\\\"; read -u0 -ra BASH_LINENO; s=$?; after=\\\"${BASH_LINENO[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${GROUPS[*]}\\\"; read -ra GROUPS; s=$?; after=\\\"${GROUPS[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${GROUPS[*]}\\\"; read -r -a GROUPS; s=$?; after=\\\"${GROUPS[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${GROUPS[*]}\\\"; read -u0 -ra GROUPS; s=$?; after=\\\"${GROUPS[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; [[ \\\"$before\\\" = \\\"$after\\\" ]]; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${arr[*]}\\\"; read -ra arr; s=$?; after=\\\"${arr[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; true; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${arr[*]}\\\"; read -r -a arr; s=$?; after=\\\"${arr[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; true; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${arr[*]}\\\"; read -u0 -ra arr; s=$?; after=\\\"${arr[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; true; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${PIPESTATUS[*]}\\\"; read -ra PIPESTATUS; s=$?; after=\\\"${PIPESTATUS[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; true; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${PIPESTATUS[*]}\\\"; read -r -a PIPESTATUS; s=$?; after=\\\"${PIPESTATUS[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; true; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=\\\"${PIPESTATUS[*]}\\\"; read -u0 -ra PIPESTATUS; s=$?; after=\\\"${PIPESTATUS[*]}\\\"; read -r next; printf '%s:%s\\\\n' \\\"$s\\\" \\\"$next\\\"; true; }; f <<< $'one two\\\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"f(){ read -r -a FUNCNAME <<< \\\"X Y\\\"; echo \\\"$?:${FUNCNAME[*]}\\\"; }; f\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpmIG1haW4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"f(){ for ((i=0; i<3; i++)); do read -r -a FUNCNAME <<< \\\"X Y\\\"; echo \\\"$?:${FUNCNAME[*]}\\\"; done; }; f\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpmIG1haW4KMTpmIG1haW4KMTpmIG1haW4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -ra PIPESTATUS <<< 'X Y'; echo \\\"$?:${PIPESTATUS[*]}\\\"; true; echo \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDowCjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -ra PIPESTATUS <<< 'zz'; echo \\\"$?:${PIPESTATUS[*]}\\\"; true; echo \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDowCjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -ra a <<< 'X Y'; echo \\\"$?:${PIPESTATUS[*]}\\\"; true; echo \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDowCjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"mapfile -t PIPESTATUS <<< 'X Y'; echo \\\"$?:${PIPESTATUS[*]}\\\"; true; echo \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDowCjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\": \\\"${PIPESTATUS[*]}\\\"; read -ra PIPESTATUS <<< 'X Y'; echo \\\"$?:${PIPESTATUS[*]}\\\"; true; echo \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDowCjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -ra PIPESTATUS <<< ''; echo \\\"$?:${PIPESTATUS[*]}\\\"; true; echo \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDowCjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -ra PIPESTATUS; echo \\\"$?:${PIPESTATUS[*]}\\\"; true; echo \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\"},\"5820590a\",null,null]": {
+    "stdout": "MDowCjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -u0 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHxvbmUgdHdvfHRocmVlfA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -u0 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHxvbmUgdHdvfHRocmVlfA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -u0 first 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHx0d298dGhyZWV8b25l",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -u0 first 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHx0d298dGhyZWV8b25l",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -u0 -a a 'unused[2]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHx0d298dGhyZWV8",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; { read -u0 'a[i++]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[0]-unset}\\\" \\\"$rest\\\" \\\"$i\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHxvbmUgdHdvfHRocmVlfDE=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -t1 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHxvbmUgdHdvfHRocmVlfA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -t1 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHxvbmUgdHdvfHRocmVlfA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a; { read -t1 first 'a[key]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[key]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHx0d298dGhyZWV8b25l",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -t1 first 'a[1]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHx0d298dGhyZWV8b25l",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"{ read -t1 -a a 'unused[2]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[1]-unset}\\\" \\\"$rest\\\" \\\"$first\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHx0d298dGhyZWV8",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; { read -t1 'a[i++]'; rc=$?; read rest; printf '%s|%s|%s|%s' \\\"$rc\\\" \\\"${a[0]-unset}\\\" \\\"$rest\\\" \\\"$i\\\"; }\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHxvbmUgdHdvfHRocmVlfDE=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(old); readonly -a a; if read \\\"a[0]\\\" <<< new; then echo success; else echo recovered; fi; echo \\\"first=${a[0]}\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "cmVjb3ZlcmVkCmZpcnN0PW9sZAo=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogYTogcmVhZG9ubHkgdmFyaWFibGUK",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(old); readonly -a a; i=0; if read \\\"a[i++]\\\" <<< new; then echo success; else echo \\\"recovered:$?\\\"; fi; echo \\\"first=${a[0]} i=$i\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "cmVjb3ZlcmVkOjEKZmlyc3Q9b2xkIGk9MQo=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogYTogcmVhZG9ubHkgdmFyaWFibGUK",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(old); i=0; if read \\\"a[i++]\\\" <<< new; then echo success; else echo recovered; fi; echo \\\"first=${a[0]} i=$i\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3VjY2VzcwpmaXJzdD1uZXcgaT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(old); readonly -a a; if read -a a <<< new; then echo success; else echo \\\"recovered:$?\\\"; fi; echo \\\"first=${a[0]}\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "cmVjb3ZlcmVkOjEKZmlyc3Q9b2xkCg==",
+    "stderr": "c2hlbGw6IGxpbmUgMTogYTogcmVhZG9ubHkgdmFyaWFibGUK",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly locked=old; read \\\"locked[0]\\\" <<< new; printf \\\"continued:%s <%s>\\\\n\\\" \\\"$?\\\" \\\"$locked\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWVkOjEgPG9sZD4K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbG9ja2VkOiByZWFkb25seSB2YXJpYWJsZQo=",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly -a locked=(old keep); read \\\"locked[0]\\\" <<< new; printf \\\"continued:%s <%s> <%s>\\\\n\\\" \\\"$?\\\" \\\"${locked[@]}\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWVkOjEgPG9sZD4gPGtlZXA+Cg==",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbG9ja2VkOiByZWFkb25seSB2YXJpYWJsZQo=",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A locked=([key]=old); readonly locked; read \\\"locked[key]\\\" <<< new; printf \\\"continued:%s <%s>\\\\n\\\" \\\"$?\\\" \\\"${locked[key]}\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWVkOjEgPG9sZD4K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbG9ja2VkOiByZWFkb25seSB2YXJpYWJsZQo=",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly locked=old; declare -n ref=\\\"locked[0]\\\"; read ref <<< new; printf \\\"continued:%s <%s>\\\\n\\\" \\\"$?\\\" \\\"$locked\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWVkOjEgPG9sZD4K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbG9ja2VkOiByZWFkb25seSB2YXJpYWJsZQo=",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -e; readonly locked=old; read \\\"locked[0]\\\" <<< new; printf \\\"unexpected\\\\n\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbG9ja2VkOiByZWFkb25seSB2YXJpYWJsZQo=",
+    "status": 1
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly locked=old; read \\\"locked[0]\\\" <<< new || printf \\\"handled:%s\\\\n\\\" \\\"$?\\\"; printf \\\"continued:<%s>\\\\n\\\" \\\"$locked\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "aGFuZGxlZDoxCmNvbnRpbnVlZDo8b2xkPgo=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbG9ja2VkOiByZWFkb25seSB2YXJpYWJsZQo=",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly locked=old; read locked <<< new; printf \\\"continued:%s <%s>\\\\n\\\" \\\"$?\\\" \\\"$locked\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWVkOjEgPG9sZD4K",
+    "stderr": "c2hlbGw6IGxpbmUgMTogbG9ja2VkOiByZWFkb25seSB2YXJpYWJsZQo=",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read \\\"open[0]\\\" <<< new; printf \\\"continued:%s <%s>\\\\n\\\" \\\"$?\\\" \\\"${open[0]}\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWVkOjAgPG5ldz4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf 'one two\\\\nnext\\\\n' | { x=old; z=old; read x bad-name; rc=$?; read y; printf '%s|%s|%s|%s\\\\n' \\\"$rc\\\" \\\"$x\\\" \\\"$y\\\" \\\"$z\\\"; }\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXxvbmV8bmV4dHxvbGQK",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHJlYWQ6IGBiYWQtbmFtZSc6IG5vdCBhIHZhbGlkIGlkZW50aWZpZXIK",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf 'one two\\\\nnext\\\\n' | { x=old; z=old; read x bad-name z; rc=$?; read y; printf '%s|%s|%s|%s\\\\n' \\\"$rc\\\" \\\"$x\\\" \\\"$y\\\" \\\"$z\\\"; }\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXxvbmV8bmV4dHxvbGQK",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHJlYWQ6IGBiYWQtbmFtZSc6IG5vdCBhIHZhbGlkIGlkZW50aWZpZXIK",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf 'one two\\\\nnext\\\\n' | { x=old; z=old; read bad-name x z; rc=$?; read y; printf '%s|%s|%s|%s\\\\n' \\\"$rc\\\" \\\"$x\\\" \\\"$y\\\" \\\"$z\\\"; }\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXxvbGR8b25lIHR3b3xvbGQK",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHJlYWQ6IGBiYWQtbmFtZSc6IG5vdCBhIHZhbGlkIGlkZW50aWZpZXIK",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf 'one two\\\\nnext\\\\n' | { x=old; z=old; read x z bad-name; rc=$?; read y; printf '%s|%s|%s|%s\\\\n' \\\"$rc\\\" \\\"$x\\\" \\\"$y\\\" \\\"$z\\\"; }\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXxvbmV8bmV4dHx0d28K",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHJlYWQ6IGBiYWQtbmFtZSc6IG5vdCBhIHZhbGlkIGlkZW50aWZpZXIK",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf 'one two\\\\nnext\\\\n' | { x=old; z=old; read x second z; rc=$?; read y; printf '%s|%s|%s|%s\\\\n' \\\"$rc\\\" \\\"$x\\\" \\\"$y\\\" \\\"$z\\\"; }\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxvbmV8bmV4dHwK",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" declare -a items=(one two); marker=original; IFS=: marker=temporary read items <<< 'a:b'; printf '<%s>' \\\"${IFS+x}\\\" \\\"$IFS\\\" \\\"$marker\\\" \\\"${items[@]}\\\" \\\"${fresh[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PHg+PCAJCj48b3JpZ2luYWw+PGE6Yj48dHdvPg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=original; declare -a items=(one two); marker=original; IFS=: marker=temporary read items <<< 'a:b'; printf '<%s>' \\\"${IFS+x}\\\" \\\"$IFS\\\" \\\"$marker\\\" \\\"${items[@]}\\\" \\\"${fresh[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PHg+PG9yaWdpbmFsPjxvcmlnaW5hbD48YTpiPjx0d28+",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset IFS; declare -a items=(one two); marker=original; IFS=: marker=temporary read items <<< 'a:b'; printf '<%s>' \\\"${IFS+x}\\\" \\\"$IFS\\\" \\\"$marker\\\" \\\"${items[@]}\\\" \\\"${fresh[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PD48PjxvcmlnaW5hbD48YTpiPjx0d28+",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" declare -a items=(one two); marker=original; IFS=: marker=temporary read 'items[0]' <<< 'a:b'; printf '<%s>' \\\"${IFS+x}\\\" \\\"$IFS\\\" \\\"$marker\\\" \\\"${items[@]}\\\" \\\"${fresh[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PHg+PCAJCj48b3JpZ2luYWw+PGE6Yj48dHdvPg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=original; declare -a items=(one two); marker=original; IFS=: marker=temporary read 'items[0]' <<< 'a:b'; printf '<%s>' \\\"${IFS+x}\\\" \\\"$IFS\\\" \\\"$marker\\\" \\\"${items[@]}\\\" \\\"${fresh[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PHg+PG9yaWdpbmFsPjxvcmlnaW5hbD48YTpiPjx0d28+",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset IFS; declare -a items=(one two); marker=original; IFS=: marker=temporary read 'items[0]' <<< 'a:b'; printf '<%s>' \\\"${IFS+x}\\\" \\\"$IFS\\\" \\\"$marker\\\" \\\"${items[@]}\\\" \\\"${fresh[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PD48PjxvcmlnaW5hbD48YTpiPjx0d28+",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\" declare -a items=(one two); marker=original; IFS=: marker=temporary read 'fresh[0]' <<< 'a:b'; printf '<%s>' \\\"${IFS+x}\\\" \\\"$IFS\\\" \\\"$marker\\\" \\\"${items[@]}\\\" \\\"${fresh[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PHg+PCAJCj48b3JpZ2luYWw+PG9uZT48dHdvPjxhOmI+",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"IFS=original; declare -a items=(one two); marker=original; IFS=: marker=temporary read 'fresh[0]' <<< 'a:b'; printf '<%s>' \\\"${IFS+x}\\\" \\\"$IFS\\\" \\\"$marker\\\" \\\"${items[@]}\\\" \\\"${fresh[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PHg+PG9yaWdpbmFsPjxvcmlnaW5hbD48b25lPjx0d28+PGE6Yj4=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset IFS; declare -a items=(one two); marker=original; IFS=: marker=temporary read 'fresh[0]' <<< 'a:b'; printf '<%s>' \\\"${IFS+x}\\\" \\\"$IFS\\\" \\\"$marker\\\" \\\"${items[@]}\\\" \\\"${fresh[@]}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PD48PjxvcmlnaW5hbD48b25lPjx0d28+PGE6Yj4=",
+    "stderr": "",
+    "status": 0
+  },
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -u 0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+    "stdout": "WyJhYmNkIiwiVEFJTCJd",
+    "stderr": "",
+    "status": 0
+  },
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -u0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+    "stdout": "WyJhYmNkIiwiVEFJTCJd",
+    "stderr": "",
+    "status": 0
+  },
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -u +00 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+    "stdout": "WyJhYmNkIiwiVEFJTCJd",
+    "stderr": "",
+    "status": 0
+  },
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -p SYNTHETIC_PROMPT first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+    "stdout": "WyJhYmNkIiwiVEFJTCJd",
+    "stderr": "",
+    "status": 0
+  },
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -pSYNTHETIC_PROMPT first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+    "stdout": "WyJhYmNkIiwiVEFJTCJd",
+    "stderr": "",
+    "status": 0
+  },
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -p '' first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+    "stdout": "WyJhYmNkIiwiVEFJTCJd",
+    "stderr": "",
+    "status": 0
+  },
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -s first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+    "stdout": "WyJhYmNkIiwiVEFJTCJd",
+    "stderr": "",
+    "status": 0
+  },
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -rsu0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+    "stdout": "WyJhYmNkIiwiVEFJTCJd",
+    "stderr": "",
+    "status": 0
+  },
+  "[7,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"read -n9 -s -p prompt -u0 first; code=$?; read -r rest; printf '[\\\"%s\\\",\\\"%s\\\"]' \\\"$first\\\" \\\"$rest\\\"; exit \\\"$code\\\"\"],{\"LC_ALL\":\"C\",\"TZ\":\"UTC\"},\"616263640a5441494c0a\",null,null]": {
+    "stdout": "WyJhYmNkIiwiVEFJTCJd",
+    "stderr": "",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MXx0aHJlZXxvbGQ=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -abad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MXx0aHJlZXxvbGQ=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a ''; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MXx0aHJlZXxvbGQ=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYCc6IG5vdCBhIHZhbGlkIGlkZW50aWZpZXIK",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a 'items[0]'; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MXx0aHJlZXxvbGQ=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGl0ZW1zWzBdJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -N 2 -a bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MXxlIHR3b3xvbGQ=",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -n 0 -a bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MXxvbmUgdHdvfG9sZA==",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a items bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MXxvbmUgdHdvfG9sZA==",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYGJhZC1uYW1lJzogbm90IGEgdmFsaWQgaWRlbnRpZmllcgo=",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a bad-name other-bad; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MXxvbmUgdHdvfG9sZA==",
+    "stderr": "c2hlbGw6IGxpbmUgMTogcmVhZDogYG90aGVyLWJhZCc6IG5vdCBhIHZhbGlkIGlkZW50aWZpZXIK",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a items; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHx0aHJlZXxvbmUgdHdv",
+    "stderr": "",
+    "status": 0
+  },
+  "[8,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"items=(old); { read -a items ignored bad-name; rc=$?; read rest; printf '%s|%s|%s' \\\"$rc\\\" \\\"$rest\\\" \\\"${items[*]}\\\"; }\",\"shell\"],{\"LC_ALL\":\"C\"},\"6f6e652074776f0a74687265650a\",null,null]": {
+    "stdout": "MHx0aHJlZXxvbmUgdHdv",
+    "stderr": "",
+    "status": 0
+  }
+}

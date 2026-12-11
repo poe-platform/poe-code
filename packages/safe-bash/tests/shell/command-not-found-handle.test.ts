@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { standardCommands } from "../../src/commands/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -24,7 +25,7 @@ for (const limits of [undefined, { maxExpansionBytes: 1048576, maxExpansionField
   for (const [label, source] of cases) test(`command_not_found_handle: ${label} (${limits ? "bounded" : "default"})`, async context => {
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), ...(limits && { limits }) }).use(standardCommands());
     context.after(() => shell.dispose());
-    const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C", PATH: "/usr/bin:/bin" } });
+    const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C", PATH: "/usr/bin:/bin" } });
     assert.equal(native.error, undefined);
     assert.equal(native.stderr.toString(), "");
     const result = await shell.exec(source);

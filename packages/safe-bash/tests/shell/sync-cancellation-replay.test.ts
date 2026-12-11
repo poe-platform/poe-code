@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { agentCommands, createMemoryFuseFileSystem, Shell } from "../../src/index.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -26,7 +27,7 @@ for (const [name, source, expected] of [
   test(`original replay control: ${name}`, async context => {
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(agentCommands());
     context.after(() => shell.dispose());
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.ifError(native.error);
     assert.equal(native.status, 0, native.stderr);
     assert.equal(native.stdout, expected);
@@ -111,7 +112,7 @@ for (const [name, wrap] of Object.entries(wrappers)) {
         const condition = kind === "while" ? `i<${transition + 1}` : `i>=${transition + 1}`;
         const body = wrap('((hits+=1)); echo prefix; x=1; x=(1 2); echo "x=${x[1]}"');
         const source = `${"true; ".repeat(40)}i=0; count=0; hits=0; unset x; ${kind} ((${condition})); do ((i+=1)); ((count+=1)); if ((i==${transition})); then ${body}; fi; done; echo "$i:$count:$hits"`;
-        const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+        const native = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
         assert.ifError(native.error);
         assert.equal(native.status, 0, native.stderr);
         assert.equal(native.stdout, `prefix\nx=2\n${transition + 1}:${transition + 1}:1\n`);

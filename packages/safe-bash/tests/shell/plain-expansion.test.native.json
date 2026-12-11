@@ -1,0 +1,22 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"HOME=/home/alice; case /home/alice/foo in (~/foo) echo matched ;; (*) echo wrong ;; esac\"],{},null,null,null]": {
+    "stdout": "bWF0Y2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"HOME=/home/alice; for i in 1 2; do case /home/alice/foo in (~/foo) echo matched ;; (*) echo wrong ;; esac; done\"],{},null,null,null]": {
+    "stdout": "bWF0Y2hlZAptYXRjaGVkCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"HOME=/home/alice; f() { case /home/alice/foo in (~/foo) echo matched ;; (*) echo wrong ;; esac; }; f; f\"],{},null,null,null]": {
+    "stdout": "bWF0Y2hlZAptYXRjaGVkCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"HOME=/home/alice; echo \\\"$(case /home/alice/foo in (~/foo) echo matched ;; (*) echo wrong ;; esac)\\\"\"],{},null,null,null]": {
+    "stdout": "bWF0Y2hlZAo=",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"f() {\\n  for i in 1 2; do\\n    ref=BASH_LINENO; local -n alias=BASH_LINENO\\n    echo \\\"$BASH_LINENO:${!ref}:$alias:${#BASH_LINENO[@]}:${!BASH_LINENO[*]}\\\"\\n    echo \\\"$((BASH_LINENO)):$((BASH_LINENO[0])):$((BASH_LINENO[1])):${BASH_LINENO[-1]}\\\"\\n    value=$BASH_LINENO; printf \\\"%s\\\\n\\\" \\\"$value\\\" \\\"${BASH_LINENO[@]:1}\\\"\\n    [[ -v BASH_LINENO[0] && -v FUNCNAME[1] ]] && echo present\\n    for ((j=0;j<2;j++)); do n=$((BASH_LINENO+1)); echo \\\"$n\\\"; done\\n  done\\n}\\nf\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTE6MTE6MTE6MjowIDEKMTE6MTE6MDowCjExCjAKcHJlc2VudAoxMgoxMgoxMToxMToxMToyOjAgMQoxMToxMTowOjAKMTEKMApwcmVzZW50CjEyCjEyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"f() { source /dev/stdin <<'SOURCE'\\necho \\\"$FUNCNAME:${FUNCNAME[*]}|${BASH_LINENO[*]}\\\"\\nSOURCE\\n}; f\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c291cmNlOnNvdXJjZSBmIG1haW58MSA0IDAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"bash -c 'f() { echo \\\"${FUNCNAME[*]}|${BASH_LINENO[*]}\\\"; (echo \\\"${FUNCNAME[*]}|${BASH_LINENO[*]}\\\"); }; f'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ZnwxCmZ8MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"bash -s <<'SOURCE'\\nf() { echo \\\"${FUNCNAME[*]}|${BASH_LINENO[*]}\\\"; }; f\\nSOURCE\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ZnwxCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

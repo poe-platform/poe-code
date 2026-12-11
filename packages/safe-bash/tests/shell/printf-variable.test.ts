@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { dirname } from "node:path";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem as createBrowserMemoryFuseFileSystem, Shell as BrowserShell } from "../../src/index.js";
@@ -25,7 +26,7 @@ for (const script of [
   "bash --noprofile --norc -c '\n\nprintf -v bad-name %s hello' named-script",
 ]) {
   test(`printf -v invalid destination keeps Bash diagnostic context: ${script}`, async () => {
-    const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script, "shell"], {
+    const oracle = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", script, "shell"], {
       env: { PATH: `${dirname(bashExecutable)}:/usr/bin:/bin`, LC_ALL: "C" }, timeout: 2000,
     });
     assert.ifError(oracle.error);
@@ -118,7 +119,7 @@ for (const prefix of ["", "builtin ", "command "]) {
   for (const args of ["-x", "-xyz", "--bad", "-v", "-v value -v"]) {
     test(`${prefix}printf ${args} prints the option diagnostic and usage`, async context => {
       const source = `\n${prefix}printf ${args}`;
-      const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source, "shell"], { env: { LC_ALL: "C" }, timeout: 2000 });
+      const oracle = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", source, "shell"], { env: { LC_ALL: "C" }, timeout: 2000 });
       assert.ifError(oracle.error);
       assert.equal(oracle.status, 2);
       assert.equal(oracle.stdout.length, 0);
@@ -135,7 +136,7 @@ for (const prefix of ["", "builtin ", "command "]) {
       test(`${prefix}printf accepts a lone hyphen with ${separator || "no separator"}, loop=${loop}`, async context => {
         const body = `${prefix}printf ${separator}-; value=old; ${prefix}printf -v value ${separator}-; echo "$?:$value"`;
         const script = loop ? `for i in 1 2; do ${body}; done` : body;
-        const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
+        const oracle = recordedNative(import.meta.url, 2, bashExecutable, ["--noprofile", "--norc", "-c", script], { encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000 });
         assert.ifError(oracle.error);
         assert.equal(oracle.status, 0);
         assert.equal(oracle.stderr, "");
@@ -166,7 +167,7 @@ for (const initial of ["a=(old)", "declare -A a=([0]=old)"]) {
   for (const options of ["-v 'a[]'", "'-va[]'", "-v 'a[]' -v other"]) {
     test(`printf rejects an empty subscript before formatting: ${initial}; ${options}`, async context => {
       const script = `${initial}; printf ${options} 'ok%n' n; printf '%s|%s|%s|%s' "$?" "\${n-unset}" "$a" "\${other-unset}"`;
-      const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { LC_ALL: "C" }, timeout: 2000 });
+      const oracle = recordedNative(import.meta.url, 3, bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { LC_ALL: "C" }, timeout: 2000 });
       assert.ifError(oracle.error);
       assert.equal(oracle.status, 0);
       assert.equal(oracle.stdout.toString(), "2|unset|old|unset");
@@ -214,7 +215,7 @@ for (const [name, script, expected] of [
   ["multiple local names", 'left=(left); right=(right); f(){ local -a left right; left[0]=one; right[0]=two; }; f; printf "<%s:%s>" "${left[0]}" "${right[0]}"', "<left:right>"],
 ] as const) {
   test(`local -a restores scope: ${name}`, async () => {
-    const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000 });
+    const oracle = recordedNative(import.meta.url, 4, bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000 });
     assert.ifError(oracle.error);
     assert.equal(oracle.signal, null);
     assert.equal(oracle.status, 0);
@@ -376,8 +377,8 @@ const modernContracts = new Map<string, { stdout: Uint8Array; hasStderr: boolean
   ["replacing byte scalar at index zero", { stdout: new TextEncoder().encode("new"), hasStderr: false }],
   ["UTF-8 indexed payload and BOM", { stdout: Uint8Array.of(239, 187, 191, 195, 169), hasStderr: false }],
 ]);
-const bashExecutable = process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash";
-const version = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], {
+const bashExecutable = "/bin/bash";
+const version = recordedNative(import.meta.url, 5, bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], {
   env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000,
 });
 assert.ifError(version.error);
@@ -405,7 +406,7 @@ for (const [name, source, expected] of [
       assert.equal(result.stderr, "");
       assert.deepEqual(result.stdoutBytes, Uint8Array.from(expected));
       await context.test("GNU Bash 5+ native comparison", { skip: bashMajor < 5 }, () => {
-        const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], {
+        const oracle = recordedNative(import.meta.url, 6, bashExecutable, ["--noprofile", "--norc", "-c", source], {
           env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000,
         });
         assert.ifError(oracle.error);
@@ -424,7 +425,7 @@ for (const unlimited of [false, true]) {
       try {
         const result = await shell.exec(script);
         const compareNative = () => {
-          const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000 });
+          const oracle = recordedNative(import.meta.url, 7, bashExecutable, ["--noprofile", "--norc", "-c", script], { env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000 });
           assert.ifError(oracle.error);
           assert.equal(oracle.signal, null);
           assert.equal(result.exitCode, oracle.status, result.stderr);
@@ -456,7 +457,7 @@ for (const [initial, target, expected] of [
   for (const prefix of ["", "builtin ", "command "]) {
     test(`${prefix}printf -v names an out-of-range destination after formatting: ${target}`, async context => {
       const script = `${initial}; i=0;\n${prefix}printf -v '${target}' 'ok%n' n; printf '%s|%s|%s|%s' "$?" "$n" "$a" "$i"`;
-      const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script, "shell"], {
+      const oracle = recordedNative(import.meta.url, 8, bashExecutable, ["--noprofile", "--norc", "-c", script, "shell"], {
         env: { LC_ALL: "C" }, timeout: 2000,
       });
       assert.ifError(oracle.error);
@@ -484,7 +485,7 @@ for (const [initial, target, expected] of [
   for (const prefix of ["", "builtin ", "command "]) {
     test(`${prefix}printf -v handles expanded empty subscripts: ${initial}; ${target}`, async context => {
       const script = `${initial}; key=''; n=old; ${prefix}printf -v '${target}' 'X%n' n; echo "$?:$n:\${#a[@]}:\${a[0]}:\${a[1]}:\${a[keep]}"`;
-      const oracle = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", script, "shell"], {
+      const oracle = recordedNative(import.meta.url, 9, bashExecutable, ["--noprofile", "--norc", "-c", script, "shell"], {
         env: { LC_ALL: "C.UTF-8" }, timeout: 2000,
       });
       assert.ifError(oracle.error);

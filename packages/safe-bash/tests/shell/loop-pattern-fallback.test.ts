@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { Shell } from "../../src/shell/shell.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -57,7 +58,7 @@ for (const source of [
 }
 
 async function compare(source: string): Promise<void> {
-  const expected = spawnSync('/bin/bash', ['--noprofile', '--norc', '-O', 'extglob', '-c', source], { encoding: 'utf8' });
+  const expected = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-O', 'extglob', '-c', source], { encoding: 'utf8' });
   assert.equal(expected.error, undefined);
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
   for (const command of basicCommands()) shell.commands.register(command);

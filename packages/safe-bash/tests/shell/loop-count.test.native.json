@@ -1,0 +1,482 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"break --help\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgo=",
+    "stderr": "",
+    "status": 2
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"break --help; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"break --help ignored; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"builtin break --help; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"command break --help; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in A B; do printf '%s' \\\"$i\\\"; break --help; printf T; done; printf E\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "QWJyZWFrOiBicmVhayBbbl0KICAgIEV4aXQgZm9yLCB3aGlsZSwgb3IgdW50aWwgbG9vcHMuCiAgICAKICAgIEV4aXQgYSBGT1IsIFdISUxFIG9yIFVOVElMIGxvb3AuICBJZiBOIGlzIHNwZWNpZmllZCwgYnJlYWsgTiBlbmNsb3NpbmcKICAgIGxvb3BzLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFRoZSBleGl0IHN0YXR1cyBpcyAwIHVubGVzcyBOIGlzIG5vdCBncmVhdGVyIHRoYW4gb3IgZXF1YWwgdG8gMS4KVEJicmVhazogYnJlYWsgW25dCiAgICBFeGl0IGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBFeGl0IGEgRk9SLCBXSElMRSBvciBVTlRJTCBsb29wLiAgSWYgTiBpcyBzcGVjaWZpZWQsIGJyZWFrIE4gZW5jbG9zaW5nCiAgICBsb29wcy4KICAgIAogICAgRXhpdCBTdGF0dXM6CiAgICBUaGUgZXhpdCBzdGF0dXMgaXMgMCB1bmxlc3MgTiBpcyBub3QgZ3JlYXRlciB0aGFuIG9yIGVxdWFsIHRvIDEuClRF",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 2)); do break --help; printf '/%s' \\\"$?\\\"; done; printf E\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMmJyZWFrOiBicmVhayBbbl0KICAgIEV4aXQgZm9yLCB3aGlsZSwgb3IgdW50aWwgbG9vcHMuCiAgICAKICAgIEV4aXQgYSBGT1IsIFdISUxFIG9yIFVOVElMIGxvb3AuICBJZiBOIGlzIHNwZWNpZmllZCwgYnJlYWsgTiBlbmNsb3NpbmcKICAgIGxvb3BzLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFRoZSBleGl0IHN0YXR1cyBpcyAwIHVubGVzcyBOIGlzIG5vdCBncmVhdGVyIHRoYW4gb3IgZXF1YWwgdG8gMS4KLzJF",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 2)); do break --help; printf '/%s' \\\"$?\\\"; done; printf E\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMmJyZWFrOiBicmVhayBbbl0KICAgIEV4aXQgZm9yLCB3aGlsZSwgb3IgdW50aWwgbG9vcHMuCiAgICAKICAgIEV4aXQgYSBGT1IsIFdISUxFIG9yIFVOVElMIGxvb3AuICBJZiBOIGlzIHNwZWNpZmllZCwgYnJlYWsgTiBlbmNsb3NpbmcKICAgIGxvb3BzLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFRoZSBleGl0IHN0YXR1cyBpcyAwIHVubGVzcyBOIGlzIG5vdCBncmVhdGVyIHRoYW4gb3IgZXF1YWwgdG8gMS4KLzJF",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in A B; do ( break --help; printf '/%s' \\\"$?\\\" ); printf T; done; printf E\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMlRicmVhazogYnJlYWsgW25dCiAgICBFeGl0IGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBFeGl0IGEgRk9SLCBXSElMRSBvciBVTlRJTCBsb29wLiAgSWYgTiBpcyBzcGVjaWZpZWQsIGJyZWFrIE4gZW5jbG9zaW5nCiAgICBsb29wcy4KICAgIAogICAgRXhpdCBTdGF0dXM6CiAgICBUaGUgZXhpdCBzdGF0dXMgaXMgMCB1bmxlc3MgTiBpcyBub3QgZ3JlYXRlciB0aGFuIG9yIGVxdWFsIHRvIDEuCi8yVEU=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -e; break --help; printf unreachable\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgo=",
+    "stderr": "",
+    "status": 2
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"break --help >&2; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "LzI=",
+    "stderr": "YnJlYWs6IGJyZWFrIFtuXQogICAgRXhpdCBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgRXhpdCBhIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4gIElmIE4gaXMgc3BlY2lmaWVkLCBicmVhayBOIGVuY2xvc2luZwogICAgbG9vcHMuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for x in A B; do printf '%s;' \\\"$x\\\"; break 1; printf 'tail:%s;' \\\"$?\\\"; done; printf 'done:%s;' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "QTtkb25lOjA7",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"continue --help\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgo=",
+    "stderr": "",
+    "status": 2
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"continue --help; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"continue --help ignored; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"builtin continue --help; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"command continue --help; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in A B; do printf '%s' \\\"$i\\\"; continue --help; printf T; done; printf E\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "QWNvbnRpbnVlOiBjb250aW51ZSBbbl0KICAgIFJlc3VtZSBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgUmVzdW1lcyB0aGUgbmV4dCBpdGVyYXRpb24gb2YgdGhlIGVuY2xvc2luZyBGT1IsIFdISUxFIG9yIFVOVElMIGxvb3AuCiAgICBJZiBOIGlzIHNwZWNpZmllZCwgcmVzdW1lcyB0aGUgTnRoIGVuY2xvc2luZyBsb29wLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFRoZSBleGl0IHN0YXR1cyBpcyAwIHVubGVzcyBOIGlzIG5vdCBncmVhdGVyIHRoYW4gb3IgZXF1YWwgdG8gMS4KVEJjb250aW51ZTogY29udGludWUgW25dCiAgICBSZXN1bWUgZm9yLCB3aGlsZSwgb3IgdW50aWwgbG9vcHMuCiAgICAKICAgIFJlc3VtZXMgdGhlIG5leHQgaXRlcmF0aW9uIG9mIHRoZSBlbmNsb3NpbmcgRk9SLCBXSElMRSBvciBVTlRJTCBsb29wLgogICAgSWYgTiBpcyBzcGVjaWZpZWQsIHJlc3VtZXMgdGhlIE50aCBlbmNsb3NpbmcgbG9vcC4KICAgIAogICAgRXhpdCBTdGF0dXM6CiAgICBUaGUgZXhpdCBzdGF0dXMgaXMgMCB1bmxlc3MgTiBpcyBub3QgZ3JlYXRlciB0aGFuIG9yIGVxdWFsIHRvIDEuClRF",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 2)); do continue --help; printf '/%s' \\\"$?\\\"; done; printf E\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMmNvbnRpbnVlOiBjb250aW51ZSBbbl0KICAgIFJlc3VtZSBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgUmVzdW1lcyB0aGUgbmV4dCBpdGVyYXRpb24gb2YgdGhlIGVuY2xvc2luZyBGT1IsIFdISUxFIG9yIFVOVElMIGxvb3AuCiAgICBJZiBOIGlzIHNwZWNpZmllZCwgcmVzdW1lcyB0aGUgTnRoIGVuY2xvc2luZyBsb29wLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFRoZSBleGl0IHN0YXR1cyBpcyAwIHVubGVzcyBOIGlzIG5vdCBncmVhdGVyIHRoYW4gb3IgZXF1YWwgdG8gMS4KLzJF",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 2)); do continue --help; printf '/%s' \\\"$?\\\"; done; printf E\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMmNvbnRpbnVlOiBjb250aW51ZSBbbl0KICAgIFJlc3VtZSBmb3IsIHdoaWxlLCBvciB1bnRpbCBsb29wcy4KICAgIAogICAgUmVzdW1lcyB0aGUgbmV4dCBpdGVyYXRpb24gb2YgdGhlIGVuY2xvc2luZyBGT1IsIFdISUxFIG9yIFVOVElMIGxvb3AuCiAgICBJZiBOIGlzIHNwZWNpZmllZCwgcmVzdW1lcyB0aGUgTnRoIGVuY2xvc2luZyBsb29wLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFRoZSBleGl0IHN0YXR1cyBpcyAwIHVubGVzcyBOIGlzIG5vdCBncmVhdGVyIHRoYW4gb3IgZXF1YWwgdG8gMS4KLzJF",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in A B; do ( continue --help; printf '/%s' \\\"$?\\\" ); printf T; done; printf E\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgovMlRjb250aW51ZTogY29udGludWUgW25dCiAgICBSZXN1bWUgZm9yLCB3aGlsZSwgb3IgdW50aWwgbG9vcHMuCiAgICAKICAgIFJlc3VtZXMgdGhlIG5leHQgaXRlcmF0aW9uIG9mIHRoZSBlbmNsb3NpbmcgRk9SLCBXSElMRSBvciBVTlRJTCBsb29wLgogICAgSWYgTiBpcyBzcGVjaWZpZWQsIHJlc3VtZXMgdGhlIE50aCBlbmNsb3NpbmcgbG9vcC4KICAgIAogICAgRXhpdCBTdGF0dXM6CiAgICBUaGUgZXhpdCBzdGF0dXMgaXMgMCB1bmxlc3MgTiBpcyBub3QgZ3JlYXRlciB0aGFuIG9yIGVxdWFsIHRvIDEuCi8yVEU=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -e; continue --help; printf unreachable\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgo=",
+    "stderr": "",
+    "status": 2
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"continue --help >&2; printf '/%s' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "LzI=",
+    "stderr": "Y29udGludWU6IGNvbnRpbnVlIFtuXQogICAgUmVzdW1lIGZvciwgd2hpbGUsIG9yIHVudGlsIGxvb3BzLgogICAgCiAgICBSZXN1bWVzIHRoZSBuZXh0IGl0ZXJhdGlvbiBvZiB0aGUgZW5jbG9zaW5nIEZPUiwgV0hJTEUgb3IgVU5USUwgbG9vcC4KICAgIElmIE4gaXMgc3BlY2lmaWVkLCByZXN1bWVzIHRoZSBOdGggZW5jbG9zaW5nIGxvb3AuCiAgICAKICAgIEV4aXQgU3RhdHVzOgogICAgVGhlIGV4aXQgc3RhdHVzIGlzIDAgdW5sZXNzIE4gaXMgbm90IGdyZWF0ZXIgdGhhbiBvciBlcXVhbCB0byAxLgo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for x in A B; do printf '%s;' \\\"$x\\\"; continue 1; printf 'tail:%s;' \\\"$?\\\"; done; printf 'done:%s;' \\\"$?\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "QTtCO2RvbmU6MDs=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do break; echo unreachable; done; echo status:$?; i=0; if for i in one; do break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! break; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! ! break; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! ! break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! builtin break; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! builtin break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! break >/dev/null; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! break >/dev/null; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! { break; }; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! { break; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! { ! break; }; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! { ! break; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! eval 'break'; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! eval 'break'; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do for j in one; do ! break 2; echo inner-unreachable; done; echo unreachable; done; echo status:$?; i=0; if for i in one; do for j in one; do ! break 2; echo inner-unreachable; done; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do continue; echo unreachable; done; echo status:$?; i=0; if for i in one; do continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! continue; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! ! continue; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! ! continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! builtin continue; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! builtin continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! continue >/dev/null; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! continue >/dev/null; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! { continue; }; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! { continue; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! { ! continue; }; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! { ! continue; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do ! eval 'continue'; echo unreachable; done; echo status:$?; i=0; if for i in one; do ! eval 'continue'; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for i in one; do for j in one; do ! continue 2; echo inner-unreachable; done; echo unreachable; done; echo status:$?; i=0; if for i in one; do for j in one; do ! continue 2; echo inner-unreachable; done; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do break; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! break; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! ! break; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! ! break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! builtin break; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! builtin break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! break >/dev/null; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! break >/dev/null; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! { break; }; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! { break; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! { ! break; }; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! { ! break; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! eval 'break'; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! eval 'break'; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do for j in one; do ! break 2; echo inner-unreachable; done; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do for j in one; do ! break 2; echo inner-unreachable; done; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do continue; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! continue; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! ! continue; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! ! continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! builtin continue; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! builtin continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! continue >/dev/null; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! continue >/dev/null; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! { continue; }; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! { continue; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! { ! continue; }; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! { ! continue; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do ! eval 'continue'; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do ! eval 'continue'; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; for ((i=0; i<1; i++)); do for j in one; do ! continue 2; echo inner-unreachable; done; echo unreachable; done; echo status:$?; i=0; if for ((i=0; i<1; i++)); do for j in one; do ! continue 2; echo inner-unreachable; done; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do break; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! break; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! ! break; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! ! break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! builtin break; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! builtin break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! break >/dev/null; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! break >/dev/null; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! { break; }; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! { break; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! { ! break; }; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! { ! break; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! eval 'break'; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! eval 'break'; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do for j in one; do ! break 2; echo inner-unreachable; done; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do for j in one; do ! break 2; echo inner-unreachable; done; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do continue; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! continue; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! ! continue; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! ! continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! builtin continue; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! builtin continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! continue >/dev/null; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! continue >/dev/null; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! { continue; }; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! { continue; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! { ! continue; }; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! { ! continue; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do ! eval 'continue'; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do ! eval 'continue'; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i++ < 1)); do for j in one; do ! continue 2; echo inner-unreachable; done; echo unreachable; done; echo status:$?; i=0; if while ((i++ < 1)); do for j in one; do ! continue 2; echo inner-unreachable; done; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do break; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! break; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! ! break; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! ! break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! builtin break; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! builtin break; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! break >/dev/null; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! break >/dev/null; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! { break; }; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! { break; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! { ! break; }; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! { ! break; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! eval 'break'; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! eval 'break'; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do for j in one; do ! break 2; echo inner-unreachable; done; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do for j in one; do ! break 2; echo inner-unreachable; done; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do continue; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! continue; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! ! continue; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! ! continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! builtin continue; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! builtin continue; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! continue >/dev/null; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! continue >/dev/null; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! { continue; }; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! { continue; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! { ! continue; }; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! { ! continue; }; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjAKeWVzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do ! eval 'continue'; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do ! eval 'continue'; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i++ >= 1)); do for j in one; do ! continue 2; echo inner-unreachable; done; echo unreachable; done; echo status:$?; i=0; if until ((i++ >= 1)); do for j in one; do ! continue 2; echo inner-unreachable; done; echo unreachable; done; then echo yes; else echo no; fi\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "c3RhdHVzOjEKbm8K",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -1,7 +1,8 @@
+import { recordedNative } from "../../../helpers/recorded-native.js";
 import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
 import { Runtime } from "../../../../src/shell/runtime.js";
@@ -18,7 +19,7 @@ for (const bounded of [false, true]) {
 ${mode === "suppressed" ? "OPTERR=0;" : ""}
 getopts '${mode === "silent" ? ":ab:" : "ab:"}' ${destination} ${args}
 printf '%s|%s|%s\\n' "$?" "\${OPTARG-unset}" "$OPTIND"`;
-          const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+          const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { LC_ALL: "C" } });
           assert.equal(native.status, 0, native.stderr);
           const { shell } = runtimeSetup(bounded ? { limits: { maxExpansionBytes: 4096 } } : {});
           try {
@@ -41,7 +42,7 @@ for (const optstring of ["ab:", ":ab:"]) {
     ]) {
       test(`getopts error publishes OPTARG with ${setup}, ${optstring}, ${args}`, async () => {
         const source = `${setup}; ${command} '${optstring}' OPTARG ${args}; printf '%s|%s|%s\\n' "$?" "\${OPTARG-unset}" "$OPTIND"`;
-        const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+        const native = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", source, "shell"], { encoding: "utf8", env: { LC_ALL: "C" } });
         assert.equal(native.status, 0, native.stderr);
         const { shell } = runtimeSetup();
         try {

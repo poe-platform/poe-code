@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
 
@@ -33,7 +34,7 @@ const loopScripts = scripts.flatMap(script => [
 ]);
 
 for (const script of new Set(loopScripts)) test(`sync loop matches Bash: ${script}`, async () => {
-  const expected = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+  const expected = recordedNative(import.meta.url, 0, "bash", ["-c", script], { encoding: "utf8" });
   assert.equal(expected.error, undefined);
   // macOS ships Bash 3, before case conversion and mapfile were introduced.
   const stdout = script.includes("${arr^}")

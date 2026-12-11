@@ -1,0 +1,532 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -a; for n in 1 2 3 4 5 6 7 8; do getopts 'aé' o -a; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -a; for n in 1 2 3 4 5 6 7 8; do getopts 'aé' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -a; for n in 1 2 3 4 5 6 7 8; do getopts 'aé' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -a; for n in 1 2 3 4 5 6 7 8; do o=old getopts 'aé' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -a; while getopts 'aé' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfHVuc2V0fDIKMHw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; for n in 1 2 3 4 5 6 7 8; do getopts ':a' o -éa; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fMN8MQowfD98qXwxCjB8YXx1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; for n in 1 2 3 4 5 6 7 8; do getopts ':a' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fMN8MQowfD98qXwxCjB8YXx1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; for n in 1 2 3 4 5 6 7 8; do getopts ':a' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fMN8MQowfD98qXwxCjB8YXx1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; for n in 1 2 3 4 5 6 7 8; do o=old getopts ':a' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fMN8MQowfD98qXwxCjB8YXx1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; while getopts ':a' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fMN8MQowfD98qXwxCjB8YXx1bnNldHwyCjB8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; for n in 1 2 3 4 5 6 7 8; do getopts 'a' o -éa; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDEKMHw/fHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIMMKc2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIKkK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; for n in 1 2 3 4 5 6 7 8; do getopts 'a' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDEKMHw/fHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIMMKc2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIKkK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; for n in 1 2 3 4 5 6 7 8; do getopts 'a' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDEKMHw/fHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIMMKc2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIKkK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; for n in 1 2 3 4 5 6 7 8; do o=old getopts 'a' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDEKMHw/fHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIMMKc2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIKkK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -éa; while getopts 'a' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDEKMHw/fHVuc2V0fDEKMHxhfHVuc2V0fDIKMHw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIMMKc2hlbGw6IGlsbGVnYWwgb3B0aW9uIC0tIKkK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do getopts 'é:' o -é; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IG9wdGlvbiByZXF1aXJlcyBhbiBhcmd1bWVudCAtLSCpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do getopts 'é:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IG9wdGlvbiByZXF1aXJlcyBhbiBhcmd1bWVudCAtLSCpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do getopts 'é:' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IG9wdGlvbiByZXF1aXJlcyBhbiBhcmd1bWVudCAtLSCpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do o=old getopts 'é:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IG9wdGlvbiByZXF1aXJlcyBhbiBhcmd1bWVudCAtLSCpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; while getopts 'é:' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw/fHVuc2V0fDIKMHw/fHVuc2V0fDIK",
+    "stderr": "c2hlbGw6IG9wdGlvbiByZXF1aXJlcyBhbiBhcmd1bWVudCAtLSCpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é🦊a; for n in 1 2 3 4 5 6 7 8; do getopts ':é🦊a' o -é🦊a; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfHVuc2V0fDEKMHzwfHVuc2V0fDEKMHyffHVuc2V0fDEKMHymfHVuc2V0fDEKMHyKfHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é🦊a; for n in 1 2 3 4 5 6 7 8; do getopts ':é🦊a' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfHVuc2V0fDEKMHzwfHVuc2V0fDEKMHyffHVuc2V0fDEKMHymfHVuc2V0fDEKMHyKfHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é🦊a; for n in 1 2 3 4 5 6 7 8; do getopts ':é🦊a' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfHVuc2V0fDEKMHzwfHVuc2V0fDEKMHyffHVuc2V0fDEKMHymfHVuc2V0fDEKMHyKfHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é🦊a; for n in 1 2 3 4 5 6 7 8; do o=old getopts ':é🦊a' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfHVuc2V0fDEKMHzwfHVuc2V0fDEKMHyffHVuc2V0fDEKMHymfHVuc2V0fDEKMHyKfHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é🦊a; while getopts ':é🦊a' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfHVuc2V0fDEKMHzwfHVuc2V0fDEKMHyffHVuc2V0fDEKMHymfHVuc2V0fDEKMHyKfHVuc2V0fDEKMHxhfHVuc2V0fDIKMHw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é雪; for n in 1 2 3 4 5 6 7 8; do getopts ':é:' o -é雪; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é雪; for n in 1 2 3 4 5 6 7 8; do getopts ':é:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é雪; for n in 1 2 3 4 5 6 7 8; do getopts ':é:' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é雪; for n in 1 2 3 4 5 6 7 8; do o=old getopts ':é:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é雪; while getopts ':é:' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwyCjB8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é 雪; for n in 1 2 3 4 5 6 7 8; do getopts ':é:' o -é 雪; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é 雪; for n in 1 2 3 4 5 6 7 8; do getopts ':é:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é 雪; for n in 1 2 3 4 5 6 7 8; do getopts ':é:' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é 雪; for n in 1 2 3 4 5 6 7 8; do o=old getopts ':é:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCjF8P3x1bnNldHwzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é 雪; while getopts ':é:' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHypfOmbqnwzCjB8P3x1bnNldHwzCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do getopts ':é:' o -é; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw6fKl8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do getopts ':é:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw6fKl8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do getopts ':é:' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw6fKl8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do o=old getopts ':é:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw6fKl8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; while getopts ':é:' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfHVuc2V0fDEKMHw6fKl8MgowfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xc3:' o -é; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfKl8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xc3:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfKl8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xc3:' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfKl8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; for n in 1 2 3 4 5 6 7 8; do o=old getopts $':\\\\xc3:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfKl8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -é; while getopts $':\\\\xc3:' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHzDfKl8MgowfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffa'; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xffa' o $'-\\\\xffa'; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffa'; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xffa' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffa'; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xffa' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffa'; for n in 1 2 3 4 5 6 7 8; do o=old getopts $':\\\\xffa' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDEKMHxhfHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffa'; while getopts $':\\\\xffa' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff'; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xff:' o $'-\\\\xff'; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw6fP98MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff'; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xff:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw6fP98MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff'; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xff:' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw6fP98MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff'; for n in 1 2 3 4 5 6 7 8; do o=old getopts $':\\\\xff:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw6fP98MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8MgoxfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff'; while getopts $':\\\\xff:' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw6fP98MgowfD98dW5zZXR8Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffvalue'; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xff:' o $'-\\\\xffvalue'; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffvalue'; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xff:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffvalue'; for n in 1 2 3 4 5 6 7 8; do getopts $':\\\\xff:' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffvalue'; for n in 1 2 3 4 5 6 7 8; do o=old getopts $':\\\\xff:' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIKMXw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xffvalue'; while getopts $':\\\\xff:' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff\\\\x80a'; for n in 1 2 3 4 5 6 7 8; do getopts ':a' o $'-\\\\xff\\\\x80a'; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fP98MQowfD98gHwxCjB8YXx1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff\\\\x80a'; for n in 1 2 3 4 5 6 7 8; do getopts ':a' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fP98MQowfD98gHwxCjB8YXx1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff\\\\x80a'; for n in 1 2 3 4 5 6 7 8; do getopts ':a' o \\\"$@\\\"; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fP98MQowfD98gHwxCjB8YXx1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff\\\\x80a'; for n in 1 2 3 4 5 6 7 8; do o=old getopts ':a' o; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fP98MQowfD98gHwxCjB8YXx1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCjF8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- $'-\\\\xff\\\\x80a'; while getopts ':a' o; do printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"; done; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"$?\\\" \\\"${o-unset}\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\",\"shell\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fP98MQowfD98gHwxCjB8YXx1bnNldHwyCjB8P3x1bnNldHwyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts b: flag -b $'a\\\\xffb'; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'a\\\\xffb'; getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; }; f -b $'a\\\\xffb'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'a\\\\xffb'; getopts b: flag \\\"$@\\\"; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'a\\\\xffb'; while getopts b: flag; do printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts b: flag -b$'a\\\\xffb'; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'a\\\\xffb'; getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; }; f -b$'a\\\\xffb'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'a\\\\xffb'; getopts b: flag \\\"$@\\\"; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'a\\\\xffb'; while getopts b: flag; do printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6Yf9i",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts b: flag -b $'a\\\\x80b'; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'a\\\\x80b'; getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; }; f -b $'a\\\\x80b'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'a\\\\x80b'; getopts b: flag \\\"$@\\\"; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'a\\\\x80b'; while getopts b: flag; do printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts b: flag -b$'a\\\\x80b'; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'a\\\\x80b'; getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; }; f -b$'a\\\\x80b'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'a\\\\x80b'; getopts b: flag \\\"$@\\\"; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'a\\\\x80b'; while getopts b: flag; do printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6YYBi",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts b: flag -b $'ASCII'; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'ASCII'; getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; }; f -b $'ASCII'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'ASCII'; getopts b: flag \\\"$@\\\"; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'ASCII'; while getopts b: flag; do printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts b: flag -b$'ASCII'; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'ASCII'; getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; }; f -b$'ASCII'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'ASCII'; getopts b: flag \\\"$@\\\"; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'ASCII'; while getopts b: flag; do printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI6QVNDSUk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts b: flag -b $'雪🙂'; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'雪🙂'; getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; }; f -b $'雪🙂'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'雪🙂'; getopts b: flag \\\"$@\\\"; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b $'雪🙂'; while getopts b: flag; do printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjM66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts b: flag -b$'雪🙂'; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'雪🙂'; getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { getopts b: flag; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; }; f -b$'雪🙂'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'雪🙂'; getopts b: flag \\\"$@\\\"; printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -- -b$'雪🙂'; while getopts b: flag; do printf \\\"%s:%s:%s:\\\" \\\"$?\\\" \\\"$flag\\\" \\\"$OPTIND\\\"; printf \\\"%s\\\" \\\"$OPTARG\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpiOjI66Zuq8J+Zgg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts ab opt -ab; getopts é opt -a; printf \\\"%s:%s:%s\\\\n\\\" \\\"$?\\\" \\\"$opt\\\" \\\"$OPTIND\\\"; getopts ab opt -ab; printf \\\"%s\\\\n\\\" \\\"$opt\\\"; OPTIND=1; getopts a: opt -a \\\"雪🙂\\\"; printf \\\"%s\\\\n\\\" \\\"$OPTARG\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo/OjIKPwrpm6rwn5mCCg==",
+    "stderr": "YmFzaDogaWxsZWdhbCBvcHRpb24gLS0gYQo=",
+    "status": 0
+  }
+}

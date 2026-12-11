@@ -1,9 +1,10 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import { bashExecutable, modernBashSkip } from "../helpers/bash-oracle.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { streamCommands } from "../../src/commands/streams.js";
@@ -42,7 +43,7 @@ for (const [name, source] of regressionCases) {
     test(`${name}, unbounded=${unbounded}`, { skip: name.includes("LINENO") && modernBashSkip }, async context => {
       const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()), ...(unbounded ? { limits: { maxExpansionFields: Infinity, maxExpansionBytes: Infinity } } : {}) });
       context.after(() => shell.dispose());
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { timeout: 2000 });
+      const native = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], { timeout: 2000 });
       assert.equal(native.error, undefined);
       const result = await shell.exec(source);
       assert.equal(result.stdout, native.stdout.toString());
@@ -58,7 +59,7 @@ for (const body of ["if true; then echo sub_arg; fi", "echo first; echo sub_arg"
       const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(basicCommands()) });
       context.after(() => shell.dispose());
       const source = `f(){ ${body}; }; : parent_arg; echo "$(f)" "$_"; echo "$_"`;
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source]);
+      const native = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", source]);
       const original = globalThis.Buffer;
       let result;
       try {

@@ -1,0 +1,242 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  mapfile -tn1 FUNCNAME; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=FUNCNAME; mapfile -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  mapfile -tn1 BASH_ARGV; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=BASH_ARGV; mapfile -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  mapfile -tn1 BASH_ARGC; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=BASH_ARGC; mapfile -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  mapfile -tn1 BASH_SOURCE; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=BASH_SOURCE; mapfile -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  mapfile -tn1 BASH_LINENO; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=BASH_LINENO; mapfile -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  mapfile -tn1 GROUPS; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=GROUPS; mapfile -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  mapfile -tn1 arr; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=arr; mapfile -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  mapfile -tn1 PIPESTATUS; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=PIPESTATUS; mapfile -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do mapfile -t FUNCNAME <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do mapfile -t BASH_ARGV <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do mapfile -t BASH_ARGC <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do mapfile -t BASH_SOURCE <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do mapfile -t BASH_LINENO <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do mapfile -t GROUPS <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"f(){ mapfile -t FUNCNAME <<< \\\"X Y\\\"; echo \\\"$?:${FUNCNAME[*]}\\\"; }; f\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpmIG1haW4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"f(){ for i in 1 2; do mapfile -t FUNCNAME <<< \\\"X Y\\\"; echo \\\"$?:${FUNCNAME[*]}\\\"; done; }; f\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpmIG1haW4KMTpmIG1haW4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  readarray -tn1 FUNCNAME; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=FUNCNAME; readarray -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  readarray -tn1 BASH_ARGV; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=BASH_ARGV; readarray -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  readarray -tn1 BASH_ARGC; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=BASH_ARGC; readarray -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  readarray -tn1 BASH_SOURCE; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=BASH_SOURCE; readarray -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  readarray -tn1 BASH_LINENO; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=BASH_LINENO; readarray -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  readarray -tn1 GROUPS; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=GROUPS; readarray -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpvbmUgdHdvCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  readarray -tn1 arr; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=arr; readarray -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){  readarray -tn1 PIPESTATUS; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ declare -n ref=PIPESTATUS; readarray -tn1 ref; s=$?; read -r next; echo \\\"$s:$next\\\"; }; f <<< $'one two\\nnext'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDpuZXh0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do readarray -t FUNCNAME <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do readarray -t BASH_ARGV <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do readarray -t BASH_ARGC <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do readarray -t BASH_SOURCE <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do readarray -t BASH_LINENO <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do readarray -t GROUPS <<< \\\"X Y\\\"; echo \\\"$?\\\"; done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"f(){ readarray -t FUNCNAME <<< \\\"X Y\\\"; echo \\\"$?:${FUNCNAME[*]}\\\"; }; f\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpmIG1haW4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec \\\"$BASH\\\" /dev/stdin <<< \\\"$1\\\"\",\"bash\",\"f(){ for i in 1 2; do readarray -t FUNCNAME <<< \\\"X Y\\\"; echo \\\"$?:${FUNCNAME[*]}\\\"; done; }; f\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTpmIG1haW4KMTpmIG1haW4K",
+    "stderr": "",
+    "status": 0
+  }
+}

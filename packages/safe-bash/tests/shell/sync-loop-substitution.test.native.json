@@ -1,0 +1,182 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out+=$(printf \\\"%s\\\\x41\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WzFBMkFdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out=$(printf \\\"%s\\\\x41\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WzJBXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out+=$(printf \\\"%s\\\\x41\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WzFBMkFdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out=$(printf \\\"%s\\\\x41\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WzJBXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out+=$(printf \\\"%05s\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAxICAgIDJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out=$(printf \\\"%05s\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAyXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out+=$(printf \\\"%05s\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAxICAgIDJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out=$(printf \\\"%05s\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAyXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1x 2x; do out+=$(printf \\\"%d\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WzEyXQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHByaW50ZjogMXg6IGludmFsaWQgbnVtYmVyCi9iaW4vYmFzaDogbGluZSAxOiBwcmludGY6IDJ4OiBpbnZhbGlkIG51bWJlcgo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1x 2x; do out=$(printf \\\"%d\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WzJdCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHByaW50ZjogMXg6IGludmFsaWQgbnVtYmVyCi9iaW4vYmFzaDogbGluZSAxOiBwcmludGY6IDJ4OiBpbnZhbGlkIG51bWJlcgo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1x 2x; do out+=$(printf \\\"%d\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WzEyXQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHByaW50ZjogMXg6IGludmFsaWQgbnVtYmVyCi9iaW4vYmFzaDogbGluZSAxOiBwcmludGY6IDJ4OiBpbnZhbGlkIG51bWJlcgo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1x 2x; do out=$(printf \\\"%d\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WzJdCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHByaW50ZjogMXg6IGludmFsaWQgbnVtYmVyCi9iaW4vYmFzaDogbGluZSAxOiBwcmludGY6IDJ4OiBpbnZhbGlkIG51bWJlcgo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out+=$(printf \\\"%129s\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out=$(printf \\\"%129s\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out+=$(printf \\\"%129s\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in 1 2; do out=$(printf \\\"%129s\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in é 界; do out+=$(printf \\\"%5s\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgIMOpICDnlYxdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in é 界; do out=$(printf \\\"%5s\\\\n\\\" \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAg55WMXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in é 界; do out+=$(printf \\\"%5s\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAgIMOpICDnlYxdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in é 界; do out=$(printf \\\"%5s\\\\n\\\" \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "WyAg55WMXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out+=$(echo \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2hpXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out=$(echo \\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out+=$(echo \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2hpXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out=$(echo \\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -e; do out+=$(echo \\\"$p\\\" \\\"a\\\\nb\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2hpIGFcbmJhCmJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -e; do out=$(echo \\\"$p\\\" \\\"a\\\\nb\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2EKYl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -e; do out+=$(echo \\\"$p\\\" \\\"a\\\\nb\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2hpIGFcbmJhCmJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -e; do out=$(echo \\\"$p\\\" \\\"a\\\\nb\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2EKYl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out+=$(echo \\\"\\\"\\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2hpXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out=$(echo \\\"\\\"\\\"$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out+=$(echo \\\"\\\"\\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2hpXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out=$(echo \\\"\\\"\\\"$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out+=$(echo \\\"item_$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2l0ZW1faGlpdGVtXy1uXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out=$(echo \\\"item_$p\\\"); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2l0ZW1fLW5dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out+=$(echo \\\"item_$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2l0ZW1faGlpdGVtXy1uXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"out=\\\"\\\"; for p in hi -n; do out=$(echo \\\"item_$p\\\" | head -n 10); done; printf '[%s]\\\\n' \\\"$out\\\"\"],{},null,null,null]": {
+    "stdout": "W2l0ZW1fLW5dCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

@@ -1,7 +1,8 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { bashExecutable } from "../helpers/bash-oracle.js";
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -24,7 +25,7 @@ for (const source of [
   test(`noexec matches Bash: ${source}`, async () => {
     const { shell, commands } = setup();
     for (const command of basicCommands()) commands.register(command);
-    const reference = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", timeout: 1000, env: { PATH: process.env.PATH, LC_ALL: "C", TZ: "UTC" } });
+    const reference = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", timeout: 1000, env: { PATH: "/usr/bin:/bin", LC_ALL: "C", TZ: "UTC" } });
     assert.ifError(reference.error);
     const result = await shell.exec(source);
     assert.equal(result.exitCode, reference.status, result.stderr);

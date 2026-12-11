@@ -1,15 +1,16 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/index.js";
 
-const bashExecutable = process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash";
-const version = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], {
+const bashExecutable = "/bin/bash";
+const version = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], {
   encoding: "utf8", timeout: 2000,
 });
 assert.ifError(version.error);
@@ -147,7 +148,7 @@ for (const [name, source] of cases) {
       const shell = new Shell({ fs: fs });
       for (const command of basicCommands()) shell.commands.register(command);
       context.after(() => shell.dispose());
-      const native = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
+      const native = recordedNative(import.meta.url, 1, bashExecutable, ["--noprofile", "--norc", "-c", source], { encoding: "utf8", env: { LC_ALL: "C" } });
       assert.equal(native.status, 0, native.stderr);
       assert.equal(native.stderr, "");
       if (source === reproduction) assert.equal(native.stdout, "sub_lineno=56\narr_lineno=g\nsub_expr=89\narr_expr=j\narith_expr=19\neq0=NO\n");

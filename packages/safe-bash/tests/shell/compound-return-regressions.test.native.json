@@ -1,0 +1,207 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { if true; then return 5; fi; echo UNREACHABLE; }; f 1; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { if true; then return 5; fi; echo UNREACHABLE; }; f > /dev/null; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { if true; then return 5; fi; echo UNREACHABLE; }; res=$(f); saved=$?; echo \\\"res=$res status=$saved\\\"; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "cmVzPSBzdGF0dXM9NQpzdGF0dXM9MApjbGVhbgpkb25lCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { if true; then return 5; fi; echo UNREACHABLE; }; say async; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { if true; then return 5; fi; echo UNREACHABLE; }; f() { say async; if true; then return 5; fi; echo UNREACHABLE; }; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { while true; do return 5; done; echo UNREACHABLE; }; f 1; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { while true; do return 5; done; echo UNREACHABLE; }; f > /dev/null; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { while true; do return 5; done; echo UNREACHABLE; }; res=$(f); saved=$?; echo \\\"res=$res status=$saved\\\"; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "cmVzPSBzdGF0dXM9NQpzdGF0dXM9MApjbGVhbgpkb25lCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { while true; do return 5; done; echo UNREACHABLE; }; say async; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { while true; do return 5; done; echo UNREACHABLE; }; f() { say async; while true; do return 5; done; echo UNREACHABLE; }; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { until false; do return 5; done; echo UNREACHABLE; }; f 1; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { until false; do return 5; done; echo UNREACHABLE; }; f > /dev/null; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { until false; do return 5; done; echo UNREACHABLE; }; res=$(f); saved=$?; echo \\\"res=$res status=$saved\\\"; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "cmVzPSBzdGF0dXM9NQpzdGF0dXM9MApjbGVhbgpkb25lCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { until false; do return 5; done; echo UNREACHABLE; }; say async; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { until false; do return 5; done; echo UNREACHABLE; }; f() { say async; until false; do return 5; done; echo UNREACHABLE; }; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { { return 5; }; echo UNREACHABLE; }; f 1; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { { return 5; }; echo UNREACHABLE; }; f > /dev/null; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { { return 5; }; echo UNREACHABLE; }; res=$(f); saved=$?; echo \\\"res=$res status=$saved\\\"; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "cmVzPSBzdGF0dXM9NQpzdGF0dXM9MApjbGVhbgpkb25lCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { { return 5; }; echo UNREACHABLE; }; say async; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { { return 5; }; echo UNREACHABLE; }; f() { say async; { return 5; }; echo UNREACHABLE; }; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { for ((i=0; i<3; i++)); do return 5; done; echo UNREACHABLE; }; f 1; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { for ((i=0; i<3; i++)); do return 5; done; echo UNREACHABLE; }; f > /dev/null; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { for ((i=0; i<3; i++)); do return 5; done; echo UNREACHABLE; }; res=$(f); saved=$?; echo \\\"res=$res status=$saved\\\"; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "cmVzPSBzdGF0dXM9NQpzdGF0dXM9MApjbGVhbgpkb25lCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { for ((i=0; i<3; i++)); do return 5; done; echo UNREACHABLE; }; say async; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { for ((i=0; i<3; i++)); do return 5; done; echo UNREACHABLE; }; f() { say async; for ((i=0; i<3; i++)); do return 5; done; echo UNREACHABLE; }; f; echo status=$?; g() { echo clean; }; g; echo done\"],{},null,null,null]": {
+    "stdout": "YXN5bmMKc3RhdHVzPTUKY2xlYW4KZG9uZQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; f() { if true; then false; return; fi; echo UNREACHABLE; }; f 1; echo status=$?\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; inner() { if true; then return 7; fi; echo UNREACHABLE; }; outer() { inner 1; echo inner=$?; return 3; }; outer 1; echo outer=$?\"],{},null,null,null]": {
+    "stdout": "aW5uZXI9NwpvdXRlcj0zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; cnt=0; f() { for ((i=0;i<3;i++)); do cnt=$((cnt+1)); echo step; return; done; }; f; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "c3RlcApjbnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; cnt=0; calls=0; helper() { calls=$((calls+1)); }; while [ $cnt -lt 1 ]; do cnt=$((cnt+1)); echo before; helper; done; echo \\\"$cnt $calls\\\"\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCjEgMQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; cnt=0; calls=0; true() { calls=$((calls+1)); }; while [ $cnt -lt 1 ]; do cnt=$((cnt+1)); true; done; echo calls=$calls\"],{},null,null,null]": {
+    "stdout": "Y2FsbHM9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; cnt=0; helper() { echo helper; }; inner() { echo before; helper; }; outer() { inner 1; }; while [ $cnt -lt 1 ]; do outer 1; cnt=$((cnt+1)); done\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmhlbHBlcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; value='two words'; cnt=0; f() { echo before; local a=1; echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmFmdGVyCmNudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; value='two words'; cnt=0; f() { echo before; local a=1 b=2; echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmFmdGVyCmNudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; value='two words'; cnt=0; f() { echo before; local -a arr; echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmFmdGVyCmNudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; value='two words'; cnt=0; f() { echo before; local arr=(1 2); echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmFmdGVyCmNudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; value='two words'; cnt=0; f() { echo before; local a+=1; echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmFmdGVyCmNudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; value='two words'; cnt=0; f() { echo before; local a=$(echo value); echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmFmdGVyCmNudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; value='two words'; cnt=0; f() { echo before; local a b=$(echo value); echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmFmdGVyCmNudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; value='two words'; cnt=0; f() { echo before; local a=$value; echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmFmdGVyCmNudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"say() { echo \\\"$@\\\"; }; value='two words'; cnt=0; f() { echo before; local a=1 b=$value; echo after; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done; echo cnt=$cnt\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmFmdGVyCmNudD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly a=7; cnt=0; f() { echo before; local a=1; echo \\\"local=$? a=$a\\\"; }; while [ $cnt -lt 1 ]; do f 1; cnt=$((cnt+1)); done\"],{},null,null,null]": {
+    "stdout": "YmVmb3JlCmxvY2FsPTEgYT03Cg==",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogbG9jYWw6IGE6IHJlYWRvbmx5IHZhcmlhYmxlCg==",
+    "status": 0
+  }
+}

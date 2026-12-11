@@ -1,0 +1,372 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${FUNCNAME[0]-}; printf -v 'FUNCNAME' '%s' changed; rc=$?; [[ ${FUNCNAME[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${FUNCNAME[0]-}; builtin printf -v 'FUNCNAME' '%s' changed; rc=$?; [[ ${FUNCNAME[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${FUNCNAME[0]-}; command printf -v 'FUNCNAME' '%s' changed; rc=$?; [[ ${FUNCNAME[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${FUNCNAME[0]-}; printf -v 'FUNCNAME[0]' '%s' changed; rc=$?; [[ ${FUNCNAME[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${FUNCNAME[0]-}; builtin printf -v 'FUNCNAME[0]' '%s' changed; rc=$?; [[ ${FUNCNAME[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${FUNCNAME[0]-}; command printf -v 'FUNCNAME[0]' '%s' changed; rc=$?; [[ ${FUNCNAME[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${FUNCNAME[0]-}; printf 'ab%n' FUNCNAME; rc=$?; [[ ${FUNCNAME[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "YWIwOjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGV[0]-}; printf -v 'BASH_ARGV' '%s' changed; rc=$?; [[ ${BASH_ARGV[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGV[0]-}; builtin printf -v 'BASH_ARGV' '%s' changed; rc=$?; [[ ${BASH_ARGV[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGV[0]-}; command printf -v 'BASH_ARGV' '%s' changed; rc=$?; [[ ${BASH_ARGV[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGV[0]-}; printf -v 'BASH_ARGV[0]' '%s' changed; rc=$?; [[ ${BASH_ARGV[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGV[0]-}; builtin printf -v 'BASH_ARGV[0]' '%s' changed; rc=$?; [[ ${BASH_ARGV[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGV[0]-}; command printf -v 'BASH_ARGV[0]' '%s' changed; rc=$?; [[ ${BASH_ARGV[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGV[0]-}; printf 'ab%n' BASH_ARGV; rc=$?; [[ ${BASH_ARGV[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "YWIwOjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGC[0]-}; printf -v 'BASH_ARGC' '%s' changed; rc=$?; [[ ${BASH_ARGC[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGC[0]-}; builtin printf -v 'BASH_ARGC' '%s' changed; rc=$?; [[ ${BASH_ARGC[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGC[0]-}; command printf -v 'BASH_ARGC' '%s' changed; rc=$?; [[ ${BASH_ARGC[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGC[0]-}; printf -v 'BASH_ARGC[0]' '%s' changed; rc=$?; [[ ${BASH_ARGC[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGC[0]-}; builtin printf -v 'BASH_ARGC[0]' '%s' changed; rc=$?; [[ ${BASH_ARGC[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGC[0]-}; command printf -v 'BASH_ARGC[0]' '%s' changed; rc=$?; [[ ${BASH_ARGC[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_ARGC[0]-}; printf 'ab%n' BASH_ARGC; rc=$?; [[ ${BASH_ARGC[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "YWIwOjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_SOURCE[0]-}; printf -v 'BASH_SOURCE' '%s' changed; rc=$?; [[ ${BASH_SOURCE[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_SOURCE[0]-}; builtin printf -v 'BASH_SOURCE' '%s' changed; rc=$?; [[ ${BASH_SOURCE[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_SOURCE[0]-}; command printf -v 'BASH_SOURCE' '%s' changed; rc=$?; [[ ${BASH_SOURCE[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_SOURCE[0]-}; printf -v 'BASH_SOURCE[0]' '%s' changed; rc=$?; [[ ${BASH_SOURCE[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_SOURCE[0]-}; builtin printf -v 'BASH_SOURCE[0]' '%s' changed; rc=$?; [[ ${BASH_SOURCE[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_SOURCE[0]-}; command printf -v 'BASH_SOURCE[0]' '%s' changed; rc=$?; [[ ${BASH_SOURCE[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_SOURCE[0]-}; printf 'ab%n' BASH_SOURCE; rc=$?; [[ ${BASH_SOURCE[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "YWIwOjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_LINENO[0]-}; printf -v 'BASH_LINENO' '%s' changed; rc=$?; [[ ${BASH_LINENO[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_LINENO[0]-}; builtin printf -v 'BASH_LINENO' '%s' changed; rc=$?; [[ ${BASH_LINENO[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_LINENO[0]-}; command printf -v 'BASH_LINENO' '%s' changed; rc=$?; [[ ${BASH_LINENO[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_LINENO[0]-}; printf -v 'BASH_LINENO[0]' '%s' changed; rc=$?; [[ ${BASH_LINENO[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_LINENO[0]-}; builtin printf -v 'BASH_LINENO[0]' '%s' changed; rc=$?; [[ ${BASH_LINENO[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_LINENO[0]-}; command printf -v 'BASH_LINENO[0]' '%s' changed; rc=$?; [[ ${BASH_LINENO[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${BASH_LINENO[0]-}; printf 'ab%n' BASH_LINENO; rc=$?; [[ ${BASH_LINENO[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "YWIwOjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${GROUPS[0]-}; printf -v 'GROUPS' '%s' changed; rc=$?; [[ ${GROUPS[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${GROUPS[0]-}; builtin printf -v 'GROUPS' '%s' changed; rc=$?; [[ ${GROUPS[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${GROUPS[0]-}; command printf -v 'GROUPS' '%s' changed; rc=$?; [[ ${GROUPS[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${GROUPS[0]-}; printf -v 'GROUPS[0]' '%s' changed; rc=$?; [[ ${GROUPS[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${GROUPS[0]-}; builtin printf -v 'GROUPS[0]' '%s' changed; rc=$?; [[ ${GROUPS[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${GROUPS[0]-}; command printf -v 'GROUPS[0]' '%s' changed; rc=$?; [[ ${GROUPS[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MTowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${GROUPS[0]-}; printf 'ab%n' GROUPS; rc=$?; [[ ${GROUPS[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "YWIwOjAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${dest[0]-}; printf -v 'dest' '%s' changed; rc=$?; [[ ${dest[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${dest[0]-}; builtin printf -v 'dest' '%s' changed; rc=$?; [[ ${dest[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${dest[0]-}; command printf -v 'dest' '%s' changed; rc=$?; [[ ${dest[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${dest[0]-}; printf -v 'dest[0]' '%s' changed; rc=$?; [[ ${dest[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${dest[0]-}; builtin printf -v 'dest[0]' '%s' changed; rc=$?; [[ ${dest[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${dest[0]-}; command printf -v 'dest[0]' '%s' changed; rc=$?; [[ ${dest[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "MDoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ before=${dest[0]-}; printf 'ab%n' dest; rc=$?; [[ ${dest[0]-} == \\\"$before\\\" ]]; echo \\\"$rc:$?\\\"; }; f\"],{\"LC_ALL\":\"C.UTF-8\"},null,null,null]": {
+    "stdout": "YWIwOjEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(OLD TWO); key=''; n=old; printf -v 'a[@]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxOjI6T0xEOlRXTzpPTEQK",
+    "stderr": "c2hlbGw6IGxpbmUgMTogYVtAXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(OLD TWO); key=''; n=old; printf -v 'a[*]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxOjI6T0xEOlRXTzpPTEQK",
+    "stderr": "c2hlbGw6IGxpbmUgMTogYVsqXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset a; key=''; n=old; printf -v 'a[@]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxOjA6OjoK",
+    "stderr": "c2hlbGw6IGxpbmUgMTogYVtAXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset a; key=''; n=old; printf -v 'a[*]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxOjA6OjoK",
+    "stderr": "c2hlbGw6IGxpbmUgMTogYVsqXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(OLD TWO); readonly a; key=''; n=old; printf -v 'a[@]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxOjI6T0xEOlRXTzpPTEQK",
+    "stderr": "c2hlbGw6IGxpbmUgMTogYVtAXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(OLD TWO); readonly a; key=''; n=old; printf -v 'a[*]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MToxOjI6T0xEOlRXTzpPTEQK",
+    "stderr": "c2hlbGw6IGxpbmUgMTogYVsqXTogYmFkIGFycmF5IHN1YnNjcmlwdAo=",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(OLD TWO); key=''; n=old; printf -v 'a[1]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDoxOjI6T0xEOlg6T0xECg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a=([keep]=OLD); key=''; n=old; printf -v 'a[@]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDoxOjI6OjpPTEQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a=([keep]=OLD); key=''; n=old; printf -v 'a[*]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDoxOjI6OjpPTEQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(OLD TWO); key=''; n=old; printf -v 'a[1/0]' 'X%n' n; echo \\\"$?:$n:${#a[@]}:${a[0]}:${a[1]}:${a[keep]}\\\"\",\"shell\"],{\"LC_ALL\":\"C.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "c2hlbGw6IGxpbmUgMTogMS8wOiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAiMCIpCg==",
+    "status": 1
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=old; printf -v value '%s%n:%s' 'a b' n z; rc=$?; printf '%s|%s|%s' \\\"$rc\\\" \\\"$value\\\" \\\"$n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MHxhIGI6enwz",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '%s%n' a n bb m; printf '|%s|%s' \\\"$n\\\" \\\"$m\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWJifDF8Mg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -v value '%s%n' a n bb m; printf '%s|%s|%s' \\\"$value\\\" \\\"$n\\\" \\\"$m\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWJifDF8Mg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -v value 'é:%5s%%\\\\000%n:%s%n' x n z m; printf '%s|%s|%s' \\\"$value\\\" \\\"$n\\\" \\\"$m\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "w6k6ICAgIHglfDEwfDEy",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf 'ab%n:%n:z' ''; printf '|%s' \\\"$?\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWI6Onp8MA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -v value 'ab%n:tail' 'a[1]'; printf '|%s|%s' \\\"$?\\\" \\\"$value\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "fDF8YWI=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IHByaW50ZjogYGFbMV0nOiBub3QgYSB2YWxpZCBpZGVudGlmaWVyCg==",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"readonly n=old; printf 'ab%n:tail' n; printf '|%s|%s' \\\"$?\\\" \\\"$n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWI6dGFpbHwwfG9sZA==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IG46IHJlYWRvbmx5IHZhcmlhYmxlCg==",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=outer; f(){ local n; printf 'abc%n' n; printf '|%s' \\\"$n\\\"; }; f; printf '|%s' \\\"$n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWJjfDN8b3V0ZXI=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=(old tail); printf 'abc%n' n; printf '|%s|%s' \\\"${n[0]}\\\" \\\"${n[1]}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWJjfDN8dGFpbA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=old; (printf 'abc%n' n; printf '|%s' \\\"$n\\\"); printf '|%s' \\\"$n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWJjfDN8b2xk",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '%*.*s%+5n' 6 2 abcd n; printf '|%s' \\\"$n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ICAgIGFifDY=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=old; printf '%n' n; printf '|%s' \\\"$n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "fDA=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=old; n=temp printf 'abc%n' n; printf '|%s' \\\"$n\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWJjfDM=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<3;i++)); do printf '%s%n' \\\"$i\\\" n; printf '|%s' \\\"$n\\\"; done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MHwxMXwxMnwx",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"builtin printf 'ab%n' n; command printf 'abc%n' m; printf '|%s|%s' \\\"$n\\\" \\\"$m\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YWJhYmN8Mnwz",
+    "stderr": "",
+    "status": 0
+  }
+}

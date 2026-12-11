@@ -1,8 +1,9 @@
+import { recordedNative } from "./recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 
-export const bashExecutable = process.env.SAFE_BASH_TEST_BASH ?? "/bin/bash";
-const version = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], {
+
+export const bashExecutable = "/bin/bash";
+const version = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", 'printf "%s" "$BASH_VERSION"'], {
   encoding: "utf8", env: { LC_ALL: "C" }, timeout: 2000,
 });
 assert.ifError(version.error);

@@ -1,0 +1,42 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"pushd /usr >/dev/null; pushd /dev >/dev/null; printf '<%s>\\\\n' ~0 ~1 ~2 ~+0 ~+1 ~+2 ~-0 ~-1 ~-2 ~01 ~+01 ~-02\"],{\"HOME\":\"/\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC9kZXY+CjwvdXNyPgo8Lz4KPC9kZXY+CjwvdXNyPgo8Lz4KPC8+CjwvdXNyPgo8L2Rldj4KPC91c3I+CjwvdXNyPgo8L2Rldj4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"pushd /usr >/dev/null; pushd /dev >/dev/null; printf '<%s>\\\\n' ~3 ~+3 ~-3 ~999999999999999999999999 ~1x ~1.0 ~1e0 ~0x1 ~++1 ~--1\"],{\"HOME\":\"/\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PH4zPgo8fiszPgo8fi0zPgo8fjk5OTk5OTk5OTk5OTk5OTk5OTk5OTk5OT4KPH4xeD4KPH4xLjA+Cjx+MWUwPgo8fjB4MT4KPH4rKzE+Cjx+LS0xPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"pushd /usr >/dev/null; pushd /dev >/dev/null; printf '<%s>\\\\n' '~1' \\\"~+1\\\" \\\\~-0 ~\\\\1 ~1\\\"\\\" ~\\\"1\\\" ~1/\\\"child\\\" ~1/${missing}\"],{\"HOME\":\"/\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PH4xPgo8fisxPgo8fi0wPgo8fjE+Cjx+MT4KPH4xPgo8L3Vzci9jaGlsZD4KPC91c3IvPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"pushd /usr >/dev/null; pushd /dev >/dev/null; p=~1/a:~+2/b:~-2/c; export q=~+1; printf '<%s>\\\\n' \\\"$p\\\" \\\"$q\\\" ${missing:-~1} ${missing:=~-0} \\\"$missing\\\"; x=/usr/file; printf '<%s>\\\\n' ${x#~1} ${x/~1/~+2}\"],{\"HOME\":\"/\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC91c3IvYTovL2I6L2Rldi9jPgo8L3Vzcj4KPC91c3I+CjwvPgo8Lz4KPC9maWxlPgo8Ly9maWxlPgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"pushd /usr >/dev/null; pushd /dev >/dev/null; pushd -n 'a b*' >/dev/null; IFS=' /'; printf '<%s>\\\\n' ~1 ~+1/child ${missing:-~1}; pushd -n '' >/dev/null; printf '<%s>\\\\n' ~1\"],{\"HOME\":\"/\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PGEgYio+CjxhIGIqL2NoaWxkPgo8YSBiKj4KPD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"pushd /usr >/dev/null; pushd /dev >/dev/null; PWD=/custom; printf '<%s>\\\\n' ~0 ~+0 ~-2; unset PWD; printf '<%s>\\\\n' ~0 ~+0 ~-2 ~1; PWD=; printf '<%s>\\\\n' ~0 ~+0 ~-2\"],{\"HOME\":\"/\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC9jdXN0b20+CjwvY3VzdG9tPgo8L2N1c3RvbT4KPH4wPgo8fiswPgo8fi0yPgo8L3Vzcj4KPD4KPD4KPD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"pushd /usr >/dev/null; pushd /dev >/dev/null; f() { printf '<%s>\\\\n' ~0 ~1 ~-0; }; for i in 1 2; do f; popd >/dev/null; done; dirs -c; f\"],{\"HOME\":\"/\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC9kZXY+CjwvdXNyPgo8Lz4KPC91c3I+CjwvPgo8Lz4KPC8+Cjx+MT4KPC8+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"pushd /usr >/dev/null; pushd /dev >/dev/null; (popd >/dev/null; printf '<%s>\\\\n' ~1 ~-0); printf '<%s>\\\\n' \\\"$(printf '%s' ~1)\\\" ~0 ~1\"],{\"HOME\":\"/\",\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "PC8+CjwvPgo8L3Vzcj4KPC9kZXY+CjwvdXNyPgo=",
+    "stderr": "",
+    "status": 0
+  }
+}

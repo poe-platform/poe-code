@@ -1,0 +1,7 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\n    for setting in -P +P '-o physical' '+o physical'; do\\n      set $setting\\n      [[ -o physical ]]; printf '%s|' \\\"$?\\\"\\n      test -o physical; printf '%s|' \\\"$?\\\"\\n      shopt -qo physical; printf '%s|' \\\"$?\\\"\\n      case $- in *P*) printf 'on|' ;; *) printf 'off|' ;; esac\\n      case :$SHELLOPTS: in *:physical:*) printf 'on|' ;; *) printf 'off|' ;; esac\\n      set -o | while read name value; do\\n        if [[ $name == physical ]]; then printf '%s|' \\\"$value\\\"; fi\\n      done\\n      set +o | while read command flag name; do\\n        if [[ $name == physical ]]; then printf '%s\\\\n' \\\"$flag\\\"; fi\\n      done\\n    done\\n  \"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,\"/\"]": {
+    "stdout": "MHwwfDB8b258b258b258LW8KMXwxfDF8b2ZmfG9mZnxvZmZ8K28KMHwwfDB8b258b258b258LW8KMXwxfDF8b2ZmfG9mZnxvZmZ8K28K",
+    "stderr": "",
+    "status": 0
+  }
+}

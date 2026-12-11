@@ -1,0 +1,62 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -n; printf unreachable\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -o noexec; printf unreachable\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -en; printf unreachable\\nprintf later\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set +n; set +o noexec; printf reachable\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "cmVhY2hhYmxl",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -n +n; printf reachable\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "cmVhY2hhYmxl",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"if true; then set -n; printf unreachable; fi; printf later\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"stop() { set -n; }; stop; printf unreachable\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"(set -n; printf unreachable); printf parent\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "cGFyZW50",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf '%s' \\\"$(set -n; printf unreachable)\\\"; printf parent\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "cGFyZW50",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"eval 'set -n; printf unreachable'; printf later\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -n; set +n; printf unreachable\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"set -n\\nprintf unreachable\\nif true; then\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\",\"TZ\":\"UTC\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "L2Jpbi9iYXNoOiAtYzogbGluZSA0OiBzeW50YXggZXJyb3I6IHVuZXhwZWN0ZWQgZW5kIG9mIGZpbGUK",
+    "status": 2
+  }
+}

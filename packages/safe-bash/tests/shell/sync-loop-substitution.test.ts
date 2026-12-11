@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -106,7 +107,7 @@ for (const [name, values, command] of [
     for (const assignment of ['out+=$(COMMAND)', 'out=$(COMMAND)']) {
       test(`loop substitution ${name}${suffix}: ${assignment}`, async () => {
         const source = `out=""; for p in ${values}; do ${assignment.replace("COMMAND", command + suffix)}; done; printf '[%s]\\n' "$out"`;
-        const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+        const oracle = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
         assert.equal(oracle.error, undefined);
         const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry([...basicCommands(), ...streamCommands()]) });
         try {

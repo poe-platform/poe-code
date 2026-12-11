@@ -1,9 +1,10 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, readFuseFile, renameFusePath, rmdirFusePath, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { ParseBudget } from "../../src/shell/parse-budget.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 import { Shell } from "../../src/shell/index.js";
@@ -132,7 +133,7 @@ for (const [name, source, env, expected] of [
     context.after(() => shell.dispose());
     for (let run = 0; run < 3; run++) await warm.exec(source);
     const assignments = Object.entries(env).map(([key, value]) => `${key}='${value}'; `).join("");
-    const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", assignments + source], { encoding: "utf8" });
+    const oracle = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", assignments + source], { encoding: "utf8" });
     assert.equal(oracle.status, 0, oracle.stderr);
     assert.equal(oracle.stdout, expected);
     const result = await shell.exec(source);
@@ -150,7 +151,7 @@ for (const [name, source, expected] of [
   test(`repeated cached script preserves ${name}`, async context => {
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
     context.after(() => shell.dispose());
-    const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const oracle = recordedNative(import.meta.url, 1, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(oracle.status, 0, oracle.stderr);
     assert.equal(oracle.stdout, expected);
     for (let run = 0; run < 4; run++) {
@@ -170,7 +171,7 @@ test("cached script rechecks IFS after warming in the same shell", async context
     assert.equal((await shell.exec(source)).stdout, "55\n");
   }
   for (const [setup, env] of [["IFS=5", { IFS: "5" }], ["IFS=", { IFS: "" }], ["unset IFS", {}]] as const) {
-    const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", `${setup}; ${source}`], { encoding: "utf8" });
+    const oracle = recordedNative(import.meta.url, 2, "/bin/bash", ["--noprofile", "--norc", "-c", `${setup}; ${source}`], { encoding: "utf8" });
     assert.equal(oracle.status, 0, oracle.stderr);
     for (let run = 0; run < 2; run++) {
       const result = await shell.exec(source, { env });
@@ -437,7 +438,7 @@ test("cached integer loop honors IFS assigned by the body", async context => {
   const source = "acc=0; for i in {1..5}; do acc=$((acc + 11)); IFS=$((i)); done; echo $acc";
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
   context.after(() => shell.dispose());
-  const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+  const oracle = recordedNative(import.meta.url, 3, "/bin/bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   assert.equal(oracle.status, 0, oracle.stderr);
   for (let run = 0; run < 4; run++) assert.equal((await shell.exec(source)).stdout, oracle.stdout);
 });

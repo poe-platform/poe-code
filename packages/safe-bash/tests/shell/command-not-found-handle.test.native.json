@@ -1,0 +1,42 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"mark=parent; command_not_found_handle() { printf '<%s>\\\\n' \\\"$@\\\"; mark=child; return 23; }; unavailable_demo 'two words' ''; printf 'status=%s mark=%s\\\\n' \\\"$?\\\" \\\"$mark\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "PHVuYXZhaWxhYmxlX2RlbW8+Cjx0d28gd29yZHM+Cjw+CnN0YXR1cz0yMyBtYXJrPXBhcmVudAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"command_not_found_handle() { printf '<%s>\\\\n' \\\"$@\\\"; mark=child; return 23; }; unavailable_demo\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "PHVuYXZhaWxhYmxlX2RlbW8+Cg==",
+    "stderr": "",
+    "status": 23
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"command_not_found_handle() { printf '<%s>\\\\n' \\\"$@\\\"; mark=child; return 23; }; command unavailable_demo 'two words' ''\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "PHVuYXZhaWxhYmxlX2RlbW8+Cjx0d28gd29yZHM+Cjw+Cg==",
+    "stderr": "",
+    "status": 23
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"command_not_found_handle() { printf '<%s>\\\\n' \\\"$@\\\"; mark=child; return 23; }; unavailable_demo | cat; printf 'status=%s\\\\n' \\\"${PIPESTATUS[*]}\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "PHVuYXZhaWxhYmxlX2RlbW8+CnN0YXR1cz0yMyAwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"command_not_found_handle() { printf '<%s>\\\\n' \\\"$@\\\"; mark=child; return 23; }; command -v unavailable_demo\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "",
+    "status": 1
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"command_not_found_handle() { exit 24; }; unavailable_demo; printf 'status=%s\\\\n' \\\"$?\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c3RhdHVzPTI0Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"mark=parent; command_not_found_handle() { printf '%s\\\\n' \\\"$mark\\\"; }; mark=temporary unavailable_demo; printf '%s\\\\n' \\\"$mark\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "dGVtcG9yYXJ5CnBhcmVudAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"command_not_found_handle() { printf '%s\\\\n' \\\"$mark\\\"; mark=child; }; f() { local mark=local; unavailable_demo; printf '%s\\\\n' \\\"$mark\\\"; }; f\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bG9jYWwKbG9jYWwK",
+    "stderr": "",
+    "status": 0
+  }
+}

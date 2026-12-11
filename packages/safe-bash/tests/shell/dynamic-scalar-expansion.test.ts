@@ -1,9 +1,10 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { basicCommands } from "../../src/commands/basic.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { Shell } from "../../src/shell/shell.js";
@@ -28,7 +29,7 @@ for (const maxExpansionBytes of [undefined, 65536]) {
       [[ $DIRSTACK == /tmp ]] && echo conditional
     `;
     const result = await shell.exec(source);
-    const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", `cd /tmp; ${source}`], { encoding: "utf8", timeout: 2000 });
+    const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", `cd /tmp; ${source}`], { encoding: "utf8", timeout: 2000 });
     assert.equal(native.status, 0, native.stderr);
     assert.equal(result.stdout, native.stdout);
     assert.equal(result.exitCode, 0, result.stderr);

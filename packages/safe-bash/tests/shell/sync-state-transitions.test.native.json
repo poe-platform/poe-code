@@ -1,0 +1,7 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"\\n    arr=(foo_1 bar_2 foo_3 baz_4)\\n    acc=0\\n    for ((i=1; i<=20; i++)); do\\n      a=$i\\n      b=$((i+1))\\n      unset -v a b\\n      export EXP_A=\\\"v$i\\\" EXP_B=\\\"w$i\\\"\\n      let \\\"acc += i\\\" \\\"last = i * 2\\\"\\n      s1=\\\"${arr[@]:1:2}\\\"\\n      s2=\\\"${arr[@]/foo/qux}\\\"\\n      (( acc += ${#EXP_A} + ${#EXP_B} + ${#s1} + ${#s2} + ${a:-0} + ${b:-0} ))\\n    done\\n    echo \\\"$acc:$last:$EXP_A:$EXP_B\\\"\\n  \"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "OTkyOjQwOnYyMDp3MjAK",
+    "stderr": "",
+    "status": 0
+  }
+}

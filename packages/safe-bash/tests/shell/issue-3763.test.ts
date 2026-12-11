@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { parseShellUnit } from "../../src/shell/parser.js";
 import { shellValueBytes } from "../../src/contracts/value.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
@@ -42,7 +43,7 @@ for (const script of scripts) test(`issue 3763 Bash parity: ${script}`, async co
   const { shell } = setup();
   context.after(() => shell.dispose());
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
-  const expected = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } });
+  const expected = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', script], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' } });
   assert.ifError(expected.error);
   const actual = await shell.exec(script);
   assert.equal(actual.stdout, expected.stdout);

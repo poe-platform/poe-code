@@ -1,0 +1,42 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-O\",\"nullglob\",\"-c\",\"set -- missing*; echo \\\"count=$#\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Y291bnQ9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"+O\",\"nullglob\",\"-c\",\"set -- missing*; echo \\\"count=$#\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Y291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-O\",\"nullglob\",\"+O\",\"nullglob\",\"-c\",\"set -- missing*; echo \\\"count=$#\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Y291bnQ9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"+O\",\"nullglob\",\"-O\",\"nullglob\",\"-c\",\"set -- missing*; echo \\\"count=$#\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Y291bnQ9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-O\",\"extglob\",\"-c\",\"case file.ts in *.@(js|ts)) echo matched;; esac\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bWF0Y2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-eO\",\"extglob\",\"-c\",\"case file.ts in *.@(js|ts)) echo matched;; esac\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "bWF0Y2hlZAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-O\",\"extglob\",\"+O\",\"extglob\",\"-c\",\"shopt -p extglob; echo done\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "c2hvcHQgLXUgZXh0Z2xvYgpkb25lCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-e\",\"-O\",\"nullglob\",\"-o\",\"pipefail\",\"-c\",\"set -- missing*; echo \\\"count=$#\\\"; false | true; echo unreachable\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Y291bnQ9MAo=",
+    "stderr": "",
+    "status": 1
+  }
+}

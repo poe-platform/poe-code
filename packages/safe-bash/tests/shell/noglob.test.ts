@@ -1,7 +1,8 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
@@ -63,7 +64,7 @@ test("noglob option listings reflect state", async () => {
 
 test("noglob matches native Bash expansion and pattern semantics", async () => {
   const source = String.raw`set -uf; value='*.txt other'; printf '<%s>' *.txt $value {a,b}*.txt; case alpha.txt in *.txt) printf match;; esac; [[ alpha.txt == *.txt ]] && printf conditional; set +uf; [[ -o noglob ]] || printf disabled`;
-  const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], {
+  const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], {
     cwd: "/", env: { PATH: "/usr/bin:/bin", LC_ALL: "C", TZ: "UTC" }, timeout: 2000,
   });
   assert.equal(native.error, undefined);

@@ -1,0 +1,467 @@
+{
+  "[0,\"bash\",[\"-c\",\"x=0; echo \\\"$((x+=10))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MTBfZmFsbGJhY2sKZmluYWwgeD0xMAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=0; echo \\\"$((x+=10))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"; done\"],{},null,null,null]": {
+    "stdout": "MTBfZmFsbGJhY2sKZmluYWwgeD0xMAoxMF9mYWxsYmFjawpmaW5hbCB4PTEwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=0; echo \\\"$((x+=10))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "MTBfZmFsbGJhY2sKZmluYWwgeD0xMAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; echo \\\"$((++x))\\\" \\\"${y:-fallback}\\\"; echo \\\"final x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MSBmYWxsYmFjawpmaW5hbCB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=0; echo \\\"$((++x))\\\" \\\"${y:-fallback}\\\"; echo \\\"final x=$x\\\"; done\"],{},null,null,null]": {
+    "stdout": "MSBmYWxsYmFjawpmaW5hbCB4PTEKMSBmYWxsYmFjawpmaW5hbCB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=0; echo \\\"$((++x))\\\" \\\"${y:-fallback}\\\"; echo \\\"final x=$x\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "MSBmYWxsYmFjawpmaW5hbCB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; echo \\\"$((++x))\\\" {a,b}; echo \\\"final x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MSBhIGIKZmluYWwgeD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=0; echo \\\"$((++x))\\\" {a,b}; echo \\\"final x=$x\\\"; done\"],{},null,null,null]": {
+    "stdout": "MSBhIGIKZmluYWwgeD0xCjEgYSBiCmZpbmFsIHg9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=0; echo \\\"$((++x))\\\" {a,b}; echo \\\"final x=$x\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "MSBhIGIKZmluYWwgeD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; echo \\\"$((x++))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MF9mYWxsYmFjawpmaW5hbCB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=0; echo \\\"$((x++))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"; done\"],{},null,null,null]": {
+    "stdout": "MF9mYWxsYmFjawpmaW5hbCB4PTEKMF9mYWxsYmFjawpmaW5hbCB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=0; echo \\\"$((x++))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "MF9mYWxsYmFjawpmaW5hbCB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; echo \\\"$((x=1))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MV9mYWxsYmFjawpmaW5hbCB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=0; echo \\\"$((x=1))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"; done\"],{},null,null,null]": {
+    "stdout": "MV9mYWxsYmFjawpmaW5hbCB4PTEKMV9mYWxsYmFjawpmaW5hbCB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=0; echo \\\"$((x=1))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "MV9mYWxsYmFjawpmaW5hbCB4PTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; n=\\\"x+=10\\\"; echo \\\"$((n))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"\"],{},null,null,null]": {
+    "stdout": "MTBfZmFsbGJhY2sKZmluYWwgeD0xMAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=0; n=\\\"x+=10\\\"; echo \\\"$((n))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"; done\"],{},null,null,null]": {
+    "stdout": "MTBfZmFsbGJhY2sKZmluYWwgeD0xMAoxMF9mYWxsYmFjawpmaW5hbCB4PTEwCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=0; n=\\\"x+=10\\\"; echo \\\"$((n))_${y:-fallback}\\\"; echo \\\"final x=$x\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "MTBfZmFsbGJhY2sKZmluYWwgeD0xMAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"shopt -s xpg_echo; echo \\\"$(echo \\\"a\\\\\\\\nb\\\")\\\"\"],{},null,null,null]": {
+    "stdout": "YQpiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do shopt -s xpg_echo; echo \\\"$(echo \\\"a\\\\\\\\nb\\\")\\\"; done\"],{},null,null,null]": {
+    "stdout": "YQpiCmEKYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { shopt -s xpg_echo; echo \\\"$(echo \\\"a\\\\\\\\nb\\\")\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "YQpiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"shopt -s xpg_echo; echo -E \\\"$(echo \\\"a\\\\\\\\nb\\\")\\\"; echo -E \\\"a\\\\\\\\nb\\\"; shopt -u xpg_echo; echo \\\"a\\\\\\\\nb\\\"\"],{},null,null,null]": {
+    "stdout": "YQpiCmFcbmIKYVxuYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do shopt -s xpg_echo; echo -E \\\"$(echo \\\"a\\\\\\\\nb\\\")\\\"; echo -E \\\"a\\\\\\\\nb\\\"; shopt -u xpg_echo; echo \\\"a\\\\\\\\nb\\\"; done\"],{},null,null,null]": {
+    "stdout": "YQpiCmFcbmIKYVxuYgphCmIKYVxuYgphXG5iCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { shopt -s xpg_echo; echo -E \\\"$(echo \\\"a\\\\\\\\nb\\\")\\\"; echo -E \\\"a\\\\\\\\nb\\\"; shopt -u xpg_echo; echo \\\"a\\\\\\\\nb\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "YQpiCmFcbmIKYVxuYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"shopt -s xpg_echo; echo \\\"$(echo \\\"a\\\\\\\\nb\\\" | cat)\\\"\"],{},null,null,null]": {
+    "stdout": "YQpiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do shopt -s xpg_echo; echo \\\"$(echo \\\"a\\\\\\\\nb\\\" | cat)\\\"; done\"],{},null,null,null]": {
+    "stdout": "YQpiCmEKYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { shopt -s xpg_echo; echo \\\"$(echo \\\"a\\\\\\\\nb\\\" | cat)\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "YQpiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"shopt -s xpg_echo; { echo \\\"a\\\\\\\\nb\\\" >&3; } 3>&1\"],{},null,null,null]": {
+    "stdout": "YQpiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do shopt -s xpg_echo; { echo \\\"a\\\\\\\\nb\\\" >&3; } 3>&1; done\"],{},null,null,null]": {
+    "stdout": "YQpiCmEKYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { shopt -s xpg_echo; { echo \\\"a\\\\\\\\nb\\\" >&3; } 3>&1; }; run\"],{},null,null,null]": {
+    "stdout": "YQpiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"shopt -s xpg_echo; command echo \\\"a\\\\\\\\nb\\\"; builtin echo \\\"a\\\\\\\\nb\\\"; env echo \\\"a\\\\\\\\nb\\\"\"],{},null,null,null]": {
+    "stdout": "YQpiCmEKYgphXG5iCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do shopt -s xpg_echo; command echo \\\"a\\\\\\\\nb\\\"; builtin echo \\\"a\\\\\\\\nb\\\"; env echo \\\"a\\\\\\\\nb\\\"; done\"],{},null,null,null]": {
+    "stdout": "YQpiCmEKYgphXG5iCmEKYgphCmIKYVxuYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { shopt -s xpg_echo; command echo \\\"a\\\\\\\\nb\\\"; builtin echo \\\"a\\\\\\\\nb\\\"; env echo \\\"a\\\\\\\\nb\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "YQpiCmEKYgphXG5iCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"shopt -s xpg_echo; for i in 1 2 3; do echo \\\"a\\\\\\\\nb\\\"; done\"],{},null,null,null]": {
+    "stdout": "YQpiCmEKYgphCmIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do shopt -s xpg_echo; for i in 1 2 3; do echo \\\"a\\\\\\\\nb\\\"; done; done\"],{},null,null,null]": {
+    "stdout": "YQpiCmEKYgphCmIKYQpiCmEKYgphCmIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { shopt -s xpg_echo; for i in 1 2 3; do echo \\\"a\\\\\\\\nb\\\"; done; }; run\"],{},null,null,null]": {
+    "stdout": "YQpiCmEKYgphCmIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"shopt -s xpg_echo; (shopt -u xpg_echo; echo \\\"a\\\\\\\\nb\\\"); echo \\\"a\\\\\\\\nb\\\"\"],{},null,null,null]": {
+    "stdout": "YVxuYgphCmIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do shopt -s xpg_echo; (shopt -u xpg_echo; echo \\\"a\\\\\\\\nb\\\"); echo \\\"a\\\\\\\\nb\\\"; done\"],{},null,null,null]": {
+    "stdout": "YVxuYgphCmIKYVxuYgphCmIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { shopt -s xpg_echo; (shopt -u xpg_echo; echo \\\"a\\\\\\\\nb\\\"); echo \\\"a\\\\\\\\nb\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "YVxuYgphCmIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"f() { echo \\\"a\\\\\\\\nb\\\"; }; f; shopt -s xpg_echo; f; shopt -u xpg_echo; f\"],{},null,null,null]": {
+    "stdout": "YVxuYgphCmIKYVxuYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do f() { echo \\\"a\\\\\\\\nb\\\"; }; f; shopt -s xpg_echo; f; shopt -u xpg_echo; f; done\"],{},null,null,null]": {
+    "stdout": "YVxuYgphCmIKYVxuYgphXG5iCmEKYgphXG5iCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { f() { echo \\\"a\\\\\\\\nb\\\"; }; f; shopt -s xpg_echo; f; shopt -u xpg_echo; f; }; run\"],{},null,null,null]": {
+    "stdout": "YVxuYgphCmIKYVxuYgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"i=0; x=$((i++))$(cat /dev/null); echo \\\"x=$x i=$i\\\"\"],{},null,null,null]": {
+    "stdout": "eD0wIGk9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do i=0; x=$((i++))$(cat /dev/null); echo \\\"x=$x i=$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "eD0wIGk9MQp4PTAgaT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { i=0; x=$((i++))$(cat /dev/null); echo \\\"x=$x i=$i\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "eD0wIGk9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"i=0; [[ \\\"$((i++))\\\" =~ ^0$ ]]; echo \\\"status=$? i=$i\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgaT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do i=0; [[ \\\"$((i++))\\\" =~ ^0$ ]]; echo \\\"status=$? i=$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgaT0xCnN0YXR1cz0wIGk9MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { i=0; [[ \\\"$((i++))\\\" =~ ^0$ ]]; echo \\\"status=$? i=$i\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgaT0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"pat=\\\"[a-z]*\\\"; i=0; case $((i++)) in $pat) echo wrong;; 0) echo \\\"zero:$i\\\";; 1) echo \\\"one:$i\\\";; esac\"],{},null,null,null]": {
+    "stdout": "emVybzoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do pat=\\\"[a-z]*\\\"; i=0; case $((i++)) in $pat) echo wrong;; 0) echo \\\"zero:$i\\\";; 1) echo \\\"one:$i\\\";; esac; done\"],{},null,null,null]": {
+    "stdout": "emVybzoxCnplcm86MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { pat=\\\"[a-z]*\\\"; i=0; case $((i++)) in $pat) echo wrong;; 0) echo \\\"zero:$i\\\";; 1) echo \\\"one:$i\\\";; esac; }; run\"],{},null,null,null]": {
+    "stdout": "emVybzoxCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"i=0; while IFS=$((i++)) read -r a; do printf \\\"a=%s i=%s\\\\n\\\" \\\"$a\\\" \\\"$i\\\"; done <<< $'hello\\\\nworld'; echo \\\"final i=$i\\\"\"],{},null,null,null]": {
+    "stdout": "YT1oZWxsbyBpPTEKYT13b3JsZCBpPTIKZmluYWwgaT0zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do i=0; while IFS=$((i++)) read -r a; do printf \\\"a=%s i=%s\\\\n\\\" \\\"$a\\\" \\\"$i\\\"; done <<< $'hello\\\\nworld'; echo \\\"final i=$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "YT1oZWxsbyBpPTEKYT13b3JsZCBpPTIKZmluYWwgaT0zCmE9aGVsbG8gaT0xCmE9d29ybGQgaT0yCmZpbmFsIGk9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { i=0; while IFS=$((i++)) read -r a; do printf \\\"a=%s i=%s\\\\n\\\" \\\"$a\\\" \\\"$i\\\"; done <<< $'hello\\\\nworld'; echo \\\"final i=$i\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "YT1oZWxsbyBpPTEKYT13b3JsZCBpPTIKZmluYWwgaT0zCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"false; z=\\\"$? $(echo hi)$(cat /dev/null)\\\"; echo \\\"z=[$z]\\\"\"],{},null,null,null]": {
+    "stdout": "ej1bMSBoaV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do false; z=\\\"$? $(echo hi)$(cat /dev/null)\\\"; echo \\\"z=[$z]\\\"; done\"],{},null,null,null]": {
+    "stdout": "ej1bMSBoaV0Kej1bMSBoaV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { false; z=\\\"$? $(echo hi)$(cat /dev/null)\\\"; echo \\\"z=[$z]\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "ej1bMSBoaV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"false; printf \\\"%s:%s:%s\\\\n\\\" \\\"$?\\\" \\\"$(echo hi)\\\" \\\"$(cat /dev/null)\\\"\"],{},null,null,null]": {
+    "stdout": "MTpoaToK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do false; printf \\\"%s:%s:%s\\\\n\\\" \\\"$?\\\" \\\"$(echo hi)\\\" \\\"$(cat /dev/null)\\\"; done\"],{},null,null,null]": {
+    "stdout": "MTpoaToKMTpoaToK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { false; printf \\\"%s:%s:%s\\\\n\\\" \\\"$?\\\" \\\"$(echo hi)\\\" \\\"$(cat /dev/null)\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "MTpoaToK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"false; [[ \\\"$?$(echo hi)\\\" =~ ^1hi$ ]]; echo \\\"$?\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do false; [[ \\\"$?$(echo hi)\\\" =~ ^1hi$ ]]; echo \\\"$?\\\"; done\"],{},null,null,null]": {
+    "stdout": "MAowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { false; [[ \\\"$?$(echo hi)\\\" =~ ^1hi$ ]]; echo \\\"$?\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"false; case \\\"$?$(echo hi)\\\" in [a-z]*) echo wrong;; 1hi) echo right;; esac\"],{},null,null,null]": {
+    "stdout": "cmlnaHQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do false; case \\\"$?$(echo hi)\\\" in [a-z]*) echo wrong;; 1hi) echo right;; esac; done\"],{},null,null,null]": {
+    "stdout": "cmlnaHQKcmlnaHQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { false; case \\\"$?$(echo hi)\\\" in [a-z]*) echo wrong;; 1hi) echo right;; esac; }; run\"],{},null,null,null]": {
+    "stdout": "cmlnaHQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=\\\"i=99\\\"; i=0; y=$(echo $(( $x ))); echo \\\"y=$y i=$i\\\"\"],{},null,null,null]": {
+    "stdout": "eT05OSBpPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=\\\"i=99\\\"; i=0; y=$(echo $(( $x ))); echo \\\"y=$y i=$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "eT05OSBpPTAKeT05OSBpPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=\\\"i=99\\\"; i=0; y=$(echo $(( $x ))); echo \\\"y=$y i=$i\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "eT05OSBpPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=\\\"i++\\\"; i=0; y=$(echo $(( $x ))); echo \\\"y=$y i=$i\\\"\"],{},null,null,null]": {
+    "stdout": "eT0wIGk9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=\\\"i++\\\"; i=0; y=$(echo $(( $x ))); echo \\\"y=$y i=$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "eT0wIGk9MAp5PTAgaT0wCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=\\\"i++\\\"; i=0; y=$(echo $(( $x ))); echo \\\"y=$y i=$i\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "eT0wIGk9MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=\\\"1 / 0\\\"; y=\\\"before\\\"; y=\\\"prefix:$(echo $(( $x ))):suffix\\\"; printf \\\"status=%s y=[%s]\\\\n\\\" \\\"$?\\\" \\\"$y\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgeT1bcHJlZml4OjpzdWZmaXhdCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IDEgLyAwIDogZGl2aXNpb24gYnkgMCAoZXJyb3IgdG9rZW4gaXMgIjAgIikK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=\\\"1 / 0\\\"; y=\\\"before\\\"; y=\\\"prefix:$(echo $(( $x ))):suffix\\\"; printf \\\"status=%s y=[%s]\\\\n\\\" \\\"$?\\\" \\\"$y\\\"; done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgeT1bcHJlZml4OjpzdWZmaXhdCnN0YXR1cz0xIHk9W3ByZWZpeDo6c3VmZml4XQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IDEgLyAwIDogZGl2aXNpb24gYnkgMCAoZXJyb3IgdG9rZW4gaXMgIjAgIikKL2Jpbi9iYXNoOiBsaW5lIDE6IDEgLyAwIDogZGl2aXNpb24gYnkgMCAoZXJyb3IgdG9rZW4gaXMgIjAgIikK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=\\\"1 / 0\\\"; y=\\\"before\\\"; y=\\\"prefix:$(echo $(( $x ))):suffix\\\"; printf \\\"status=%s y=[%s]\\\\n\\\" \\\"$?\\\" \\\"$y\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgeT1bcHJlZml4OjpzdWZmaXhdCg==",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogMSAvIDAgOiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAiMCAiKQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"f() { echo $(( $1 )); }; i=0; y=$(f \\\"i=99\\\"); echo \\\"y=$y i=$i\\\"\"],{},null,null,null]": {
+    "stdout": "eT05OSBpPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do f() { echo $(( $1 )); }; i=0; y=$(f \\\"i=99\\\"); echo \\\"y=$y i=$i\\\"; done\"],{},null,null,null]": {
+    "stdout": "eT05OSBpPTAKeT05OSBpPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { f() { echo $(( $1 )); }; i=0; y=$(f \\\"i=99\\\"); echo \\\"y=$y i=$i\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "eT05OSBpPTAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"f() { echo $(( $1 )); }; y=\\\"prefix:$(f \\\"1 / 0\\\"):suffix\\\"; printf \\\"status=%s y=[%s]\\\\n\\\" \\\"$?\\\" \\\"$y\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgeT1bcHJlZml4OjpzdWZmaXhdCg==",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogMSAvIDAgOiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAiMCAiKQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do f() { echo $(( $1 )); }; y=\\\"prefix:$(f \\\"1 / 0\\\"):suffix\\\"; printf \\\"status=%s y=[%s]\\\\n\\\" \\\"$?\\\" \\\"$y\\\"; done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgeT1bcHJlZml4OjpzdWZmaXhdCnN0YXR1cz0xIHk9W3ByZWZpeDo6c3VmZml4XQo=",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogMSAvIDAgOiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAiMCAiKQplbnZpcm9ubWVudDogbGluZSAxOiAxIC8gMCA6IGRpdmlzaW9uIGJ5IDAgKGVycm9yIHRva2VuIGlzICIwICIpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { f() { echo $(( $1 )); }; y=\\\"prefix:$(f \\\"1 / 0\\\"):suffix\\\"; printf \\\"status=%s y=[%s]\\\\n\\\" \\\"$?\\\" \\\"$y\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgeT1bcHJlZml4OjpzdWZmaXhdCg==",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogMSAvIDAgOiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAiMCAiKQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"y=\\\"prefix:$(echo $((1 / 0))):suffix\\\"; printf \\\"status=%s y=[%s]\\\\n\\\" \\\"$?\\\" \\\"$y\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgeT1bcHJlZml4OjpzdWZmaXhdCg==",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IDEgLyAwOiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAiMCIpCg==",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do y=\\\"prefix:$(echo $((1 / 0))):suffix\\\"; printf \\\"status=%s y=[%s]\\\\n\\\" \\\"$?\\\" \\\"$y\\\"; done\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgeT1bcHJlZml4OjpzdWZmaXhdCnN0YXR1cz0xIHk9W3ByZWZpeDo6c3VmZml4XQo=",
+    "stderr": "L2Jpbi9iYXNoOiBsaW5lIDE6IDEgLyAwOiBkaXZpc2lvbiBieSAwIChlcnJvciB0b2tlbiBpcyAiMCIpCi9iaW4vYmFzaDogbGluZSAxOiAxIC8gMDogZGl2aXNpb24gYnkgMCAoZXJyb3IgdG9rZW4gaXMgIjAiKQo=",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { y=\\\"prefix:$(echo $((1 / 0))):suffix\\\"; printf \\\"status=%s y=[%s]\\\\n\\\" \\\"$?\\\" \\\"$y\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgeT1bcHJlZml4OjpzdWZmaXhdCg==",
+    "stderr": "ZW52aXJvbm1lbnQ6IGxpbmUgMTogMSAvIDA6IGRpdmlzaW9uIGJ5IDAgKGVycm9yIHRva2VuIGlzICIwIikK",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for i in 1 2; do echo \\\"$(echo \\\"$i\\\")\\\"; done\"],{},null,null,null]": {
+    "stdout": "MQoyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do for i in 1 2; do echo \\\"$(echo \\\"$i\\\")\\\"; done; done\"],{},null,null,null]": {
+    "stdout": "MQoyCjEKMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { for i in 1 2; do echo \\\"$(echo \\\"$i\\\")\\\"; done; }; run\"],{},null,null,null]": {
+    "stdout": "MQoyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=\\\"éabc\\\"; echo \\\"${#x}:${x/a/z}\\\"; [[ abc =~ abc ]]; echo \\\"$?\\\"\"],{},null,null,null]": {
+    "stdout": "NDrDqXpiYwowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do x=\\\"éabc\\\"; echo \\\"${#x}:${x/a/z}\\\"; [[ abc =~ abc ]]; echo \\\"$?\\\"; done\"],{},null,null,null]": {
+    "stdout": "NDrDqXpiYwowCjQ6w6l6YmMKMAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { x=\\\"éabc\\\"; echo \\\"${#x}:${x/a/z}\\\"; [[ abc =~ abc ]]; echo \\\"$?\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "NDrDqXpiYwowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"LC_ALL=C; x=\\\"éabc\\\"; echo \\\"${#x}:${x/a/z}\\\"\"],{},null,null,null]": {
+    "stdout": "NTrDqXpiYwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"for iteration in 1 2; do LC_ALL=C; x=\\\"éabc\\\"; echo \\\"${#x}:${x/a/z}\\\"; done\"],{},null,null,null]": {
+    "stdout": "NTrDqXpiYwo1OsOpemJjCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"run() { LC_ALL=C; x=\\\"éabc\\\"; echo \\\"${#x}:${x/a/z}\\\"; }; run\"],{},null,null,null]": {
+    "stdout": "NTrDqXpiYwo=",
+    "stderr": "",
+    "status": 0
+  }
+}

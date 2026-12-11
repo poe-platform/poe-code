@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { envsubstCommands } from "../../src/commands/envsubst/index.js";
@@ -15,7 +16,7 @@ import { Shell } from "../../src/shell/shell.js";
 import { ShellLimitError } from "../../src/shell/types.js";
 import { setup } from "./helpers.js";
 
-const hasNativeEnvsubst = spawnSync("envsubst", ["--version"]).status === 0;
+const hasNativeEnvsubst = recordedNative(import.meta.url, 0, "envsubst", ["--version"]).status === 0;
 
 test("envsubst uses middleware string replacements without stale export bytes", async () => {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands()).use(envsubstCommands());
@@ -42,7 +43,7 @@ for (const filter of ["", " '$A ${B}'"]) {
         assert.equal(result.stderr, "");
         assert.deepEqual(result.stdoutBytes, Uint8Array.from([91, 255, 93, 91, 254, 93, 91, ...(filter ? [36, 84, 69, 88, 84] : [195, 169]), 93]));
         await t.test("matches native envsubst bytes and status", { skip: !hasNativeEnvsubst }, () => {
-          const native = spawnSync("bash", ["-c", source], { env: { ...process.env, LC_ALL: "C" } });
+          const native = recordedNative(import.meta.url, 1, "bash", ["-c", source], { env: { LC_ALL: "C" } });
           assert.equal(native.status, result.exitCode, native.stderr?.toString());
           assert.deepEqual(result.stdoutBytes, new Uint8Array(native.stdout));
         });
@@ -62,7 +63,7 @@ for (const [assignment, bytes] of [
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(result.stdoutBytes, Uint8Array.from(bytes));
       await t.test("matches native envsubst bytes and status", { skip: !hasNativeEnvsubst }, () => {
-        const native = spawnSync("bash", ["-c", assignment], { env: { ...process.env, LC_ALL: "C" } });
+        const native = recordedNative(import.meta.url, 2, "bash", ["-c", assignment], { env: { LC_ALL: "C" } });
         assert.equal(result.exitCode, native.status, result.stderr);
         assert.deepEqual(result.stdoutBytes, new Uint8Array(native.stdout));
       });

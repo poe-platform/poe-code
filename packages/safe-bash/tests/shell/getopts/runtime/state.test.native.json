@@ -1,0 +1,242 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare +i OPTIND; OPTIND=1+1; getopts :ab v -a -b; printf \\\"%s/%s\\\" \\\"$v\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YS8y",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare +i OPTIND; OPTIND=1+1; printf %s \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MSsx",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\":; printf \\\"%s/%s\\\" \\\"${OPTIND@a}\\\" \\\"${OPTIND-unset}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "aS8x",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i OPTIND; OPTIND=1+1; getopts :ab v -a -b; printf \\\"%s/%s\\\" \\\"$v\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Yi8z",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i OPTIND; printf \\\"%s/%s\\\" \\\"${OPTIND@a}\\\" \\\"${OPTIND-unset}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "aS8x",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -p OPTIND\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAtaSBPUFRJTkQ9IjEiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare +i OPTIND; declare -i OPTIND; OPTIND=1+1; printf \\\"%s/%s\\\" \\\"${OPTIND@a}\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "aS8y",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ local OPTIND=1+1; printf \\\"%s/%s;\\\" \\\"${OPTIND@a}\\\" \\\"$OPTIND\\\"; }; f; printf \\\"%s/%s\\\" \\\"${OPTIND@a}\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "LzErMTtpLzE=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f(){ local -I OPTIND; OPTIND=1+1; printf \\\"%s/%s;\\\" \\\"${OPTIND@a}\\\" \\\"$OPTIND\\\"; }; f; printf \\\"%s/%s\\\" \\\"${OPTIND@a}\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "aS8yO2kvMQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"unset OPTIND; OPTIND=1+1; printf \\\"%s/%s\\\" \\\"${OPTIND@a}\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "LzErMQ==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare +i OPTIND; bash -c 'printf \\\"%s/%s\\\" \\\"${OPTIND@a}\\\" \\\"$OPTIND\\\"'\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "aS8x",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTIND+=1+1; printf %s \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Mw==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"getopts ':a' OPTIND rest\\nprintf done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBnZXRvcHRzOiA/OiBzeW50YXggZXJyb3I6IG9wZXJhbmQgZXhwZWN0ZWQgKGVycm9yIHRva2VuIGlzICI/IikK",
+    "status": 1
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i n\\ngetopts ':a' n rest\\nprintf done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAyOiBnZXRvcHRzOiA/OiBzeW50YXggZXJyb3I6IG9wZXJhbmQgZXhwZWN0ZWQgKGVycm9yIHRva2VuIGlzICI/IikK",
+    "status": 1
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"command getopts ':a' OPTIND rest\\nprintf done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBnZXRvcHRzOiA/OiBzeW50YXggZXJyb3I6IG9wZXJhbmQgZXhwZWN0ZWQgKGVycm9yIHRva2VuIGlzICI/IikK",
+    "status": 1
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"builtin getopts ':a' OPTIND rest\\nprintf done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiBnZXRvcHRzOiA/OiBzeW50YXggZXJyb3I6IG9wZXJhbmQgZXhwZWN0ZWQgKGVycm9yIHRva2VuIGlzICI/IikK",
+    "status": 1
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i n\\nn='?'\\nprintf done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAyOiA/OiBzeW50YXggZXJyb3I6IG9wZXJhbmQgZXhwZWN0ZWQgKGVycm9yIHRva2VuIGlzICI/IikK",
+    "status": 1
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"OPTIND='?'\\nprintf done\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "YmFzaDogbGluZSAxOiA/OiBzeW50YXggZXJyb3I6IG9wZXJhbmQgZXhwZWN0ZWQgKGVycm9yIHRva2VuIGlzICI/IikK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export OPTARG=7\\nset -- -a -b 2+3\\nwhile getopts ab: o; do\\n  if [ \\\"$o\\\" = b ]; then break; fi\\ndone\\ndeclare -p OPTARG\\ngetopts ab: o\\nOPTARG=after\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ZGVjbGFyZSAteCBPUFRBUkc9IjIrMyIKZGVjbGFyZSAtLSBPUFRBUkc9ImFmdGVyIgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i OPTARG=7\\ngetopts ab: o -a\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfDB8MgowfGJ8NXwzCmRlY2xhcmUgLWkgT1BUQVJHPSI1Igo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i OPTARG=7\\ngetopts ab: o --\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i OPTARG=7\\ngetopts ab: o -x\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "YmFzaDogaWxsZWdhbCBvcHRpb24gLS0geAo=",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -i OPTARG=7\\ngetopts ab: o -b\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "YmFzaDogb3B0aW9uIHJlcXVpcmVzIGFuIGFyZ3VtZW50IC0tIGIK",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export OPTARG=7\\ngetopts ab: o -a\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLXggT1BUQVJHPSIyKzMiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export OPTARG=7\\ngetopts ab: o --\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export OPTARG=7\\ngetopts ab: o -x\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "YmFzaDogaWxsZWdhbCBvcHRpb24gLS0geAo=",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"export OPTARG=7\\ngetopts ab: o -b\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "YmFzaDogb3B0aW9uIHJlcXVpcmVzIGFuIGFyZ3VtZW50IC0tIGIK",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare OPTARG=7\\ngetopts ab: o -a\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxhfHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare OPTARG=7\\ngetopts ab: o --\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MXw/fHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare OPTARG=7\\ngetopts ab: o -x\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "YmFzaDogaWxsZWdhbCBvcHRpb24gLS0geAo=",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare OPTARG=7\\ngetopts ab: o -b\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"${OPTARG-unset}\\\" \\\"$OPTIND\\\"\\nOPTIND=1\\ngetopts ab: o -b 2+3\\nprintf '%s|%s|%s|%s\\\\n' \\\"$?\\\" \\\"$o\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\\ndeclare -p OPTARG\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHw/fHVuc2V0fDIKMHxifDIrM3wzCmRlY2xhcmUgLS0gT1BUQVJHPSIyKzMiCg==",
+    "stderr": "YmFzaDogb3B0aW9uIHJlcXVpcmVzIGFuIGFyZ3VtZW50IC0tIGIK",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -a OPTARG=([0]=old [1]=keep)\\ngetopts b: opt -b new\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG[0]-unset}\\\" \\\"${OPTARG[1]-unset}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxuZXd8a2VlcAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -a OPTARG=([0]=old [1]=keep)\\nOPTARG=new\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG[0]-unset}\\\" \\\"${OPTARG[1]-unset}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxuZXd8a2VlcAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A OPTARG=([0]=old [1]=keep)\\ngetopts b: opt -b new\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG[0]-unset}\\\" \\\"${OPTARG[1]-unset}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxuZXd8a2VlcAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A OPTARG=([0]=old [1]=keep)\\nOPTARG=new\\nprintf '%s|%s|%s\\\\n' \\\"$?\\\" \\\"${OPTARG[0]-unset}\\\" \\\"${OPTARG[1]-unset}\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHxuZXd8a2VlcAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"flag=old; OPTARG=old\\ngetopts --help\\nprintf 'status=%s flag=%s OPTARG=%s OPTIND=%s\\\\n' \\\"$?\\\" \\\"$flag\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Z2V0b3B0czogZ2V0b3B0cyBvcHRzdHJpbmcgbmFtZSBbYXJnIC4uLl0KICAgIFBhcnNlIG9wdGlvbiBhcmd1bWVudHMuCiAgICAKICAgIEdldG9wdHMgaXMgdXNlZCBieSBzaGVsbCBwcm9jZWR1cmVzIHRvIHBhcnNlIHBvc2l0aW9uYWwgcGFyYW1ldGVycwogICAgYXMgb3B0aW9ucy4KICAgIAogICAgT1BUU1RSSU5HIGNvbnRhaW5zIHRoZSBvcHRpb24gbGV0dGVycyB0byBiZSByZWNvZ25pemVkOyBpZiBhIGxldHRlcgogICAgaXMgZm9sbG93ZWQgYnkgYSBjb2xvbiwgdGhlIG9wdGlvbiBpcyBleHBlY3RlZCB0byBoYXZlIGFuIGFyZ3VtZW50LAogICAgd2hpY2ggc2hvdWxkIGJlIHNlcGFyYXRlZCBmcm9tIGl0IGJ5IHdoaXRlIHNwYWNlLgogICAgCiAgICBFYWNoIHRpbWUgaXQgaXMgaW52b2tlZCwgZ2V0b3B0cyB3aWxsIHBsYWNlIHRoZSBuZXh0IG9wdGlvbiBpbiB0aGUKICAgIHNoZWxsIHZhcmlhYmxlICRuYW1lLCBpbml0aWFsaXppbmcgbmFtZSBpZiBpdCBkb2VzIG5vdCBleGlzdCwgYW5kCiAgICB0aGUgaW5kZXggb2YgdGhlIG5leHQgYXJndW1lbnQgdG8gYmUgcHJvY2Vzc2VkIGludG8gdGhlIHNoZWxsCiAgICB2YXJpYWJsZSBPUFRJTkQuICBPUFRJTkQgaXMgaW5pdGlhbGl6ZWQgdG8gMSBlYWNoIHRpbWUgdGhlIHNoZWxsIG9yCiAgICBhIHNoZWxsIHNjcmlwdCBpcyBpbnZva2VkLiAgV2hlbiBhbiBvcHRpb24gcmVxdWlyZXMgYW4gYXJndW1lbnQsCiAgICBnZXRvcHRzIHBsYWNlcyB0aGF0IGFyZ3VtZW50IGludG8gdGhlIHNoZWxsIHZhcmlhYmxlIE9QVEFSRy4KICAgIAogICAgZ2V0b3B0cyByZXBvcnRzIGVycm9ycyBpbiBvbmUgb2YgdHdvIHdheXMuICBJZiB0aGUgZmlyc3QgY2hhcmFjdGVyCiAgICBvZiBPUFRTVFJJTkcgaXMgYSBjb2xvbiwgZ2V0b3B0cyB1c2VzIHNpbGVudCBlcnJvciByZXBvcnRpbmcuICBJbgogICAgdGhpcyBtb2RlLCBubyBlcnJvciBtZXNzYWdlcyBhcmUgcHJpbnRlZC4gIElmIGFuIGludmFsaWQgb3B0aW9uIGlzCiAgICBzZWVuLCBnZXRvcHRzIHBsYWNlcyB0aGUgb3B0aW9uIGNoYXJhY3RlciBmb3VuZCBpbnRvIE9QVEFSRy4gIElmIGEKICAgIHJlcXVpcmVkIGFyZ3VtZW50IGlzIG5vdCBmb3VuZCwgZ2V0b3B0cyBwbGFjZXMgYSAnOicgaW50byBOQU1FIGFuZAogICAgc2V0cyBPUFRBUkcgdG8gdGhlIG9wdGlvbiBjaGFyYWN0ZXIgZm91bmQuICBJZiBnZXRvcHRzIGlzIG5vdCBpbgogICAgc2lsZW50IG1vZGUsIGFuZCBhbiBpbnZhbGlkIG9wdGlvbiBpcyBzZWVuLCBnZXRvcHRzIHBsYWNlcyAnPycgaW50bwogICAgTkFNRSBhbmQgdW5zZXRzIE9QVEFSRy4gIElmIGEgcmVxdWlyZWQgYXJndW1lbnQgaXMgbm90IGZvdW5kLCBhICc/JwogICAgaXMgcGxhY2VkIGluIE5BTUUsIE9QVEFSRyBpcyB1bnNldCwgYW5kIGEgZGlhZ25vc3RpYyBtZXNzYWdlIGlzCiAgICBwcmludGVkLgogICAgCiAgICBJZiB0aGUgc2hlbGwgdmFyaWFibGUgT1BURVJSIGhhcyB0aGUgdmFsdWUgMCwgZ2V0b3B0cyBkaXNhYmxlcyB0aGUKICAgIHByaW50aW5nIG9mIGVycm9yIG1lc3NhZ2VzLCBldmVuIGlmIHRoZSBmaXJzdCBjaGFyYWN0ZXIgb2YKICAgIE9QVFNUUklORyBpcyBub3QgYSBjb2xvbi4gIE9QVEVSUiBoYXMgdGhlIHZhbHVlIDEgYnkgZGVmYXVsdC4KICAgIAogICAgR2V0b3B0cyBub3JtYWxseSBwYXJzZXMgdGhlIHBvc2l0aW9uYWwgcGFyYW1ldGVycywgYnV0IGlmIGFyZ3VtZW50cwogICAgYXJlIHN1cHBsaWVkIGFzIEFSRyB2YWx1ZXMsIHRoZXkgYXJlIHBhcnNlZCBpbnN0ZWFkLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFJldHVybnMgc3VjY2VzcyBpZiBhbiBvcHRpb24gaXMgZm91bmQ7IGZhaWxzIGlmIHRoZSBlbmQgb2Ygb3B0aW9ucyBpcwogICAgZW5jb3VudGVyZWQgb3IgYW4gZXJyb3Igb2NjdXJzLgpzdGF0dXM9MiBmbGFnPW9sZCBPUFRBUkc9b2xkIE9QVElORD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"flag=old; OPTARG=old\\ngetopts --help ab flag -a\\nprintf 'status=%s flag=%s OPTARG=%s OPTIND=%s\\\\n' \\\"$?\\\" \\\"$flag\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Z2V0b3B0czogZ2V0b3B0cyBvcHRzdHJpbmcgbmFtZSBbYXJnIC4uLl0KICAgIFBhcnNlIG9wdGlvbiBhcmd1bWVudHMuCiAgICAKICAgIEdldG9wdHMgaXMgdXNlZCBieSBzaGVsbCBwcm9jZWR1cmVzIHRvIHBhcnNlIHBvc2l0aW9uYWwgcGFyYW1ldGVycwogICAgYXMgb3B0aW9ucy4KICAgIAogICAgT1BUU1RSSU5HIGNvbnRhaW5zIHRoZSBvcHRpb24gbGV0dGVycyB0byBiZSByZWNvZ25pemVkOyBpZiBhIGxldHRlcgogICAgaXMgZm9sbG93ZWQgYnkgYSBjb2xvbiwgdGhlIG9wdGlvbiBpcyBleHBlY3RlZCB0byBoYXZlIGFuIGFyZ3VtZW50LAogICAgd2hpY2ggc2hvdWxkIGJlIHNlcGFyYXRlZCBmcm9tIGl0IGJ5IHdoaXRlIHNwYWNlLgogICAgCiAgICBFYWNoIHRpbWUgaXQgaXMgaW52b2tlZCwgZ2V0b3B0cyB3aWxsIHBsYWNlIHRoZSBuZXh0IG9wdGlvbiBpbiB0aGUKICAgIHNoZWxsIHZhcmlhYmxlICRuYW1lLCBpbml0aWFsaXppbmcgbmFtZSBpZiBpdCBkb2VzIG5vdCBleGlzdCwgYW5kCiAgICB0aGUgaW5kZXggb2YgdGhlIG5leHQgYXJndW1lbnQgdG8gYmUgcHJvY2Vzc2VkIGludG8gdGhlIHNoZWxsCiAgICB2YXJpYWJsZSBPUFRJTkQuICBPUFRJTkQgaXMgaW5pdGlhbGl6ZWQgdG8gMSBlYWNoIHRpbWUgdGhlIHNoZWxsIG9yCiAgICBhIHNoZWxsIHNjcmlwdCBpcyBpbnZva2VkLiAgV2hlbiBhbiBvcHRpb24gcmVxdWlyZXMgYW4gYXJndW1lbnQsCiAgICBnZXRvcHRzIHBsYWNlcyB0aGF0IGFyZ3VtZW50IGludG8gdGhlIHNoZWxsIHZhcmlhYmxlIE9QVEFSRy4KICAgIAogICAgZ2V0b3B0cyByZXBvcnRzIGVycm9ycyBpbiBvbmUgb2YgdHdvIHdheXMuICBJZiB0aGUgZmlyc3QgY2hhcmFjdGVyCiAgICBvZiBPUFRTVFJJTkcgaXMgYSBjb2xvbiwgZ2V0b3B0cyB1c2VzIHNpbGVudCBlcnJvciByZXBvcnRpbmcuICBJbgogICAgdGhpcyBtb2RlLCBubyBlcnJvciBtZXNzYWdlcyBhcmUgcHJpbnRlZC4gIElmIGFuIGludmFsaWQgb3B0aW9uIGlzCiAgICBzZWVuLCBnZXRvcHRzIHBsYWNlcyB0aGUgb3B0aW9uIGNoYXJhY3RlciBmb3VuZCBpbnRvIE9QVEFSRy4gIElmIGEKICAgIHJlcXVpcmVkIGFyZ3VtZW50IGlzIG5vdCBmb3VuZCwgZ2V0b3B0cyBwbGFjZXMgYSAnOicgaW50byBOQU1FIGFuZAogICAgc2V0cyBPUFRBUkcgdG8gdGhlIG9wdGlvbiBjaGFyYWN0ZXIgZm91bmQuICBJZiBnZXRvcHRzIGlzIG5vdCBpbgogICAgc2lsZW50IG1vZGUsIGFuZCBhbiBpbnZhbGlkIG9wdGlvbiBpcyBzZWVuLCBnZXRvcHRzIHBsYWNlcyAnPycgaW50bwogICAgTkFNRSBhbmQgdW5zZXRzIE9QVEFSRy4gIElmIGEgcmVxdWlyZWQgYXJndW1lbnQgaXMgbm90IGZvdW5kLCBhICc/JwogICAgaXMgcGxhY2VkIGluIE5BTUUsIE9QVEFSRyBpcyB1bnNldCwgYW5kIGEgZGlhZ25vc3RpYyBtZXNzYWdlIGlzCiAgICBwcmludGVkLgogICAgCiAgICBJZiB0aGUgc2hlbGwgdmFyaWFibGUgT1BURVJSIGhhcyB0aGUgdmFsdWUgMCwgZ2V0b3B0cyBkaXNhYmxlcyB0aGUKICAgIHByaW50aW5nIG9mIGVycm9yIG1lc3NhZ2VzLCBldmVuIGlmIHRoZSBmaXJzdCBjaGFyYWN0ZXIgb2YKICAgIE9QVFNUUklORyBpcyBub3QgYSBjb2xvbi4gIE9QVEVSUiBoYXMgdGhlIHZhbHVlIDEgYnkgZGVmYXVsdC4KICAgIAogICAgR2V0b3B0cyBub3JtYWxseSBwYXJzZXMgdGhlIHBvc2l0aW9uYWwgcGFyYW1ldGVycywgYnV0IGlmIGFyZ3VtZW50cwogICAgYXJlIHN1cHBsaWVkIGFzIEFSRyB2YWx1ZXMsIHRoZXkgYXJlIHBhcnNlZCBpbnN0ZWFkLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFJldHVybnMgc3VjY2VzcyBpZiBhbiBvcHRpb24gaXMgZm91bmQ7IGZhaWxzIGlmIHRoZSBlbmQgb2Ygb3B0aW9ucyBpcwogICAgZW5jb3VudGVyZWQgb3IgYW4gZXJyb3Igb2NjdXJzLgpzdGF0dXM9MiBmbGFnPW9sZCBPUFRBUkc9b2xkIE9QVElORD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"flag=old; OPTARG=old\\ncommand getopts --help\\nprintf 'status=%s flag=%s OPTARG=%s OPTIND=%s\\\\n' \\\"$?\\\" \\\"$flag\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Z2V0b3B0czogZ2V0b3B0cyBvcHRzdHJpbmcgbmFtZSBbYXJnIC4uLl0KICAgIFBhcnNlIG9wdGlvbiBhcmd1bWVudHMuCiAgICAKICAgIEdldG9wdHMgaXMgdXNlZCBieSBzaGVsbCBwcm9jZWR1cmVzIHRvIHBhcnNlIHBvc2l0aW9uYWwgcGFyYW1ldGVycwogICAgYXMgb3B0aW9ucy4KICAgIAogICAgT1BUU1RSSU5HIGNvbnRhaW5zIHRoZSBvcHRpb24gbGV0dGVycyB0byBiZSByZWNvZ25pemVkOyBpZiBhIGxldHRlcgogICAgaXMgZm9sbG93ZWQgYnkgYSBjb2xvbiwgdGhlIG9wdGlvbiBpcyBleHBlY3RlZCB0byBoYXZlIGFuIGFyZ3VtZW50LAogICAgd2hpY2ggc2hvdWxkIGJlIHNlcGFyYXRlZCBmcm9tIGl0IGJ5IHdoaXRlIHNwYWNlLgogICAgCiAgICBFYWNoIHRpbWUgaXQgaXMgaW52b2tlZCwgZ2V0b3B0cyB3aWxsIHBsYWNlIHRoZSBuZXh0IG9wdGlvbiBpbiB0aGUKICAgIHNoZWxsIHZhcmlhYmxlICRuYW1lLCBpbml0aWFsaXppbmcgbmFtZSBpZiBpdCBkb2VzIG5vdCBleGlzdCwgYW5kCiAgICB0aGUgaW5kZXggb2YgdGhlIG5leHQgYXJndW1lbnQgdG8gYmUgcHJvY2Vzc2VkIGludG8gdGhlIHNoZWxsCiAgICB2YXJpYWJsZSBPUFRJTkQuICBPUFRJTkQgaXMgaW5pdGlhbGl6ZWQgdG8gMSBlYWNoIHRpbWUgdGhlIHNoZWxsIG9yCiAgICBhIHNoZWxsIHNjcmlwdCBpcyBpbnZva2VkLiAgV2hlbiBhbiBvcHRpb24gcmVxdWlyZXMgYW4gYXJndW1lbnQsCiAgICBnZXRvcHRzIHBsYWNlcyB0aGF0IGFyZ3VtZW50IGludG8gdGhlIHNoZWxsIHZhcmlhYmxlIE9QVEFSRy4KICAgIAogICAgZ2V0b3B0cyByZXBvcnRzIGVycm9ycyBpbiBvbmUgb2YgdHdvIHdheXMuICBJZiB0aGUgZmlyc3QgY2hhcmFjdGVyCiAgICBvZiBPUFRTVFJJTkcgaXMgYSBjb2xvbiwgZ2V0b3B0cyB1c2VzIHNpbGVudCBlcnJvciByZXBvcnRpbmcuICBJbgogICAgdGhpcyBtb2RlLCBubyBlcnJvciBtZXNzYWdlcyBhcmUgcHJpbnRlZC4gIElmIGFuIGludmFsaWQgb3B0aW9uIGlzCiAgICBzZWVuLCBnZXRvcHRzIHBsYWNlcyB0aGUgb3B0aW9uIGNoYXJhY3RlciBmb3VuZCBpbnRvIE9QVEFSRy4gIElmIGEKICAgIHJlcXVpcmVkIGFyZ3VtZW50IGlzIG5vdCBmb3VuZCwgZ2V0b3B0cyBwbGFjZXMgYSAnOicgaW50byBOQU1FIGFuZAogICAgc2V0cyBPUFRBUkcgdG8gdGhlIG9wdGlvbiBjaGFyYWN0ZXIgZm91bmQuICBJZiBnZXRvcHRzIGlzIG5vdCBpbgogICAgc2lsZW50IG1vZGUsIGFuZCBhbiBpbnZhbGlkIG9wdGlvbiBpcyBzZWVuLCBnZXRvcHRzIHBsYWNlcyAnPycgaW50bwogICAgTkFNRSBhbmQgdW5zZXRzIE9QVEFSRy4gIElmIGEgcmVxdWlyZWQgYXJndW1lbnQgaXMgbm90IGZvdW5kLCBhICc/JwogICAgaXMgcGxhY2VkIGluIE5BTUUsIE9QVEFSRyBpcyB1bnNldCwgYW5kIGEgZGlhZ25vc3RpYyBtZXNzYWdlIGlzCiAgICBwcmludGVkLgogICAgCiAgICBJZiB0aGUgc2hlbGwgdmFyaWFibGUgT1BURVJSIGhhcyB0aGUgdmFsdWUgMCwgZ2V0b3B0cyBkaXNhYmxlcyB0aGUKICAgIHByaW50aW5nIG9mIGVycm9yIG1lc3NhZ2VzLCBldmVuIGlmIHRoZSBmaXJzdCBjaGFyYWN0ZXIgb2YKICAgIE9QVFNUUklORyBpcyBub3QgYSBjb2xvbi4gIE9QVEVSUiBoYXMgdGhlIHZhbHVlIDEgYnkgZGVmYXVsdC4KICAgIAogICAgR2V0b3B0cyBub3JtYWxseSBwYXJzZXMgdGhlIHBvc2l0aW9uYWwgcGFyYW1ldGVycywgYnV0IGlmIGFyZ3VtZW50cwogICAgYXJlIHN1cHBsaWVkIGFzIEFSRyB2YWx1ZXMsIHRoZXkgYXJlIHBhcnNlZCBpbnN0ZWFkLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFJldHVybnMgc3VjY2VzcyBpZiBhbiBvcHRpb24gaXMgZm91bmQ7IGZhaWxzIGlmIHRoZSBlbmQgb2Ygb3B0aW9ucyBpcwogICAgZW5jb3VudGVyZWQgb3IgYW4gZXJyb3Igb2NjdXJzLgpzdGF0dXM9MiBmbGFnPW9sZCBPUFRBUkc9b2xkIE9QVElORD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"flag=old; OPTARG=old\\nbuiltin getopts --help\\nprintf 'status=%s flag=%s OPTARG=%s OPTIND=%s\\\\n' \\\"$?\\\" \\\"$flag\\\" \\\"$OPTARG\\\" \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Z2V0b3B0czogZ2V0b3B0cyBvcHRzdHJpbmcgbmFtZSBbYXJnIC4uLl0KICAgIFBhcnNlIG9wdGlvbiBhcmd1bWVudHMuCiAgICAKICAgIEdldG9wdHMgaXMgdXNlZCBieSBzaGVsbCBwcm9jZWR1cmVzIHRvIHBhcnNlIHBvc2l0aW9uYWwgcGFyYW1ldGVycwogICAgYXMgb3B0aW9ucy4KICAgIAogICAgT1BUU1RSSU5HIGNvbnRhaW5zIHRoZSBvcHRpb24gbGV0dGVycyB0byBiZSByZWNvZ25pemVkOyBpZiBhIGxldHRlcgogICAgaXMgZm9sbG93ZWQgYnkgYSBjb2xvbiwgdGhlIG9wdGlvbiBpcyBleHBlY3RlZCB0byBoYXZlIGFuIGFyZ3VtZW50LAogICAgd2hpY2ggc2hvdWxkIGJlIHNlcGFyYXRlZCBmcm9tIGl0IGJ5IHdoaXRlIHNwYWNlLgogICAgCiAgICBFYWNoIHRpbWUgaXQgaXMgaW52b2tlZCwgZ2V0b3B0cyB3aWxsIHBsYWNlIHRoZSBuZXh0IG9wdGlvbiBpbiB0aGUKICAgIHNoZWxsIHZhcmlhYmxlICRuYW1lLCBpbml0aWFsaXppbmcgbmFtZSBpZiBpdCBkb2VzIG5vdCBleGlzdCwgYW5kCiAgICB0aGUgaW5kZXggb2YgdGhlIG5leHQgYXJndW1lbnQgdG8gYmUgcHJvY2Vzc2VkIGludG8gdGhlIHNoZWxsCiAgICB2YXJpYWJsZSBPUFRJTkQuICBPUFRJTkQgaXMgaW5pdGlhbGl6ZWQgdG8gMSBlYWNoIHRpbWUgdGhlIHNoZWxsIG9yCiAgICBhIHNoZWxsIHNjcmlwdCBpcyBpbnZva2VkLiAgV2hlbiBhbiBvcHRpb24gcmVxdWlyZXMgYW4gYXJndW1lbnQsCiAgICBnZXRvcHRzIHBsYWNlcyB0aGF0IGFyZ3VtZW50IGludG8gdGhlIHNoZWxsIHZhcmlhYmxlIE9QVEFSRy4KICAgIAogICAgZ2V0b3B0cyByZXBvcnRzIGVycm9ycyBpbiBvbmUgb2YgdHdvIHdheXMuICBJZiB0aGUgZmlyc3QgY2hhcmFjdGVyCiAgICBvZiBPUFRTVFJJTkcgaXMgYSBjb2xvbiwgZ2V0b3B0cyB1c2VzIHNpbGVudCBlcnJvciByZXBvcnRpbmcuICBJbgogICAgdGhpcyBtb2RlLCBubyBlcnJvciBtZXNzYWdlcyBhcmUgcHJpbnRlZC4gIElmIGFuIGludmFsaWQgb3B0aW9uIGlzCiAgICBzZWVuLCBnZXRvcHRzIHBsYWNlcyB0aGUgb3B0aW9uIGNoYXJhY3RlciBmb3VuZCBpbnRvIE9QVEFSRy4gIElmIGEKICAgIHJlcXVpcmVkIGFyZ3VtZW50IGlzIG5vdCBmb3VuZCwgZ2V0b3B0cyBwbGFjZXMgYSAnOicgaW50byBOQU1FIGFuZAogICAgc2V0cyBPUFRBUkcgdG8gdGhlIG9wdGlvbiBjaGFyYWN0ZXIgZm91bmQuICBJZiBnZXRvcHRzIGlzIG5vdCBpbgogICAgc2lsZW50IG1vZGUsIGFuZCBhbiBpbnZhbGlkIG9wdGlvbiBpcyBzZWVuLCBnZXRvcHRzIHBsYWNlcyAnPycgaW50bwogICAgTkFNRSBhbmQgdW5zZXRzIE9QVEFSRy4gIElmIGEgcmVxdWlyZWQgYXJndW1lbnQgaXMgbm90IGZvdW5kLCBhICc/JwogICAgaXMgcGxhY2VkIGluIE5BTUUsIE9QVEFSRyBpcyB1bnNldCwgYW5kIGEgZGlhZ25vc3RpYyBtZXNzYWdlIGlzCiAgICBwcmludGVkLgogICAgCiAgICBJZiB0aGUgc2hlbGwgdmFyaWFibGUgT1BURVJSIGhhcyB0aGUgdmFsdWUgMCwgZ2V0b3B0cyBkaXNhYmxlcyB0aGUKICAgIHByaW50aW5nIG9mIGVycm9yIG1lc3NhZ2VzLCBldmVuIGlmIHRoZSBmaXJzdCBjaGFyYWN0ZXIgb2YKICAgIE9QVFNUUklORyBpcyBub3QgYSBjb2xvbi4gIE9QVEVSUiBoYXMgdGhlIHZhbHVlIDEgYnkgZGVmYXVsdC4KICAgIAogICAgR2V0b3B0cyBub3JtYWxseSBwYXJzZXMgdGhlIHBvc2l0aW9uYWwgcGFyYW1ldGVycywgYnV0IGlmIGFyZ3VtZW50cwogICAgYXJlIHN1cHBsaWVkIGFzIEFSRyB2YWx1ZXMsIHRoZXkgYXJlIHBhcnNlZCBpbnN0ZWFkLgogICAgCiAgICBFeGl0IFN0YXR1czoKICAgIFJldHVybnMgc3VjY2VzcyBpZiBhbiBvcHRpb24gaXMgZm91bmQ7IGZhaWxzIGlmIHRoZSBlbmQgb2Ygb3B0aW9ucyBpcwogICAgZW5jb3VudGVyZWQgb3IgYW4gZXJyb3Igb2NjdXJzLgpzdGF0dXM9MiBmbGFnPW9sZCBPUFRBUkc9b2xkIE9QVElORD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(7 8); OPTIND=a; printf '%s\\\\n' \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Nwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a=([0]=7 [other]=8); OPTIND=a; printf '%s\\\\n' \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Nwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=([1]=8); OPTIND=a; printf '%s\\\\n' \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(b); b=(7); OPTIND=a; printf '%s\\\\n' \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Nwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(7 8); OPTIND='a[1]'; printf '%s\\\\n' \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "OAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(7 8); OPTIND='a++'; printf '%s:' \\\"${a[0]}\\\"; printf '%s\\\\n' \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "ODo3Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(7 8); getopts a OPTIND -a; printf '%s\\\\n' \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Nwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"declare -A a=([0]=7); getopts a OPTIND -a; printf '%s\\\\n' \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Nwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(1); getopts ab flag -ab; OPTIND=a; getopts ab flag -ab; printf '%s:' \\\"$flag\\\"; printf '%s\\\\n' \\\"$OPTIND\\\"\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YToxCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

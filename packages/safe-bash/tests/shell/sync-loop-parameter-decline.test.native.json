@@ -1,0 +1,422 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; echo \\\"${s#*$sub}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCjIzZGVmCmJlZm9yZQoyM2RlZgpiZWZvcmUKMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; out=\\\"${s#*$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD0yM2RlZgpiZWZvcmUKb3V0PTIzZGVmCmJlZm9yZQpvdXQ9MjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=a:b:c; sub=\\\"\\\\:\\\"; count=0; for i in 0 1 2; do echo before; echo \\\"${s#*$sub}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmI6YwpiZWZvcmUKYjpjCmJlZm9yZQpiOmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=a:b:c; sub=\\\"\\\\:\\\"; count=0; for i in 0 1 2; do echo before; out=\\\"${s#*$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1iOmMKYmVmb3JlCm91dD1iOmMKYmVmb3JlCm91dD1iOmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=123abc; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; echo \\\"${s#$sub}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCjIzYWJjCmJlZm9yZQoyM2FiYwpiZWZvcmUKMjNhYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=123abc; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; out=\\\"${s#$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD0yM2FiYwpiZWZvcmUKb3V0PTIzYWJjCmJlZm9yZQpvdXQ9MjNhYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; echo \\\"${s%$sub*}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYzEyCmJlZm9yZQphYmMxMgpiZWZvcmUKYWJjMTIKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; out=\\\"${s%$sub*}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMxMgpiZWZvcmUKb3V0PWFiYzEyCmJlZm9yZQpvdXQ9YWJjMTIKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; echo \\\"${s##*$sub}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmRlZgpiZWZvcmUKZGVmCmJlZm9yZQpkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; out=\\\"${s##*$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1kZWYKYmVmb3JlCm91dD1kZWYKYmVmb3JlCm91dD1kZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; echo \\\"${s%%$sub*}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYwpiZWZvcmUKYWJjCmJlZm9yZQphYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for i in 0 1 2; do echo before; out=\\\"${s%%$sub*}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMKYmVmb3JlCm91dD1hYmMKYmVmb3JlCm91dD1hYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"*123*\\\"; rep=X; count=0; for i in 0 1 2; do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlClgKYmVmb3JlClgKYmVmb3JlClgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"*123*\\\"; rep=X; count=0; for i in 0 1 2; do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1YCmJlZm9yZQpvdXQ9WApiZWZvcmUKb3V0PVgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"\\\"; rep=X; count=0; for i in 0 1 2; do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYzEyM2RlZgpiZWZvcmUKYWJjMTIzZGVmCmJlZm9yZQphYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"\\\"; rep=X; count=0; for i in 0 1 2; do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"&\\\"; count=0; for i in 0 1 2; do echo before; echo \\\"${s//$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYzEyM2RlZgpiZWZvcmUKYWJjMTIzZGVmCmJlZm9yZQphYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"&\\\"; count=0; for i in 0 1 2; do echo before; out=\\\"${s//$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"\\\\X\\\"; count=0; for i in 0 1 2; do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiY1xYZGVmCmJlZm9yZQphYmNcWGRlZgpiZWZvcmUKYWJjXFhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"\\\\X\\\"; count=0; for i in 0 1 2; do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmNcWGRlZgpiZWZvcmUKb3V0PWFiY1xYZGVmCmJlZm9yZQpvdXQ9YWJjXFhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"~X\\\"; count=0; for i in 0 1 2; do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiY35YZGVmCmJlZm9yZQphYmN+WGRlZgpiZWZvcmUKYWJjflhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"~X\\\"; count=0; for i in 0 1 2; do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmN+WGRlZgpiZWZvcmUKb3V0PWFiY35YZGVmCmJlZm9yZQpvdXQ9YWJjflhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; for i in 0 1 2; do echo before; echo \\\"${s:i*2+1:2}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmJjCmJlZm9yZQpkZQpiZWZvcmUKZmcKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; for i in 0 1 2; do echo before; out=\\\"${s:i*2+1:2}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1iYwpiZWZvcmUKb3V0PWRlCmJlZm9yZQpvdXQ9ZmcKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; for i in 0 1 2; do echo before; echo \\\"${s:1:i*2+1}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmIKYmVmb3JlCmJjZApiZWZvcmUKYmNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; for i in 0 1 2; do echo before; out=\\\"${s:1:i*2+1}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1iCmJlZm9yZQpvdXQ9YmNkCmJlZm9yZQpvdXQ9YmNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=X; count=0; for i in 0 1 2; do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); sub=\\\"*123*\\\"; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiY1hkZWYKYmVmb3JlClgKYmVmb3JlClgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=X; count=0; for i in 0 1 2; do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); sub=\\\"*123*\\\"; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmNYZGVmCmJlZm9yZQpvdXQ9WApiZWZvcmUKb3V0PVgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s#*$sub}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCjIzZGVmCmJlZm9yZQoyM2RlZgpiZWZvcmUKMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s#*$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD0yM2RlZgpiZWZvcmUKb3V0PTIzZGVmCmJlZm9yZQpvdXQ9MjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=a:b:c; sub=\\\"\\\\:\\\"; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s#*$sub}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmI6YwpiZWZvcmUKYjpjCmJlZm9yZQpiOmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=a:b:c; sub=\\\"\\\\:\\\"; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s#*$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1iOmMKYmVmb3JlCm91dD1iOmMKYmVmb3JlCm91dD1iOmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=123abc; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s#$sub}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCjIzYWJjCmJlZm9yZQoyM2FiYwpiZWZvcmUKMjNhYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=123abc; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s#$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD0yM2FiYwpiZWZvcmUKb3V0PTIzYWJjCmJlZm9yZQpvdXQ9MjNhYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s%$sub*}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYzEyCmJlZm9yZQphYmMxMgpiZWZvcmUKYWJjMTIKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s%$sub*}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMxMgpiZWZvcmUKb3V0PWFiYzEyCmJlZm9yZQpvdXQ9YWJjMTIKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s##*$sub}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmRlZgpiZWZvcmUKZGVmCmJlZm9yZQpkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s##*$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1kZWYKYmVmb3JlCm91dD1kZWYKYmVmb3JlCm91dD1kZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s%%$sub*}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYwpiZWZvcmUKYWJjCmJlZm9yZQphYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s%%$sub*}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMKYmVmb3JlCm91dD1hYmMKYmVmb3JlCm91dD1hYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"*123*\\\"; rep=X; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlClgKYmVmb3JlClgKYmVmb3JlClgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"*123*\\\"; rep=X; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1YCmJlZm9yZQpvdXQ9WApiZWZvcmUKb3V0PVgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"\\\"; rep=X; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYzEyM2RlZgpiZWZvcmUKYWJjMTIzZGVmCmJlZm9yZQphYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"\\\"; rep=X; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"&\\\"; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s//$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYzEyM2RlZgpiZWZvcmUKYWJjMTIzZGVmCmJlZm9yZQphYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"&\\\"; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s//$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"\\\\X\\\"; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiY1xYZGVmCmJlZm9yZQphYmNcWGRlZgpiZWZvcmUKYWJjXFhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"\\\\X\\\"; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmNcWGRlZgpiZWZvcmUKb3V0PWFiY1xYZGVmCmJlZm9yZQpvdXQ9YWJjXFhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"~X\\\"; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiY35YZGVmCmJlZm9yZQphYmN+WGRlZgpiZWZvcmUKYWJjflhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"~X\\\"; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmN+WGRlZgpiZWZvcmUKb3V0PWFiY35YZGVmCmJlZm9yZQpvdXQ9YWJjflhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s:i*2+1:2}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmJjCmJlZm9yZQpkZQpiZWZvcmUKZmcKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s:i*2+1:2}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1iYwpiZWZvcmUKb3V0PWRlCmJlZm9yZQpvdXQ9ZmcKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s:1:i*2+1}\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmIKYmVmb3JlCmJjZApiZWZvcmUKYmNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s:1:i*2+1}\\\"; echo \\\"out=$out\\\"; ((count++)); :; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1iCmJlZm9yZQpvdXQ9YmNkCmJlZm9yZQpvdXQ9YmNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=X; count=0; for ((i=0;i<3;i++)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); sub=\\\"*123*\\\"; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiY1hkZWYKYmVmb3JlClgKYmVmb3JlClgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=X; count=0; for ((i=0;i<3;i++)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); sub=\\\"*123*\\\"; :; done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmNYZGVmCmJlZm9yZQpvdXQ9WApiZWZvcmUKb3V0PVgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s#*$sub}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCjIzZGVmCmJlZm9yZQoyM2RlZgpiZWZvcmUKMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s#*$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD0yM2RlZgpiZWZvcmUKb3V0PTIzZGVmCmJlZm9yZQpvdXQ9MjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=a:b:c; sub=\\\"\\\\:\\\"; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s#*$sub}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmI6YwpiZWZvcmUKYjpjCmJlZm9yZQpiOmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=a:b:c; sub=\\\"\\\\:\\\"; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s#*$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1iOmMKYmVmb3JlCm91dD1iOmMKYmVmb3JlCm91dD1iOmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=123abc; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s#$sub}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCjIzYWJjCmJlZm9yZQoyM2FiYwpiZWZvcmUKMjNhYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=123abc; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s#$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD0yM2FiYwpiZWZvcmUKb3V0PTIzYWJjCmJlZm9yZQpvdXQ9MjNhYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s%$sub*}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYzEyCmJlZm9yZQphYmMxMgpiZWZvcmUKYWJjMTIKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s%$sub*}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMxMgpiZWZvcmUKb3V0PWFiYzEyCmJlZm9yZQpvdXQ9YWJjMTIKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s##*$sub}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmRlZgpiZWZvcmUKZGVmCmJlZm9yZQpkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s##*$sub}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1kZWYKYmVmb3JlCm91dD1kZWYKYmVmb3JlCm91dD1kZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s%%$sub*}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYwpiZWZvcmUKYWJjCmJlZm9yZQphYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"[[:digit:]]\\\"; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s%%$sub*}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMKYmVmb3JlCm91dD1hYmMKYmVmb3JlCm91dD1hYmMKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"*123*\\\"; rep=X; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlClgKYmVmb3JlClgKYmVmb3JlClgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"*123*\\\"; rep=X; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1YCmJlZm9yZQpvdXQ9WApiZWZvcmUKb3V0PVgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"\\\"; rep=X; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYzEyM2RlZgpiZWZvcmUKYWJjMTIzZGVmCmJlZm9yZQphYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=\\\"\\\"; rep=X; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"&\\\"; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s//$sub/$rep}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiYzEyM2RlZgpiZWZvcmUKYWJjMTIzZGVmCmJlZm9yZQphYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"&\\\"; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s//$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKYmVmb3JlCm91dD1hYmMxMjNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"\\\\X\\\"; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiY1xYZGVmCmJlZm9yZQphYmNcWGRlZgpiZWZvcmUKYWJjXFhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"\\\\X\\\"; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmNcWGRlZgpiZWZvcmUKb3V0PWFiY1xYZGVmCmJlZm9yZQpvdXQ9YWJjXFhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"~X\\\"; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiY35YZGVmCmJlZm9yZQphYmN+WGRlZgpiZWZvcmUKYWJjflhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=\\\"~X\\\"; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmN+WGRlZgpiZWZvcmUKb3V0PWFiY35YZGVmCmJlZm9yZQpvdXQ9YWJjflhkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s:i*2+1:2}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmJjCmJlZm9yZQpkZQpiZWZvcmUKZmcKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s:i*2+1:2}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1iYwpiZWZvcmUKb3V0PWRlCmJlZm9yZQpvdXQ9ZmcKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s:1:i*2+1}\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmIKYmVmb3JlCmJjZApiZWZvcmUKYmNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abcdefghij; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s:1:i*2+1}\\\"; echo \\\"out=$out\\\"; ((count++)); :; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1iCmJlZm9yZQpvdXQ9YmNkCmJlZm9yZQpvdXQ9YmNkZWYKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=X; count=0; i=0; while ((i<3)); do echo before; echo \\\"${s/$sub/$rep}\\\"; ((count++)); sub=\\\"*123*\\\"; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCmFiY1hkZWYKYmVmb3JlClgKYmVmb3JlClgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=abc123def; sub=123; rep=X; count=0; i=0; while ((i<3)); do echo before; out=\\\"${s/$sub/$rep}\\\"; echo \\\"out=$out\\\"; ((count++)); sub=\\\"*123*\\\"; ((i++)); done; echo \\\"count=$count\\\"\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YmVmb3JlCm91dD1hYmNYZGVmCmJlZm9yZQpvdXQ9WApiZWZvcmUKb3V0PVgKY291bnQ9Mwo=",
+    "stderr": "",
+    "status": 0
+  }
+}

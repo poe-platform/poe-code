@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import { test } from "node:test";
 import { bashExecutable, modernBashSkip } from "../helpers/bash-oracle.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -22,8 +23,8 @@ const loops = [
 ] as const;
 
 async function assertBashMatch(shell: Shell, source: string, env: Record<string, string> = {}): Promise<void> {
-  const expected = spawnSync(bashExecutable, ["--noprofile", "--norc", "-c", source], {
-    encoding: "utf8", env: { PATH: process.env.PATH, ...env },
+  const expected = recordedNative(import.meta.url, 0, bashExecutable, ["--noprofile", "--norc", "-c", source], {
+    encoding: "utf8", env: { PATH: "/usr/bin:/bin", ...env },
   });
   assert.equal(expected.error, undefined);
   assert.equal(expected.signal, null);

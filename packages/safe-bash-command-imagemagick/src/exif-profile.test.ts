@@ -50,13 +50,13 @@ for (const little of [false, true]) for (const input of ["jpeg", "png"] as const
       expect(decodeImage(bytes).data).toEqual(new Uint8Array(24).fill(255));
       expect(await readFuseFile(fs, "/input")).toEqual(fixture);
       expect(files.get("/input")).toEqual(fixture);
-      const native = spawnSync(magick, ["identify", "-quiet", "-format", "%[EXIF:Make]|%[EXIF:Model]|%[EXIF:Artist]|%[EXIF:DateTime]|%[orientation]|%wx%h", "-"], { input: bytes, encoding: "utf8" });
+      const native = spawnSync(magick, ["identify", "-quiet", "-format", "%[EXIF:Make]|%[EXIF:Model]|%[EXIF:Artist]|%[EXIF:DateTime]|%[orientation]|%wx%h", "-"], { input: bytes, encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
       expect(native.status, native.stderr).toBe(0);
       if (operation === "strip" || operation.startsWith("remove")) {
         expect(native.stdout.split("|").slice(0, 4)).toEqual(["", "", "", ""]);
       } else {
         expect(Buffer.from(bytes).includes(Buffer.from("QA Português"))).toBe(true);
-        // Native EXIF display sanitizes UTF-8 bytes in an ASCII-tagged field.
+        // In the pinned C locale, native EXIF display sanitizes UTF-8 bytes in an ASCII-tagged field.
         expect(native.stdout).toBe(`AuditMake|AuditCam|QA Portugu..s|2024:03:07 01:02:03|${operation === "orient" ? "TopLeft|2x3" : "RightTop|3x2"}`);
       }
     });

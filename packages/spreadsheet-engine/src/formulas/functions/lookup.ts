@@ -263,6 +263,35 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   }
 };
 export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
+  ...Object.fromEntries(["HSTACK", "VSTACK"].map(name => [name, ((args, host) => {
+    if (!args.length) return error("#VALUE!");
+    const vertical = name === "VSTACK";
+    const sources: { value: Value; height: number; width: number }[] = [];
+    let height = 0, width = 0;
+    for (const arg of args) {
+      host.tick();
+      const value = host.evaluate(arg, true, true);
+      if (value.kind === "range" && value.sheets.length !== 1) return error("#VALUE!");
+      const dims = dimensions(value);
+      height = vertical ? height + dims.height : Math.max(height, dims.height);
+      width = vertical ? Math.max(width, dims.width) : width + dims.width;
+      if (height * width > host.context.limits.cells)
+        throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+      sources.push({ value, ...dims });
+    }
+    const rows = Array.from({ length: height }, () => Array.from({ length: width }, () => {
+      host.tick(); return error("#N/A");
+    }));
+    let offset = 0;
+    for (const source of sources) {
+      for (let row = 0; row < source.height; row++) for (let column = 0; column < source.width; column++) {
+        const value = entry(source.value, row, column, host);
+        rows[vertical ? offset + row : row]![vertical ? column : offset + column] = value.kind === "blank" ? numericResult(0) : value;
+      }
+      offset += vertical ? source.height : source.width;
+    }
+    return admitMatrix(rows, host);
+  }) satisfies SpecialForm])),
   ANCHORARRAY: (args, host) => {
     if (args.length !== 1) return error("#N/A");
     const anchor = host.evaluate(args[0]!, true);

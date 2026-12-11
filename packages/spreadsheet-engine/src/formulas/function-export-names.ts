@@ -70,6 +70,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "WRAPCOLS": "_xlfn.WRAPCOLS",
   "WRAPROWS": "_xlfn.WRAPROWS",
   "SEQUENCE": "_xlfn.SEQUENCE",
+  "HSTACK": "_xlfn.HSTACK",
+  "VSTACK": "_xlfn.VSTACK",
   "TEXTSPLIT": "_xlfn.TEXTSPLIT",
   "FORMULATEXT": "_xlfn.FORMULATEXT",
   "ARRAYTOTEXT": "_xlfn.ARRAYTOTEXT",

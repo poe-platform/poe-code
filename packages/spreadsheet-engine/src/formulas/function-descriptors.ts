@@ -278,11 +278,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-info"
   },
-  "ISFORMULA": {
-    "signature": "r",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-info"
-  },
+  ...Object.fromEntries(["ISFORMULA", "EXCEL.ISFORMULA"].map(name => [name, {
+    signature: "r", flags: "GNM_FUNC_SIMPLE", group: "fn-info"
+  }])),
   "GETENV": {
     "signature": "s",
     "flags": "GNM_FUNC_SIMPLE",

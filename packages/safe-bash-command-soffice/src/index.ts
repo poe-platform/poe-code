@@ -1741,8 +1741,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
         text += step.value;
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = step.color.toString(16).padStart(6, "0");
         const previous = styles.at(-1);
-        if (previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.size === step.size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
-        else styles.push({start, end: text.length, bold: step.bold, italic: step.italic, strike: step.strike, size: step.size, fontFamily, color});
+        if (previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === (step.underline ? 1 : 0) && previous.size === step.size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
+        else styles.push({start, end: text.length, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline ? 1 : 0, size: step.size, fontFamily, color});
       }
       next = steps.next();
     }

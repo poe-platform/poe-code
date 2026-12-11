@@ -157,9 +157,17 @@ export async function compareDocument(left: Uint8Array, right: Uint8Array, conte
   const differences: DocumentDiffData["differences"][number][] = [];
   const count = a.size + b.size;
   budget.charge("retainedBytes", count * 128);
-  budget.charge("work", count * Math.max(1, Math.ceil(Math.log2(count + 1))) * settings.limits.maxPathBytes);
-  const names = [...new Set([...a.keys(), ...b.keys()])].sort();
-  for (const part of names) {
+  const names = new Set<string>();
+  for (const parts of [a, b]) for (const part of parts.keys()) {
+    await budget.checkpoint(part.length + 1);
+    names.add(part);
+  }
+  const sorted = [...names].sort((left, right) => {
+    // Charge actual string sizes per comparison, never a configured (possibly unlimited) ceiling.
+    budget.charge("work", left.length + right.length + 1);
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+  for (const part of sorted) {
     const before = a.get(part), after = b.get(part);
     await budget.checkpoint((before?.value.length ?? 0) + (after?.value.length ?? 0) + 1);
     const equal = before && after && (typeof before.value === "string" ? before.value === after.value : after.value instanceof Uint8Array && before.value.length === after.value.length && before.value.every((byte, i) => byte === (after.value as Uint8Array)[i]));

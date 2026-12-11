@@ -2,7 +2,7 @@ import type { MetadataNode } from "@poe-code/spreadsheet-engine/codecs/xlsx-writ
 
 interface CommentGeometry {
   readonly style: Readonly<Record<string, string>>;
-  readonly anchor: string;
+  readonly anchor: string | undefined;
   readonly flags: readonly { name: string; text: string }[];
 }
 
@@ -29,8 +29,12 @@ export function readCommentGeometry(roots: readonly (MetadataNode | undefined)[]
     // An invalid or duplicate source cannot lend its geometry to another note.
     result.set(key, undefined);
     const anchor = fields.get("Anchor")?.text, coordinates = anchor?.split(",").map(s => s.trim());
-    if (duplicate || !coordinates || coordinates.length !== 8 || coordinates.some(s => !s || !Number.isSafeInteger(Number(s)) || Number(s) < 0)) continue;
-    if ([0, 4].some(i => Number(coordinates[i]) >= 16384) || [2, 6].some(i => Number(coordinates[i]) >= 1048576)) continue;
+    if (duplicate) continue;
+    // Notes may omit Anchor; the writer supplies its default independently of scalar geometry.
+    if (coordinates) {
+      if (coordinates.length !== 8 || coordinates.some(s => !s || !Number.isSafeInteger(Number(s)) || Number(s) < 0)) continue;
+      if ([0, 4].some(i => Number(coordinates[i]) >= 16384) || [2, 6].some(i => Number(coordinates[i]) >= 1048576)) continue;
+    }
     const style: Record<string, string> = {};
     for (const declaration of (shape.attributes.style ?? "").split(";")) {
       charge(); const colon = declaration.indexOf(":"); if (colon < 0) continue;
@@ -49,7 +53,7 @@ export function readCommentGeometry(roots: readonly (MetadataNode | undefined)[]
       const text = field.text.trim();
       if (["", "true", "false", "t", "f", "1", "0"].includes(text.toLowerCase())) flags.push({ name, text });
     }
-    result.set(key, { style, anchor: coordinates.join(", "), flags });
+    result.set(key, { style, anchor: coordinates?.join(", "), flags });
   }
   return result;
 }

@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import { createZipCodec, type ZipLimits } from "@poe-code/office-package";
+import { createStoredZipArchive, readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import type { Workbook, ImportedValue } from "@poe-code/spreadsheet-ast";
@@ -88,4 +90,56 @@ it("retains valid protection spellings without copying ambiguous or unrelated fl
     expect(xml).not.toContain("<x:Locked"); expect(xml).not.toContain("<x:LockText");
   }
   expect(await output("2008", "C3", source)).not.toContain("<x:Locked");
+});
+
+// openpyxl emits scalar note geometry with ns1/ns2 prefixes and no Anchor.
+for (const edition of ["2006", "2008"] as const) for (const anchored of [false, true]) {
+  for (const edited of [false, true]) it(`retains openpyxl note geometry (${edition}, anchor=${anchored}, edit=${edited})`, async () => {
+    const entries = readZipArchiveEntries(await readFile(new URL("./fixtures/comment-no-anchor.xlsx", import.meta.url)));
+    const [vmlName, vmlBytes] = [...entries].find(([name]) => name.endsWith(".vml"))!;
+    const source = new TextDecoder().decode(vmlBytes);
+    expect(source).not.toContain("Anchor");
+    if (anchored) entries.set(vmlName, new TextEncoder().encode(source.replace("<ns2:Row>",
+      "<ns2:Anchor>2, 12, 3, 6, 5, 8, 9, 10</ns2:Anchor><ns2:Row>")));
+    const book = await readXlsx(createStoredZipArchive(Object.fromEntries(entries)), context);
+    const sheet = book.sheets[0]!;
+    const cells = edited ? [...sheet.cells, { row: 1, column: 1, value: { kind: "number" as const, value: 42 } }] : sheet.cells;
+    const bytes = await createXlsxWriter(edition)({ ...book, sheets: [{ ...sheet, cells }] }, [], context);
+    const saved = readZipArchiveEntries(bytes);
+    const xml = parseXml(new TextDecoder().decode([...saved].find(([name]) => name.endsWith(".vml"))![1]));
+    const note = xml.children.find(node => node.localName === "shape")!;
+    const style = Object.fromEntries(note.attributes.find(attribute => attribute.name === "style")!.value
+      .split(";").filter(Boolean).map(declaration => declaration.split(":").map(value => value.trim())));
+    expect(style).toMatchObject({ "margin-left": "59.25pt", "margin-top": "1.5pt", width: "144px", height: "79px" });
+    const data = note.children.find(node => node.localName === "ClientData")!;
+    expect(data.children.find(node => node.localName === "Anchor")?.text)
+      .toBe(anchored ? "2, 12, 3, 6, 5, 8, 9, 10" : "1, 15, 0, 10, 3, 15, 4, 4");
+    expect(data.children.find(node => node.localName === "Row")?.text).toBe("0");
+    expect(data.children.find(node => node.localName === "Column")?.text).toBe("0");
+    const comments = new TextDecoder().decode(saved.get("xl/comments1.xml"));
+    expect(comments).toContain("<author>QA</author>");
+    expect(comments).toContain("Keep this note.");
+    const reopened = await readXlsx(bytes, context);
+    expect(reopened.sheets[0]!.cells.map(({ row, column, value }) => ({ row, column, value })))
+      .toEqual(cells.map(({ row, column, value }) => ({ row, column, value })));
+  });
+}
+
+it("keeps ambiguous and invalid anchorless notes from lending geometry", async () => {
+  const unanchored = shape.replace("<x:Anchor>2, 12, 3, 6, 5, 8, 9, 10</x:Anchor>", "");
+  for (const candidate of [unanchored + unanchored,
+    unanchored.replace("<x:Row>1</x:Row>", "<x:Row>1</x:Row><x:Row>1</x:Row>"),
+    unanchored.replace("<x:Row>1</x:Row>", "<x:Row>-1</x:Row>"),
+    unanchored.replace("<x:Column>1</x:Column>", "<x:Column>16384</x:Column>"),
+    unanchored.replace("<x:Row>", "<x:Anchor/><x:Row>")]) {
+    expect(await output("2008", "B2", candidate)).not.toContain("width:144pt");
+  }
+  const hostile = unanchored.replace("width:144pt", "width:expression(alert(1))")
+    .replace("margin-left:72pt", "margin-left:url(https://example.invalid/private)")
+    .replace("<v:shape ", '<v:shape href="https://example.invalid/private" ');
+  const xml = await output("2008", "B2", hostile);
+  expect(xml).not.toContain("example.invalid");
+  expect(xml).not.toContain("expression(");
+  expect(xml).toContain("width:0.00pt");
+  expect(xml).toContain("height:60pt");
 });

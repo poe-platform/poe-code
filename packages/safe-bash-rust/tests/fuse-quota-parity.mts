@@ -24,14 +24,17 @@ test("preserve identity publication at full logical file byte capacity", async (
 });
 
 test("preserve identity at full namespace capacity", async () => {
-  // TS counts the root, the filename and the file; Rust counts root and entry.
-  const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 3 });
-  await writeFuseFile(fs, "/file", bytes("old"));
+  // Root, filename, inode, and the private publication fill the metadata budget.
+  const fs = createMemoryFuseFileSystem({ maxMetadataUnits: 4 });
+  const file = await fs.create!(fs.root, bytes("file"), { flag: "wx", access: "readwrite" });
+  await fs.write!(file.ino, file.fh, 0n, bytes("old"));
+  await fs.release(file.ino, file.fh);
+  await assert.rejects(fs.create!(fs.root, bytes("other"), { flag: "wx" }), { code: "ENOSPC" });
   const original = await fs.lookup(fs.root, bytes("file"));
   async function* source() { yield bytes("new"); }
   const result = await fs.publish!(fs.root, bytes("file"), source(), { expected: original.attr.revision!, preserveIdentity: true });
   assert.equal(result.ino, original.ino);
-  await fs.forget(original.ino, 2); await fs.destroy();
+  await fs.forget(original.ino, 3); await fs.destroy();
 });
 test("retained replaced file stays charged until release", async () => {
   const fs = createMemoryFuseFileSystem({ maxBytes: 3 });

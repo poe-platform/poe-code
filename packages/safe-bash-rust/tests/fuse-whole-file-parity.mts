@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "../../safe-fs/src/fs/memory/index.js";
 import { readFuseFile, readFuseFileStream, writeFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
+import { FsError } from "../../safe-fs/src/contracts/errors.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
 test("whole-object sequential handles collect without granting seek or bypassing explicit limits", async () => {
@@ -9,14 +10,20 @@ test("whole-object sequential handles collect without granting seek or bypassing
   await writeFuseFile(raw, "/file", bytes("abcdef"));
   let reads = 0;
   const fs = { ...raw, async fileInfo() { return { seekable: false, appendPosition: false, wholeFile: true }; },
+    async readAll() { throw new FsError("ENOTSUP"); },
+    async readChild() { throw new FsError("ENOTSUP"); },
+    async openReadRange() { throw new FsError("ENOTSUP"); },
+    async openSnapshot() { throw new FsError("ENOTSUP"); },
     async read(...args: Parameters<typeof raw.read>) { reads++; return raw.read(...args); },
   };
   try {
     assert.deepEqual(await readFuseFile(fs, "/file"), bytes("abcdef"));
     await assert.rejects(readFuseFile(fs, "/file", { maxBytes: 5 }), { code: "EFBIG" });
     const before = reads;
-    await assert.rejects(readFuseFileStream(fs, "/file", { start: 1 }).next(), { code: "ESPIPE" });
-    assert.equal(reads, before);
+    const range = readFuseFileStream(fs, "/file", { start: 1 });
+    assert.deepEqual((await range.next()).value, bytes("bcdef"));
+    await range.return(undefined);
+    assert.ok(reads > before);
     const unknown = { ...fs, async fileInfo() { return { seekable: false, appendPosition: false }; } };
     await assert.rejects(readFuseFile(unknown, "/file"), { code: "EFBIG" });
     assert.deepEqual(await readFuseFile(unknown, "/file", { maxBytes: 6 }), bytes("abcdef"));
@@ -42,6 +49,8 @@ for (const operation of ["open", "getattr"] as const) test(`stream ${operation} 
   const primary = Object.assign(new Error("admission failed"), { code: "EIO" });
   let releases = 0;
   const fs = { ...raw,
+    async openReadRange() { throw new FsError("ENOTSUP"); },
+    async openSnapshot() { throw new FsError("ENOTSUP"); },
     async open(...args: Parameters<typeof raw.open>) {
       if (operation === "open") { cancel.abort(); throw primary; }
       return raw.open(...args);

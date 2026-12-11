@@ -4,17 +4,21 @@ import { createMemoryFuseFileSystem } from "../../safe-fs/src/fs/memory/index.js
 import { readFuseFile, writeFuseFile } from "../../safe-fs/src/fs/fuse-runtime.js";
 const bytes = (value: string) => new TextEncoder().encode(value);
 
-test("anonymous growth admits replacement peak and reclaims on final release", async () => {
+test("anonymous shared growth admits replacement peak and reclaims on final release", async () => {
   const fs = createMemoryFuseFileSystem({maxRetainedBytes: 6, maxBytes: 6});
   const file = await fs.createAnonymous!(fs.root, 0o600);
   await fs.setattr!(file.ino, {size: 3n}, file.fh);
   await fs.write!(file.ino, file.fh, 0n, bytes("abc"));
+  // Pin the allocation so growth needs a replacement even when the memory
+  // provider reserved spare capacity for the initial write.
+  const snapshot = await fs.openSnapshot!(file.ino);
   await assert.rejects(fs.write!(file.ino, file.fh, 3n, bytes("d")), {code: "ENOSPC"});
   assert.deepEqual(await fs.read(file.ino, file.fh, 0n, 6), bytes("abc"));
   await fs.forget(file.ino, 1);
   const other = await fs.createAnonymous!(fs.root, 0o600);
   await assert.rejects(fs.setattr!(other.ino, {size: 4n}, other.fh), {code: "ENOSPC"});
   await fs.release(file.ino, file.fh);
+  await fs.release(file.ino, snapshot);
   await fs.setattr!(other.ino, {size: 6n}, other.fh);
   await fs.release(other.ino, other.fh); await fs.forget(other.ino, 1);
   await fs.destroy();

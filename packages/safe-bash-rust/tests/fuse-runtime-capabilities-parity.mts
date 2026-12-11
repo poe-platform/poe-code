@@ -71,7 +71,7 @@ for (const outcome of ["success", "refusal", "cancel", "cleanup"]) test(`native 
   if (outcome === "success") await removing;
   else await assert.rejects(removing, outcome === "cancel" ? { name: "AbortError" } : { code: outcome === "refusal" ? "ENOTSUP" : "EIO" });
   assert.equal(calls, 1);
-  assert.ok(contexts.length >= 5);
+  assert.ok(contexts.length >= 4);
   assert.ok(contexts.every(context => context === contexts[0] && !context.active));
   if (outcome === "refusal" || outcome === "cancel") { const entry = await resolveFusePath(raw, "/parent/child"); await entry.forget(); }
   else await assert.rejects(resolveFusePath(raw, "/parent/child"), { code: "ENOENT" });

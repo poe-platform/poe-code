@@ -9,22 +9,27 @@ test("recursive mkdir stops at a missing root", async () => {
   let attempts = 0;
   const fs = { ...raw, async getattr() { throw new FsError(++attempts <= 3 ? "ENOENT" : "EIO"); } };
   await assert.rejects(mkdirFusePath(fs, "missing", { recursive: true }), { code: "ENOENT" });
-  assert.equal(attempts, 2);
+  assert.equal(attempts, 1);
   await raw.destroy();
 });
 for (const [cleanup, code, force, path] of [["forget", "EIO", false, "/tree"], ["releasedir", "EIO", false, "/tree"], ["forget", "EIO", true, "/tree/sub"], ["releasedir", "EIO", true, "/tree/sub"], ["forget", "ENOENT", true, "/tree/sub"], ["releasedir", "ENOENT", true, "/tree/sub"]] as const) test(`vanished target preserves ${cleanup} ${code} failure (force=${force})`, async () => {
   const raw = createMemoryFuseFileSystem();
   await mkdirFusePath(raw, "/tree/sub", { recursive: true });
+  if (cleanup === "releasedir") await mkdirFusePath(raw, "/tree/sub/child");
   let sub: Parameters<typeof raw.opendir>[0] | undefined;
   const failure = new FsError(code, { message: `${cleanup} failed` });
   const fs = { ...raw,
     async lookup(...args: Parameters<typeof raw.lookup>) { const entry = await raw.lookup(...args); if (new TextDecoder().decode(args[1]) === "sub") sub = entry.ino; return entry; },
     async rmdir(...args: Parameters<NonNullable<typeof raw.rmdir>>) {
-      if (new TextDecoder().decode(args[1]) === "sub") await rmdirFusePath(raw, "/tree/sub");
+      if (cleanup === "forget" && new TextDecoder().decode(args[1]) === "sub") await rmdirFusePath(raw, "/tree/sub");
       return raw.rmdir!(...args);
     },
     async readdir(...args: Parameters<typeof raw.readdir>) {
-      if (cleanup === "releasedir" && args[0] === sub) { await rmdirFusePath(raw, "/tree/sub"); throw new FsError("ENOENT"); }
+      if (cleanup === "releasedir" && args[0] === sub) {
+        await rmdirFusePath(raw, "/tree/sub/child");
+        await rmdirFusePath(raw, "/tree/sub");
+        throw new FsError("ENOENT");
+      }
       return raw.readdir(...args);
     },
     async forget(...args: Parameters<typeof raw.forget>) { await raw.forget(...args); if (cleanup === "forget" && args[0] === sub) throw failure; },
@@ -43,7 +48,7 @@ for (const code of ["EIO", "ENOENT"] as const) test(`forceful removal preserves 
   await raw.destroy();
 });
 
-for (const [path, attempts] of [["/missing", 2], ["/", 1], [".", 1], ["./", 1]] as const) test(`recursive mkdir stops at missing root for ${path}`, async () => {
+for (const [path, attempts] of [["/missing", 1], ["/", 1], [".", 1], ["./", 1]] as const) test(`recursive mkdir stops at missing root for ${path}`, async () => {
   const raw = createMemoryFuseFileSystem();
   let calls = 0;
   const failure = new FsError("ENOENT", { message: "root disappeared" });

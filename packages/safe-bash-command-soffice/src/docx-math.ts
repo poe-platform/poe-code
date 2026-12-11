@@ -190,6 +190,20 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // Ornament ink and its top clearance extend the occupied box; the font's
       // full ascent would spuriously lower even a simple accented x's baseline.
       box.ascent = Math.max(base.ascent, y + hatSize * 0.674 + size * 1.6 / 12);
+    } else if (node.localName === "eqArr") {
+      const properties = node.children[0]?.localName === "eqArrPr" ? node.children[0] : undefined;
+      const children = properties ? node.children.slice(1) : node.children;
+      if (properties?.children.length || !children.length || children.some(child => child.localName !== "e")) unsupported("eqArr properties or rows");
+      const rows = children.map(child => visit(child, size, normal));
+      const width = Math.max(...rows.map(row => row.width)), gap = size * 0.05;
+      const height = rows.reduce((sum, row) => sum + row.ascent + row.descent, 0) + gap * (rows.length - 1);
+      // Center the stack on the math axis; each row reserves its full bounds.
+      let top = height / 2 + size * 0.3;
+      for (const row of rows) {
+        const baseline = top - row.ascent;
+        place(row, (width - row.width) / 2, baseline);
+        top = baseline - row.descent - gap;
+      }
     } else if (node.localName === "m") {
       const properties = node.children[0]?.localName === "mPr" ? node.children[0] : undefined;
       const rows = properties ? node.children.slice(1) : node.children;

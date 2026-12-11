@@ -197,6 +197,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
   const deadlines: NonNullable<TraversalOptions[typeof traversalScopeKey]> = new Map();
   const controls = { ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), [traversalScopeKey]: deadlines, ...(signal === undefined ? {} : { signal }) };
   let pending = components(bytes);
+  let pendingIndex = 0;
   let pathUnits = bytes.length, pathComponents = pending.length;
   admitPath(fs, pathUnits, pathComponents, options);
   let requireDirectory = bytes[bytes.length - 1] === 47;
@@ -233,7 +234,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
   let boundaryDenied = false;
   const expansions: { ino: FuseInode; parent: FuseInode; remaining: number }[] = [];
   try {
-    if (directory && !pending.length) {
+    if (directory && pendingIndex === pending.length) {
       const readdirChild = fs.readdirChild;
       signal?.throwIfAborted();
       if (readdirChild) {
@@ -248,10 +249,10 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
         if (!unsupported) { await forget(); return; }
       }
     }
-    while (pending.length) {
-      while (expansions.length && pending.length <= expansions[expansions.length - 1]!.remaining) expansions.pop();
+    while (pendingIndex < pending.length) {
+      while (expansions.length && pending.length - pendingIndex <= expansions[expansions.length - 1]!.remaining) expansions.pop();
       signal?.throwIfAborted();
-      const name = pending.shift()!;
+      const name = pending[pendingIndex++]!;
       if (missingDepth) {
         if (name.length === 2 && name[0] === 46 && name[1] === 46) missingDepth--;
         else if (!(name.length === 1 && name[0] === 46)) missingDepth++;
@@ -281,7 +282,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
         }
         continue;
       }
-      if (metadata && !pending.length && !requireDirectory && !followed) {
+      if (metadata && pendingIndex === pending.length && !requireDirectory && !followed) {
         const statChild = fs.statChild;
         signal?.throwIfAborted();
         if (statChild) {
@@ -307,7 +308,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           }
         }
       }
-      if (directory && !pending.length && !requireDirectory && !followed) {
+      if (directory && pendingIndex === pending.length && !requireDirectory && !followed) {
         const readdirChild = fs.readdirChild;
         signal?.throwIfAborted();
         if (readdirChild) {
@@ -322,7 +323,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           if (!unsupported) { await forget(); signal?.throwIfAborted(); return; }
         }
       }
-      if (read && !pending.length && !requireDirectory && !followed) {
+      if (read && pendingIndex === pending.length && !requireDirectory && !followed) {
         const readChild = fs.readChild;
         signal?.throwIfAborted();
         if (readChild) {
@@ -345,7 +346,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           }
         }
       }
-      if (write && !pending.length && !requireDirectory && !followed) {
+      if (write && pendingIndex === pending.length && !requireDirectory && !followed) {
         const writeChild = fs.writeChild;
         signal?.throwIfAborted();
         if (writeChild) {
@@ -372,7 +373,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           missingDepth = 1;
           continue;
         }
-        if (!missing || missing === "optional" || missing === "mkdir" || pending.length || requireDirectory || !isFsError(error, "ENOENT")) throw error;
+        if (!missing || missing === "optional" || missing === "mkdir" || pendingIndex < pending.length || requireDirectory || !isFsError(error, "ENOENT")) throw error;
         if (follows.length) await confirmFollows(name);
         if (missing === "target") {
           return { parent: parent.ino, name, canonicalPath: new BytePath(absoluteComponents([...names, name])), ancestors, forget };
@@ -387,10 +388,10 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
         boundaryDenied = true;
         fail("EACCES", "resolve");
       }
-      if (entry.attr.type === "symlink" && (pending.length > 0 || requireDirectory || followFinal !== false)) {
+      if (entry.attr.type === "symlink" && (pendingIndex < pending.length || requireDirectory || followFinal !== false)) {
         if (++followed > (options.maxSymlinks ?? 40)) fail("ELOOP", "resolve");
         if (expansions.some(active => active.ino === entry.ino && active.parent === parent.ino)) fail("ELOOP", "resolve");
-        expansions.push({ ino: entry.ino, parent: parent.ino, remaining: pending.length });
+        expansions.push({ ino: entry.ino, parent: parent.ino, remaining: pending.length - pendingIndex });
         if (boundary === undefined && entry.boundary !== undefined) {
           boundary = entry.boundary;
           boundaryIndex = chain.findIndex(ancestor => ancestor.ino === boundary);
@@ -398,9 +399,9 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
         const start = Math.max(0, boundaryIndex);
         const allowMissing = missing === "target" || typeof missing === "function";
         follows.push({ start, proof: { root: chain[start]!.ino, link: ancestors[ancestors.length - 1]!,
-          operand: absoluteComponents([...names.slice(start), name, ...pending], requireDirectory),
+          operand: absoluteComponents([...names.slice(start), name, ...pending.slice(pendingIndex)], requireDirectory),
           ...(absolutePrefix ? { absolutePrefix } : {}), confined: retainedRoot !== undefined || boundary !== undefined,
-          followFinal: followFinal !== false || requireDirectory || !pending.length, allowMissing } });
+          followFinal: followFinal !== false || requireDirectory || pendingIndex === pending.length, allowMissing } });
         const readlink = fs.readlink;
         signal?.throwIfAborted();
         let target = await readlink.call(fs, entry.ino, controls);
@@ -412,7 +413,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           target = target.length === absolutePrefix.length ? Uint8Array.of(47) : target.subarray(absolutePrefix.length);
         }
         if (!target.length) fail("ENOENT", "resolve");
-        if (!pending.length && target[target.length - 1] === 47) requireDirectory = true;
+        if (pendingIndex === pending.length && target[target.length - 1] === 47) requireDirectory = true;
         if (target[0] === 47) {
           chain.length = Math.max(0, boundaryIndex) + 1;
           names.length = chain.length - 1;
@@ -421,7 +422,8 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
         pathUnits += target.length;
         pathComponents += next.length;
         admitPath(fs, pathUnits, pathComponents, options);
-        pending = [...next, ...pending];
+        pending = [...next, ...pending.slice(pendingIndex)];
+        pendingIndex = 0;
       } else {
         chain.push(entry); names.push(name);
       }

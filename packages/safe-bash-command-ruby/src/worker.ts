@@ -38,14 +38,23 @@ try {
     operations: start.operations, openFiles: start.openFiles,
     call(op, ...args) {
       Atomics.store(start.control, 0, 0);
+      if (Atomics.load(start.control, 1)) throw new Error('Ruby execution cancelled');
       start.port.postMessage({ op, args });
-      while (Atomics.load(start.control, 0) === 0) Atomics.wait(start.control, 0, 0);
+      while (Atomics.load(start.control, 0) === 0 && !Atomics.load(start.control, 1)) Atomics.wait(start.control, 0, 0);
+      if (Atomics.load(start.control, 1)) throw new Error('Ruby execution cancelled');
       const reply = receiveMessageOnPort(start.port)?.message;
       if (!reply) throw new Error('Ruby filesystem reply is missing');
       if (reply.error) throw Object.assign(new Error(reply.error.message), { code: reply.error.code });
       return reply.value;
     },
   });
+  const clockResolution = runtime.wasiImport.clock_res_get!;
+  runtime.wasiImport.clock_res_get = (clock, pointer) => {
+    // A host exception unwinds Wasm; Ruby rescue/ensure cannot intercept it.
+    if (Atomics.load(start.control, 1)) throw new Error('Ruby execution cancelled');
+    if (clock === -1 && pointer === 0) return 0;
+    return clockResolution(clock, pointer);
+  };
   const instance = await WebAssembly.instantiate(start.module, { wasi_snapshot_preview1: runtime.wasiImport });
   const exitCode = runtime.start(instance as unknown as Parameters<typeof runtime.start>[0]);
   parentPort!.postMessage({ exitCode });

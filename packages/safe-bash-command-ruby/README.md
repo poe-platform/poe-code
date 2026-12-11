@@ -32,9 +32,10 @@ combined stdout/stderr to 1 MiB, input and file transfers to 64 MiB each, each f
 size to 64 MiB, WASI calls to 1,000,000, descriptors to 128 and directory entries
 to 10,000. `timeoutMs` is optional. Memory must be a multiple of 64 KiB; the limit
 covers guest linear memory, not all host/worker allocations. Shell cancellation
-terminates the worker and closes cooperative filesystem and stream resources.
+interrupts CPU loops, including loops inside `rescue` or `ensure`, and closes
+the worker and cooperative filesystem and stream resources.
 
-This initial adapter runs on Node. WASI does not provide fork, native processes,
+This adapter runs on Node and Bun. WASI does not provide fork, native processes,
 sockets, or arbitrary native extensions. Bundled runtime and gem files are
 read-only. File and directory capabilities depend on the supplied filesystem;
 relative operations through a directory descriptor after its path is renamed

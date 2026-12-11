@@ -5,7 +5,7 @@ import type { CommandDefinition, VirtualShellPlugin } from 'safe-bash-contracts'
 import { writeBytes } from 'safe-bash-contracts/io';
 import { createOutputOperation } from 'safe-bash-contracts/output';
 import { writeFileOutputCounted } from 'safe-bash-contracts/filesystem-output-budget';
-import { limitRubyMemory } from './wasm.js';
+import { interruptRubyLoops, limitRubyMemory } from './wasm.js';
 
 export interface RubyLimits {
   memoryBytes: number;
@@ -55,11 +55,14 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
     let diagnostic: ReturnType<typeof createOutputOperation> | undefined;
     let closing: Promise<void> | undefined;
     let rejectRun: ((error: unknown) => void) | undefined;
+    const control = new Int32Array(new SharedArrayBuffer(8));
     const pending = new Set<Promise<void>>();
     const input = readBytes(context.stdin, signal)[Symbol.asyncIterator]();
     let fragment = new Uint8Array(), offset = 0, inputBytes = 0, outputBytes = 0, fileBytes = 0;
     const close = (): Promise<void> => closing ??= (async () => {
       controller.abort(new Error('Ruby interpreter closed'));
+      Atomics.store(control, 1, 1);
+      Atomics.store(control, 0, -1); Atomics.notify(control, 0);
       const termination = worker?.terminate();
       ports?.port1.close(); ports?.port2.close();
       const results = await Promise.allSettled([termination, service?.close(), ...pending, output?.close(), diagnostic?.close()]);
@@ -67,7 +70,11 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
       for (const result of results) if (result.status === 'rejected') throw result.reason;
     })();
     context.registerCleanup?.(close);
-    const aborted = () => rejectRun?.(signal.reason);
+    const aborted = () => {
+      Atomics.store(control, 1, 1);
+      Atomics.store(control, 0, -1); Atomics.notify(control, 0);
+      rejectRun?.(signal.reason);
+    };
     signal.addEventListener('abort', aborted, { once: true });
     const charge = (size: number, ceiling: number, name: string) => {
       if (size > ceiling) {
@@ -107,10 +114,9 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
           files.set(path, new Uint8Array(bytes));
         }
       }
-      module ??= readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url)).then(bytes => WebAssembly.compile(limitRubyMemory(bytes, limits.memoryBytes)));
+      module ??= readFile(new URL('../dist/runtime/ruby.wasm', import.meta.url)).then(bytes => WebAssembly.compile(interruptRubyLoops(limitRubyMemory(bytes, limits.memoryBytes))));
       const compiled = await wait(module);
       signal.throwIfAborted();
-      const control = new Int32Array(new SharedArrayBuffer(4));
       const metadata = new PythonStatTranslator(limits.operations);
       ports = new MessageChannel();
       const dispatch = async (request: { op: string; args: any[] }): Promise<unknown> => {
@@ -163,7 +169,7 @@ export function createRubyCommand(options: RubyCommandsOptions = {}): CommandDef
           let reply: unknown;
           try { reply = { value: await dispatch(request) }; }
           catch (error) { reply = { error: { message: String(error), code: (error as { code?: string }).code } }; }
-          if (!closing) { port.postMessage(reply); Atomics.store(control, 0, 1); Atomics.notify(control, 0); }
+          if (!signal.aborted && !closing) { port.postMessage(reply); Atomics.store(control, 0, 1); Atomics.notify(control, 0); }
         })();
         pending.add(task);
         void task.then(() => pending.delete(task), error => { pending.delete(task); controller.abort(error); });

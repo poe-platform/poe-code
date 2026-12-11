@@ -21,6 +21,7 @@ export { createPythonLlmFragmentLoader } from './llm-fragment-loader.js';
 export { createPythonLlmToolLoader, type PythonLlmToolLoaderOptions } from './llm-functions-loader.js';
 export { createPythonLlmCapability, type PythonLlmCapabilityOptions } from './llm-capability.js';
 import { pythonShellDispatchActive } from './shell-capability.js';
+import { loadPythonLibraries, type PythonLibrary, type PythonLibraryAsset } from './libraries.js';
 
 const encoder = new TextEncoder();
 class PythonInputChunkError extends RangeError {}
@@ -40,6 +41,8 @@ export interface PythonInitializationProgress {
   readonly command: string;
 }
 export interface PythonCommandsOptions {
+  readonly libraries?: readonly PythonLibrary[];
+  readonly maxLibraryBytes?: number;
   readonly createWorker?: () => PythonWorkerEndpoint;
   readonly createExecutor?: () => PythonAsyncExecutor;
   /** Explicit invocation-owned authority; supported by asynchronous executors only. */
@@ -70,6 +73,7 @@ export interface PythonCommandsOptions {
 }
 export interface PythonWorkerStart {
   readonly type: 'start';
+  readonly libraries?: ReadonlyMap<string, PythonLibraryAsset>;
   readonly packages?: PythonPackageStart;
   readonly installOnly?: boolean;
   readonly shared: SharedArrayBuffer;
@@ -109,6 +113,8 @@ export function createPythonExecutorCommands(options: PythonCommandsOptions): re
   if (maxInputChunkBytes !== Infinity && (!Number.isSafeInteger(maxInputChunkBytes) || maxInputChunkBytes < 1)) throw new RangeError('Invalid Python input chunk limit');
   let activeWorkers = 0;
   for (const size of [maxTransferBytes, maxOpenFiles, options.maxDirectoryEntries]) if (size !== undefined && size !== Infinity && (!Number.isSafeInteger(size) || size < 1)) throw new RangeError('Invalid Python resource limit');
+  const maxLibraryBytes = options.maxLibraryBytes ?? 32 * 1024 * 1024;
+  if (!Number.isSafeInteger(maxLibraryBytes) || maxLibraryBytes < 1) throw new RangeError('Invalid Python library byte limit');
   const runtimeMount = options.runtimeMount ?? '/.pyodide-runtime';
   if (!runtimeMount.startsWith('/') || runtimeMount === '/' || runtimeMount.slice(1).includes('/') || runtimeMount.includes('\0') || runtimeMount.split('/').some(part => part === '..' || part === '.')) throw new TypeError('Python runtime mount must be an absolute top-level canonical path');
   const environment = options.environment ?? createPythonPackageEnvironment(options.provisioning);
@@ -270,6 +276,7 @@ export function createPythonExecutorCommands(options: PythonCommandsOptions): re
       pending.add(preparation);
       try { await preparation; } finally { pending.delete(preparation); }
       signal.throwIfAborted();
+      const libraries = options.libraries ? await loadPythonLibraries(options.libraries, maxLibraryBytes, signal) : undefined;
       if (options.createExecutor) {
         try { executor = options.createExecutor(); }
         catch (reason) { throw diagnose(reason instanceof PythonFailure ? reason.category : 'startup', reason); }
@@ -277,6 +284,7 @@ export function createPythonExecutorCommands(options: PythonCommandsOptions): re
         let requesting = false;
         let running = true;
         const start: PythonExecutorStart = {
+          ...(libraries ? { libraries } : {}),
           invocation: { command: context.command, args: [...context.args], cwd: context.cwd, env: { ...context.env } },
           ...(hostBridge ? { host: hostBridge } : {}),
           runtimeMount, maxTransferBytes, signal, ...(packages ? { packages } : {}), installOnly: !!installation,
@@ -407,7 +415,7 @@ export function createPythonExecutorCommands(options: PythonCommandsOptions): re
         }, transportFailure); }
         catch (reason) { transportFailure(reason); }
         if (settled) return;
-        const start: PythonWorkerStart = { type: 'start', shared, invocation: { command: context.command, args: [...context.args], cwd: context.cwd, env: { ...context.env } }, runtimeMount, maxTransferBytes: transferChunkBytes, ...(packages ? {packages} : {}), installOnly: !!installation };
+        const start: PythonWorkerStart = { type: 'start', shared, invocation: { command: context.command, args: [...context.args], cwd: context.cwd, env: { ...context.env } }, runtimeMount, maxTransferBytes: transferChunkBytes, ...(packages ? {packages} : {}), ...(libraries ? {libraries} : {}), installOnly: !!installation };
         signal.throwIfAborted();
         try { endpoint!.postMessage(start); }
         catch (reason) { transportFailure(reason); }

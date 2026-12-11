@@ -5,8 +5,10 @@ import { parsePythonInvocation } from './invocation.js';
 import { installPythonPackages } from './provisioning-runtime.js';
 import type { PythonPackageStart } from './provisioning.js';
 import { PythonFailure, type PythonFailureCategory } from './diagnostics.js';
+import { installPythonLibraries, type PythonLibraryAsset } from './libraries.js';
 
 export interface PythonWorkerStart {
+  readonly libraries?: ReadonlyMap<string, PythonLibraryAsset>;
   readonly packages?: PythonPackageStart;
   readonly installOnly?: boolean;
   readonly shared: SharedArrayBuffer;
@@ -179,6 +181,7 @@ export async function runPythonWorker(options: {
     }), mask => { const previous = guestMask; guestMask = mask & 0o777; return previous; });
     // Namespace relocation is qualified against this ABI only.
     if (runtime.version !== '314.0.6') throw new PythonFailure('runtime-abi', { cause: new Error('Python worker requires Pyodide 314.0.6') });
+    if (start.libraries) await installPythonLibraries(runtime, start.libraries);
     category = 'runtime-abi';
     const errno: Record<string, number> = JSON.parse(runtime.runPython("__import__('json').dumps({k:v for k,v in vars(__import__('errno')).items() if k.startswith('E') and isinstance(v,int)})"));
     const request = createPythonWorkerRequest(start.shared, postMessage, code => new runtime.FS.ErrnoError(errno[code] ?? errno.EIO));

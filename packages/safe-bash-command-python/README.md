@@ -366,3 +366,13 @@ sources and other requirements-file controls still need qualification.
 Source URL content-disposition selection
 is not supported yet. ZIP members must
 use canonical relative paths; broader archive path compatibility remains incomplete.
+
+For an application-bundled document stack, select wheels from
+`@poe-platform/safe-bash-python-libraries` with `libraries: [pythonDocx, openpyxl]`,
+or use its `baseline` export. This matches the Ruby and Node companion bundles.
+Shared dependency loaders are deduplicated; conflicts fail before execution.
+`maxLibraryBytes` bounds selected wheel bytes (32 MiB by default). Wheels load
+into the private runtime filesystem before caller files are mounted. This option
+requires Pyodide 314.0.6 and matching native modules for the configured executor;
+it does not change the minimal default runtime. See the companion package for
+supported versions and verified workflows.

@@ -103,7 +103,8 @@
   },
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "README.md"
   ],
   "scripts": {
     "build": "node scripts/generate-package-program.mjs && node ../../scripts/guard-package-dist.mjs && tsc",
@@ -111,7 +112,8 @@
     "lint": "node scripts/generate-package-program.mjs --check && eslint src && npm run typecheck",
     "test": "node --import tsx --test --test-concurrency=1 src/*.test.ts",
     "test:unit": "node --import tsx --test --test-concurrency=1 src/*.test.ts",
-    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts",
+    "test:integration": "node --import tsx --test src/libraries.integration.ts"
   },
   "dependencies": {},
   "devDependencies": {

@@ -14,6 +14,7 @@ import { pythonHostModule } from './host-module.js';
 import { pythonJspiSignatures } from './jspi-trampoline.js';
 import { createPythonJspiScheduler, type PythonJspiCallback } from './jspi-scheduler.js';
 import {loadPythonRuntimePrograms} from './runtime-programs.js';
+import { installPythonLibraries } from './libraries.js';
 
 export interface PythonJspiRuntimeConfiguration {
   readonly jsglobals: Record<string, never>;
@@ -122,6 +123,7 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
       });
       if (!importsBound || !instanceBound || !schedulerBound || runtime.version !== '314.0.6' || !runtime._module.jspiSupported) throw new PythonFailure('runtime-abi');
       qualified = true;
+      if (start.libraries) await installPythonLibraries(runtime, start.libraries);
       // The pinned WebLoop implements ordinary asyncio.run() through JSPI.
       // Callers should not need to import Pyodide or write run_sync themselves.
       runtime._api.config.enableRunUntilComplete = true;

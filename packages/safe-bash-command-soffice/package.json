@@ -30,7 +30,7 @@
   "dependencies": {
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.4",
     "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.4",
-    "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.2",
+    "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.3",
     "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.5",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
     "parse5": "7.3.0",

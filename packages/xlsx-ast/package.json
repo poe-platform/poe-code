@@ -42,6 +42,6 @@
     }
   },
   "devDependencies": {
-    "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.2"
+    "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.3"
   }
 }

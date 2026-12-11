@@ -1,6 +1,6 @@
 {
   "name": "safe-bash-command-llm",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -118,7 +118,7 @@
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.2",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
-    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.2"
+    "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.3"
   },
   "peerDependencies": {
     "yaml": "2.9.0"

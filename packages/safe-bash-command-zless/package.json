@@ -35,7 +35,7 @@
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.3",
-    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.2",
+    "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3",
     "safe-bash-command-less": "npm:@poe-platform/safe-bash-command-less@0.0.2",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   }

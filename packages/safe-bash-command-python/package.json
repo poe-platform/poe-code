@@ -118,7 +118,7 @@
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.3",
     "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.2",
-    "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.2",
+    "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.3",
     "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.4",
     "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.1",
     "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.3",

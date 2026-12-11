@@ -1,4 +1,4 @@
-import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { textPageGeometry } from "./text-geometry.js";
 import { publishPdfOutput } from "./retained-output.js";
 import { streamTextGeometryPage, type RawTextGeometry } from "./retained-bbox.js";
@@ -152,7 +152,13 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
       ? streamTextHtml(encodePopplerChunks(text(), "UTF-8", plan.tsv ? "unix" : plan.eol), key => retained.streamInfoValue(key)) : text();
     const producer = encodePopplerChunks(formatted, plan.encoding, plan.htmlmeta || plan.tsv || plan.bbox ? "unix" : plan.eol);
     let producerFailed = false;
-    try { result = await PdfFileSource.fromStream(storage.fs, directory, producer, { signal }); }
+    try {
+      if (outputPath === "-") {
+        for await (const bytes of producer) await writeBytes(stdout, bytes, signal);
+      } else {
+        result = await PdfFileSource.fromStream(storage.fs, directory, producer, { signal });
+      }
+    }
     catch (failure) { producerFailed = true; throw failure; }
     finally {
       // The cancellable spool can reject before its producer settles. Retire
@@ -160,9 +166,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
       await producer.return().catch(error => { if (!producerFailed) throw error; });
     }
     if (warning || emptyPageWarning) await writeBytes(context.stderr, encoder.encode(warning + (emptyPageWarning ? "no word list\n" : "")), signal);
-    if (outputPath === "-") {
-      for await (const bytes of result.stream(0, result.size, signal)) await writeBytes(stdout, bytes, signal);
-    } else {
+    if (result) {
       try { await publishPdfOutput(context, resolvePath(context.cwd, outputPath), result.stream(0, result.size, signal), signal); }
       catch (failure) {
         signal.throwIfAborted();

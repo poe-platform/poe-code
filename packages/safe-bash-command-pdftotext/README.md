@@ -41,8 +41,10 @@ The workspace entrypoint exports `pdftotextCommands()` for plugin registration,
 
 Configure `limits: { maxInputBytes: 16 * 1024 * 1024 }` to bound command input. `PdftotextLimits` is exported for typed configuration; omitted limits default to `Infinity`. Long-running command loops yield to timers and cancellation, including Workers with frozen clocks.
 
-`pdftotext -raw` uses retained reads and caller-backed staging for input,
-line formatting and output. It supports page ranges, passwords, encodings,
+`pdftotext` uses retained reads and caller-backed staging for input and
+line formatting. Stdout streams incrementally with backpressure, so commands
+such as `pdftotext -layout report.pdf - | head -1` stop extraction early.
+It supports page ranges, passwords, encodings,
 line endings, crop regions, `-cropbox`, `-clip`, `-nodiag`, `-urls` and `-htmlmeta`; file publication is atomic. Scratch lives in
 `TMPDIR` (or `/tmp`) on the supplied filesystem. Use an external backend for
 large spills. URL appendices search staged page text and deduplicate links on
@@ -51,9 +53,9 @@ paragraph grouping. `-cropbox` applies to bounding-box and TSV output; ordinary
 text retains words outside CropBox. `-raw -tsv` streams its page rows with the same retained
 input, content evaluation, encoding and publication path. `-raw -bbox` and
 `-raw -bbox-layout` keep word text and block/line geometry in caller-backed
-records and stream XHTML, including crop selection. Non-raw text modes still
-use the buffered path; page evaluation also retains admitted
-rendering resources.
+records and stream XHTML, including crop selection. Page evaluation also
+retains admitted rendering resources. Late extraction errors can follow partial
+stdout; named output files are replaced only after extraction succeeds.
 
 The `pdftotext -enc ASCII7` option transliterates symbols such as `©`, `•`, `½` and `æ` to `(c)`, `*`, `1/2` and `ae`. `-enc Latin1` writes ISO-8859-1 bytes, substitutes `•` with `·` and `™` with `TM`; `-enc UTF-16` writes UTF-16 big-endian bytes without a BOM. File output and stdout use the same encoding.
 

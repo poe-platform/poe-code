@@ -847,7 +847,8 @@ export async function pdftotext(context: CommandContext): Promise<{ exitCode: nu
       return { exitCode: res.exitCode };
     }
 
-    return await executeRetainedText(context, parsed, invocation.child(context.stdout).output, invocation.signal);
+    const stdout = invocation.child(context.stdout);
+    return await executeRetainedText(context, parsed, stdout.output, parsed.outputFile === "-" ? stdout.signal : invocation.signal);
   } finally {
     await invocation.close();
   }
@@ -863,7 +864,10 @@ export function createPdftotextCommand(options: PdftotextCommandOptions = {}): C
       const parsed = parseArgs(getCommandArguments(context).args);
       if (usesRetainedText(parsed)) {
         const invocation = createOutputOperation(context, { write: async () => {} });
-        try { return await executeRetainedText(context, parsed, invocation.child(context.stdout).output, invocation.signal, maxInputBytes); }
+        try {
+          const stdout = invocation.child(context.stdout);
+          return await executeRetainedText(context, parsed, stdout.output, parsed.outputFile === "-" ? stdout.signal : invocation.signal, maxInputBytes);
+        }
         finally { await invocation.close(); }
       }
       return new InputByteBudget(maxInputBytes).run(context, pdftotext);

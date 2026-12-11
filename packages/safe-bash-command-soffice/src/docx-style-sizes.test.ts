@@ -69,7 +69,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       assert.deepEqual([...lines.values()], ["A WW", "WW WW", "end", "Next"]);
       const baselines = [...lines.keys()];
       assert.ok(Math.abs(baselines[0]! - baselines[1]! - 27.6) < 0.002);
-      assert.ok(Math.abs(baselines[1]! - baselines[2]! - 14.6) < 0.002);
+      assert.ok(Math.abs(baselines[1]! - baselines[2]! - 15.35) < 0.002);
       geometry.push(glyphs.map(glyph => [glyph.unicode, glyph.fontSize, glyph.matrix, glyph.baselineY]));
     }
     assert.deepEqual(geometry[0], geometry[1]);

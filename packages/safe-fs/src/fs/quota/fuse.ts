@@ -181,16 +181,20 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       return count;
     };
     const retained: Array<{ ino: FuseInode; generation: object; bytes: bigint; identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> }> = [];
+    const retainedByGeneration = new Map<object, typeof retained>();
     const retainVersion = async (ino: FuseInode, stat: FuseStat, generation: object, bytes = stat.size): Promise<bigint> => {
       checkSize(bytes);
-      for (const previous of retained) {
-        if (previous.generation === generation
-          && (previous.ino === ino || await compareFuseInodes(owned, ino, owned, previous.ino, controls) === true)) {
+      const candidates = retainedByGeneration.get(generation);
+      for (const previous of candidates ?? []) {
+        if (previous.ino === ino || await compareFuseInodes(owned, ino, owned, previous.ino, controls) === true) {
           const growth = bytes > previous.bytes ? bytes - previous.bytes : 0n;
           previous.bytes += growth; return growth;
         }
       }
-      retained.push({ ino, generation, bytes, identity: await resolveFuseIdentity(owned, ino, controls) }); return bytes;
+      const version = { ino, generation, bytes, identity: await resolveFuseIdentity(owned, ino, controls) };
+      retained.push(version);
+      if (candidates) candidates.push(version); else retainedByGeneration.set(generation, [version]);
+      return bytes;
     };
     for (const [fh, held] of privateHandles) {
       const ino = handles.get(fh); if (ino === undefined) continue;

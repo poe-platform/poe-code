@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createByteCodec } from "@poe-code/compression";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -120,3 +120,26 @@ async function* inflateChunks(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8
   try { for await (const chunk of chunks) yield* codec.push(chunk); }
   finally { codec.close(); }
 }
+
+
+it.each([512, 2048])("validates a growing %i-member compressed PDF with bounded read traffic", async count => {
+  const original = PdfDocument.create(); original.addPage();
+  for (let i = 0; i < count; i++) original.cos.allocateObject(cosNumber(i));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input", original.save({ objectStreams: "generate" }));
+  const storage = { fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input");
+  const document = await PdfRetainedDocument.open(source, storage, { xref: { index: { chunkBytes: 256, cacheBytes: 1024 } } });
+  let requested = 0, visited = 0, numbers = 0;
+  const read = fs.read.bind(fs);
+  const spy = vi.spyOn(fs, "read").mockImplementation((...args) => { requested += args[3]; return read(...args); });
+  try {
+    for await (const object of retainedCosObjects(document, storage)) {
+      visited++;
+      if (object.value.kind === "number") { expect(object.value.value).toBe(numbers); numbers++; }
+      if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
+    }
+    expect(numbers).toBe(count);
+    expect(visited).toBe(document.crossReference.index.size - 1);
+    expect(requested).toBeLessThan(count * 1024);
+  } finally { spy.mockRestore(); await document.close(); await source.close(); await fs.destroy(); }
+});

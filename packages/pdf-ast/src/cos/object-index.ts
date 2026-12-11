@@ -97,7 +97,12 @@ async function* merge(first: PdfFileSource, second: PdfFileSource, duplicate: "f
  * runs retain empty caches; at most 53 levels exist for safe-integer counts. */
 export class PdfObjectIndex {
   private closing: Promise<void> | undefined;
-  private constructor(private readonly source: PdfFileSource, private readonly signal: AbortSignal | undefined) {}
+  // Remember only terminal search ranges, not payloads or intermediate binary
+  // search blocks. Compressed members alternate between their own index page
+  // and the distant container entry; restarting both searches thrashes the LRU.
+  private readonly ranges = new Map<number, { first: number; last: number; count: number }>();
+  private constructor(private readonly source: PdfFileSource, private readonly signal: AbortSignal | undefined,
+    private readonly cachePages: number) {}
   get size(): number { return this.source.size / recordBytes; }
 
   static async build(input: Iterable<PdfXRefEntry> | AsyncIterable<PdfXRefEntry>, storage: PdfIndexStorage,
@@ -105,7 +110,9 @@ export class PdfObjectIndex {
     const duplicate = options.duplicate ?? "first";
     if (duplicate !== "first" && duplicate !== "last") throw new RangeError("Invalid PDF index duplicate policy");
     const runEntries = integer(options.runEntries ?? 2048, "runEntries");
-    const chunkBytes = integer(options.chunkBytes ?? 64 * 1024, "chunkBytes");
+    // Small index pages keep binary-search branches resident within the cache
+    // budget and avoid reading a stream-sized block for scattered references.
+    const chunkBytes = integer(options.chunkBytes ?? 4 * 1024, "chunkBytes");
     const cacheBytes = integer(options.cacheBytes ?? 256 * 1024, "cacheBytes");
     if (!runEntries || chunkBytes < recordBytes || chunkBytes % recordBytes !== 0 || cacheBytes < chunkBytes) throw new RangeError("Invalid PDF index batch/cache sizes");
     const maxEntries = budget(options.maxEntries, "maxEntries");
@@ -209,7 +216,7 @@ export class PdfObjectIndex {
       result ??= await stage([]);
       signal?.throwIfAborted();
       owned.delete(result);
-      return new PdfObjectIndex(result, signal);
+      return new PdfObjectIndex(result, signal, Math.floor(cacheBytes / chunkBytes));
     } catch (error) {
       for (const source of owned) { try { await source.close(); } catch { /* Preserve the primary failure. */ } }
       throw error;
@@ -233,12 +240,24 @@ export class PdfObjectIndex {
     this.assertOpen(signal);
     let low = 0;
     let high = this.size;
+    for (const [start, range] of this.ranges) {
+      if (objectNumber >= range.first && objectNumber <= range.last) {
+        low = start; high = start + range.count; break;
+      }
+    }
     while (low < high) {
       const middle = low + Math.floor((high - low) / 2);
       const perBlock = this.source.chunkBytes / recordBytes;
       const start = Math.floor(middle / perBlock) * perBlock;
       const bytes = await this.source.read(start * recordBytes, this.source.chunkBytes, signal);
       this.assertOpen(signal);
+      const count = bytes.length / recordBytes;
+      const first = decode(bytes).objectNumber, last = decode(bytes, bytes.length - recordBytes).objectNumber;
+      if (objectNumber >= first && objectNumber <= last) {
+        this.ranges.delete(start);
+        if (this.ranges.size >= this.cachePages) this.ranges.delete(this.ranges.keys().next().value!);
+        this.ranges.set(start, { first, last, count });
+      }
       // Check the sealed source once per block, then search its owned bytes.
       // Per-record reads turn an in-memory cache hit into a remote stat call.
       let left = 0, right = bytes.length / recordBytes;
@@ -270,6 +289,7 @@ export class PdfObjectIndex {
     }
   }
   close(): Promise<void> {
+    this.ranges.clear();
     this.closing ??= this.source.close();
     return this.closing;
   }

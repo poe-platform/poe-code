@@ -62,6 +62,27 @@ describe("externally backed PDF object index", () => {
     } finally { reads.mockRestore(); await index.close(); }
   });
 
+  it.each([[16384, 1], [65536, 1], [65536, 8191]])("bounds compressed-member reads in a %i-row index at stride %i", async (count, stride) => {
+    const backing = await storage();
+    function* entries(): Generator<PdfXRefEntry> {
+      for (let i = 0; i < count - 1; i++) yield { objectNumber: i * 2, type: "compressed", objectStreamNumber: count * 2, indexInStream: i };
+      yield { objectNumber: count * 2, type: "uncompressed", offset: 9 };
+    }
+    const index = await PdfObjectIndex.build(entries(), backing);
+    let requested = 0;
+    const read = backing.fs.read.bind(backing.fs);
+    const spy = vi.spyOn(backing.fs, "read").mockImplementation((...args) => { requested += args[3]; return read(...args); });
+    try {
+      for (let i = 0; i < 512; i++) {
+        const member = i * stride % (count - 1);
+        expect(await index.get(member * 2)).toMatchObject({ type: "compressed", indexInStream: member });
+        expect(await index.get(count * 2)).toMatchObject({ type: "uncompressed", offset: 9 });
+        expect(await index.get(member * 2 + 1)).toBeUndefined();
+      }
+      expect(requested).toBeLessThan((stride === 1 ? 2 : 8) * 1024 * 1024);
+    } finally { spy.mockRestore(); await index.close(); await backing.fs.destroy(); }
+  });
+
   it("sorts arbitrary revisions and preserves the first entry, including free tombstones", async () => {
     const backing = await storage();
     const entries: PdfXRefEntry[] = [

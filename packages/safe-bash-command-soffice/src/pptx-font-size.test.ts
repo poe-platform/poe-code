@@ -99,3 +99,15 @@ it("reserves room for a larger font on the following line or paragraph", async (
     assert.ok(Math.max(...large.map(glyph => glyph.bbox[3])) < Math.min(...small.map(glyph => glyph.bbox[1])), "larger following text must not overlap the previous line");
   }
 });
+
+it("preserves run colors independently of mixed sizes and explicit breaks", async () => {
+  const fill = (rgb: string) => `<a:solidFill><a:srgbClr val="${rgb}"/></a:solidFill>`;
+  const glyphs = await convert(deck(`<a:p><a:pPr><a:defRPr sz="1800">${fill("0000FF")}</a:defRPr></a:pPr><a:r><a:rPr sz="3600">${fill("FF0000")}</a:rPr><a:t>Red</a:t></a:r><a:br/>${run("Blue")}</a:p>`));
+  for (const glyph of label(glyphs, "Red")) {
+    assert.equal(glyph.fontSize, 36); assert.deepEqual(glyph.color, {r: 1, g: 0, b: 0});
+  }
+  for (const glyph of label(glyphs, "Blue")) {
+    assert.equal(glyph.fontSize, 18); assert.deepEqual(glyph.color, {r: 0, g: 0, b: 1});
+  }
+  assert.ok(label(glyphs, "Blue")[0]!.baselineY < glyphs[0]!.baselineY);
+});

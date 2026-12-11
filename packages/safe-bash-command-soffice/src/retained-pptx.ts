@@ -254,7 +254,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       if(slide&&!markup&&!pdf)await result.add(slideGap);
       const text=async(index:OfficeXml,element:OfficeElement)=>{
         const xml=index.xml;
-        const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3);
+        const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), sizes=new SlideRecords(storage,3);
         const color = async (properties: OfficeElement): Promise<number | undefined> => {
           for await (const fill of index.elements(properties.open+1,properties.end,['solidFill'])) {
             for await (const rgb of index.elements(fill.open+1,fill.end,['srgbClr'],true)) {
@@ -267,20 +267,32 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           }
           return undefined;
         };
-        let defaultColor: number | undefined, offset=0;
+        const pointSize=async(properties:OfficeElement)=>{
+          const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
+          return size!==undefined&&size>0&&Number.isFinite(size)?size/100:undefined;
+        };
+        let defaultColor: number | undefined, defaultSize=0, offset=0;
         if(presentation)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
-          for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr']))defaultColor=await color(defaults);
-        for await(const run of index.elements(element.open+1,element.end,['r','fld','t'])) {
-          let paint=defaultColor;
-          if(presentation)for await(const properties of index.elements(run.open+1,run.end,['rPr']))paint=await color(properties)??defaultColor;
-          const append=async (part:OfficeElement)=>{
-            const value=await retainXmlText(storage,xml.read(part.body),signal,false);
+          for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
+            defaultColor=await color(defaults);defaultSize=await pointSize(defaults)??0;
+          }
+        for await(const run of index.elements(element.open+1,element.end,['r','fld','br','t'],true)) {
+          let paint=defaultColor,size=defaultSize;
+          if(presentation)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
+            paint=await color(properties)??defaultColor;size=await pointSize(properties)??defaultSize;
+          }
+          const append=async (value:SofficeSnapshot)=>{
             await runs.add(value);
-            if(presentation&&paint!==undefined&&value.size)await colors.add([offset,value.size,paint]);
+            if(presentation&&value.size){
+              if(paint!==undefined)await colors.add([offset,value.size,paint]);
+              await sizes.add([offset,value.size,size]);
+            }
             offset+=value.size;
           };
-          if(await index.name(run.name)==='t')await append(run);
-          else for await(const part of index.elements(run.open+1,run.end,['t']))await append(part);
+          const name=await index.name(run.name);
+          if(name==='br'){if(presentation)await append(newline);}
+          else if(name==='t')await append(await retainXmlText(storage,xml.read(run.body),signal,false));
+          else for await(const part of index.elements(run.open+1,run.end,['t']))await append(await retainXmlText(storage,xml.read(part.body),signal,false));
         }
         const joined=await runs.finish(),decoder=new TextDecoder('utf-8',{ignoreBOM:true});let first=-1,last=0;offset=0;
         const inspect=(text:string)=>{for(const char of text){const size=encoder.encode(char).length;if(char.trim()){if(first<0)first=offset;last=offset+size;}offset+=size;}};
@@ -288,6 +300,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         if(presentation)for(let row=0;row<colors.count;row++){
           const [start,size,paint]=await colors.get(row);
           await presentation.colors.add([joined.position+start!,size!,paint!]);
+        }
+        if(presentation)for(let row=0;row<sizes.count;row++){
+          const [start,length,size]=await sizes.get(row);
+          await presentation.runs.add([joined.position+start!,length!,size!]);
         }
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
@@ -327,29 +343,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         if (presentation && !await visibleShape(index,shape,false)) continue;
         const first=paragraphs;
         for await(const para of index.elements(shape.open+1,shape.end,['p'])){
-          const value=await text(index,para);if(!value.size)continue;
           const firstRun=presentation?.runs.count ?? 0;
-          if(presentation){
-            const sizeOf=async(element:OfficeElement,name:string)=>{
-              for await(const properties of index.elements(element.open+1,element.end,[name],true,true)){
-                const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
-                if(size!==undefined&&size>0&&Number.isFinite(size))return size/100;
-              }
-              return 0;
-            };
-            const defaultSize=await sizeOf(para,'defRPr');
-            for await(const run of index.elements(para.open+1,para.end,['r','fld','br','t'],true)){
-              const name=await index.name(run.name),size=await sizeOf(run,'rPr')||defaultSize;
-              if(name==='br')await presentation.runs.add([newline.position,newline.size,size]);
-              else if(name==='t'){
-                const span=await retainXmlText(storage,xml.read(run.body),signal,false);
-                await presentation.runs.add([span.position,span.size,size]);
-              }else for await(const content of index.elements(run.open+1,run.end,['t'])){
-                const span=await retainXmlText(storage,xml.read(content.body),signal,false);
-                await presentation.runs.add([span.position,span.size,size]);
-              }
-            }
-          }
+          const value=await text(index,para);if(!value.size)continue;
           await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun);
         }
         if(presentation&&paragraphs>first){

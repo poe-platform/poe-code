@@ -347,10 +347,17 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       }
       const text=async(index:OfficeXml,element:OfficeElement,shape?:OfficeElement,target=presentation)=>{
         const xml=index.xml;
-        const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), styles=new SlideRecords(storage,6);
+        const runs=new RetainedSpans(storage,signal), colors=new SlideRecords(storage,3), styles=new SlideRecords(storage,7);
         const pointSize=async(properties:OfficeElement)=>{
           const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
           return size!==undefined&&size>0&&Number.isFinite(size)?size/100:undefined;
+        };
+        const baseline=async(properties:OfficeElement)=>{
+          const range=await index.attribute(properties,'baseline');
+          if(!range)return undefined;
+          const value=await numeric(index,range,true);
+          if(value===undefined||!Number.isFinite(value)||Math.abs(value)>100000)throw new Error('Invalid PPTX text baseline');
+          return value;
         };
         const emphasis=async(properties:OfficeElement,name:string)=>{
           const range=await index.attribute(properties,name);
@@ -358,25 +365,34 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const value=await attributeText(index,properties,name);
           return value===undefined?undefined:Number(value==='1'||value==='true');
         };
+        const singleUnderline=async(properties:OfficeElement)=>{
+          const range=await index.attribute(properties,'u');
+          if(!range)return undefined;
+          if(range.length>64)throw new Error('Invalid PPTX text underline');
+          return Number(await attributeText(index,properties,'u')==='sng');
+        };
         const defaultColor=await textStyles?.defaultProperty('color',index,element,shape);
         const defaultFont=await textStyles?.defaultProperty('font',index,element,shape)??0;
-        let defaultSize=0, defaultBold=-1, defaultItalic=0, offset=0;
+        let defaultSize=0, defaultBold=-1, defaultItalic=0, defaultUnderline=0, offset=0;
         if(target)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
           for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
-            defaultSize=await pointSize(defaults)??0;
+            defaultSize=await pointSize(defaults)??0;defaultBaseline=await baseline(defaults)??0;
             defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
+            defaultUnderline=await singleUnderline(defaults)??0;
           }
         for await(const run of index.elements(element.open+1,element.end,['r','fld','br','t'],true)) {
-          let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic;
+          let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic,underline=defaultUnderline;
           if(target)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
+            rise=await baseline(properties)??defaultBaseline;
             paint=await textStyles?.color(index,properties)??defaultColor;size=await pointSize(properties)??defaultSize;
             family=await textStyles?.font(index,properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
+            underline=await singleUnderline(properties)??defaultUnderline;
           }
           const append=async (value:SofficeSnapshot)=>{
             await runs.add(value);
             if(target&&value.size){
               if(paint!==undefined)await colors.add([offset,value.size,paint]);
-              await styles.add([offset,value.size,size,family,bold,italic]);
+              await styles.add([offset,value.size,size,family,bold,italic,underline]);
             }
             offset+=value.size;
           };
@@ -393,8 +409,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           await target.colors.add([joined.position+start!,size!,paint!]);
         }
         if(target)for(let row=0;row<styles.count;row++){
-          const [start,length,size,family,bold,italic]=await styles.get(row);
-          await target.runs.add([joined.position+start!,length!,size!,family!,bold!,italic!]);
+          const [start,length,size,family,bold,italic,underline]=await styles.get(row);
+          await target.runs.add([joined.position+start!,length!,size!,family!,bold!,italic!,underline!]);
         }
         return {position:joined.position+Math.max(0,first),size:first<0?0:last-first};
       };
@@ -480,7 +496,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               const marked=new RetainedSpans(storage,signal);
               const prefix=await literal(marker+' '),end=presentation.runs.count,original=firstRun;
               firstRun=end;
-              await presentation.runs.add([prefix.position,prefix.size,0,0,-1,0]);
+              await presentation.runs.add([prefix.position,prefix.size,0,0,-1,0,0]);
               for(let run=original;run<end;run++)await presentation.runs.add(await presentation.runs.get(run));
               await marked.add(prefix);await marked.add(value);value=await marked.finish();
             }

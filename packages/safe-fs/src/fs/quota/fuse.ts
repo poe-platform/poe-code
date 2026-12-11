@@ -169,8 +169,21 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
         sizes.set(ino, attr.size > (sizes.get(ino) ?? 0n) ? attr.size : sizes.get(ino) ?? 0n);
       }
     }
+    // Every visible name stays charged. A retained token without a name adds
+    // storage only when it is not a proven alias of an already charged inode.
+    const chargedCounts = new Map(counts);
+    for (const [ino, size] of sizes) {
+      if (counts.has(ino)) continue;
+      for (const [other, previous] of sizes) {
+        if (ino === other || chargedCounts.get(other) === 0n) continue;
+        if (await compareFuseInodes(owned, ino, owned, other, controls) !== true) continue;
+        chargedCounts.set(ino, 0n);
+        if (size > previous) sizes.set(other, size);
+        break;
+      }
+    }
     let total = 0n;
-    for (const [ino, size] of sizes) total += size * (counts.get(ino) ?? 1n);
+    for (const [ino, size] of sizes) total += size * (chargedCounts.get(ino) ?? 1n);
     const aliases = async (ino: FuseInode, directory: boolean, possible = false): Promise<bigint> => {
       let count = 0n;
       for (const [other, occurrences] of counts) {
@@ -213,7 +226,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
       }
     }
     if (started !== retirementVersion) { await release(); continue; }
-    return { total, sizes, counts, aliases, release, retained, retainVersion };
+    return { total, sizes, counts, chargedCounts, aliases, release, retained, retainVersion };
     } catch (error) {
       await release().catch(() => {});
       controls.signal?.throwIfAborted();
@@ -283,7 +296,7 @@ export function createQuotaFuseFileSystem(backing: FuseFileSystem, options: Fuse
         }
         const delta = next - previous;
         if (same === true || same === undefined && delta > 0n)
-          total += delta * (state.counts.get(other) ?? 1n);
+          total += delta * (state.chargedCounts.get(other) ?? 1n);
       }
       for (const [handle, pinned] of privateHandles) {
         const other = handles.get(handle); if (other === undefined) continue;

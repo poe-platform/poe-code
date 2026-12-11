@@ -10,6 +10,10 @@ const fs = new Proxy(backing, {
       const entry = await target.lookup(...args);
       return new TextDecoder().decode(args[1]) === "existing" ? { ...entry, attr: { ...entry.attr, implicitDirectory: true } } : entry;
     };
+    if (property === "getattr") return async (...args) => {
+      const attr = await target.getattr(...args);
+      return { ...attr, implicitDirectory: attr.type === "directory" && args[0] !== target.root };
+    };
     if (property === "mkdir") return async (parent, name, mode, options) => {
       calls.push({ name, mode, options });
       return target.lookup(parent, name, options);

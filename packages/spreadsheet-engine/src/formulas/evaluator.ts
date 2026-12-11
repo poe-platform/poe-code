@@ -339,23 +339,44 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
         return mapBinary(node.op, a, evaluate(node.right, position, array, names, undefined, undefined, locals), position, array);
       }
-      if (node.kind === "invoke") {
-        let callee = node.callee;
+      if (node.kind === "invoke" || node.name === "REDUCE") {
+        if (node.kind === "call" && node.args.length !== 3) return error("#VALUE!");
+        let callee = node.kind === "invoke" ? node.callee : node.args[2]!;
+        const args = node.kind === "invoke" ? node.args : node.args.slice(0, -1);
         while (callee.kind === "parentheses") { tick(); callee = callee.child; }
-        if (callee.kind !== "call" || callee.name !== "LAMBDA" || callee.args.length !== node.args.length + 1 || node.args.length > 253) return error("#VALUE!");
+        if (node.kind === "call" && (callee.kind !== "call" || callee.name !== "LAMBDA")) {
+          const value = evaluate(callee, position, true, names, true, false, locals);
+          return value.kind === "error" ? value : error("#VALUE!");
+        }
+        if (callee.kind !== "call" || callee.name !== "LAMBDA" || callee.args.length !== args.length + 1 || args.length > 253) return error("#VALUE!");
         const parameters = new Set<string>();
         for (const binding of callee.args.slice(0, -1)) {
           if (binding.kind !== "name" || binding.sheet !== undefined || binding.workbook !== undefined || parameters.has(binding.name.toUpperCase())) return error("#VALUE!");
           parameters.add(binding.name.toUpperCase());
         }
         const scope = new Map(locals);
+        const body = callee.args[callee.args.length - 1]!;
+        if (node.kind === "call" && node.name === "REDUCE") {
+          let accumulator = evaluate(args[0]!, position, true, names, true, false, locals);
+          const source = evaluate(args[1]!, position, true, names, true, false, locals);
+          if (source.kind === "error") return source;
+          const values = matrix(source);
+          const [state, item] = [...parameters];
+          for (const row of values.rows) for (const value of row) {
+            tick();
+            scope.set(state!, accumulator);
+            scope.set(item!, value);
+            accumulator = evaluate(body, position, true, names, true, false, scope);
+          }
+          return accumulator;
+        }
         let index = 0;
         for (const parameter of parameters) {
           // Arguments see the caller's scope, never previously bound parameters.
-          const argument = node.args[index++]!;
+          const argument = args[index++]!;
           scope.set(parameter, argument.kind === "omitted" ? omittedArgument : evaluate(argument, position, array, names, true, false, locals));
         }
-        return evaluate(callee.args[callee.args.length - 1]!, position, array, names, wantReference, aggregate, scope);
+        return evaluate(body, position, array, names, wantReference, aggregate, scope);
       }
       if (node.name === "ISOMITTED") {
         if (node.args.length !== 1) return error("#VALUE!");

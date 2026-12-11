@@ -32,4 +32,9 @@ after editing the input. `docx help comments add` includes a shell example.
 
 Set `limits.maxArgumentBytes` to bound the bytes admitted before the engine runs. The engine controls document input and output budgets. Both single-command and command-list factories are available for custom registration.
 
+Explore command groups with `docx help tables`, `docx tables --help`, or
+`docx help tables rows`. Group help lists matching commands and descriptions
+without opening a document. Use `docx help tables split` for operation options;
+`--json` returns the same help entries in the existing result format.
+
 Pass `engine` to use a custom document engine.

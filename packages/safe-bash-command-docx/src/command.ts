@@ -2,7 +2,7 @@ import { type DocxInvocation, type DocxArgumentSource, path, usage, schemaFor, o
 import { BoundsError } from "safe-bash-docx-engine/model-errors";
 
 import { escapeTerminalText } from "@poe-code/terminal-text";
-import { getDocxDiscovery } from "./discovery.js";
+import { getDocxCommandGroup, getDocxDiscovery } from "./discovery.js";
 import { DocumentBudget, type DocumentLimits } from "safe-bash-docx-engine/budget";
 import { ResourceLimitError } from "safe-bash-docx-engine/archive";
 import { PermissionError, asPermissionError } from "safe-bash-docx-engine/io-errors";
@@ -124,6 +124,12 @@ export function parseDocxArguments(args: readonly Uint8Array[], budget = new Doc
   }
   if (words[0] === "text" && consumed === 0) { operation = "text.get"; consumed = 1; }
   if (!operation) {
+    const flag = words.findIndex(word => word.startsWith("-"));
+    const target = words.slice(0, flag).join(".");
+    const options = words.slice(flag, words.indexOf("--") < 0 ? undefined : words.indexOf("--"));
+    if (flag > 0 && getDocxCommandGroup(target).length && options.some(word => word === "--help" || word === "-h")) operation = "help";
+  }
+  if (!operation) {
     const valueFlags = new Set(Object.keys(docxOperationSchemas).filter(id => !id.startsWith("model.")).map(id => docxOperationSchemas[id]!).flatMap(declaration =>
       Object.keys(optionFields(declaration, true)).filter(name => !switches.has(name)).map(name => "--" + kebab(name))));
     valueFlags.add("-o");
@@ -197,14 +203,15 @@ export function parseDocxArguments(args: readonly Uint8Array[], budget = new Doc
   if (operation === "help" || operation === "schema") {
     if (inputs.some(word => word.includes("."))) usage("Unknown discovery path.");
     const target = inputs.join(".");
-    if (target && !direct(target) && target !== "text") usage("Unknown discovery path.");
+    const group = operation === "help" && target !== "text" && !direct(target) && getDocxCommandGroup(target).length > 0;
+    if (target && !direct(target) && target !== "text" && !group) usage("Unknown discovery path.");
     if (target) {
       const id = target === "text" ? "text.get" : target;
       if (options.operation !== undefined && id !== "batch" && options.operation !== id) usage("Conflicting discovery path and operation.");
       if (options.operation === undefined) options.operation = id;
       else if (id === "batch" && schemaFor(options.operation as string).transport === "direct") usage("Operation is not available in batch.");
     }
-    if (options.operation !== undefined) schemaFor(options.operation as string);
+    if (options.operation !== undefined && !group) schemaFor(options.operation as string);
     return Object.freeze({ operation, inputs: Object.freeze([]), options: Object.freeze(options) });
   }
   if (help) {

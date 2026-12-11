@@ -1,3 +1,4 @@
+import { record } from "safe-bash-docx-engine/invocation";
 import { packUriBatchActions } from "safe-bash-docx-engine/pack-uri-batch-operations";
 import { inspectDocument } from "safe-bash-docx-engine/inspection";
 import type { ArchiveLimits } from "safe-bash-docx-engine/archive";
@@ -289,12 +290,25 @@ function formatDiscoveryLines(lines: readonly string[]): string {
   return wrapped.join("\n") + "\n";
 }
 
+export function getDocxCommandGroup(path: string): readonly (readonly [string, DocxOperationSchema])[] {
+  return Object.entries(docxOperationSchemas).filter(([id, declaration]) =>
+    declaration.transport !== "typed-batch" && id.startsWith(path + "."));
+}
+
 /** Read-only discovery over the maintained grammar; never acquires document inputs. */
 export function getDocxDiscovery(invocation: DocxInvocation, budget = new DocumentBudget()): DocxDiscovery | undefined {
   const parsedBudget = docxInvocationBudgets.get(invocation);
   if (parsedBudget) budget = budget.lower(Object.fromEntries(Object.entries(budget.limits)
     .map(([name, ceiling]) => [name, Math.min(ceiling, parsedBudget.limits[name as keyof typeof parsedBudget.limits])])), parsedBudget.signal);
-  invocation = validateDocxInvocation(invocation, budget);
+  const input = record(invocation, ["operation", "inputs", "options"]);
+  const options = record(input.options);
+  const selected = options.operation as string | undefined;
+  const group = input.operation === "help" && typeof selected === "string" && !Object.hasOwn(docxOperationSchemas, selected)
+    ? getDocxCommandGroup(selected) : [];
+  // A command group filters help; it is not an executable engine operation.
+  invocation = validateDocxInvocation(group.length
+    ? { ...input, options: { ...options, operation: undefined } }
+    : invocation, budget);
   if (!docxOperationSchemas[invocation.operation]?.discovery || invocation.inputs.length) return undefined;
   if (invocation.options.limit !== undefined) budget = budget.lower(Object.fromEntries(
     (invocation.options.limit as readonly { name: string; value: number }[]).map(item => [item.name, item.value])
@@ -322,13 +336,17 @@ export function getDocxDiscovery(invocation: DocxInvocation, budget = new Docume
     const data: DocxCapabilitiesData = { input: null, features: catalog.map(feature => ({ ...feature, operationIds: Object.entries(docxOperationSchemas).filter(([, declaration]) => declaration.featureIds.includes(feature.id)).map(([id]) => id) })), host: { read: false, atomicReplace: false, transactions: false, binaryStdout: true }, limits, validationProfiles: [documentValidationProfile] };
     return bounded({ data, human: capabilitiesHelp(data) });
   }
-  const selected = invocation.options.operation as string | undefined;
-  const declarations = selected ? [[selected, docxOperationSchemas[selected]!] as const] :
+  const declarations = group.length ? group : selected ? [[selected, docxOperationSchemas[selected]!] as const] :
     Object.entries(docxOperationSchemas);
   if (invocation.operation === "help") {
     const data: DocxHelpData = { name: "docx", paths: declarations.map(([id, declaration]) => ({
       path: commandPath(id, declaration), usage: usage(id, declaration), description: description(declaration), operationIds: [id]
     })) };
+    if (group.length) return bounded({ data, human: formatDiscoveryLines([
+      `docx ${selected!.split(".").join(" ")} — commands`, "",
+      ...data.paths.flatMap(item => [`  ${item.usage}`, `    ${item.description}`, ""]),
+      "Use docx help COMMAND PATH for options, selectors and supported subsets."
+    ]) });
     return bounded({ data, human: selected ? details(selected, declarations[0]![1]) : formatDiscoveryLines([
       "docx — document utility", "", "Common tasks:",
       "  docx create -o empty.docx",

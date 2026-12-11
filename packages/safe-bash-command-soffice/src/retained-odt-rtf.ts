@@ -147,7 +147,10 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   }
   await append("}\n");
   const page = document.pageSize;
-  await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}\n`);
+  await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}`);
+  if (page.margins) for (const [side, control] of [["left", "l"], ["top", "t"], ["right", "r"], ["bottom", "b"]] as const)
+    await append(`\\marg${control}sxn${Math.round(page.margins[side] * 20)}`);
+  await append("\n");
   const footer = document.stories?.footer;
   if (footer?.length) {
     await append("{\\footer\\pard\\plain\\f0\\fs22 ");

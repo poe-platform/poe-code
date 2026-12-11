@@ -51,7 +51,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     if (options.blocks) {
       const styleXml = styles ? await open(styles) : undefined;
       try {
-        if (styleXml) await retainOdtHeader(xml, styleXml, storage, signal, options.blocks);
+        if (styleXml) options.blocks.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, options.blocks);
         await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml);
       } finally { await styleXml?.close(); }
       failed = false;

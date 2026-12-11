@@ -40,6 +40,6 @@
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1",
     "@poe-code/media-codecs": "npm:@poe-platform/media-codecs@0.0.1",
-    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
   }
 }

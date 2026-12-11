@@ -88,7 +88,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.3",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.1"
           },
           "portable": true
@@ -112,7 +112,7 @@
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "yaml": "2.9.0",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.3",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
           },
           "portable": true
@@ -178,7 +178,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -266,7 +266,7 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.3"
           },
           "portable": true
@@ -404,7 +404,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -580,7 +580,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -637,7 +637,7 @@
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "miniflare": "4.20260708.1"
           },
           "portable": true
@@ -688,7 +688,7 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.3"
           },
           "portable": true
@@ -729,7 +729,7 @@
           }
         },
         "safe-bash-checksum-engine": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
@@ -889,7 +889,7 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.3"
           },
           "portable": true
@@ -1143,7 +1143,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "acorn": "8.17.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "miniflare": "4.20260708.1",
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.3",
             "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.2",
@@ -1187,7 +1187,7 @@
             "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
             "safe-bash-command-git": "npm:@poe-platform/safe-bash-command-git@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
           },
           "portable": true
@@ -1202,7 +1202,7 @@
           "devDependencies": {
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
           },
           "portable": true
@@ -1225,7 +1225,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -1320,7 +1320,7 @@
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.5",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
           },
           "assets": [
@@ -1401,7 +1401,7 @@
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -1523,7 +1523,7 @@
             "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.2",
             "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.3",
             "@noble/hashes": "2.4.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "sharp": "0.34.5"
@@ -1598,7 +1598,7 @@
             "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
             "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.1",
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -1609,7 +1609,7 @@
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.1",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.2",
             "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
             "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.3"
@@ -1634,7 +1634,7 @@
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.1",
             "bidi-js": "1.1.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "miniflare": "4.20260708.1"
           },
@@ -1721,7 +1721,7 @@
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.5",
             "@noble/ciphers": "2.4.0",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -1840,7 +1840,7 @@
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.5",
             "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
             "safe-bash-command-safejs": "npm:@poe-platform/safe-bash-command-safejs@0.0.2",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "pdf-lib": "1.17.1",
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
             "core-js": "3.51.0",
@@ -1919,7 +1919,7 @@
           },
           "devDependencies": {
             "memfs": "4.56.10",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -1932,7 +1932,7 @@
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
           },
           "devDependencies": {
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
             "miniflare": "4.20260708.1"
           },
           "portable": true
@@ -1945,7 +1945,7 @@
           },
           "devDependencies": {
             "@poe-code/compression": "npm:@poe-platform/compression@0.0.1",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -2022,7 +2022,7 @@
             "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.3",
             "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.2",
             "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
@@ -2096,7 +2096,7 @@
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
             "@poe-code/office-xml": "npm:@poe-platform/office-xml@0.0.2",
             "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.1",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "devDependencies": {
             "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
@@ -2128,7 +2128,7 @@
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "devDependencies": {
             "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.2",
@@ -2171,7 +2171,7 @@
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "devDependencies": {
             "@poe-code/graphviz-ast": "npm:@poe-platform/graphviz-ast@0.0.1",
@@ -2187,7 +2187,7 @@
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "devDependencies": {
             "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.2",
@@ -2200,7 +2200,7 @@
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "devDependencies": {
             "safe-bash-graphviz-engine": "npm:@poe-platform/safe-bash-graphviz-engine@0.0.2",
@@ -2221,14 +2221,14 @@
             "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.2",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "@noble/hashes": "2.4.0",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },
         "safe-bash-command-sox": {
           "version": "0.0.2",
           "dependencies": {
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
@@ -2239,7 +2239,7 @@
         "safe-bash-command-soxi": {
           "version": "0.0.2",
           "dependencies": {
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
@@ -2253,7 +2253,7 @@
           "dependencies": {
             "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
             "safe-bash-compression-engine": "npm:@poe-platform/safe-bash-compression-engine@0.0.3",
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
@@ -2269,7 +2269,7 @@
           "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
-            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2"
+            "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3"
           },
           "portable": true
         },

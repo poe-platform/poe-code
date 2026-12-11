@@ -111,9 +111,9 @@ jobs:
         if: contains(fromJSON(inputs.workspaces), '@poe-code/safe-bash-rust')
         run: |
           sudo apt-get install --yes xfsprogs
+          mkdir -p out/fuse-real-tests
           truncate -s 512M out/safe-rust-reflink.img
           mkfs.xfs -f -m reflink=1 out/safe-rust-reflink.img
-          mkdir -p out/fuse-real-tests
           sudo mount -o loop out/safe-rust-reflink.img out/fuse-real-tests
           sudo chown "$(id -u):$(id -g)" out/fuse-real-tests
       - name: Test selected packages once

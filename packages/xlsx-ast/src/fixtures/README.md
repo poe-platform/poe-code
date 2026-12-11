@@ -32,3 +32,8 @@ It contains a nonprinting legacy button whose caption uses HTML `<br>` tags.
 SHA-256: `94fbe64babf5be655fb8bf1d0866f7ac66f1ff50e1039b1ac8cf84289600521e`.
 
 Source: https://github.com/apache/poi/blob/52401ba0d834014c098a60873f24022ee401df3f/test-data/spreadsheet/BrNotClosed.xlsx
+
+`short-date.xlsx` is an original openpyxl 3.1.5 workbook containing the same
+2024-01-02 date serial (45293) in A2 with built-in format 14 and B2 with the
+explicit custom `yyyy-mm-dd` format. It exercises locale-dependent short-date
+identity during XLSX saves.

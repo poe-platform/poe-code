@@ -388,7 +388,7 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       }
       return {t: "Para", c: inlines};
     };
-    type ListFrame = {id: number; level: number; items: Block[][]};
+    type ListFrame = {id: number; level: number; indent: number; items: Block[][]};
     const appendParagraph = async (p: Paragraph, blocks: Block[], stack: ListFrame[], inCell = false) => {
       const block = await paragraph(p);
       const node = p.store.node(p.ref);
@@ -396,8 +396,21 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       numbering?.project(node);
       const binding = numbering?.paragraph(node);
       if (!binding || !numbering) {
+        const indent = p.paragraph_format.left_indent?.twips ?? 0;
+        const quote = p.style?.style_id === "BlockText" || p.style?.name?.toLowerCase() === "block text";
+        // A continuation aligns with an active item's text, possibly after a nested list.
+        // Explicit quotes and unrelated indentation must still end the list group.
+        if (!quote && indent > 0) {
+          for (let i = stack.length - 1; i >= 0; i--) {
+            ctx.checkpoint();
+            if (stack[i]!.indent !== indent) continue;
+            stack.length = i + 1;
+            stack[i]!.items.at(-1)!.push(block);
+            return;
+          }
+        }
         stack.length = 0;
-        if (p.style?.style_id === "BlockText" || p.style?.name?.toLowerCase() === "block text" || (p.paragraph_format.left_indent?.twips ?? 0) > 0) {
+        if (quote || indent > 0) {
           const previous = blocks.at(-1);
           if (previous?.t === "BlockQuote") blocks[blocks.length - 1] = {t: "BlockQuote", c: [...previous.c, block]};
           else blocks.push({t: "BlockQuote", c: [block]});
@@ -408,11 +421,14 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
       const {id, level} = binding;
       while (stack.length && stack.at(-1)!.level > level) stack.pop();
       if (stack.at(-1)?.level === level && stack.at(-1)!.id !== id) stack.pop();
+      let definition = definitions.get(id);
+      if (!definition) {definition = numbering.resolve(id); definitions.set(id, definition);}
+      const properties = definition.levels.get(level);
+      if (!properties) throw new PandocError("E_PARSE", "read", "Missing DOCX numbering level", "docx");
+      const indentation = numbering.child(numbering.child(properties, "pPr"), "ind");
+      const indent = p.paragraph_format.left_indent?.twips ??
+        Number(numberingAttribute(indentation, "start") ?? numberingAttribute(indentation, "left") ?? 0);
       if (stack.at(-1)?.level !== level) {
-        let definition = definitions.get(id);
-        if (!definition) {definition = numbering.resolve(id); definitions.set(id, definition);}
-        const properties = definition.levels.get(level);
-        if (!properties) throw new PandocError("E_PARSE", "read", "Missing DOCX numbering level", "docx");
         const value = (name: string) => numberingAttribute(numbering.child(properties, name));
         const format = value("numFmt");
         const items: Block[][] = [];
@@ -429,8 +445,8 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         }
         const parent = stack.at(-1);
         (parent ? parent.items.at(-1)! : blocks).push(list);
-        stack.push({id, level, items});
-      }
+        stack.push({id, level, indent, items});
+      } else stack.at(-1)!.indent = indent;
       stack.at(-1)!.items.push([block.t === "Para" && p.style?.style_id === "Compact" ? {t: "Plain", c: block.c} : block]);
     };
     const readTable = async (table: Table): Promise<Block> => {

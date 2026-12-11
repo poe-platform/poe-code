@@ -41,14 +41,14 @@ function peerFixture(checkout: boolean) {
   return { packageRoot, peerRoot, moduleUrl, metadata, files, reads, read };
 }
 
-for (const fault of ["none", "pin", "route", "version", "integrity", "missing lock"] as const) {
-  test(`published SafeFS provenance binds its consumer and lock: ${fault}`, async () => {
+for (const tarball of [false, true]) for (const fault of ["none", "pin", "route", "version", "integrity", "missing lock"] as const) {
+  test(`published SafeFS provenance binds its consumer and lock: tarball=${tarball}; ${fault}`, async () => {
     const packageRoot = "/fixture/packages/safe-bash";
     const peerRoot = "/fixture/node_modules/@poe-code/safe-fs";
     const moduleUrl = pathToFileURL(peerRoot + "/dist/index.js").href;
     const files = new Map([
       [peerRoot + "/package.json", JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.0", exports: { ".": { import: fault === "route" ? "./dist/other.js" : "./dist/index.js" } } })],
-      [packageRoot + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash", devDependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@" + (fault === "pin" ? "0.0.1" : "1.0.0") } })],
+      [packageRoot + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash", devDependencies: { "@poe-code/safe-fs": tarball ? `https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-${fault === "pin" ? "0.0.1" : "1.0.0"}.tgz` : "npm:@poe-platform/safe-fs@" + (fault === "pin" ? "0.0.1" : "1.0.0") } })],
       ["/fixture/package-lock.json", JSON.stringify({ packages: { "node_modules/@poe-code/safe-fs": { version: fault === "version" ? "0.0.1" : "1.0.0", ...(fault === "integrity" ? {} : { integrity: "sha512-published-fixture" }) } } })],
       [peerRoot + "/dist/index.js", "published fixture"],
     ]);

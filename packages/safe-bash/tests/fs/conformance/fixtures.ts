@@ -178,7 +178,10 @@ export async function canonicalPeerState(
       assert.equal(fileURLToPath(moduleUrl), resolve(directory, metadata.exports?.["."]?.import ?? ""), "published peer must use its declared public export");
       const workspaceBytes = await read(join(packageRoot, "package.json"));
       const workspace = JSON.parse(new TextDecoder().decode(workspaceBytes));
-      assert.equal(workspace.devDependencies?.["@poe-code/safe-fs"], `npm:@poe-platform/safe-fs@${metadata.version}`, "published peer must match the consumer pin");
+      assert.ok([
+        `npm:@poe-platform/safe-fs@${metadata.version}`,
+        `https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-${metadata.version}.tgz`,
+      ].includes(workspace.devDependencies?.["@poe-code/safe-fs"]), "published peer must match the consumer pin");
       let lockRoot = packageRoot, locked: { version?: string; integrity?: string } | undefined;
       for (;;) {
         try {

@@ -180,7 +180,8 @@ function hasForwardedNpmArguments(fileSystem = fs) {
       if (!fileSystem.existsSync(cmdlinePath)) break;
       const argv = fileSystem.readFileSync(cmdlinePath, "utf8").split("\0").filter(Boolean);
       const testUnitIndex = argv.indexOf("test:unit");
-      if (testUnitIndex >= 0) {
+      const turbo = argv.slice(0, 2).some(argument => ["turbo", "turbo.exe"].includes(path.basename(argument)));
+      if (testUnitIndex >= 0 && !turbo) {
         return argv
           .slice(testUnitIndex + 1)
           .some(

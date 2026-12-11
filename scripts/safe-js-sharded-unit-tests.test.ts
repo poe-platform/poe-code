@@ -1,6 +1,6 @@
 import {createFsFromVolume, Volume} from "memfs";
-import {expect, it} from "vitest";
-import {computeSafeJsShardKeys} from "../packages/safe-js/scripts/run-sharded-unit-tests.mjs";
+import {expect, it, vi} from "vitest";
+import {computeSafeJsShardKeys, runSafeJsShardedUnitTests} from "../packages/safe-js/scripts/run-sharded-unit-tests.mjs";
 
 it.each(["src/lib.rs", "src/hash.ts", "scripts/build-wasm.mjs", "Cargo.toml", "Cargo.lock"])(
   "invalidates SafeJS unit shards when the shared checksum input %s changes", input => {
@@ -17,3 +17,26 @@ it.each(["src/lib.rs", "src/hash.ts", "scripts/build-wasm.mjs", "Cargo.toml", "C
     expect(computeSafeJsShardKeys("/repo", shards, options)[0].key).not.toBe(before[0].key);
   }
 );
+
+it.each([
+  ["native Turbo", ["/repo/node_modules/@turbo/linux-64/bin/turbo", "run", "build", "lint", "test:unit", "--filter=./packages/safe-js"], false],
+  ["Node Turbo shim", ["/usr/bin/node", "/repo/node_modules/.bin/turbo", "run", "test:unit", "--filter=./packages/safe-js", "--cache-dir=/cache"], false],
+  ["npm file selector", ["/usr/bin/node", "/usr/lib/node_modules/npm/bin/npm-cli.js", "run", "test:unit", "--", "src/run.test.ts"], true],
+  ["npm name selector", ["npm", "run", "test:unit", "--", "--testNamePattern=checkpoint"], true],
+  ["npm workspace flags", ["npm", "run", "test:unit", "--workspace=@poe-code/safe-js", "--include-workspace-root=false", "--if-present=false"], false],
+] as const)("keeps full sharding separate from forwarded selectors: %s", (_name, argv, skipped) => {
+  const fileSystem = createFsFromVolume(Volume.fromJSON({
+    [`/proc/${process.ppid}/cmdline`]: argv.join("\0"),
+    "/repo/packages/safe-js/src/run.test.ts": "test source",
+  }));
+  const spawn = vi.fn((_command: string, args: readonly string[]) => {
+    expect(args).toContain("packages/safe-js/src/run.test.ts");
+    return { status: 0, signal: null };
+  });
+  const result = runSafeJsShardedUnitTests("/repo", {
+    fileSystem, environment: { POE_CHECK_CACHE: "0" }, spawn,
+    markerPath: "/repo/node_modules/.cache/safe-js-shards-done.json",
+  });
+  expect(result.skipped).toBe(skipped);
+  expect(spawn).toHaveBeenCalledTimes(skipped ? 0 : 1);
+});

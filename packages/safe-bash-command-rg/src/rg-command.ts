@@ -74,15 +74,25 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       const selectedOutput = !args.quiet;
       const fileOutputStart = limits.outputBytes;
       let lastMatchedLine = 0;
+      let lineNum = 1;
+      let lineStart = 0;
+      let byteIndex = 0;
       for (const m of crossLineMatches) {
-        let lineNum = 1;
-        let lineStart = 0;
-        for (let i = 0; i < m.start; i++) {
-          if (rawBytes[i] === 10) { lineNum++; lineStart = i + 1; }
+        const tickPending = limits.tick();
+        if (tickPending) await tickPending;
+        // Match starts are ordered. Never rescan the prefix of the file.
+        for (; byteIndex < m.start; byteIndex++) {
+          const tickPending = limits.tick();
+          if (tickPending) await tickPending;
+          if (rawBytes[byteIndex] === 10) { lineNum++; lineStart = byteIndex + 1; }
         }
         if (totals.matched_lines >= args.maxCount && lineNum > lastMatchedLine) break;
         let endLine = lineNum;
-        for (let i = m.start; i < m.end - 1; i++) if (rawBytes[i] === 10) endLine++;
+        for (let i = m.start; i < m.end - 1; i++) {
+          const tickPending = limits.tick();
+          if (tickPending) await tickPending;
+          if (rawBytes[i] === 10) endLine++;
+        }
         totals.matched_lines += Math.max(0, endLine - Math.max(lastMatchedLine + 1, lineNum) + 1);
         lastMatchedLine = endLine;
         totals.matches++;
@@ -139,14 +149,20 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
     let matchIndex = 0;
     let blocks = 0;
     for (let index = 0; index < records.length; index++) {
+      const tickPending = limits.tick();
+      if (tickPending) await tickPending;
       const first = records[index]!;
       let last = first;
       let end = last.offset + last.rawLength;
       const matches: Match[] = [];
       while (matchIndex < crossLineMatches.length) {
+        const tickPending = limits.tick();
+        if (tickPending) await tickPending;
         const match = crossLineMatches[matchIndex]!;
         if (match.start >= end && !(match.start === end && !last.terminated)) break;
         while (match.end > end && index + 1 < records.length) {
+          const tickPending = limits.tick();
+          if (tickPending) await tickPending;
           last = records[++index]!;
           end = last.offset + last.rawLength;
         }
@@ -159,7 +175,11 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       const mergePrevious = previousGroup && previous!.offset + previous!.rawLength === first.offset && blocks < args.maxCount;
       const start = mergePrevious ? previous! : first;
       const combinedMatches = mergePrevious ? previousGroup.matches : matches;
-      if (mergePrevious) for (const match of matches) combinedMatches.push(relativeMatch(match, previous!.offset - first.offset));
+      if (mergePrevious) for (const match of matches) {
+        const tickPending = limits.tick();
+        if (tickPending) await tickPending;
+        combinedMatches.push(relativeMatch(match, previous!.offset - first.offset));
+      }
       const bytes = source.subarray(start.offset, end);
       const line: Line = {
         number: start.number, offset: start.offset, rawBytes: bytes, rawLength: bytes.length,
@@ -173,6 +193,8 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
     syncBatches = [grouped];
   }
   let syncIdx = 0;
+  let matchIndex = 0;
+  const activeMatches = new Set<Match>();
   let asyncIter: AsyncIterator<Line[]> | undefined;
   let failure: { reason: unknown } | undefined;
   try {
@@ -187,24 +209,7 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       if (next.done) { asyncIter = undefined; break; }
       batch = next.value;
     }
-    const batchRes = crossLineMatches !== undefined
-      ? batch.map(line => {
-          const group = replacementGroups?.get(line);
-          if (group) return group.matches;
-          const lineStart = line.offset;
-          const lineEnd = line.offset + line.content.length;
-          const lineMatches: Match[] = [];
-          for (const m of crossLineMatches!) {
-            if (m.end > m.start ? (m.start <= lineEnd && m.end > lineStart) : (m.start >= lineStart && m.start <= lineEnd)) {
-              lineMatches.push({
-                start: Math.max(0, m.start - lineStart),
-                end: Math.min(line.content.length, m.end - lineStart),
-              });
-            }
-          }
-          return lineMatches;
-        })
-      : matcher.batchSync(batch);
+    const batchRes = crossLineMatches === undefined ? matcher.batchSync(batch) : undefined;
     const results = batchRes instanceof Promise ? await batchRes : batchRes;
     for (let index = 0; index < batch.length; index++) {
       const line = batch[index]!;
@@ -214,13 +219,36 @@ async function searchFile(context: CommandContext, args: Arguments, limits: Limi
       if (binaryOutput && state.binaryOffset !== null && totals.matched_lines > 0) {
         await printer.binary(target.label, state.binaryOffset, filename); binaryPrinted = true; break records;
       }
-      const matches = results[index]!;
       const replacementGroup = replacementGroups?.get(line);
+      const matches = replacementGroup?.matches ?? results?.[index] ?? [];
       const lineCount = replacementGroup?.lines ?? 1;
-      // A multiline match can be projected onto several records for printing.
-      // Count its occurrence only in the record containing its original start.
-      const matchCount = crossLineMatches === undefined || replacementGroup ? matches.length : crossLineMatches.reduce((count, match) =>
-        count + Number(match.start >= line.offset && match.start <= line.offset + line.content.length), 0);
+      let matchCount = matches.length;
+      if (crossLineMatches && !replacementGroup) {
+        const lineStart = line.offset;
+        const lineEnd = lineStart + line.content.length;
+        // Admit each match once and count it only on its starting record.
+        while (matchIndex < crossLineMatches.length && crossLineMatches[matchIndex]!.start <= lineEnd) {
+          const tickPending = limits.tick();
+          if (tickPending) await tickPending;
+          const match = crossLineMatches[matchIndex++]!;
+          activeMatches.add(match);
+          if (match.start >= lineStart) matchCount++;
+        }
+        // Retain only spans that can overlap this or a later record. A set
+        // also handles overlapping spans whose end offsets are not ordered.
+        for (const match of activeMatches) {
+          const tickPending = limits.tick();
+          if (tickPending) await tickPending;
+          if (match.end > match.start ? match.end <= lineStart : match.start < lineStart) {
+            activeMatches.delete(match);
+          } else {
+            matches.push({
+              start: Math.max(0, match.start - lineStart),
+              end: Math.min(line.content.length, match.end - lineStart),
+            });
+          }
+        }
+      }
       const limitedInvertedTail = args.invert && selectedCount >= args.maxCount && after > 0 && line.rawLength === line.content.length;
       const selected = (matches.length > 0) !== args.invert || limitedInvertedTail;
       if (selected) lastSelectedEnd = line.offset + line.rawLength;

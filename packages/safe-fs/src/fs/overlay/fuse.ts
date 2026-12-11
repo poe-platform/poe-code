@@ -402,6 +402,10 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       high = await maybe(parent.upper, bytes, options);
       if ((!high || high.attr.type === "directory") && lowerChildrenVisible(parent) && !whiteouts.has(path)) low = await maybe(parent.lower, bytes, options);
       if (!high && !low) fail("ENOENT");
+      // Resolve before inspecting the shared binding: another acquisition may
+      // publish its node while identity resolution is suspended.
+      const identity = low && low.attr.type !== "directory"
+        ? await resolveFuseIdentity(lower, low.ino, options) ?? { domain: lower, node: low.ino } : undefined;
       const prior = parent.children.get(name);
       if (!high && (parent.upper !== upperParent || prior?.upper !== priorUpper)) {
         if (low) { const owned = low; low = undefined; await lower.forget(owned.ino, 1); }
@@ -418,9 +422,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       if (prior) await releaseProvenance(prior);
       const entry: Node = { ino: {} as FuseInode, parent, name: bytes, path,
         ...(high ? { upper: { core: upper, ino: high.ino } } : {}),
-        ...(low ? { lower: { core: lower, ino: low.ino } } : {}), references: 1, dependents: new Set(), handles: 0, children: new Map() };
-      if (low && low.attr.type !== "directory") entry.lower!.identity = await resolveFuseIdentity(lower, low.ino, options)
-        ?? { domain: lower, node: low.ino };
+        ...(low ? { lower: { core: lower, ino: low.ino, identity } } : {}), references: 1, dependents: new Set(), handles: 0, children: new Map() };
       const backingEntry = high ?? low!, backingSide = high ? "upper" : "lower";
       if (parent.boundary) entry.boundary = parent.boundary;
       if (backingEntry.boundary) {

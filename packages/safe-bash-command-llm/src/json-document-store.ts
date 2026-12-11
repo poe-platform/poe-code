@@ -11,7 +11,7 @@ const pageBytes = 16384;
 
 class JsonStorage extends PagedStorage {
   constructor(fs: FuseFileSystem, directory: string, signal: AbortSignal, private readonly limit: number, cache: PagedStorageCache) {
-    super({fs, cwd: directory, env: {}, signal}, 4, cache);
+    super({fs, cwd: directory, env: {}, signal}, undefined, cache);
   }
   override allocate(length: number): number {
     const end = super.allocate(0);
@@ -22,7 +22,7 @@ class JsonStorage extends PagedStorage {
 
 /** Index records and streamed string payloads have separate caller-owned files.
  * maxFileBytes bounds the index, as with the former SQLite index plus spool.
- * Both files share one fixed page cache; child links preserve insertion
+ * Both files share the default SafeFS page-cache budget; child links preserve insertion
  * order independently of key hashes and duplicate value replacements. */
 export class JsonDocumentStore {
   readonly #storage: JsonStorage;
@@ -32,10 +32,10 @@ export class JsonDocumentStore {
   constructor(options: {fs: FuseFileSystem; directory: string; signal: AbortSignal; maxFileBytes: number; maxOpenFiles: number}) {
     if (!Number.isSafeInteger(options.maxFileBytes) || options.maxFileBytes < 1 || !Number.isSafeInteger(options.maxOpenFiles) || options.maxOpenFiles < 1) throw new RangeError('Invalid JSON staging limits');
     this.#signal = options.signal;
-    const cache = new PagedStorageCache(4);
+    const cache = new PagedStorageCache();
     this.#storage = new JsonStorage(options.fs, options.directory, options.signal, options.maxFileBytes, cache);
-    this.#payload = new PagedStorage({fs: options.fs, cwd: options.directory, env: {}, signal: options.signal}, 4, cache);
-    this.#keys = new IntegerTable(this.#storage, 64);
+    this.#payload = new PagedStorage({fs: options.fs, cwd: options.directory, env: {}, signal: options.signal}, undefined, cache);
+    this.#keys = new IntegerTable(this.#storage);
   }
   readonly #signal: AbortSignal;
 

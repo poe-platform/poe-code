@@ -1,8 +1,49 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import {defaultStorageCacheBytes, IntegerTable, PagedStorage, PagedStorageCache} from '@poe-code/safe-fs/storage';
 import { createMemoryFuseFileSystem, readFuseDirectory } from '@poe-code/safe-fs/core';
 import {withEmbeddingJsonDocument,openJsonDocument} from './import-json-document.js';
 const signal=new AbortController().signal;
+test('JSON index and payload inherit one shared page budget and the table default',async t=>{
+ const fs=createMemoryFuseFileSystem(),reference=new PagedStorage({fs,cwd:'/',env:{},signal});
+ const table=new IntegerTable(reference),cacheReference=new PagedStorageCache();
+ const stores=new Set<PagedStorage>(),caches=new Set<PagedStorageCache>();let tables=0;
+ const append=PagedStorage.prototype.append,set=IntegerTable.prototype.set;
+ t.mock.method(PagedStorage.prototype,'append',function(this:PagedStorage,...args:Parameters<typeof append>){
+  assert.equal(Reflect.get(this,'maxPages'),Reflect.get(reference,'maxPages'));
+  const cache=Reflect.get(this,'cache') as PagedStorageCache;
+  assert.ok(cache);assert.equal(Reflect.get(cache,'maxPages'),Reflect.get(cacheReference,'maxPages'));
+  assert.equal(Reflect.get(cache,'maxPages')*cache.pageBytes,defaultStorageCacheBytes);
+  stores.add(this);caches.add(cache);return append.apply(this,args);
+ });
+ t.mock.method(IntegerTable.prototype,'set',function(this:IntegerTable,...args:Parameters<typeof set>){
+  assert.equal(Reflect.get(this,'maxEntries'),Reflect.get(table,'maxEntries'));tables++;
+  return set.apply(this,args);
+ });
+ try{
+  await withEmbeddingJsonDocument({fs,directory:'/',signal,maxFileBytes:1048576,maxOpenFiles:1},{async *[Symbol.asyncIterator](){yield new TextEncoder().encode('{"key":"value"}');}},async document=>{
+   const child=await document.child(document.root.id);assert.ok(child);let text='';for await(const chunk of document.text(child.node))text+=chunk;assert.equal(text,'value');
+  });
+  assert.equal(stores.size,2);assert.equal(caches.size,1);assert.ok(tables>0);
+  for(const cache of caches)assert.equal(cache.residentBytes,0);
+ }finally{await reference.close();}
+ assert.deepEqual(await readFuseDirectory(fs,'/'),[]);
+});
+
+// Lower the owning abstractions' capacities without adding production tuning options.
+function smallCaches(t:TestContext):void{
+ const cache=new PagedStorageCache(2),acquire=PagedStorageCache.prototype.acquire;
+ t.mock.method(PagedStorageCache.prototype,'acquire',function(this:PagedStorageCache){
+  Reflect.set(this,'maxPages',Reflect.get(cache,'maxPages'));
+  assert.ok(this.residentBytes<=2*cache.pageBytes);
+  return acquire.call(this);
+ });
+ const set=IntegerTable.prototype.set;
+ t.mock.method(IntegerTable.prototype,'set',function(this:IntegerTable,...args:Parameters<typeof set>){
+  Reflect.set(this,'maxEntries',2);return set.apply(this,args);
+ });
+}
+
 test('JSON import staging preserves duplicate-key order, nested types and lone surrogates',async()=>{
  const fs=createMemoryFuseFileSystem();const input='{"id":"old","body":"\\ud800","id":1e0,"empty":[]}';
  await withEmbeddingJsonDocument({fs: fs,directory:'/',signal,maxFileBytes:1048576,maxOpenFiles:8},{async *[Symbol.asyncIterator](){yield new TextEncoder().encode(input);}},async document=>{
@@ -30,8 +71,10 @@ test('JSON staging retains distinct raw-surrogate and scalar object keys',async(
  assert.deepEqual(await readFuseDirectory(fs, '/'),[]);
 });
 
-test('paged JSON indexing preserves insertion order through spills, collisions and duplicate replacements',async()=>{
- const fs=createMemoryFuseFileSystem();
+test('paged JSON indexing preserves insertion order through spills, collisions and duplicate replacements',async t=>{
+ smallCaches(t);
+ const fs=createMemoryFuseFileSystem(),open=t.mock.fn(fs.createAnonymous!),release=t.mock.method(fs,'release');
+ fs.createAnonymous=open;
  const keys=['key-31ot-3682751805','key-345l-404067065',...Array.from({length:320},(_,index)=>String(320-index))];
  const input='{'+keys.map((key,index)=>JSON.stringify(key)+':'+index).join(',')+','+keys.map((key,index)=>JSON.stringify(key)+':'+(-index)).join(',')+',"nested":{"key-31ot-3682751805":41,"key-345l-404067065":42},"payload":"'+'🙂'.repeat(20000)+'"}';
  await withEmbeddingJsonDocument({fs: fs,directory:'/',signal,maxFileBytes:8*1024*1024,maxOpenFiles:1},{async *[Symbol.asyncIterator](){const bytes=new TextEncoder().encode(input);for(let offset=0;offset<bytes.length;offset+=997)yield bytes.subarray(offset,offset+997);}},async document=>{
@@ -45,13 +88,17 @@ test('paged JSON indexing preserves insertion order through spills, collisions a
   const second=await document.child(nested.node.id,first.position);assert.ok(second);assert.equal(second.node.token,'42');
   const payload=await document.child(document.root.id,nested.position);assert.ok(payload);
   let count=0;for await(const points of document.points(payload.node)){assert.ok(points.length<=4096);assert.ok(points.every(point=>point===0x1f642));count+=points.length;}
-  assert.equal(count,20000);assert.equal(await document.child(document.root.id,payload.position),undefined);
+  assert.equal(count,20000);assert.ok(open.mock.callCount()>0);assert.equal(await document.child(document.root.id,payload.position),undefined);
  });
+ assert.equal(release.mock.callCount(),open.mock.callCount());
  assert.deepEqual(await readFuseDirectory(fs, '/'),[]);
 });
 
-for(const outcome of ['abort','callback','malformed','limit'] as const)test('paged JSON staging retires storage after '+outcome,async()=>{
+for(const outcome of ['abort','callback','malformed','limit'] as const)test('paged JSON staging retires storage after '+outcome,async t=>{
+ smallCaches(t);
  const fs=createMemoryFuseFileSystem(),controller=new AbortController(),failure=new Error(outcome);let entered=false,retired=false;
+ const open=t.mock.fn(fs.createAnonymous!),release=t.mock.method(fs,'release');
+ fs.createAnonymous=open;
  const input={async *[Symbol.asyncIterator](){try{
   if(outcome==='limit'){yield new TextEncoder().encode('['+'null,'.repeat(1024)+'null]');return;}
   yield new TextEncoder().encode('["');
@@ -60,7 +107,9 @@ for(const outcome of ['abort','callback','malformed','limit'] as const)test('pag
   yield new TextEncoder().encode(outcome==='malformed'?'",]':'"]');
  }finally{retired=true;}}};
  await assert.rejects(withEmbeddingJsonDocument({fs: fs,directory:'/',signal:controller.signal,maxFileBytes:outcome==='limit'?65536:1048576,maxOpenFiles:1},input,async()=>{entered=true;throw failure;}),error=>outcome==='abort'||outcome==='callback'?error===failure:error instanceof Error);
- assert.equal(entered,outcome==='callback');assert.equal(retired,true);assert.deepEqual(await readFuseDirectory(fs, '/'),[]);
+ assert.equal(entered,outcome==='callback');assert.equal(retired,true);
+ assert.ok(open.mock.callCount()>0);assert.equal(release.mock.callCount(),open.mock.callCount());
+ assert.deepEqual(await readFuseDirectory(fs, '/'),[]);
 });
 
 test('owned JavaScript JSON documents preserve normalized duplicate keys and explicit lifetime',async()=>{

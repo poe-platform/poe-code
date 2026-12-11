@@ -114,7 +114,10 @@ export function excelPower(base: number, exponent: number): CellValue {
     if (!Number.isSafeInteger(root) || Math.abs(root % 2) !== 1 || exponent !== 1 / root) return error("#NUM!");
     return numericResult(-((-base) ** exponent));
   }
-  return numericResult(base ** exponent);
+  const result = base ** exponent;
+  // Excel classifies negative-power overflow as division by zero.
+  if (exponent < 0 && Math.abs(result) === Infinity) return error("#DIV/0!");
+  return numericResult(result);
 }
 
 export function binary(op: string, left: CellValue, right: CellValue,

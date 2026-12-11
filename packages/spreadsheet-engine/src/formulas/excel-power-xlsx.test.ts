@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { read } from "@e965/xlsx";
+import { read, utils, write } from "@e965/xlsx";
 import { createXlsxWriter, readXlsx } from "@poe-code/xlsx-ast";
 import { expect, it } from "vitest";
 import type { CapabilityContext } from "../contracts.js";
@@ -42,4 +42,41 @@ it("round trips Excel negative roots with live formulas, typed inputs and depend
   const reopened = await readXlsx(bytes, context);
   const savedAgain = await createXlsxWriter("2008")(recalculateWorkbook(reopened, context, true), [], context);
   expect(read(savedAgain).Sheets).toEqual(read(bytes).Sheets);
+});
+
+it.each(["2006", "2008"] as const)("saves Excel negative-power overflow as typed XLSX errors (%s)", async version => {
+  const context: CapabilityContext = {
+    signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+    environment: { env: {}, locale: "C", timezone: "UTC" }
+  };
+  const cases = [
+    ["POWER(0.5,-2000)", "e", 7], ["(0.5)^(-2000)", "e", 7],
+    ["POWER(0.1,-400)", "e", 7], ["0.1^(-400)", "e", 7],
+    ["POWER(-1e-200,-3)", "e", 7], ["(-1e-200)^(-3)", "e", 7],
+    ["ERROR.TYPE(A4)", "n", 2], ["IFERROR(A1,42)", "n", 42],
+    ["IFERROR(ERROR.TYPE(0.1^(-400)),99)", "n", 2],
+    ["POWER(10,400)", "e", 36], ["10^400", "e", 36],
+    ["POWER(2,-2)", "n", 0.25], ["POWER(-4,0.5)", "e", 36],
+    ["POWER(0,-1)", "e", 7], ["0^(-1)", "e", 7],
+    ["POWER(-8,1/3)", "n", -2], ["(-8)^(1/3)", "n", -2]
+  ] as const;
+  const sheet = utils.aoa_to_sheet([]);
+  cases.forEach(([f], row) => { sheet[`A${row + 1}`] = { t: "n", f }; });
+  sheet["!ref"] = `A1:A${cases.length}`;
+  const source = utils.book_new();
+  utils.book_append_sheet(source, sheet, "Checks");
+  let book = await readXlsx(write(source, { type: "buffer", bookType: "xlsx" }), context);
+  expect(book.sheets[0]!.cells.filter(cell => cell.formula).map(cell => cell.value))
+    .toEqual(cases.map(() => ({ kind: "blank" })));
+  for (let pass = 0; pass < 2; pass++) {
+    const bytes = await createXlsxWriter(version)(recalculateWorkbook(book, context, true), [], context);
+    const saved = read(bytes).Sheets.Checks!;
+    book = await readXlsx(bytes, context);
+    cases.forEach(([f, t, v], row) => {
+      expect(saved[`A${row + 1}`]).toMatchObject({ f, t, v });
+      const value = t === "e" ? { kind: "error", value: v === 7 ? "#DIV/0!" : "#NUM!" } : { kind: "number", value: v };
+      expect(book.sheets[0]!.cells.find(cell => cell.row === row && cell.column === 0))
+        .toMatchObject({ value, cachedResult: value, formulaDirty: false });
+    });
+  }
 });

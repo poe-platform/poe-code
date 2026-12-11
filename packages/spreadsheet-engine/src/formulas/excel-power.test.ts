@@ -67,3 +67,37 @@ it("keeps dependent arithmetic, array powers and error propagation", () => {
   expect(calculate("=(-8)^(1/0)")).toEqual({ kind: "error", value: "#DIV/0!" });
   expect(calculate("=POWER(-8,1/0)")).toEqual({ kind: "error", value: "#DIV/0!" });
 });
+
+// Excel-saved POWER_issue_1828.xlsx B8:B10, independently verified in:
+// https://github.com/ironcalc/IronCalc/pull/1828
+it.each([["0.5", "-2000"], ["0.1", "-400"], ["-1E-200", "-3"]])(
+  "distinguishes Excel negative-power overflow for %s to %s from native overflow", (base, exponent) => {
+    for (const expression of [`POWER(${base},${exponent})`, `(${base})^(${exponent})`]) {
+      expect(calculate(`=${expression}`)).toEqual({ kind: "error", value: "#DIV/0!" });
+      expect(calculate(`=ERROR.TYPE(${expression})`)).toEqual({ kind: "number", value: 2 });
+      expect(calculate(`=IFERROR(${expression},42)`)).toEqual({ kind: "number", value: 42 });
+      expect(calculate(`=IFERROR(ERROR.TYPE(${expression}),99)`)).toEqual({ kind: "number", value: 2 });
+      expect(calculate(`=${expression}`, gnumericGrammar)).toEqual({ kind: "error", value: "#NUM!" });
+    }
+    expect(calculate(`=_xlfngnumeric.POWER(${base},${exponent})`)).toEqual({ kind: "error", value: "#NUM!" });
+  }
+);
+
+it.each([
+  ["10", "400", "#NUM!"], ["-4", "0.5", "#NUM!"], ["-4", "-0.5", "#NUM!"],
+  ["0", "0", "#NUM!"], ["0", "-1", "#DIV/0!"]
+])("preserves Excel power errors for %s to %s", (base, exponent, expected) => {
+  for (const formula of [`=POWER(${base},${exponent})`, `=(${base})^(${exponent})`]) {
+    expect(calculate(formula)).toEqual({ kind: "error", value: expected });
+  }
+});
+
+it("preserves finite negative powers and underflow", () => {
+  for (const expression of ["POWER(2,-2)", "2^(-2)"]) {
+    expect(calculate(`=${expression}`)).toEqual({ kind: "number", value: 0.25 });
+    expect(calculate(`=IFERROR(${expression},42)`)).toEqual({ kind: "number", value: 0.25 });
+  }
+  for (const formula of ["=POWER(0.5,2000)", "=0.5^2000", "=POWER(2,-2000)", "=2^(-2000)"]) {
+    expect(calculate(formula)).toEqual({ kind: "number", value: 0 });
+  }
+});

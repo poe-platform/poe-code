@@ -22,7 +22,7 @@ it("recalculates the zero-cache spill workbook and preserves its live Excel arra
     expect(after[address]).toMatchObject({ t: "n", v: 2, F: before[address]!.F, f: before[address]!.f });
   }
   expect(after.A1!.F).toBe("A1:B2");
-  expect(after.A1!.f).toContain("MUNIT(2)");
+  expect(after.A1!.f).toBe("_xlfn.MUNIT(2)");
   const reopened = await readXlsx(output, context);
   expect(reopened.sheets[0]!.formulaGroups).toEqual(book.sheets[0]!.formulaGroups);
 });

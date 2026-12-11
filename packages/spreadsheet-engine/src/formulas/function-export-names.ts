@@ -21,6 +21,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "AGGREGATE": "_xlfn.AGGREGATE",
   "SINGLE": "_xlfn.SINGLE",
   "ANCHORARRAY": "_xlfn.ANCHORARRAY",
+  "MUNIT": "_xlfn.MUNIT",
   "UNIQUE": "_xlfn.UNIQUE",
   "SEQUENCE": "_xlfn.SEQUENCE",
   "FORMULATEXT": "_xlfn.FORMULATEXT",

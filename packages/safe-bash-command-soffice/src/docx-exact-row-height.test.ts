@@ -25,6 +25,7 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
         ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
     const output = route === "sync" || route === "bytes" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf");
     assert.deepEqual(input, original);
+    assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
     if (result.exitCode) assert.deepEqual(output, previous, "failed conversion preserves the destination");
@@ -46,6 +47,16 @@ for (const route of routes) {
 }
 
 for (const route of ["sync", "soffice"] as const) {
+  it(`combines fixed column widths with exact row heights (${route})`, async () => {
+    const properties = '<w:tblPr><w:tblW w:w="6000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="4000"/></w:tblGrid>';
+    const result = await convert(document(`<w:tbl>${properties}${row("A", 1200)}${row("B", 2400)}</w:tbl>${paragraph("After")}`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), "ABetaBBetaAfter");
+    assert.deepEqual([0, 1, 5, 6, 10].map(offset => [display.glyphs[offset]!.matrix[4], display.glyphs[offset]!.baselineY]), [[60, 704], [160, 704], [60, 644], [160, 644], [54, 526]]);
+    assert.deepEqual(display.paths[0]!.segments[0], {kind: "rect", x: 54, y: 660, width: 300, height: 60});
+  });
+
   it(`keeps automatic rows and later tables independent of exact heights (${route})`, async () => {
     const result = await convert(document(`<w:tbl>${row("A", 1200)}${row("B")}${row("C", 2400)}</w:tbl><w:tbl>${row("D")}</w:tbl>${paragraph("After")}`), route);
     assert.equal(result.exitCode, 0, result.stderr);

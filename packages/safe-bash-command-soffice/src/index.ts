@@ -27,7 +27,7 @@ import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
-import { docxRunStrike } from "./docx-strike.js";
+import { docxRunStrike, docxStrikeOffsets } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
 import { docxShading } from "./docx-shading.js";
 import {readFuseFile,writeFuseFile,mkdirFusePath,statFusePath} from "@poe-code/safe-fs/runtime-core";
@@ -440,7 +440,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         text = ""; styles = []; pendingFootnotes = [];
       };
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false, underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
@@ -459,7 +459,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             if (property.localName === "i") italic = enabled;
             if (pdf && (property.localName === "strike" || property.localName === "dstrike")) {
               const enabled = docxRunStrike(property.localName, attribute(property, "val"));
-              if (property.localName === "strike") strike = enabled;
+              if (enabled) strike = enabled;
             }
             if (pdf && property.localName === "u") underline = docxRunUnderline(attribute(property, "val"), ["color", "themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
             if (pdf && property.localName === "highlight") highlight = docxRunHighlight(attribute(property, "val"));
@@ -1129,7 +1129,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.drawText(" ", {x, y, size: spaceSize, font, color: spaceColor});
               const advance = font.widthOfTextAtSize(" ", spaceSize);
               if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y - spaceSize * 0.1, y2: y - spaceSize * 0.1, stroke: spaceColor, strokeWidth: spaceSize * 0.05});
-              if (active?.strike) page.drawLine({x1: x, x2: x + advance, y1: y + spaceSize * 0.3, y2: y + spaceSize * 0.3, stroke: spaceColor, strokeWidth: spaceSize * 0.05});
+              for (const offset of docxStrikeOffsets(active?.strike)) page.drawLine({x1: x, x2: x + advance, y1: y + spaceSize * offset, y2: y + spaceSize * offset, stroke: spaceColor, strokeWidth: spaceSize * 0.05});
               x += advance;
             }
             offset = text.indexOf(word, offset);
@@ -1158,7 +1158,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const advance = font.widthOfTextAtSize(segment.text, segment.size);
                   // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
                   if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y + rise - segment.size * 0.1, y2: y + rise - segment.size * 0.1, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
-                  if (active?.strike) page.drawLine({x1: x, x2: x + advance, y1: y + rise + segment.size * 0.3, y2: y + rise + segment.size * 0.3, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
+                  for (const offset of docxStrikeOffsets(active?.strike)) page.drawLine({x1: x, x2: x + advance, y1: y + rise + segment.size * offset, y2: y + rise + segment.size * offset, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: segment.size * 0.05});
                   x += advance;
                 }
               }

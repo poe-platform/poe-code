@@ -199,7 +199,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     await output.add(await literal(html ? heading ? "</h1>\n" : "</p>\n" : "</w:t></w:r></w:p>"));
   };
   const runStyle = async (run: OfficeElement) => {
-    let bold = false, italic = false, strike = false, underline = false, size: number | undefined;
+    let bold = false, italic = false, strike: boolean | "double" = false, underline = false, size: number | undefined;
     let color: string | undefined;
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
@@ -246,7 +246,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const name = await xml.name(property.name);
         if (name === "strike" || name === "dstrike") {
           const enabled = docxRunStrike(name, value ? setting : undefined);
-          if (name === "strike") strike = enabled;
+          if (enabled) strike = enabled;
           continue;
         }
         const enabled = !value || setting === "1" || setting === "true" || setting === "on";
@@ -270,7 +270,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
     const owners = xml.elements(linkScope.open + 1, linkScope.end, ["r"])[Symbol.asyncIterator]();
     let fontFamily: DocxFontFamily | undefined;
-    let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, strike = false, underline = false, styledOwner = -1, length = 0;
+    let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = false, styledOwner = -1, length = 0;
     let size: number | undefined;
     let color: string | undefined;
     let highlight = false;
@@ -359,7 +359,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
-          bytes[86] = Number(strike);
+          bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = Number(underline);
           bytes[88] = Number(highlight);
           bytes[89] = fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;

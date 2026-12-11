@@ -32,7 +32,7 @@ interface Node {
 }
 interface File { node: Node; side: Side; fh: FuseFileHandle }
 interface DirectoryCursor { ordinal: bigint; phase: 0 | 1 | 2; offset: bigint; anchor: bigint; distance: bigint; window: bigint }
-interface Directory { node: Node; upper?: { side: Side; dh: FuseDirectoryHandle }; lower?: { side: Side; dh: FuseDirectoryHandle }; cursor: DirectoryCursor; highWater: bigint; generation: number }
+interface Directory { node: Node; upper?: { side: Side; dh: FuseDirectoryHandle }; lower?: { side: Side; dh: FuseDirectoryHandle }; cursor: DirectoryCursor; checkpoints: Map<bigint, DirectoryCursor>; highWater: bigint; generation: number }
 interface LinkOrigin { source: ResolvedFusePath; target: string; canonical: string; moves: PathRelocation[] }
 interface Revision { side: Side; revision: FuseRevision; generation?: number }
 
@@ -885,7 +885,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     },
     async readlink(ino, options = {}) { const side = selected(node(ino)); return side.core.readlink(side.ino, options); },
     async opendir(ino, options = {}) {
-      const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n }, highWater: 0n, generation };
+      const entry = node(ino), held: Directory = { node: entry, cursor: { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n }, checkpoints: new Map(), highWater: 0n, generation };
       try {
         if (entry.upper) held.upper = { side: entry.upper, dh: await upper.opendir(entry.upper.ino, options) };
         if (entry.lower && !opaque.has(entry.path)) {
@@ -903,10 +903,23 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       for (const layer of [held.upper, held.lower]) if (layer) await layer.side.core.readdir(layer.side.ino, layer.dh, 0n, 0, options);
       if (offset > held.highWater) fail("EINVAL");
       if (!maximum) return { entries: [], eof: false };
-      const cursor = offset === held.cursor.ordinal ? { ...held.cursor } : { ordinal: 0n, phase: 0 as const, offset: 0n, anchor: 0n, distance: 0n, window: 1n };
+      let position: DirectoryCursor = { ordinal: 0n, phase: 0, offset: 0n, anchor: 0n, distance: 0n, window: 1n };
+      if (offset) {
+        if (held.cursor.ordinal <= offset) position = held.cursor;
+        for (const checkpoint of held.checkpoints.values()) {
+          if (checkpoint.ordinal <= offset && checkpoint.ordinal > position.ordinal) position = checkpoint;
+        }
+      }
+      const cursor = { ...position };
       while (cursor.ordinal < offset && cursor.phase < 2) await readDirectory(held, cursor, Number(offset - cursor.ordinal > 128n ? 128n : offset - cursor.ordinal), options);
       if (cursor.ordinal !== offset) fail("EAGAIN");
-      const entries = await readDirectory(held, cursor, maximum, options);
+      const start = { ...cursor }, entries = await readDirectory(held, cursor, maximum, options);
+      // Keep both page boundaries so repeated seeks reuse a bounded set of positions.
+      for (const checkpoint of [start, cursor]) {
+        if (!checkpoint.ordinal) continue;
+        held.checkpoints.delete(checkpoint.ordinal); held.checkpoints.set(checkpoint.ordinal, checkpoint);
+        if (held.checkpoints.size > 32) held.checkpoints.delete(held.checkpoints.keys().next().value!);
+      }
       held.cursor = cursor; if (cursor.ordinal > held.highWater) held.highWater = cursor.ordinal;
       return { entries, eof: cursor.phase === 2 };
     },

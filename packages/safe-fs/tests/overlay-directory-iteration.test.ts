@@ -60,6 +60,51 @@ it.each(["upper", "lower"] as const)("overlay batches a 128-entry page from %s a
   } finally { await fs.releasedir(fs.root, dh); }
 });
 
+it.each(["upper", "lower", "mixed"] as const)("overlay reuses issued %s cookies after backward seeks", async layer => {
+  const { fs, upper, lower } = fixture();
+  const count = 1024, pageSize = 16, repeats = 8;
+  for (let index = 0; index < count; index++) {
+    const name = `/file${index}`;
+    await writeFuseFile(layer === "upper" ? upper : lower, name, new Uint8Array());
+    if (layer === "mixed" && index < count / 2) await writeFuseFile(upper, name, new Uint8Array());
+  }
+  if (layer === "mixed") {
+    await writeFuseFile(lower, "/removed", new Uint8Array());
+    await removeFusePath(fs, "/removed");
+  }
+  let visited = 0;
+  for (const backing of [upper, lower]) {
+    const read = backing.readdir.bind(backing);
+    vi.spyOn(backing, "readdir").mockImplementation(async (...args) => {
+      const page = await read(...args);
+      visited += page.entries.length;
+      return page;
+    });
+  }
+  const dh = await fs.opendir(fs.root);
+  try {
+    const pages = new Map<bigint, Awaited<ReturnType<typeof fs.readdir>>>();
+    let offset = 0n;
+    for (;;) {
+      const page = await fs.readdir(fs.root, dh, offset, pageSize);
+      pages.set(offset, page);
+      if (page.eof) break;
+      offset = page.entries.at(-1)!.nextOffset;
+    }
+    // Revisit both an evicted early page and the final page, preserving its observed EOF.
+    for (const cookie of [16n, BigInt(count - pageSize)]) {
+      visited = 0;
+      for (let repeat = 0; repeat < repeats; repeat++) {
+        expect(await fs.readdir(fs.root, dh, cookie, 0)).toEqual({ entries: [], eof: false });
+        const page = await fs.readdir(fs.root, dh, cookie, pageSize);
+        expect(page).toEqual(pages.get(cookie));
+        page.entries[0]!.name.fill(0); // Returned names must not poison a remembered position.
+      }
+      expect(visited).toBeLessThanOrEqual(count + repeats * 128);
+    }
+  } finally { await fs.releasedir(fs.root, dh); }
+});
+
 it("overlay fills only the remaining page capacity after duplicates and whiteouts", async () => {
   const { fs, upper, lower } = fixture();
   await mkdirFusePath(upper, "/shared");
@@ -103,8 +148,9 @@ it.each(["upper", "lower", "overlay"] as const)("overlay revalidates %s generati
   const dh = await fs.opendir(fs.root);
   try {
     expect((await fs.readdir(fs.root, dh, 0n, 2)).entries).toHaveLength(2);
+    expect((await fs.readdir(fs.root, dh, 2n, 2)).entries).toHaveLength(1);
     await writeFuseFile(layer === "upper" ? upper : layer === "lower" ? lower : fs, "/new", new Uint8Array());
-    await expect(fs.readdir(fs.root, dh, 2n, 2)).rejects.toMatchObject({ code: "EAGAIN" });
+    for (const offset of [2n, 3n]) await expect(fs.readdir(fs.root, dh, offset, 2)).rejects.toMatchObject({ code: "EAGAIN" });
   } finally { await fs.releasedir(fs.root, dh); }
 });
 
@@ -114,11 +160,12 @@ it.each(["upper", "lower"] as const)("overlay preserves %s validation refusals a
   const dh = await fs.opendir(fs.root);
   try {
     expect((await fs.readdir(fs.root, dh, 0n, 2)).entries).toHaveLength(2);
+    expect((await fs.readdir(fs.root, dh, 2n, 2)).entries).toHaveLength(1);
     vi.spyOn(layer === "upper" ? upper : lower, "readdir").mockImplementation(async (_ino, _dh, _offset, maximum) => {
       expect(maximum).toBe(0);
       throw new FsError("EACCES");
     });
-    await expect(fs.readdir(fs.root, dh, 2n, 2)).rejects.toMatchObject({ code: "EACCES" });
+    for (const offset of [2n, 3n]) await expect(fs.readdir(fs.root, dh, offset, 2)).rejects.toMatchObject({ code: "EACCES" });
   } finally { await fs.releasedir(fs.root, dh); }
 });
 

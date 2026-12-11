@@ -3,7 +3,7 @@ import type { XmlElement } from "@poe-code/safe-fs/xml";
 export const docxFontFamilies = ["Helvetica", "Courier", "Times-Roman", "Caladea", "Carlito"] as const;
 export type DocxFontFamily = typeof docxFontFamilies[number];
 
-/** Portable standard faces and bundled Caladea need no host font access. */
+/** Portable standard faces and bundled compatible fonts need no host font access. */
 export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string, hAnsiTheme?: string, theme?: {major?: string | undefined; minor?: string | undefined}): DocxFontFamily | undefined {
   const themed = (name: string | undefined, fallback: string | undefined) => {
     if (name === undefined) return fallback;
@@ -14,7 +14,8 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
   ascii = themed(asciiTheme, ascii); hAnsi = themed(hAnsiTheme, hAnsi);
   const family = (name: string): DocxFontFamily => {
     switch (name.trim().toLowerCase()) {
-      case "arial": case "aptos": case "aptos display": case "calibri": case "calibri light": case "helvetica": case "liberation sans": return "Helvetica";
+      case "arial": case "aptos": case "aptos display": case "helvetica": case "liberation sans": return "Helvetica";
+      case "calibri": case "calibri light": case "carlito": return "Carlito";
       case "courier new": case "courier": case "liberation mono": return "Courier";
       case "cambria": case "caladea": return "Caladea";
       case "times new roman": case "times": case "times-roman": case "liberation serif": return "Times-Roman";

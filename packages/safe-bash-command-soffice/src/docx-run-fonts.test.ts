@@ -73,13 +73,13 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.equal(glyphs[offset]!.fontName, "Helvetica");
   });
 
-  for (const [name, font] of [["font-mono", "Courier"], ["font-serif", "Times-Roman"], ["baseline", "Helvetica"], ["control-bold", "Helvetica-Bold"], ["control-italic", "Helvetica-Oblique"]])
+  for (const [name, font] of [["font-mono", "Courier"], ["font-serif", "Times-Roman"], ["baseline", "Carlito-Regular"], ["control-bold", "Carlito-Bold"], ["control-italic", "Carlito-Italic"]])
     it(`preserves actual glyph fonts in supplied ${name} fixture (${mode})`, async () => {
       const input = new Uint8Array(readFileSync(new URL(`./fixtures/run-fonts/${name}.docx`, import.meta.url)));
       const result = await convert(input);
       assert.equal(result.exitCode, 0, result.stderr);
       const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
-      assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), [["Before", "Helvetica"], ["Target", font], ["After", "Helvetica"]].flatMap(([text, name]) => Array.from(text!, char => [char, name])));
+      assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName?.split("+").at(-1)]), [["Before", "Carlito-Regular"], ["Target", font], ["After", "Carlito-Regular"]].flatMap(([text, name]) => Array.from(text!, char => [char, name])));
     });
 
   it(`preserves DOCX run families, style variants, resets and real advances (${mode})`, async () => {
@@ -138,7 +138,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     });
 }
 
-for (const family of ["Courier New", "Cambria"]) for (const failure of ["input limit", "output limit", "cancel"] as const)
+for (const family of ["Courier New", "Cambria", "Calibri"]) for (const failure of ["input limit", "output limit", "cancel"] as const)
 it(`preserves ${family} DOCX and existing PDF on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const input = document(`<w:p>${run("Target", face(family))}</w:p>`), previous = encode("existing PDF");

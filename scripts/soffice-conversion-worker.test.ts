@@ -221,7 +221,11 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
   }
   expect(result.created).toBe(1); expect(result.removed).toBe(1); expect(result.closed).toBe(1);
   expect(result.inputClosed).toBe(1); expect(result.largestWrite).toBeLessThanOrEqual(16384); expect(result.largestAllocation).toBeLessThanOrEqual(mode.startsWith("xlsx-pdf-") && !csvInput ? calcFontBytes : 65536);
-  expect(result.events.opened).toBe(pptxInput ? 2 : docxRich ? 3 : !csvInput && (mode.startsWith("xlsx-") || mode.startsWith("odt-")) ? 2 : 1); expect(result.events.closed).toBe(result.events.opened); expect(result.events.reads).toBeGreaterThan(0); expect(result.events.writes).toBeGreaterThan(0);
+  // Large outputs acquire a publication stage before entering the quota queue.
+  // The small Calc PDF stays buffered; Word PDF also retains the styles XML
+  // while filtering visible document tokens.
+  const retainedFiles = pptxInput ? 2 : docxRich ? (mode.includes("pdf") ? 4 : 3) : !csvInput && (mode.startsWith("xlsx-") || mode.startsWith("odt-")) ? 2 : 1;
+  expect(result.events.opened).toBe(retainedFiles + (calcPdf ? 0 : 1)); expect(result.events.closed).toBe(result.events.opened); expect(result.events.reads).toBeGreaterThan(0); expect(result.events.writes).toBeGreaterThan(0);
   expect(result.events.largestTransfer).toBeLessThanOrEqual(16384); expect(result.remaining).toBe(result.publication ? 1 : 0); expect(result.scratch).toEqual([]);
   expect(result.hostGlobals).toEqual(["undefined", "undefined", "undefined"]);
 });

@@ -18,11 +18,12 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       await output.add({position: await storage.append(part), size: part.length});
     }
   };
-  const escaped = async (value: string) => {
+  const escaped = async (value: string, instruction = false) => {
     let text = "";
     for (let at = 0; at < value.length; at++) {
       const code = value.charCodeAt(at), char = value[at]!;
-      text += "\\{}".includes(char) ? "\\" + char : char === "\n" ? "\\line " : char === "\t" ? "\\tab " : code >= 32 && code < 127 ? char : `\\u${code > 32767 ? code - 65536 : code}?`;
+      // A literal quote must not terminate the field operand; preserve it as a URI escape.
+      text += instruction && char === '"' ? "%22" : "\\{}".includes(char) ? "\\" + char : char === "\n" ? "\\line " : char === "\t" ? "\\tab " : code >= 32 && code < 127 ? char : `\\u${code > 32767 ? code - 65536 : code}?`;
     }
     await append(text);
   };
@@ -78,16 +79,31 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     if (pageBreak) { await append("\\page\n"); continue; }
     const alignment = await document.alignment(snapshot, block);
     await append(`{\\pard\\plain\\f0\\fs22\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
-    let position = 0;
+    let position = 0, uri: SofficeSnapshot | undefined;
     for await (const run of document.styles(snapshot, block)) {
       const start = Math.max(position, run.start), end = run.start + run.length;
       if (end <= start) continue;
+      if (uri && (start > position || uri.position !== run.uri?.position || uri.size !== run.uri.size)) {
+        await append("}}"); uri = undefined;
+      }
       await text(block, position, start - position);
+      if (run.uri && !uri) {
+        uri = run.uri;
+        await append('{\\field{\\*\\fldinst HYPERLINK "');
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for (let offset = 0; offset < uri.size; offset += 16384) {
+          await yieldTurn(signal);
+          await escaped(decoder.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true}), true);
+        }
+        await escaped(decoder.decode(), true);
+        await append('"}{\\fldrslt ');
+      }
       const color = run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0n;
       await append(`{\\cf${color}\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${run.fontFamily === "Times-Roman" ? 1 : run.fontFamily === "Courier" ? 2 : 0} `);
       await text(block, start, end - start);
       await append("}"); position = end;
     }
+    if (uri) await append("}}");
     await text(block, position);
     await append("\\par}\n");
   }

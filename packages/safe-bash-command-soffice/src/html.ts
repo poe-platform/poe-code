@@ -55,20 +55,31 @@ const hidden = new Set(["head", "script", "style", "template"]);
 const boundaries = new Set(["p", "div", "section", "article", "header", "footer", "main", "aside", "blockquote", "li", "ul", "ol", "pre", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6"]);
 const headings = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-function inlineColor(style: string, inherited: string | undefined): string | undefined {
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "size">;
+
+function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   const declarations = parseCss(style, { context: "declarationList" });
-  let color = inherited, important = false;
-  if (declarations.type !== "DeclarationList") return color;
+  const result = { ...inherited }, important = new Set<string>();
+  if (declarations.type !== "DeclarationList") return result;
   declarations.children.forEach(declaration => {
-    if (declaration.type !== "Declaration" || ident.decode(declaration.property).toLowerCase() !== "color" ||
-      important && !declaration.important || declaration.value.type !== "Value") return;
+    if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
+    const property = ident.decode(declaration.property).toLowerCase();
+    if (important.has(property) && !declaration.important) return;
     const values = declaration.value.children.toArray(), value = values[0];
-    if (values.length !== 1 || value?.type !== "Hash" || ![3, 6].includes(value.value.length) ||
-      !Array.from(value.value).every(char => "0123456789abcdefABCDEF".includes(char))) return;
-    color = value.value.length === 3 ? Array.from(value.value, char => char + char).join("") : value.value;
-    important = !!declaration.important;
+    if (values.length !== 1) return;
+    if (property === "color") {
+      if (value?.type !== "Hash" || ![3, 6].includes(value.value.length) ||
+        !Array.from(value.value).every(char => "0123456789abcdefABCDEF".includes(char))) return;
+      result.color = value.value.length === 3 ? Array.from(value.value, char => char + char).join("") : value.value;
+    } else if (property === "font-size") {
+      if (value?.type !== "Dimension" || ident.decode(value.unit).toLowerCase() !== "pt") return;
+      const size = Number(value.value);
+      if (!Number.isFinite(size) || size < 0) return;
+      result.size = size;
+    } else return;
+    if (declaration.important) important.add(property);
   });
-  return color;
+  return result;
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
@@ -88,23 +99,23 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (styles.length) {
         const normalized: NonNullable<DocBlock["styles"]> = [];
         let sourceOffset = 0, outputOffset = marker.length, styleIndex = 0;
-        const retainColor = (offset: number) => {
+        const retainStyle = (offset: number) => {
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
-          const active = styles[styleIndex], color = active && active.start <= offset ? active.color : undefined;
+          const active = styles[styleIndex];
           const previous = normalized.at(-1);
-          if (color) {
-            if (previous?.color === color && previous.end === outputOffset) previous.end++;
-            else normalized.push({ start: outputOffset, end: outputOffset + 1, bold: false, italic: false, color });
+          if (active && active.start <= offset) {
+            if (previous?.color === active.color && previous?.size === active.size && previous?.end === outputOffset) previous.end++;
+            else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
         };
         for (const [index, line] of text.split("\n").entries()) {
-          if (index) retainColor(sourceOffset - 1);
+          if (index) retainStyle(sourceOffset - 1);
           const start = preformatted ? 0 : line.length - line.trimStart().length;
           const end = preformatted ? line.length : line.trimEnd().length;
           for (let offset = start; offset < end; offset++) {
             if (!preformatted && line[offset] === " " && offset > start && line[offset - 1] === " ") continue;
-            retainColor(sourceOffset + offset);
+            retainStyle(sourceOffset + offset);
           }
           sourceOffset += line.length + 1;
         }
@@ -116,26 +127,26 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     text = "";
     styles = [];
   };
-  const append = (value: string, color?: string) => {
+  const append = (value: string, style: InlineStyle = {}) => {
     const table = tables.at(-1);
     if (table) {
       if (table.cell !== undefined) table.cell += value;
     } else {
-      if (color && value) styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, color });
+      if ((style.color || style.size !== undefined) && value) styles.push({ start: text.length, end: text.length + value.length, bold: false, italic: false, ...style });
       text += value;
     }
   };
-  const stack: { node: Node; exit?: boolean; color?: string | undefined }[] = [{ node: parse(source) }];
+  const stack: { node: Node; exit?: boolean; style: InlineStyle }[] = [{ node: parse(source), style: {} }];
   while (stack.length) {
-    const { node, exit, color: inherited } = stack.pop()!;
+    const { node, exit, style: inherited } = stack.pop()!;
     if ("value" in node && node.nodeName === "#text") {
       append(preformatted ? node.value : node.value.replace(/[\t\n\r\f ]+/g, " "), inherited);
       continue;
     }
     const tag = "tagName" in node ? node.tagName : "";
     if (hidden.has(tag)) continue;
-    const style = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
-    const color = style === undefined ? inherited : inlineColor(style, inherited);
+    const attribute = !exit && "attrs" in node ? node.attrs.find(attr => attr.name === "style")?.value : undefined;
+    const style = attribute === undefined ? inherited : inlineStyle(attribute, inherited);
     if (tag === "table") {
       if (exit) {
         const table = tables.pop()!;
@@ -164,7 +175,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       preformatted = !exit;
       kind = "paragraph";
     } else if (preformatted) {
-      if (tag === "br" && !exit) append("\n", color);
+      if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag)) {
       flush();
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";
@@ -175,10 +186,10 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         const list = lists.at(-1);
         marker = exit || !list ? "" : list.next === undefined ? "• " : `${list.next++}. `;
       }
-    } else if (tag === "br" && !exit) append("\n", color);
+    } else if (tag === "br" && !exit) append("\n", style);
     if (!exit && "childNodes" in node) {
-      stack.push({ node, exit: true, color });
-      for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, color });
+      stack.push({ node, exit: true, style });
+      for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push({ node: node.childNodes[i]!, style });
     }
   }
   flush();

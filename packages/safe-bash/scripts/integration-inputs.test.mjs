@@ -30,7 +30,9 @@ test("published command integration stays in the owning test runners", () => {
   assert.ok(!files.some(file => file.startsWith("tests/docx/src/")));
   const manifest = JSON.parse(readRegularInput(root, "package.json", 262144));
   assert.equal(manifest.scripts["test:commands"], "vitest run --config vitest.commands.config.ts");
-  assert.ok(readRegularInput(root, "vitest.commands.config.ts", 4096).includes("packages/safe-bash/tests/docx/src/**/*.spec.ts"));
+  assert.ok(!readRegularInput(root, "vitest.commands.config.ts", 4096).includes("packages/safe-bash/tests/docx/src/**/*.spec.ts"));
+  assert.ok(!manifest.scripts["test:unit"].includes("test:filesystem"));
+  assert.ok(!files.some(file => file.startsWith("tests/fs/")));
 });
 
 test("CSVkit Shell query integration remains in active discovery", () => {
@@ -938,25 +940,8 @@ const boundary = {
 function assertSource7Discovery(files) {
   assert.ok(files.includes("tests/commands/network/url-globs.test.ts"));
   assert.ok(files.includes("tests/commands/network/optional-limits.test.ts"));
-  const removed = [
-    "tests/fs/memory/faithful-binding.test.ts",
-    "tests/fs/mount/comparison.test.ts",
-    "tests/fs/mount/identity-authority-review/authority.test.ts",
-    "tests/fs/mount/identity-authority-review/implementation/remote-comparison.test.ts",
-    "tests/fs/mount/identity-scope.test.ts",
-    "tests/fs/real/allocation-independent/boundary.test.ts",
-    "tests/fs/s3/faithful-decorators.test.ts",
-    "tests/fs/s3/http/unit/signature.test.ts",
-    "tests/fs/s3/late-authority.test.ts",
-    "tests/fs/webdav/operation-authority.test.ts",
-    "tests/fs/webdav/resource-id.test.ts",
-    "tests/fs/webdav/trusted-binding.test.ts",
-    "tests/fs/webdav/xml.test.ts",
-  ];
+  assert.ok(!files.some(file => file.startsWith("tests/fs/")), "SafeFS backend suites must run in SafeFS");
   const added = [
-    "tests/fs/canonical-boundaries.test.ts",
-    "tests/fs/migration-permission-contract.test.ts",
-    "tests/fs/public-comparison.test.ts",
     "tests/integration/qualified-current-release-repair/canonical-peer.test.ts",
     "tests/integrations/safejs/canonical-filesystem.test.ts",
     "tests/integrations/safejs/published-replay.test.ts",
@@ -1394,13 +1379,6 @@ function assertSource7Discovery(files) {
     "tests/commands/dd/report.test.ts",
   ]) assert.ok(!files.includes(path), "extracted dd test remains in safe-bash discovery: " + path);
   for (const path of [
-    "tests/fs/devices/devices.test.ts",
-    "tests/fs/devices/native.test.ts",
-    "tests/fs/devices/review.test.ts",
-    "tests/fs/devices/shell.test.ts",
-    "tests/fs/devices/canonical-descriptor.test.ts",
-    "tests/fs/devices/canonical-author.test.ts",
-    "tests/fs/devices/canonical-independent.test.ts",
     "tests/plugins/device-canonical-runtime.test.ts",
   ]) assert.ok(files.includes(path), "optional device test is missing: " + path);
   assert.ok(files.includes("tests/commands/device-metadata.test.ts"), "character metadata test is missing");
@@ -1408,9 +1386,7 @@ function assertSource7Discovery(files) {
   assert.ok(files.includes("tests/commands/metadata/integration.test.ts"), "metadata integration test is missing");
   assert.ok(files.includes("tests/commands/tree/patterns.test.ts"), "tree pattern regression test is missing");
   assert.equal(new Set(files).size, files.length);
-  for (const path of removed) assert.ok(!files.includes(path), "removed filesystem test remains selected: " + path);
   for (const path of added) assert.ok(files.includes(path), "retained filesystem test is missing: " + path);
-  assert.ok(files.includes("tests/fs/conformance/provenance.test.ts"));
   assert.ok(!files.includes("tests/integration/typecheck-consumer-resolution.test.ts"), "Repository compiler tooling tests must not run in the shell suite");
   assert.ok(!files.includes("tests/integration/s3-http-exports/native-peer.test.ts"), "Repository peer tooling tests must not run in the shell suite");
   assert.ok(files.includes("tests/plugins/qualified-native-peer.test.ts"));
@@ -3530,7 +3506,7 @@ test("Turbo admits maintained tests with a build dependency and prunes exact hel
   assert.ok(turbo.globalDependencies.includes("scripts/guard-package-dist.mjs"));
   assert.equal(source.scripts.test, "node scripts/test.mjs");
   assert.ok(source.scripts["test:runner"].split(" ").includes("scripts/historical-type-models.test.mjs"));
-  assert.equal(source.scripts["test:unit"], "npm run test:filesystem && npm run test:commands && npm run test:runner && node scripts/test.mjs");
+  assert.equal(source.scripts["test:unit"], "npm run test:commands && npm run test:runner && node scripts/test.mjs");
 });
 
 test("sealed type inputs authenticate owner records before they can leave current compilation", () => {

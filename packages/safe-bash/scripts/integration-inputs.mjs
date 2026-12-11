@@ -180,7 +180,8 @@ export function integrationExclusions(boundaries) {
 }
 
 export function discoverTests(root, boundaries, fileSystem = fs) {
-  const directories = [nativeData, ...boundaries.heldEvidenceDirectories, ...boundaries.fixtureDirectories.map(fixture => fixture.path)];
+  // SafeFS runs its backend suites in its own package. Keep Shell/FUSE integration here.
+  const directories = [nativeData, "tests/fs", ...boundaries.heldEvidenceDirectories, ...boundaries.fixtureDirectories.map(fixture => fixture.path)];
   const files = fileSystem.globSync(["tests/**/*.test.ts", "src/commands/op/op.test.ts"], {
     cwd: root,
     exclude: path => directories.some(directory => path === directory || path.startsWith(`${directory}/`)),

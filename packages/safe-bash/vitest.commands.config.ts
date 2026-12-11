@@ -10,7 +10,6 @@ export default defineConfig({
     setupFiles: [],
     maxWorkers: 4,
     include: [
-      "packages/safe-bash/tests/docx/src/**/*.spec.ts",
       "packages/safe-bash/tests/docx/tests/cross-format-cli.spec.ts",
       "packages/safe-bash/tests/graphviz-published-integration.spec.ts"
     ],

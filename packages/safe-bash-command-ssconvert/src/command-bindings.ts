@@ -19,6 +19,7 @@ import {
 import { builtInDirectContextExecutors, syncCommandEvaluators, type SyncCommandEvaluators } from "safe-bash-contracts/runtime-control";
 import { shellValueByteLength } from "safe-bash-contracts/value";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
+import { excelTextGeneralNumber } from "./text-general.js";
 
 export interface SsconvertCommandsOptions extends Omit<EngineConfig, "filesystem" | "codecs" | "environment" | "workingFiles"> {
   readonly codecs?: EngineConfig["codecs"];
@@ -48,6 +49,7 @@ export function createCommandBindings(
       throw new TypeError("ssconvert replace must be boolean");
     const binding = {
       ...configured,
+      textGeneralNumber: configured.textGeneralNumber ?? excelTextGeneralNumber,
       clock: configured.clock ?? { now: Date.now },
       ...(configured.workingFiles === undefined ? {} : { workingFiles: Object.freeze({ ...configured.workingFiles }) }),
       ...(configured.io === undefined ? {} : { io: Object.freeze({

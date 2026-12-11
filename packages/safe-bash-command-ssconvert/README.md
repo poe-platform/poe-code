@@ -6,6 +6,8 @@ Convert spreadsheets through the `poe-code/ssconvert` SDK on Node.js 22 or newer
 `ssconvertCommands()`, `createSsconvertCommands()` and `createSsconvertCommand()`
 register shell commands without options, using the built-in format registry and
 a C/UTC environment. Supplied codecs and environment bindings override those defaults.
+`TEXT(value,"General")` recalculation uses Excel's numeric text precision and exponent
+notation, preserving numeric inputs and live formulas in XLSX output.
 Shell option values such as `--set` and `-O 'sheet=東京'` accept Unicode when the
 injected character locale is UTF-8 (`LC_ALL`, then `LC_CTYPE`, then `LANG`).
 `profile.argumentEncoding` explicitly overrides that decoding; C/POSIX remain ASCII.

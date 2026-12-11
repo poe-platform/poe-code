@@ -4,6 +4,7 @@ import { sourceProviders } from "./codecs/providers.generated.js";
 import { snapshotFormats } from "./codecs/format-provider.js";
 import { createRegistry } from "./codecs/registry.js";
 import { createImageRendering } from "./rendering/images/index.js";
+import { excelTextGeneralNumber } from "./text-general.js";
 
 export { defaultSsconvertLimits } from "@poe-code/spreadsheet-engine";
 
@@ -13,6 +14,7 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
   const codecs = supplied.codecs ?? [];
   const registry = createRegistry(codecs, formats);
   return createSpreadsheetEngine({ ...supplied, formats, codecs,
+    textGeneralNumber: supplied.textGeneralNumber ?? excelTextGeneralNumber,
     fonts: "fonts" in supplied ? supplied.fonts : {
       async resolve() {
         const { suppliedDefaultFont } = await import("safe-bash-pdf-engine");

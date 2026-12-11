@@ -58,7 +58,22 @@ export const publishedDepNeedsVersionRange: Rule = {
         if (edge.field !== "peerDependencies" && consumer.bundledDependencies.includes(dep.name)) {
           continue;
         }
-        if (!isLooseRange(edge.spec) && !semver.satisfies(dep.version, edge.spec)) {
+        let range = edge.spec;
+        let alias = "";
+        if (range.startsWith("npm:")) {
+          const separator = range.lastIndexOf("@");
+          const target = range.slice(4, separator);
+          const aliasedRange = range.slice(separator + 1);
+          // Match the publication identity used by scripts/isolated-package.mjs.
+          const published = dep.name.startsWith("@poe-platform/")
+            ? dep.name : "@poe-platform/" + dep.dir.slice("packages/".length);
+          if ((target === dep.name || (!dep.isRoot && target === published))
+            && !aliasedRange.trim().startsWith("workspace:")) {
+            alias = range.slice(0, separator + 1);
+            range = aliasedRange;
+          }
+        }
+        if (!isLooseRange(range) && !semver.satisfies(dep.version, range)) {
           violations.push({
             rule: id,
             package: consumer.name,
@@ -71,12 +86,12 @@ export const publishedDepNeedsVersionRange: Rule = {
               version: dep.version
             },
             message: `published dependency ${dep.name}@${edge.spec} does not include workspace version ${dep.version}`,
-            fix: `Replace "${edge.spec}" with a concrete range that includes ${dep.version}, such as "^${dep.version}".`
+            fix: `Replace "${edge.spec}" with a concrete range that includes ${dep.version}, such as "${alias}^${dep.version}".`
           });
           continue;
         }
         if (isDeclaredLockstepDependency(model, consumer.dir, dep.dir)) continue;
-        if (!isLooseRange(edge.spec)) continue;
+        if (!isLooseRange(range)) continue;
         violations.push({
           rule: id,
           package: consumer.name,
@@ -84,7 +99,7 @@ export const publishedDepNeedsVersionRange: Rule = {
           via: edge.field,
           detail: { dependency: dep.name, field: edge.field, range: edge.spec },
           message: `published dependency ${dep.name}@${edge.spec} needs a concrete version range`,
-          fix: `Replace "${edge.spec}" with a concrete range such as "^${dep.version}". If ${consumer.name} and ${dep.name} are always released together, declare both packages with ./.github/actions/prepare-lockstep-release in their shared release workflow.`
+          fix: `Replace "${edge.spec}" with a concrete range such as "${alias}^${dep.version}". If ${consumer.name} and ${dep.name} are always released together, declare both packages with ./.github/actions/prepare-lockstep-release in their shared release workflow.`
         });
       }
     }

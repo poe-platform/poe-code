@@ -14,6 +14,20 @@ native extension packages, and host networking are unavailable too. Third-party
 libraries are not included; use an explicitly configured runtime for scripts
 that need them.
 
+Each default invocation runs in a terminable Node worker without a guest JavaScript
+bridge. Cancellation stops CPU loops. Output streams use backpressure and share a
+1 MiB limit; WebAssembly memory is capped at 256 MiB. Stdin and the virtual filesystem
+snapshot each have a 32 MiB limit. Snapshots include at most 4,096 files/directories;
+symlinks and unreadable entries fail explicitly. File growth is capped before
+allocation. Character devices are not included in snapshots; use Python's standard
+input/output streams for shell I/O. Each invocation permits at most 252 file opens
+beyond its four initial descriptors. These limits are conservative: deleted entries
+and truncated file space do not replenish the invocation budget. Completed runs synchronize file
+changes and deletions; cancellation or runtime limit failures discard the snapshot.
+Scripts execute their actual source regardless of filename, including rendering
+and inspection scripts. Rendering requires the libraries and capabilities used by
+the script; no filename triggers a substitute implementation.
+
 For a separately configured interpreter, use `pythonExecutorCommands()`:
 
 ```ts

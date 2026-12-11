@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile, statFusePath, symlinkFusePath } from '@poe-code/safe-fs/core';
+import { toByteSource, type CommandContext } from 'safe-bash-contracts';
+import { bindFileOutputBudget } from 'safe-bash-contracts/filesystem-output-budget';
+import { createPythonCommands, pythonCommands } from './index.js';
+
+const encoder = new TextEncoder();
+async function fixture(args: string[], overrides: Partial<CommandContext> = {}) {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, '/work');
+  let stdout = '', stderr = '';
+  const context: CommandContext = {
+    command: 'python3', args, cwd: '/work', env: {}, fs,
+    signal: new AbortController().signal, stdin: toByteSource(''), stdinIsDefault: true,
+    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    ...overrides,
+  };
+  return { context, fs, async run() {
+    const result = await createPythonCommands()[1]!.execute(context);
+    return { ...result, stdout, stderr };
+  } };
+}
+
+for (const name of ['emit_event.py', 'inspect_presentation_package_integrity.py', 'inspect_presentation_layout_geometry.py', 'render_docx.py', 'render_slides.py', 'render_and_diff.py']) {
+  test(`default Python evaluates actual source in ${name}`, async () => {
+    const f = await fixture([name]);
+    await writeFuseFile(f.fs, '/work/' + name, encoder.encode('print("real source")\nraise RuntimeError("actual failure")'));
+    const result = await f.run();
+    assert.equal(result.exitCode, 1, result.stderr);
+    assert.equal(result.stdout, 'real source\n');
+    assert.match(result.stderr, /RuntimeError: actual failure/);
+  });
+}
+
+test('default plugin registers real interpreters and missing scripts fail', async () => {
+  const names: string[] = [];
+  pythonCommands().setup({ commands: { register(command) { names.push(command.name); } } } as Parameters<ReturnType<typeof pythonCommands>['setup']>[0]);
+  assert.deepEqual(names, ['python', 'python3']);
+  const f = await fixture(['emit_event.py']);
+  assert.equal((await f.run()).exitCode, 2);
+});
+
+test('default Python runs ast and unittest, preserving failing test diagnostics', async () => {
+  const f = await fixture(['-c', 'import ast, unittest\nassert isinstance(ast.parse("x = 42").body[0], ast.Assign)\nclass T(unittest.TestCase):\n def test_real(self): self.assertEqual(1, 2)\nunittest.main()']);
+  const result = await f.run();
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /AssertionError: 1 != 2/);
+  assert.match(result.stderr, /FAILED \(failures=1\)/);
+});
+
+test('default Python reports the actual WASI asyncio limitation', async () => {
+  const f = await fixture(['-c', 'import asyncio\nasync def main(): return 42\nprint(asyncio.run(main()))']);
+  const result = await f.run();
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /OSError: \[Errno 58\] Not supported/);
+});
+
+test('default Python preserves cwd, stdin, Unicode arguments, and virtual file writes', async () => {
+  const f = await fixture(['-c', 'import os, sys\nassert os.getcwd() == "/work"\nassert sys.argv[1] == "żółw"\nopen("result.txt", "w").write(sys.stdin.read())\nprint(open("/work/input.txt").read())', 'żółw'], { stdin: toByteSource('from stdin'), stdinIsDefault: false });
+  await writeFuseFile(f.fs, '/work/input.txt', encoder.encode('virtual input'));
+  const result = await f.run();
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'virtual input\n');
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, '/work/result.txt')), 'from stdin');
+});
+
+test('default Python can cancel a running tight CPU loop', { timeout: 10_000 }, async () => {
+  const controller = new AbortController(), reason = new Error('cancel running Python');
+  let started = false;
+  const f = await fixture(['-u', '-c', 'print("started")\nwhile True: pass'], {
+    signal: controller.signal,
+    stdout: { async write() { started = true; setTimeout(() => controller.abort(reason), 20); } },
+  });
+  await assert.rejects(f.run(), error => error === reason);
+  assert.equal(started, true);
+  assert.equal((await (await fixture(['-c', 'print(42)'])).run()).stdout, '42\n');
+});
+
+test('default Python honors timeout even without guest I/O', { timeout: 10_000 }, async () => {
+  const f = await fixture(['-c', 'while True: pass'], { signal: AbortSignal.timeout(200) });
+  await assert.rejects(f.run(), { name: 'TimeoutError' });
+});
+
+test('default Python caps stdout and stderr before retaining unbounded output', async () => {
+  for (const stream of ['stdout', 'stderr'] as const) {
+    const f = await fixture(['-c', `import sys\nwhile True: sys.${stream}.write("x" * 65536)`]);
+    const result = await f.run();
+    assert.equal(result.exitCode, 1);
+    assert.ok(result[stream].length <= 1024 * 1024 + 200);
+    assert.match(result.stderr, /output.*limit/i);
+  }
+});
+
+test('default Python propagates a shell output failure and terminates its worker', async () => {
+  const failure = new Error('shell output exhausted');
+  const f = await fixture(['-u', '-c', 'while True: print("x")'], { stdout: { async write() { throw failure; } } });
+  await assert.rejects(f.run(), error => error === failure);
+});
+
+test('default Python rejects oversized input snapshots explicitly', async () => {
+  const f = await fixture(['-c', 'print("must not execute")']);
+  await writeFuseFile(f.fs, '/work/large.bin', new Uint8Array(32 * 1024 * 1024 + 1));
+  const result = await f.run();
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /snapshot.*limit/i);
+});
+
+test('default Python rejects unsupported symlinks and unreadable snapshots instead of omitting them', async () => {
+  const f = await fixture(['-c', 'print("must not execute")']);
+  await symlinkFusePath(f.fs, '/etc/passwd', '/work/link');
+  const result = await f.run();
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /snapshot does not support symlink/);
+  const failed = await fixture(['-c', 'pass']);
+  failed.fs.readdir = async () => { throw new Error('listing denied'); };
+  assert.match((await failed.run()).stderr, /listing denied/);
+});
+
+test('shell character devices do not prevent ordinary Python execution', async () => {
+  const f = await fixture(['-c', 'print(42)']);
+  const readdir = f.fs.readdir.bind(f.fs);
+  f.fs.readdir = async (...args) => {
+    const result = await readdir(...args);
+    return { ...result, entries: result.entries.map(entry => new TextDecoder().decode(entry.name) === 'device'
+      ? { ...entry, type: 'character' as const } : entry) };
+  };
+  await writeFuseFile(f.fs, '/work/device', new Uint8Array());
+  const result = await f.run();
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, '42\n');
+});
+
+test('default Python bounds stdin and snapshot entry count', async () => {
+  const input = await fixture(['-c', 'pass'], { stdinIsDefault: false, stdin: toByteSource(new Uint8Array(32 * 1024 * 1024 + 1)) });
+  assert.equal((await input.run()).exitCode, 1);
+  const tree = await fixture(['-c', 'pass']);
+  for (let index = 0; index < 4096; index++) await writeFuseFile(tree.fs, '/work/' + index, new Uint8Array());
+  const result = await tree.run();
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /snapshot entry limit/);
+});
+
+test('default Python synchronizes creates, changes and removals without rewriting unchanged inputs', async () => {
+  const cleanups: (() => void | Promise<void>)[] = [];
+  const f = await fixture(['-c', 'import os\nos.mkdir("new")\nopen("new/output", "w").write("changed")\nos.unlink("delete")\nos.rmdir("empty")'], { registerCleanup: cleanup => { cleanups.push(cleanup); } });
+  await mkdirFusePath(f.fs, '/work/empty');
+  await writeFuseFile(f.fs, '/work/delete', encoder.encode('remove'));
+  await writeFuseFile(f.fs, '/work/unchanged', encoder.encode('input'));
+  let written = 0;
+  bindFileOutputBudget(f.context, sink => sink, async (bytes, write) => { written += bytes.length; return write(); });
+  const result = await f.run();
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(written, 7);
+  assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, '/work/new/output')), 'changed');
+  await assert.rejects(statFusePath(f.fs, '/work/delete'), { code: 'ENOENT' });
+  await assert.rejects(statFusePath(f.fs, '/work/empty'), { code: 'ENOENT' });
+  for (const cleanup of cleanups) await cleanup();
+});
+
+test('default Python supports native flags, modules, stdin and actual version output', async () => {
+  for (const args of [['-Sc', 'print(42)'], ['-W', 'ignore', '-cprint(42)'], ['-Xutf8', '-c', 'print(42)'], ['-m', 'answer'], ['-']]) {
+    const f = await fixture(args, { stdinIsDefault: false, stdin: toByteSource('print(42)') });
+    await writeFuseFile(f.fs, '/work/answer.py', encoder.encode('print(42)'));
+    const result = await f.run();
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, '42\n');
+  }
+  const version = await (await fixture(['--version'])).run();
+  assert.equal(version.exitCode, 0);
+  assert.match(version.stdout, /^Python 3\.12\.0/);
+});
+
+test('default Python bounds file growth and WebAssembly memory', async () => {
+  for (const source of ['open("large.bin", "wb").truncate(2**30)', 'x = bytearray(512 * 1024 * 1024)']) {
+    const result = await (await fixture(['-c', source])).run();
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /(?:file.*limit|MemoryError)/i);
+  }
+});
+
+test('default Python exposes only virtual files and explicit environment, no JS, process or network bridge', async () => {
+  const f = await fixture(['-c', `import os, importlib
+assert os.environ.get('ONLY_GUEST') == 'yes'
+assert 'PATH' not in os.environ
+for path in ['/etc/passwd', '/proc/self/environ', '/../../etc/passwd']:
+ try: open(path).read()
+ except OSError: pass
+ else: raise AssertionError(path)
+for module in ['js', 'pyodide']:
+ try: importlib.import_module(module)
+ except ImportError: pass
+ else: raise AssertionError(module)
+import socket, subprocess
+try: socket.socket().connect(('127.0.0.1', 80))
+except OSError: pass
+else: raise AssertionError('host network')
+try: subprocess.run(['echo', 'host process'])
+except OSError: pass
+else: raise AssertionError('host process')
+try: os.system('echo host process')
+except (AttributeError, OSError): pass
+else: raise AssertionError('host process')
+print('isolated')`], { env: { ONLY_GUEST: 'yes' } });
+  const result = await f.run();
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'isolated\n');
+});

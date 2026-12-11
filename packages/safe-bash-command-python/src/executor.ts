@@ -94,7 +94,7 @@ export interface PythonAsyncExecutor {
   terminate(): void | Promise<void>;
 }
 
-/** Explicit executor registration excludes the default artifact renderer. */
+/** Explicit executor registration uses only the supplied runtime. */
 export function createPythonExecutorCommands(options: PythonCommandsOptions): readonly CommandDefinition[] {
   if (!options || (typeof options.createWorker === 'function') === (typeof options.createExecutor === 'function')
     || options.createWorker !== undefined && typeof options.createWorker !== 'function'

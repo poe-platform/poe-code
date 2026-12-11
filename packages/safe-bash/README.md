@@ -122,9 +122,11 @@ Python and LLM plugins have independent `commands/python` and `commands/llm`
 entrypoints. Use `pythonExecutorCommands({ createExecutor })` from
 `commands/python/executor` (or
 `createPythonExecutorCommands` for command definitions) when supplying an
-interpreter: these exports exclude the default artifact renderer and its PDF
-engines. `pythonCommands()` retains the default version probes and document
-rendering; its existing options overload remains compatible. Select spreadsheet
+interpreter. `pythonCommands()` runs actual source in a cancellable CPython WASI
+worker with bounded output, memory, and virtual-file snapshots. It needs no host
+Python or shell; sockets, subprocesses, and third-party libraries are unavailable.
+Rendering and inspection scripts execute their source without filename shortcuts.
+Its existing options overload remains compatible. Select spreadsheet
 formats through `commands/ssconvert/core` and `commands/ssconvert/commands` with
 `commands/ssconvert/formats/csv` and `commands/ssconvert/formats/xlsx`; the neutral
 core installs only the formats you select. The compatibility

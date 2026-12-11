@@ -23,6 +23,7 @@ export interface RetainedTextBlocks {
   pageNumberStartAt?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
   readonly hasKeepNext?: boolean;
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
+  textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<{x: number; y: number; width: number; height: number; first: boolean} | undefined>;
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   bottomBorder?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxParagraphBorder | undefined>;

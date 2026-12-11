@@ -36,6 +36,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly keptLines: IntegerTable;
   private readonly keeps: IntegerTable;
   hasKeepNext = false;
+  private readonly textFrames: IntegerTable;
   private readonly fills: IntegerTable;
   private readonly spacing: IntegerTable;
   private readonly paragraphBorders: IntegerTable;
@@ -58,6 +59,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private rowFirst = 0;
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.textFrames = new IntegerTable(storage);
     this.directions = new IntegerTable(storage);
     this.images = new IntegerTable(storage);
     this.cellImages = new IntegerTable(storage);
@@ -156,6 +158,18 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (!size) return [];
     const position = Number(await this.notes.get(BigInt(key)));
     return new TextDecoder().decode(await this.storage.read(position, size)).split("\n");
+  }
+  async setTextFrame(frame: {x: number; y: number; width: number; height: number; first: boolean}): Promise<void> {
+    const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+    [frame.x, frame.y, frame.width, frame.height, Number(frame.first)].forEach((value, index) => view.setFloat64(index * 8, value));
+    const position = await this.storage.append(bytes);
+    await this.textFrames.set(BigInt(this.count), BigInt(position) + 1n);
+  }
+  async textFrame(snapshot: RetainedTextSnapshot, index: number) {
+    const pointer = await this.textFrames.get(BigInt(snapshot.firstBlock + index));
+    if (!pointer) return undefined;
+    const bytes = await this.storage.read(Number(pointer - 1n), 40), view = new DataView(bytes.buffer, bytes.byteOffset, 40);
+    return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), first: !!view.getFloat64(32)};
   }
   async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right", indent?: DocxIndent, tabStops: DocxTabStop[] = []): Promise<void> {
     let pointer = 0;

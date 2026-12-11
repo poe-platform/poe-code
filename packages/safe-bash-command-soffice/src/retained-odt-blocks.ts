@@ -11,6 +11,7 @@ import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFamilies } from "./retained-odt-families.js";
 import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { retainOdtAlignment } from "./retained-odt-alignment.js";
+import { odtLength } from "./odt-length.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
@@ -33,7 +34,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     return value + decoder.decode();
   };
   const graphicStyles = new SpanMap(storage, signal);
-  let styleCount = 0, defaults: OdtImageMargins = {};
+  let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {};
   const key = async (name: string) => {
     const bytes = new TextEncoder().encode(name);
     return {position: await storage.append(bytes), size: bytes.length};
@@ -44,31 +45,32 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (await attribute(style, "family", 64, source) !== "graphic") continue;
       const attributes = new Map<string, string>();
       for await (const properties of source.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom"]) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom"]) {
           const value = await attribute(properties, name, 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
       }
       const margins = odtGraphicMargins(attributes);
-      if (await source.name(style.name) === "default-style") { defaults = margins; continue; }
+      const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
+      if (await source.name(style.name) === "default-style") { defaults = margins; defaultPadding = padding; continue; }
       const name = await attribute(style, "name", 4096, source);
       if (name === undefined) continue;
       const parent = await attribute(style, "parent-style-name", 4096, source);
-      const value = new TextEncoder().encode(JSON.stringify({margins, parent}));
+      const value = new TextEncoder().encode(JSON.stringify({margins, padding, parent}));
       const position = await storage.append(value);
       await graphicStyles.set(await key(name), {position, size: value.length}); styleCount++;
     }
   }
-  const margins = async (name: string | undefined): Promise<OdtImageMargins> => {
+  const margins = async (name: string | undefined, field: "margins" | "padding" = "margins"): Promise<OdtImageMargins> => {
     let result: OdtImageMargins = {}, remaining = styleCount + 1;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Cyclic ODT graphic style inheritance");
       const span = await graphicStyles.get(await key(name));
       if (!span) break;
-      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {margins: OdtImageMargins; parent?: string};
-      result = {...style.margins, ...result}; name = style.parent;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {margins: OdtImageMargins; padding: OdtImageMargins; parent?: string};
+      result = {...style[field], ...result}; name = style.parent;
     }
-    return {...defaults, ...result};
+    return {...(field === "padding" ? defaultPadding : defaults), ...result};
   };
   const text = (first: number, end: number) => retainXmlText(storage, (async function* () {
     for (let at = first; at < end; at++) {
@@ -76,6 +78,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (token.kind === "text") yield* xml.read(token.range);
     }
   })(), signal);
+  let textFrame: {x: number; y: number; width: number; height: number; first: boolean} | undefined;
   const paragraph = async (first: number, end: number, heading: boolean, element: OfficeElement) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
     let {size, bold, italic} = await font(element, "paragraph");
@@ -148,7 +151,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     if (trim >= 0) {
       const joined = await runs.finish();
-      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, await alignment(element), undefined, hasTabs ? await tabs(element, blocks.pageSize.width) : []);
+      if (textFrame) await blocks.setTextFrame(textFrame);
+      await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, await alignment(element), undefined, hasTabs ? await tabs(element, textFrame?.width ?? blocks.pageSize.width) : []);
+      if (textFrame) textFrame.first = false;
     }
   };
   const frame = async (element: OfficeElement, continues = false) => {
@@ -178,8 +183,23 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const layout = await pageLayout?.(selected);
         blocks.pageSize = {...defaultSize, ...layout?.size};
         const first = blocks.snapshot().count;
-        for await (const element of index.elements(page.open + 1, page.end, ["p", "h", "table", "notes"], true)) {
-          if (await index.name(element.name) !== "notes") yield element;
+        for await (const element of index.elements(page.open + 1, page.end, ["p", "h", "table", "frame", "notes"], true)) {
+          const tag = await index.name(element.name);
+          if (tag === "notes") continue;
+          if (tag !== "frame") { yield element; continue; }
+          const width = await attribute(element, "width"), height = await attribute(element, "height");
+          if (width !== undefined && height !== undefined) {
+            const padding = await margins(await attribute(element, "style-name", 4096), "padding");
+            // Impress's default text distances: 0.25 cm horizontally, 0.125 cm vertically.
+            const left = padding.left ?? 72 / 2.54 / 4, top = padding.top ?? 72 / 2.54 / 8;
+            textFrame = {x: odtLength(await attribute(element, "x") ?? "0pt") + left,
+              y: odtLength(await attribute(element, "y") ?? "0pt") + top,
+              width: odtLength(width) - left - (padding.right ?? 72 / 2.54 / 4),
+              height: odtLength(height) - top - (padding.bottom ?? 72 / 2.54 / 8), first: true};
+            if (textFrame.width <= 0 || textFrame.height <= 0) throw new Error("Invalid ODP text frame dimensions");
+          }
+          for await (const child of index.elements(element.open + 1, element.end, ["p", "h", "table"], true)) yield child;
+          textFrame = undefined;
         }
         if (blocks.snapshot().count === first) await blocks.paragraph({position: storage.allocate(0), size: 0}, false);
       }

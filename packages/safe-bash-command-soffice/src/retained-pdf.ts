@@ -1,5 +1,5 @@
 import { cosString, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { docxFontHeight } from "./docx-font-height.js";
+import { docxFontHeight, docxFontAscent } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
@@ -44,6 +44,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let page = 1, layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat);
   let {contentWidth, left} = layout;
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
+  let frameY = 0;
   let imageAdvance = 0, imageLineHeight = 0;
   const columnLeft = () => left + column * (contentWidth + (stories?.columnGap ?? 0));
   const storyImages = new Map<number, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
@@ -363,12 +364,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       y -= 14; continue;
     }
+    const frame = await text.textFrame?.(snapshot, block);
+    const flowY = y;
+    if (frame) {
+      left = frame.x; contentWidth = frame.width;
+      y = frame.first ? height - frame.y : frameY;
+    }
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
     const bidi = await docxBidiParagraph(text, snapshot, block, heading, signal);
     const outline = await text.outline?.(snapshot, block);
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block) ?? [];
-    let sized = !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
+    let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
@@ -382,7 +389,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
-    let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = size, descent = size * 0.25, natural = 0;
+    let position = 0, start = 0, wordBytes = 0, wordUnits = 0, count = 0, ascent = frame ? 0 : size, descent = size * 0.25, natural = 0;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
     const finishTab = async () => {
@@ -410,7 +417,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (decimalUnits === undefined && wordDecimal !== undefined) decimalUnits = spanUnits + wordDecimal;
         spanUnits += wordUnits;
       }
-      count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = size; descent = size * 0.25; natural = 0;
+      count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = frame ? 0 : size; descent = size * 0.25; natural = 0;
     };
     const scan = async (value: string) => {
       for (const character of value) {
@@ -454,7 +461,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await finishWord(); gapUnits = 0; gapPosition = position;
           }
           natural = Math.max(natural, docxFontHeight(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily), math ? (math.ascent + math.descent) * runSize : 0);
-          ascent = Math.max(ascent, (math?.ascent ?? 1) * runSize);
+          ascent = Math.max(ascent, frame ? docxFontAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) : (math?.ascent ?? 1) * runSize);
           descent = Math.max(descent, (math?.descent ?? (active?.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25)) * runSize);
           if (!wordBytes) start = position;
           if (character === "." && wordDecimal === undefined) wordDecimal = wordUnits;
@@ -495,7 +502,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let first = 0, end = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     do {
       end = first;
-      let units = 0, ascent = size, descent = size * 0.25, natural = 0;
+      let units = 0, ascent = frame ? 0 : size, descent = size * 0.25, natural = 0;
       while (end < count) {
         if (await words.get(BigInt(end * 9 + 7))) {
           units = (await tabPosition(end, lineIndent(firstLine) + units / unitScale) - lineIndent(firstLine)) * unitScale;
@@ -530,7 +537,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await yieldTurn(signal);
         continue;
       }
-      if (y - lineNeeded < bodyBottom()) await nextColumn();
+      if (!frame && y - lineNeeded < bodyBottom()) await nextColumn();
+      if (frame && firstLine) y -= size;
       if (firstLine) {
         if (outline) await pdf.outline(outline.level, outline.title, y);
       }
@@ -682,6 +690,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       continue;
     }
     if (pdf.tags) await pdf.append(pdf.tags.end());
+    if (frame) {
+      frameY = y + size;
+      y = flowY; ({contentWidth, left} = layout);
+      continue;
+    }
     previousAfter = spacing?.after ?? (heading ? 4 : 5);
     y -= previousAfter;
   }

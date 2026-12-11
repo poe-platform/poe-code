@@ -89,7 +89,10 @@ export function criterion(value: CellValue, condition: CellValue, host: Pick<Fun
   if (text === "<>") return value.kind !== "blank";
   const op = ["<=", ">=", "<>", "<", ">", "="].find(op => text.startsWith(op));
   const source = op ? text.slice(op.length) : text, number = matchNumber(source, host);
-  if (!op && number === undefined) return value.kind === "string" && wildcard(source, value.value, host, whole);
+  if (number === undefined && (!op || op === "=" || op === "<>")) {
+    const matches = value.kind === "string" && wildcard(source, value.value, host, op ? true : whole);
+    return op === "<>" ? !matches : matches;
+  }
   let order: number | undefined;
   if (typeof number === "boolean") {
     if (value.kind === "boolean") order = value.value === number ? 0 : value.value ? 1 : -1;

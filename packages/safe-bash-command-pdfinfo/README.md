@@ -51,7 +51,10 @@ Embedded attachment filenames are reduced to their final path component when ext
 `pdfinfo` / `pdfinfo(context, options)` and
 `pdffonts` / `executePdffonts(context, options)` inspect retained file ranges and
 stream inspection results. `pdfinfo` stages its output in injected storage before
-publishing, so inspection failures leave stdout empty. `pdfinfo -enc Latin1` writes standard and custom metadata as ISO-8859-1 bytes, including redirected output. Custom metadata ordering uses caller-backed sort runs;
+publishing, so inspection failures leave stdout empty. `pdfinfo -enc Latin1` writes standard and custom metadata as ISO-8859-1 bytes, including redirected output. Custom metadata ordering keeps 64 indices per sort batch and merges two caller-backed runs at a time.
+Run sources inherit `PdfFileSource` chunk sizes and the shared storage cache budget;
+each live source retains at most its effective cache budget plus three chunks, with
+logarithmically many live runs. The encoder uses 512-byte buffers of eight-byte records;
 individual metadata values remain subject to parser admission. `pdfdetach` / `executePdfdetach(context, options)` stream attachments into caller-backed staging before atomic publication. Provide
 an injected filesystem with retained reads, retained staging writes/cleanup and
 atomic ancestry-checked publication. The commands create `TMPDIR` (default `/tmp`)

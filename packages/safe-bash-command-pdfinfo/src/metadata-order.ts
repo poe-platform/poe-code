@@ -20,7 +20,7 @@ export async function* sortMetadataIndices(
     if (used) yield bytes.slice(0, used);
   }
   async function stage(indices: AsyncIterable<number> | Iterable<number>) {
-    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, encode(indices), { chunkBytes: 512, cacheBytes: 512, ...(signal ? { signal } : {}) });
+    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, encode(indices), { ...(signal ? { signal } : {}) });
     live.add(source); return source;
   }
   async function close(source: PdfFileSource) { await source.close(); live.delete(source); }

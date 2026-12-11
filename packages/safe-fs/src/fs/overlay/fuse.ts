@@ -434,7 +434,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       const canonical = normalizePath(target, dirname(entry.path));
       let resolved: ResolvedFusePath | undefined;
       try { resolved = await resolveFusePath(lower, entry.path, options); }
-      catch (error) { if (!isFsError(error, "ENOENT")) throw error; }
+      catch (error) {
+        // Copying the link itself does not require a resolvable target. Keep its
+        // lower proof so confirmFollow still validates ordinary dereferences.
+        if (!isFsError(error, "ENOENT") && !isFsError(error, "ENOTDIR") && !isFsError(error, "ELOOP")) throw error;
+      }
       if (resolved) {
         let failed = false;
         try {

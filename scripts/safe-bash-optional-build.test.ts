@@ -46,9 +46,18 @@ it.each(["admitted", "linked", "filesystem-link", "unqualified-link", "filesyste
   };
   manifest.poeCode.integration.privateWorkspaces["safe-bash-contracts"].publicAlias = defect === "alias" ? "@poe-platform/safe-bash/hidden" : "@poe-platform/safe-bash/contracts";
   volume.writeFileSync(core + "/package.json", JSON.stringify(manifest));
-  if (!["admitted", "linked", "filesystem-link", "published"].includes(defect)) await expect(buildOptionalPackage(options)).rejects.toThrow();
+  if (!["admitted", "linked", "filesystem-link", "published"].includes(defect)) {
+    await expect(buildOptionalPackage(options)).rejects.toThrow(published ? `Published dependency mismatch: ${name}` : undefined);
+  }
   else {
     await expect(buildOptionalPackage(options)).resolves.toMatchObject({ status: 0 });
+    if (published) {
+      for (const suffix of ["js", "d.ts"]) {
+        expect(volume.readFileSync(core + "/dist/opt-in/commands/yes/index." + suffix, "utf8"))
+          .toBe(`export * from "${name}";\n`);
+      }
+      return;
+    }
     expect(volume.readFileSync(core + "/dist/opt-in/commands/yes/index.js", "utf8")).toContain(defect === "filesystem-link" ? '@poe-platform/safe-fs' : '@poe-platform/safe-bash/contracts/command');
     expect(volume.readFileSync(core + "/dist/opt-in/commands/yes/index.d.ts", "utf8")).not.toContain('safe-bash-contracts');
   }

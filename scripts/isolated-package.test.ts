@@ -58,6 +58,40 @@ describe("isolated package installation", () => {
     expect(lock.packages["node_modules/safe-bash-byte-codec-engine"].link).toBe(true);
   });
 
+  it.each([false, true])("refreshes registry closure only when workspace pruning breaks it: complete=%s", complete => {
+    const selected = "packages/remote-execution";
+    const safeFs = selected + "/node_modules/@poe-code/safe-fs";
+    const parent = selected + "/node_modules/handle-consumer";
+    const manifest = { name: "@poe-code/remote-execution", dependencies: {
+      "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1", "handle-consumer": "1.0.0"
+    } };
+    const records: Record<string, Record<string, unknown>> = {
+      "": { workspaces: [selected] }, [selected]: manifest,
+      "node_modules/@poe-code/xml-ast": { link: true, resolved: "packages/xml-ast" },
+      "packages/xml-ast": { version: "0.0.1" },
+      // A parent listed first must also refresh when its dependency is invalidated later.
+      [parent]: { version: "1.0.0", integrity: "sha512-parent", dependencies: manifest.dependencies },
+      [safeFs]: { version: "1.0.1", integrity: "sha512-filesystem",
+        dependencies: { "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1" } },
+      "node_modules/saxes": { version: "6.0.0", integrity: "sha512-parser" },
+      "node_modules/platform-tool": { version: "1.0.0", integrity: "sha512-tool",
+        optionalDependencies: { "unavailable-platform": "1.0.0" } }
+    };
+    if (complete) records[safeFs + "/node_modules/@poe-code/xml-ast"] = {
+      version: "0.0.1", integrity: "sha512-xml", dependencies: { saxes: "6.0.0" }
+    };
+    const isolated = isolatedLockfile({ lockfileVersion: 3, packages: records },
+      { workspaces: [selected] }, "remote-execution", manifest);
+    expect(isolated.packages[safeFs]).toEqual(complete ? records[safeFs] : undefined);
+    expect(isolated.packages[parent]).toEqual(complete ? records[parent] : undefined);
+    expect(isolated.packages["node_modules/saxes"]).toEqual(records["node_modules/saxes"]);
+    expect(isolated.packages["node_modules/platform-tool"]).toEqual(records["node_modules/platform-tool"]);
+    if (complete) expect(isolated.packages[safeFs + "/node_modules/@poe-code/xml-ast"])
+      .toEqual(records[safeFs + "/node_modules/@poe-code/xml-ast"]);
+    expect(isolated.packages[selected]).toEqual(manifest);
+    expect(records[safeFs]).toHaveProperty("integrity", "sha512-filesystem");
+  });
+
   it("installs only the selected workspace and published dependency versions", () => {
     const prepared = isolatedPackage(root, packages, "safe-bash-byte-engine", { tasks: {
       build: { dependsOn: ["^build"], outputs: ["dist/**"] },

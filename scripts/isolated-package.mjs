@@ -58,10 +58,35 @@ export function isolatedPackage(root, packages, directory, configuration) {
 export function isolatedLockfile(lock, root, directory, manifest) {
   const isolated = structuredClone(lock);
   const selected = "packages/" + directory;
+  const removed = new Set();
   for (const [location, entry] of Object.entries(isolated.packages)) {
     if (entry.link && entry.resolved !== selected || location.startsWith("packages/")
       && location !== selected && !location.startsWith(selected + "/node_modules/")) {
       delete isolated.packages[location];
+      removed.add(location);
+    }
+  }
+  // npm trusts retained registry records even when their workspace-backed
+  // transitives disappeared. Refresh only the dependency closures we broke.
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [location, entry] of Object.entries(isolated.packages)) {
+      if (entry.link || !location.includes("node_modules/")) continue;
+      const dependencies = { ...entry.dependencies, ...entry.optionalDependencies, ...entry.peerDependencies };
+      const broken = Object.keys(dependencies).some(name => {
+        for (let parent = location; parent !== "."; parent = path.posix.dirname(parent)) {
+          if (path.posix.basename(parent) === "node_modules") continue;
+          const resolved = parent + "/node_modules/" + name;
+          if (lock.packages[resolved]) return removed.has(resolved);
+        }
+        return removed.has("node_modules/" + name);
+      });
+      if (broken) {
+        delete isolated.packages[location];
+        removed.add(location);
+        changed = true;
+      }
     }
   }
   for (const [location, source] of [["", root], [selected, manifest]]) {

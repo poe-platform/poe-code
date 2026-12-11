@@ -135,9 +135,10 @@ export const safeBashProfileBaselines = {
   // Tool diagnostics use bounded caller-backed pages without selecting SQLite.
   // Includes Python provisioning, manifest ownership and weak-cache migration.
   "pythonLlm": 2921450,
-  // Canonical PDF graph includes caller-backed parsing, fonts, editing and output.
-  "pdf": 13143305,
-  "multiplePdf": 13497168,
+  // Installed 775ce0d490 retains one shared PDF AST graph. UCS2 CMaps and
+  // expanded CJK glyph data from 8cb7c3d237 add about 1.81 MB of minified data.
+  "pdf": 14958508,
+  "multiplePdf": 15312478,
   // One spreadsheet engine with streamed formats and caller-backed workbook storage.
   "csv": 4296106,
   // Retains one spreadsheet engine and XLSX codec.

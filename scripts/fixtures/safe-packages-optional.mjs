@@ -245,6 +245,12 @@ for (const commands of [registry, laterRegistry]) {
       descriptors.push(entry); handles.set(handle, entry);
       return handle;
     },
+    async openSnapshot(...args) {
+      const handle = await native.openSnapshot(...args);
+      const entry = { closes: 0 };
+      descriptors.push(entry); handles.set(handle, entry);
+      return handle;
+    },
     async create(...args) {
       const created = await native.create(...args);
       const entry = { closes: 0 };

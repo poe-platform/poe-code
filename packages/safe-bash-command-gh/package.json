@@ -26,7 +26,9 @@
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
-    "yaml": "2.9.0"
+    "yaml": "2.9.0",
+    "@noble/ciphers": "https://registry.npmjs.org/@noble/ciphers/-/ciphers-2.4.0.tgz",
+    "@noble/hashes": "https://registry.npmjs.org/@noble/hashes/-/hashes-2.4.0.tgz"
   },
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
@@ -36,7 +38,7 @@
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",
     "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.4",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6"
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.8"
   },
   "sideEffects": false
 }

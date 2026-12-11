@@ -1,3 +1,4 @@
+import {createGnumericStyleIndex} from "./gnumeric-style-index.js";
 import type {Range} from "../workbook.js";
 import type {XmlElement, XmlAttribute} from "@poe-code/safe-fs/xml";
 
@@ -86,10 +87,16 @@ export function normalizeGnumericStyle(style: XmlElement, tick: () => void): Xml
 }
 
 /** Resolve legacy partial overlays without enumerating cells in styled ranges. */
-export function resolveGnumericStyleRegions(regions: readonly {region: XmlElement; style: XmlElement | undefined; bounds: Range; replace?: boolean}[], tick: () => void,
-  mergeStyle = applyGnumericStyle): XmlElement[] {
+export async function resolveGnumericStyleRegions(regions: readonly {region: XmlElement; style: XmlElement | undefined; bounds: Range; replace?: boolean}[], tick: () => void,
+  mergeStyle = applyGnumericStyle): Promise<XmlElement[]> {
   type Region = {region: XmlElement; style: XmlElement; bounds: Range};
-  let resolved: Region[] = [];
+  // Each fragment stays inside its source rectangle, so splits preserve index validity.
+  const resolved = regions.map(() => new Set<Region>());
+  const overlaps = await createGnumericStyleIndex(regions, tick);
+  let work = 0;
+  const cooperate = async () => {
+    if (++work % 256 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); tick(); }
+  };
   const intersection = (a: Range, b: Range): Range | undefined => {
     tick();
     const bounds = {startRow: Math.max(a.startRow, b.startRow), endRow: Math.min(a.endRow, b.endRow),
@@ -104,29 +111,40 @@ export function resolveGnumericStyleRegions(regions: readonly {region: XmlElemen
     if (a.endColumn > cut.endColumn) parts.push({...a, startRow: cut.startRow, endRow: cut.endRow, startColumn: cut.endColumn + 1});
     return parts;
   };
-  for (const patch of regions) {
+  for (const [index, patch] of regions.entries()) {
+    await cooperate();
     tick();
     if (!patch.style) continue;
-    const next: Region[] = [];
+    const next = resolved[index]!;
     let uncovered = [patch.bounds];
-    for (const prior of resolved) {
-      const overlap = intersection(prior.bounds, patch.bounds);
-      if (!overlap) {next.push(prior); continue;}
-      for (const bounds of outside(prior.bounds, overlap)) {tick(); next.push({...prior, bounds});}
-      next.push({...patch, style: patch.replace ? patch.style : mergeStyle(prior.style, patch.style, tick), bounds: overlap});
-      uncovered = uncovered.flatMap(bounds => {
-        const cut = intersection(bounds, overlap);
-        return cut ? outside(bounds, cut) : [bounds];
-      });
+    for (const candidate of overlaps(patch.bounds)) {
+      if (candidate >= index) continue;
+      for (const prior of [...resolved[candidate]!]) {
+        await cooperate();
+        const overlap = intersection(prior.bounds, patch.bounds);
+        if (!overlap) continue;
+        resolved[candidate]!.delete(prior);
+        for (const bounds of outside(prior.bounds, overlap)) {tick(); resolved[candidate]!.add({...prior, bounds});}
+        next.add({...patch, style: patch.replace ? patch.style : mergeStyle(prior.style, patch.style, tick), bounds: overlap});
+        const remaining: Range[] = [];
+        for (const bounds of uncovered) {
+          await cooperate();
+          const cut = intersection(bounds, overlap);
+          remaining.push(...(cut ? outside(bounds, cut) : [bounds]));
+        }
+        uncovered = remaining;
+      }
     }
-    for (const bounds of uncovered) {tick(); next.push({...patch, style: patch.style, bounds});}
-    resolved = next;
+    for (const bounds of uncovered) {await cooperate(); tick(); next.add({...patch, style: patch.style, bounds});}
   }
-  return resolved.map(({region, style, bounds}) => {
+  const result: XmlElement[] = [];
+  for (const parts of resolved) for (const {region, style, bounds} of parts) {
+    await cooperate();
     tick();
     const attributes = Object.entries({startRow: bounds.startRow, endRow: bounds.endRow,
       startCol: bounds.startColumn, endCol: bounds.endColumn})
       .map(([name, value]) => ({name, localName: name, namespace: "", value: String(value)}));
-    return {...region, attributes, children: [style], text: "", content: [style]};
-  });
+    result.push({...region, attributes, children: [style], text: "", content: [style]});
+  }
+  return result;
 }

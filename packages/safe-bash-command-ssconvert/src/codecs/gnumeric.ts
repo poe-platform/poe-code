@@ -17,6 +17,7 @@ import { gnumericGrammar } from "../formulas/conventions.js";
 import { quoteFormulaString } from "../formulas/serialization.js";
 import { gnumericFormulaNodes } from "./gnumeric-formula-nodes.js";
 import { rewriteReferences } from "../formulas/rewriting.js";
+import { createGnumericStyleIndex } from "./gnumeric-style-index.js";
 import { applyGnumericStyle, normalizeGnumericStyle, resolveGnumericStyleRegions } from "./gnumeric-style-regions.js";
 import { xlsxValidationRegions } from "./gnumeric-validations.js";
 import { xlsxConditionalRegions, mergeConditionalStyles, rebaseConditionalRegion } from "./gnumeric-conditional.js";
@@ -443,12 +444,19 @@ export async function readGnumeric(bytes: Uint8Array | RangeSource, context: Cap
     const indexed = index.find(n => n.text === name);
     const size = { rows: number(indexed, "Rows", DEFAULT_SHEET_SIZE.rows, true), columns: number(indexed, "Cols", DEFAULT_SHEET_SIZE.columns, true) };
     if (!validSheetSize(size)) invalid("invalid sheet dimensions");
-    const styles = children(child(node, "Styles"), "StyleRegion").map(region => {
+    let styleWork = 0;
+    const cooperateStyles = async () => {
+      if (++styleWork % 256 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); tick(); }
+    };
+    const styles = [];
+    for (const region of children(child(node, "Styles"), "StyleRegion")) {
+      await cooperateStyles();
       const style = child(region, "Style");
-      return {region, style: style ? normalizeGnumericStyle(style, tick) : undefined};
-    });
+      styles.push({region, bounds: xmlRange(region), style: style ? normalizeGnumericStyle(style, tick) : undefined});
+    }
+    const styleIndex = await createGnumericStyleIndex(styles, tick);
     const savedStyles = version >= 3 && version <= 5
-      ? resolveGnumericStyleRegions(styles.map(entry => ({...entry, bounds: xmlRange(entry.region)})), tick)
+      ? await resolveGnumericStyleRegions(styles, tick)
       : styles.map(({region, style}) => style ? {...region, children: [style], content: [style]} : region);
     const groups: NonNullable<Sheet["formulaGroups"]>[number][] = [];
     const cells: Cell[] = []; const addresses = new Map<string, number>();
@@ -483,16 +491,19 @@ export async function readGnumeric(bytes: Uint8Array | RangeSource, context: Cap
       const stored = formula ? cached === undefined ? { kind: "blank" } as const : value(type, cached) : value(type, text);
       const valueFormat = attribute(item, "ValueFormat"); const runs = readGnumericRichText(valueFormat);
       let style: ImportedValue | undefined; let styleNode: XmlElement | undefined; let format = runs ? undefined : valueFormat;
-      for (const {region, style: s} of styles) {
+      await cooperateStyles();
+      const matching = [...styleIndex({startRow: row, endRow: row, startColumn: column, endColumn: column})].sort((a, b) => a - b);
+      for (const index of matching) {
+        await cooperateStyles();
         tick();
-        const bounds = xmlRange(region); if (row < bounds.startRow || row > bounds.endRow || column < bounds.startColumn || column > bounds.endColumn) continue;
+        const s = styles[index]!.style;
         if (s) {
           styleNode = styleNode && version >= 3 && version <= 5 ? applyGnumericStyle(styleNode, s, tick) : s;
-          style = record(styleNode);
           // XML v3-v5 applies partial regions; modern regions replace with defaults.
           format = attribute(s, "Format") ?? (version >= 6 || version <= 2 ? runs ? undefined : valueFormat : format);
         }
       }
+      if (styleNode) style = record(styleNode);
       const group = formula && array ? `array-${row}-${column}` : undefined;
       if (group) {
         if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols) || rows < 1 || cols < 1 || rows > size.rows - row || cols > size.columns - column) invalid("invalid array dimensions");
@@ -974,7 +985,7 @@ async function* gnumericChunks(book: Workbook, context: CapabilityContext, sourc
             };
             for await (const xml of regions(staging)) add(xml, true);
             for (const region of projected) add(emitRecord(region, 4, staging), false);
-            for (const region of resolveGnumericStyleRegions(patches, () => writer.admit(4), mergeConditionalStyles))
+            for (const region of await resolveGnumericStyleRegions(patches, () => writer.admit(4), mergeConditionalStyles))
               yield emitRecord(record(rebaseConditionalRegion(region, sheet, context, () => writer.admit(4))), 4, writer);
           }
           yield* writer.container("gnm:Styles", {}, projectedRegions(), 3, true);

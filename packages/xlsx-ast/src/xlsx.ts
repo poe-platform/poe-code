@@ -776,7 +776,9 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
             // importing rich/inline strings with hard breaks.
             const stringStyle = (type === "s" || type === "inlineStr") && styleId !== undefined && style;
             const f = child(node, "f"); let expression: string | undefined, groupId: string | undefined, arrayRange: Range | undefined;
-            let semantics = readFormulaSemantics(f);
+            const openFormula = readOpenFormula(f)?.source;
+            // Native Excel array strings retain their types without private annotations.
+            let semantics = { ...readFormulaSemantics(f), ...(f && openFormula === undefined ? { arrayStringLiterals: true } : {}) };
             if (f) {
               sourceEligible = false;
               const kind = attr(f, "t"), si = kind === "shared" ? attr(f, "si") : undefined;
@@ -798,7 +800,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
                 if (bounds && position.row >= bounds.startRow && position.row <= bounds.endRow &&
                   position.column >= bounds.startColumn && position.column <= bounds.endColumn) groupId = existing.id;
               } else {
-                const openFormula = readOpenFormula(f)?.source, source = decodeXlsxString(f.text);
+                const source = decodeXlsxString(f.text);
                 let start = 0;
                 while (source[start] === " ") { opc.charge(1); start++; }
                 if (openFormula === undefined && start === source.length) {
@@ -1109,8 +1111,8 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         await context.diagnostic?.({ code: "xlsx-name-expression", severity: "warning", message,
           bytes: warningBytes(message, context) }); continue;
       }
-      const semantics = readFormulaSemantics(node);
       const openFormula = readOpenFormula(node);
+      const semantics = { ...readFormulaSemantics(node), ...(openFormula === undefined ? { arrayStringLiterals: true } : {}) };
       const imported = { name, ...(openFormula?.position ? { position: { ...openFormula.position, sheet: sheets.find(s => s.name === openFormula.position!.sheet)?.id ?? openFormula.position.sheet } } : {}), expression: openFormula?.source ?? (expression ? formula(expression, position.sheet, 0, 0, context, semantics.arrayStringLiterals, externalLinks) : "=#REF!"), ...semantics, ...(sheet ? { sheet: sheet.id } : {}) };
       opc.charge(names.length);
       const existing = names.findIndex(n => n.name === name && n.sheet === sheet?.id);

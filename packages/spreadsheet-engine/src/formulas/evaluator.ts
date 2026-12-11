@@ -318,7 +318,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           collect(a); collect(b); return { kind: "matrix", rows };
         }
         if (["intersection", "label-intersection", ":"].includes(node.op)) {
-          const b = evaluate(node.right, position, array, names, undefined, undefined, locals);
+          const b = evaluate(node.right, position, array, names, node.op === "intersection" || undefined, undefined, locals);
           const labels = node.op === "label-intersection";
           if (labels) {
             if (a.kind === "error") return a;
@@ -327,12 +327,30 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
               node.left.label.kind === "radical" || node.right.label.kind === "radical" || node.left.label.axis === node.right.label.axis)
               return error("#VALUE!");
           }
-          if (a.kind !== "range" || b.kind !== "range" || a.sheets.length !== 1 || b.sheets.length !== 1 || a.sheets[0] !== b.sheets[0]) return error("#VALUE!");
+          const left: Reference[] = [], right: Reference[] = [];
+          for (const [value, areas] of [[a, left], [b, right]] as const) {
+            const pending = [value];
+            while (pending.length) {
+              tick();
+              const area = pending.pop()!;
+              if (node.op === "intersection" && area.kind === "set") {
+                for (let i = area.values.length - 1; i >= 0; i--) pending.push(area.values[i]!);
+              } else if (area.kind === "range" && area.sheets.length === 1) areas.push(area);
+              else return error("#VALUE!");
+            }
+          }
           const intersection = node.op === "intersection" || labels;
-          const r: Reference = { kind: "range", sheets: a.sheets, firstRow: (intersection ? Math.max : Math.min)(a.firstRow, b.firstRow), lastRow: (intersection ? Math.min : Math.max)(a.lastRow, b.lastRow), firstColumn: (intersection ? Math.max : Math.min)(a.firstColumn, b.firstColumn), lastColumn: (intersection ? Math.min : Math.max)(a.lastColumn, b.lastColumn) };
-          if (r.firstRow > r.lastRow || r.firstColumn > r.lastColumn) return error("#NULL!");
-          if (labels && (r.firstRow !== r.lastRow || r.firstColumn !== r.lastColumn)) return error("#VALUE!");
-          trackRange(r); return r;
+          const values: Reference[] = [];
+          for (const a of left) for (const b of right) {
+            tick();
+            if (a.sheets[0] !== b.sheets[0]) return error("#VALUE!");
+            const r: Reference = { kind: "range", sheets: a.sheets, firstRow: (intersection ? Math.max : Math.min)(a.firstRow, b.firstRow), lastRow: (intersection ? Math.min : Math.max)(a.lastRow, b.lastRow), firstColumn: (intersection ? Math.max : Math.min)(a.firstColumn, b.firstColumn), lastColumn: (intersection ? Math.min : Math.max)(a.lastColumn, b.lastColumn) };
+            if (r.firstRow > r.lastRow || r.firstColumn > r.lastColumn) continue;
+            if (labels && (r.firstRow !== r.lastRow || r.firstColumn !== r.lastColumn)) return error("#VALUE!");
+            // Keep each surviving area: overlapping union members count again.
+            trackRange(r); values.push(r);
+          }
+          return values.length === 0 ? error("#NULL!") : values.length === 1 ? values[0]! : { kind: "set", values };
         }
         // Gnumeric arithmetic rejects left text before evaluating the right expression.
         if (!array || a.kind !== "range" && a.kind !== "matrix") {

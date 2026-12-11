@@ -98,6 +98,13 @@ export async function readRetainedEpubDocument(input: InputSource, context: Exec
       return {identity: record.position, chunks: () => book!.archive.partChunks(record)};
     };
     const sidecars = {...(book.language ? {language: async function* () {yield* book!.ast.text.chunks(await book!.ast.range(book!.language!));}} : {}), ...(book.direction ? {direction: book.direction} : {})};
-    return {document, sidecars, resources: {count: book.resourceCount, maxIdLength: book.maxIdLength, reserve, get}, close};
+    const ids = (async function* () {
+      for await (const id of book!.mediaParts) {
+        const record = await book!.archive.partRecord(id);
+        if (!record || record instanceof Uint8Array) throw new PandocError("E_IO", "convert", "Missing retained EPUB media");
+        yield {id, identity: record.position};
+      }
+    })();
+    return {document, sidecars, resources: {count: book.resourceCount, ids, maxIdLength: book.maxIdLength, reserve, get}, close};
   } catch (error) {await close().catch(() => {}); throw error;}
 }

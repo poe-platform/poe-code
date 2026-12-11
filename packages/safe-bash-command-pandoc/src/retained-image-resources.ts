@@ -13,7 +13,7 @@ type Span = {position: number; length: number};
 
 /** Retain image identity and admitted bytes independently of format validation. */
 export async function prepareRetainedImageResources(tree: BackedJson, order: Awaited<ReturnType<typeof backedJsonOrder>>, context: ExecutionContext,
-  working: WorkingStorageOptions, options: ConversionOptions, origin: ResourceOrigin | ((node:number)=>Promise<ResourceOrigin>) = {}, embedded?: Pick<Awaited<ReturnType<typeof readRetainedRtfDocument>>["resources"], "count" | "maxIdLength" | "get">) {
+  working: WorkingStorageOptions, options: ConversionOptions, origin: ResourceOrigin | ((node:number)=>Promise<ResourceOrigin>) = {}, embedded?: Pick<Awaited<ReturnType<typeof readRetainedRtfDocument>>["resources"], "count" | "ids" | "maxIdLength" | "get">) {
   const storage = new PagedStorage({fs: working.fs, cwd: working.directory, env: {}, signal: context.signal ?? new AbortController().signal}, (working.cacheBytes ?? 1048576) / 16384);
   const release = context.onClose(() => storage.close()), text = new BackedText(storage, units => context.cooperate(units));
   const identities = new BackedTextSet(storage, text);
@@ -132,9 +132,9 @@ export async function prepareRetainedImageResources(tree: BackedJson, order: Awa
     const comma = url.indexOf(",");
     return comma >= 0 && ["data:image/png;base64", "data:image/jpg;base64", "data:image/jpeg;base64", "data:image/gif;base64", "data:image/bmp;base64", "data:image/x-ms-bmp;base64", "data:image/tif;base64", "data:image/tiff;base64"].includes(url.slice(0, comma).toLowerCase()) ? comma + 1 : 0;
   };
-  const admitEmbedded = async (): Promise<number> => {
+  const admitEmbedded = async (base: string): Promise<number> => {
     context.charge("references", 1);
-    const name = Number.isFinite(context.limits.retainedBytes) ? await allocateName("resource") : "";
+    const name = Number.isFinite(context.limits.retainedBytes) ? await allocateName(base) : "";
     if (Number.isFinite(context.limits.retainedBytes)) context.charge("retainedBytes", name.length * 2 + 64);
     context.charge("references", 1);
     if (Number.isFinite(context.limits.retainedBytes)) context.charge("retainedBytes", name.length * 2 + 64);
@@ -212,8 +212,9 @@ export async function prepareRetainedImageResources(tree: BackedJson, order: Awa
       }
       // Reader-owned resources remain admitted even when a filter removes their images.
       if (Number.isFinite(context.limits.references) || Number.isFinite(context.limits.retainedBytes)) {
-        for (let index = 0; index < (embedded?.count ?? 0); index++) {
-          const units = await admitEmbedded(), record = await resourceSpans.get(BigInt(index + 1));
+        for await (const {id, identity} of embedded?.ids ?? []) {
+          const dot = id.lastIndexOf("."), extension = dot > id.lastIndexOf("/") ? id.slice(dot) : "";
+          const units = await admitEmbedded(`resource${extension}`), record = await resourceSpans.get(BigInt(identity));
           if (record) await encodedNameLengths.set(record, BigInt(units));
           await context.cooperate();
         }
@@ -222,7 +223,7 @@ export async function prepareRetainedImageResources(tree: BackedJson, order: Awa
           if (await inputSpans.get(key)) continue;
           const record = await targetSpans.get(key);
           if (record && !await admittedReferences.get(record)) {
-            await encodedNameLengths.set(record, BigInt(await admitEmbedded()));
+            await encodedNameLengths.set(record, BigInt(await admitEmbedded("resource")));
             await admittedReferences.set(record, 1n);
           }
         }

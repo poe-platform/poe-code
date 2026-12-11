@@ -352,6 +352,15 @@ class RetainedRtfReader {
     }
   }
   get resourceCount(): number {return this.pictureCount;}
+  async *resourceIds(): AsyncGenerator<{id: string; identity: number}> {
+    for (let identity = 1; identity <= this.pictureCount; identity++) {
+      const record = Number(await this.pictures.get(BigInt(identity))!);
+      const bytes = await this.storage.read(record + 16, 8);
+      const jpeg = new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getFloat64(0, true);
+      yield {id: `rtf-picture-${identity}.${jpeg ? "jpg" : "png"}`, identity};
+      await this.context.cooperate();
+    }
+  }
   async resource(id: string): Promise<{identity: number; chunks: () => AsyncGenerator<Uint8Array>} | undefined> {
     if (!id.startsWith("rtf-picture-") || id.length > 40) return undefined;
     const number = Number(id.slice(12, id.lastIndexOf(".")));

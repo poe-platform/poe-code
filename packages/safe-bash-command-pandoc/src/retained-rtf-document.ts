@@ -34,7 +34,7 @@ export async function readRetainedRtfDocument(input: InputSource, context: Execu
     document = await readRetainedJson({chunks: tree.chunks()}, context, working, false);
     await reader.reserveResources(document.normalizedUsage);
     await syntax.close(); await wire.close();
-    return {document, resources: {count: reader.resourceCount, maxIdLength: `rtf-picture-${reader.resourceCount}.png`.length, get: reader.resource.bind(reader), reserve: reader.reserveResources.bind(reader)}, close};
+    return {document, resources: {count: reader.resourceCount, ids: reader.resourceIds(), maxIdLength: `rtf-picture-${reader.resourceCount}.png`.length, get: reader.resource.bind(reader), reserve: reader.reserveResources.bind(reader)}, close};
   } catch (error) {
     try {await close();} catch { /* Preserve the original reader or storage error. */ }
     throw error;

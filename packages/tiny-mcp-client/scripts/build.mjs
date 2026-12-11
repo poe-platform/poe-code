@@ -27,7 +27,7 @@ try {
     const declarationBundle = await rollup({
       input: path.join(distDir, entry + ".d.ts"),
       external: (source) => source.startsWith("node:"),
-      plugins: [dts()]
+      plugins: [dts({ respectExternal: true })]
     });
     await declarationBundle.write({ file: path.join(temporaryDir, entry + ".d.ts"), format: "es" });
     await declarationBundle.close();

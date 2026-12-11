@@ -4,7 +4,7 @@ import { Diff3Error, type Diff3Options } from './contracts.js';
 import { Edits, Numbers, StoredWork, bodyEnd, equalStoredLines, storedLine } from './stored.js';
 
 async function equivalences(files: readonly IndexedDocument[], options: Diff3Options, work: StoredWork): Promise<Numbers[]> {
-  const buckets = new IntegerTable(work.storage, 256);
+  const buckets = new IntegerTable(work.storage);
   const count = files.reduce((sum, file) => sum + file.length, 0);
   const records = new Numbers(work, count * 4);
   let next = 1;

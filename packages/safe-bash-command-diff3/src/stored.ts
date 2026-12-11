@@ -1,4 +1,4 @@
-import { PagedStorage } from '@poe-code/safe-fs/storage';
+import { defaultStorageCacheBytes, PagedStorage } from '@poe-code/safe-fs/storage';
 import { IndexedDocument, closeDocumentResources } from 'safe-bash-diff-engine/document';
 import { monotonicNow, yieldTurn } from 'safe-bash-contracts/yield';
 import type { ByteSource, CommandContext } from 'safe-bash-contracts';
@@ -15,7 +15,7 @@ export class StoredWork extends Budget {
   private reserved = false;
   constructor(readonly context: CommandContext, readonly behaviorLimits: Diff3BehaviorLimits, private readonly charge?: (amount: number) => void, private readonly retain?: (amount: number) => void) {
     super(behaviorLimits, context.signal);
-    this.storage = new PagedStorage(context, 8);
+    this.storage = new PagedStorage(context);
     this.resources.push(this.storage);
   }
   override admit(resource: keyof Diff3Limits, amount: number): void {
@@ -34,10 +34,12 @@ export class StoredWork extends Budget {
   }
   reserve(): void {
     if (this.reserved) return;
-    // Three document/index caches, comparison records, shared numeric pages,
-    // two output caches, and owned input/output blocks fit inside this reserve.
-    this.retain?.(1024 * 1024);
-    this.admit('retainedBytes', 1024 * 1024);
+    // Numeric pages and two output stores each inherit the shared byte budget.
+    // The remaining allowance covers three two-page document/index pairs,
+    // comparison records, the integer table, and owned input/output blocks.
+    const bytes = 3 * defaultStorageCacheBytes + 1024 * 1024;
+    this.retain?.(bytes);
+    this.admit('retainedBytes', bytes);
     this.reserved = true;
   }
   async load(source: ByteSource): Promise<IndexedDocument> {
@@ -161,7 +163,7 @@ export async function equalStoredLines(a: StoredLine, b: StoredLine, options: Di
 export class StoredOutput {
   private readonly data: PagedStorage;
   size = 0;
-  constructor(private readonly work: StoredWork) { this.data = new PagedStorage(work.context, 2); }
+  constructor(private readonly work: StoredWork) { this.data = new PagedStorage(work.context); }
   async append(bytes: Uint8Array): Promise<void> {
     if (bytes.length) this.work.reserve();
     await this.data.append(bytes); this.size += bytes.length;

@@ -2,9 +2,13 @@ import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-f
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
+import { defaultStorageCacheBytes } from '@poe-code/safe-fs/storage';
 import { diff3 } from './command.js';
 import { compareDiff3 } from './behavior.js';
 import type { CommandContext } from 'safe-bash-contracts/command';
+
+// Admit the effective caches and a small metadata allowance, not input-sized RAM.
+const retainedBytes = 3 * defaultStorageCacheBytes + 1024 * 1024 + 4096;
 
 test('streamed payloads and output pages share the invocation retention quota', async () => {
   const fs = createMemoryFuseFileSystem();
@@ -59,8 +63,10 @@ for (const merge of [false, true]) test(`diff3 uses caller storage and bounded o
       pending += bytes.length; maximum = Math.max(maximum, pending);
       await Promise.resolve(); output.push(bytes.slice()); pending -= bytes.length;
     } }, stderr: { async write() { assert.fail('unexpected diagnostic'); } },
-  } satisfies CommandContext, { files: ['ours', 'base', 'theirs'], merge });
+  } satisfies CommandContext, { files: ['ours', 'base', 'theirs'], merge, limits: { retainedBytes } });
   assert.equal(result.exitCode, 0);
+  assert.ok(result.accounting.peakRetainedBytes <= retainedBytes);
+  assert.equal(result.accounting.retainedBytes, 0);
   assert.ok(storage > 0, 'document payloads must spill through injected storage');
   assert.ok(maximum <= 16384); assert.equal(pending, 0);
   const expected = compareDiff3(await Promise.all(['/ours', '/base', '/theirs'].map(path => readFuseFile(fs, path))), { files: ['ours', 'base', 'theirs'], merge });
@@ -98,7 +104,7 @@ for (const failure of ['none', 'spill', 'read', 'write', 'cancel'] as const) tes
         }
       } finally { outstanding -= bytes.length; }
     } }, stderr: { async write() { assert.fail('unexpected diagnostic'); } },
-  }, { files: ['ours', 'base', 'theirs'], merge: true });
+  }, { files: ['ours', 'base', 'theirs'], merge: true, limits: { retainedBytes } });
   if (failure === 'none') assert.equal((await operation).exitCode, 0);
   else await assert.rejects(operation, error => error === reason);
   assert.equal(opened, closed); assert.equal(outstanding, 0);

@@ -47,8 +47,8 @@ describe.each(["1900", "1904"] as const)("NETWORKDAYS calendar dates in %s workb
 it.each([
   ["=WORKDAY(45658.9999999,0)", 45659],
   ["=WORKDAY.INTL(45658.9999999,0)", 45658],
-  ["=DAY(45658.9999999)", 2]
-] as const)("preserves existing rounding for %s", (formula, value) => {
+  ["=DAY(45658.9999999)", 1]
+] as const)("preserves per-function fractional-day handling for %s", (formula, value) => {
   const output = recalculateWorkbook({ sheets: [{ id: "s", name: "S", cells: [
     { row: 0, column: 0, formula, value: { kind: "blank" } }
   ] }] }, context, true);

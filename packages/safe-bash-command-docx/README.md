@@ -44,4 +44,9 @@ Explore command groups with `docx help tables`, `docx tables --help`, or
 without opening a document. Use `docx help tables split` for operation options;
 `--json` returns the same help entries in the existing result format.
 
+`docx notes list input.docx` and `notes get` show reusable selectors such as
+`--kind endnote --note 1 (stored ID 2): Note text`. Copy `--kind endnote --note 1`
+into `notes get` or `notes set`; the one-based ordinal is separate from the stored
+Word ID. JSON results and location tokens retain their existing format.
+
 Pass `engine` to use a custom document engine.

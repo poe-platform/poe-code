@@ -11,7 +11,7 @@ export async function executeNotesCommand(invocation: DocxInvocation, bytes: Uin
   if (invocation.operation === "notes.list" || invocation.operation === "notes.get") {
     const data = await inspectDocumentNotes(bytes, { operation: invocation.operation, options } as NoteReadRequest, context);
     return new TextEncoder().encode(options.json ? JSON.stringify({ version: 1, operation: invocation.operation, ok: true, data, affected: 0, locations: data.items.map(note => note.location), warnings: [], errors: [] }) + "\n"
-      : data.items.map(note => `${note.kind} ${note.id}: ${note.text.split("\n").map(line => escapeTerminalText(line)).join("\n")}`).join("\n") + "\n");
+      : data.items.map(note => `--kind ${note.kind} --note ${note.location.positions.note} (stored ID ${note.id}): ${note.text.split("\n").map(line => escapeTerminalText(line)).join("\n")}`).join("\n") + "\n");
   }
   if ((options.inPlace || options.output !== undefined && options.output !== "-") && invocation.inputs[0] !== "-" && !input)
     throw new PublicationError("unsupported-publication", "File publication requires admitted input identity.");

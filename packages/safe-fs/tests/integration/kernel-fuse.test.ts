@@ -219,6 +219,43 @@ import { mkdir, unlink, rename, symlink, chmod, link } from "node:fs/promises";
 import { Worker } from "node:worker_threads";
 import { openRealFuseFileSystem } from "../../src/fs/real/fuse.js";
 
+test("concurrent same-process real clients do not exhaust the backend worker pool", { timeout: 15000 }, async () => {
+  const base = await mkdtemp(resolve(testRoot, "real-pool-"));
+  const directory = await mkdtemp(resolve(testRoot, "mount-"));
+  await writeFile(base + "/file", "value");
+  const core = await openRealFuseFileSystem(base);
+  const mount = await mountFuseFileSystem(core, directory);
+  try {
+    assert.equal((await stat(directory + "/file")).size, 5);
+    // At least as many clients as libuv workers: every worker can be waiting
+    // for a FUSE reply while the backend still needs to perform host I/O.
+    const concurrency = Math.max(4, Number(process.env.UV_THREADPOOL_SIZE ?? 4));
+    for (const count of [concurrency, concurrency * 2, 64]) {
+      const work = Promise.allSettled(Array.from({ length: count }, async () => {
+        assert.equal((await stat(directory + "/file")).size, 5);
+        assert.equal(await readFile(directory + "/file", "utf8"), "value");
+        assert.deepEqual(await readdir(directory), ["file"]);
+      }));
+      try {
+        const results = await deadline(work, 5000);
+        for (const result of results) {
+          if (result.status === "rejected") throw result.reason;
+        }
+      } catch (error) {
+        // Unmount before awaiting stalled clients so a regression cleans up.
+        await mount.destroy();
+        await work;
+        throw error;
+      }
+    }
+  } finally {
+    await mount.destroy();
+    await core.destroy();
+    await rm(directory, { recursive: true });
+    await rm(base, { recursive: true });
+  }
+});
+
 test("actual retained real core preserves raw names, aliases, ranges and revocation", { timeout: 10000 }, async () => {
   const base = await mkdtemp(resolve(testRoot, "real-"));
   const directory = await mkdtemp(resolve(testRoot, "mount-"));

@@ -188,6 +188,15 @@ typedef struct {
   size_t descriptor_count;
   size_t pending;
   bool closing;
+  pthread_mutex_t queue_lock;
+  pthread_cond_t queue_ready;
+  pthread_t workers[4];
+  size_t worker_count;
+  bool stopping;
+  struct RealRequest* queued;
+  struct RealRequest* queued_tail;
+  struct RealRequest* completed;
+  napi_threadsafe_function completion;
 } RealState;
 
 /* Directory stream pointers remain allocated until all admitted native users
@@ -218,7 +227,7 @@ static void release_real_descriptor_use(RealDescriptor* entry) {
 /* Only the environment thread touches this ledger. Async execute callbacks use
  * request-owned storage; cleanup cannot retire any fd until all requests settle. */
 static void finish_real_state(RealState* state) {
-  if (!state->closing || state->pending) return;
+  if (!state->closing || state->pending || state->completion) return;
   for (size_t index = 0; index < state->descriptor_capacity; index++) {
     RealDescriptor* entry = state->descriptors[index];
     while (entry) {
@@ -228,13 +237,26 @@ static void finish_real_state(RealState* state) {
     }
   }
   free(state->descriptors);
+  pthread_cond_destroy(&state->queue_ready);
+  pthread_mutex_destroy(&state->queue_lock);
   free(state);
 }
+
+static void drain_real_completions(napi_env env, napi_value callback, void* context, void* data);
 
 static void cleanup_real_state(void* data) {
   RealState* state = data;
   state->closing = true;
-  finish_real_state(state);
+  pthread_mutex_lock(&state->queue_lock);
+  state->stopping = true;
+  pthread_cond_broadcast(&state->queue_ready);
+  pthread_mutex_unlock(&state->queue_lock);
+  // Environment teardown runs after JS has stopped. Join only here; ordinary
+  // filesystem destruction continues to drain requests asynchronously.
+  for (size_t index = 0; index < state->worker_count; index++) pthread_join(state->workers[index], NULL);
+  drain_real_completions(NULL, NULL, state, NULL);
+  if (state->completion) napi_release_threadsafe_function(state->completion, napi_tsfn_abort);
+  else finish_real_state(state);
 }
 
 /* Mix sparse host fd values too, rather than relying on consecutive allocation.
@@ -309,7 +331,7 @@ typedef struct {
 
 _Static_assert(sizeof(long) == sizeof(uint64_t), "directory cookies require 64-bit native long");
 
-typedef struct {
+typedef struct RealRequest {
   RealOperation operation;
   RealState* state;
   RealDescriptor* acquired;
@@ -339,7 +361,7 @@ typedef struct {
   bool birthtime_available;
   int64_t birthtime_sec;
   uint32_t birthtime_nsec;
-  napi_async_work work;
+  struct RealRequest* next;
   napi_deferred deferred;
 } RealRequest;
 
@@ -388,9 +410,7 @@ static int retained_access(int descriptor, int mask) {
 static pthread_mutex_t retained_write_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
-static void execute_real(napi_env env, void* data) {
-  (void)env;
-  RealRequest* request = data;
+static void execute_real(RealRequest* request) {
   request->executed = true;
   if (!request->descriptor_owned || ((request->operation == REAL_CLOSE || request->operation == REAL_RELEASEDIR) && !request->closing)) {
     request->captured_errno = EBADF;
@@ -1010,11 +1030,9 @@ static napi_status real_directory_page(napi_env env, napi_value result, const Re
   return status;
 }
 
-static void complete_real(napi_env env, napi_status completion, void* data) {
-  RealRequest* request = data;
+static void complete_real(napi_env env, RealRequest* request) {
   const napi_deferred deferred = request->deferred;
-  const napi_status cleanup = napi_delete_async_work(env, request->work);
-  napi_status status = completion != napi_ok ? completion : cleanup;
+  napi_status status = env && !request->state->closing ? napi_ok : napi_cancelled;
   // Reserve before exposing the fd. Failure leaves it request-owned for cleanup.
   if (status == napi_ok && request->opened >= 0 && !request->state->closing
       && !reserve_real_descriptor(request->state)) status = napi_generic_failure;
@@ -1055,8 +1073,52 @@ static void complete_real(napi_env env, napi_status completion, void* data) {
   const bool shutting_down = state->closing;
   state->pending--;
   free(request);
+  if (!state->pending && !shutting_down && env) napi_unref_threadsafe_function(env, state->completion);
+  if (status != napi_ok && !shutting_down && env) reject_failure(env, deferred, "Native real operation failed", status, napi_ok);
+}
+
+static void drain_real_completions(napi_env env, napi_value callback, void* context, void* data) {
+  (void)callback; (void)data;
+  RealState* state = context;
+  pthread_mutex_lock(&state->queue_lock);
+  RealRequest* request = state->completed;
+  state->completed = NULL;
+  pthread_mutex_unlock(&state->queue_lock);
+  while (request) {
+    RealRequest* next = request->next;
+    complete_real(env, request);
+    request = next;
+  }
+}
+
+static void finalize_real_workers(napi_env env, void* data, void* hint) {
+  (void)env; (void)hint;
+  RealState* state = data;
+  state->completion = NULL;
   finish_real_state(state);
-  if (status != napi_ok && !shutting_down) reject_failure(env, deferred, "Native real operation failed", status, cleanup);
+}
+
+static void* run_real_worker(void* data) {
+  RealState* state = data;
+  bool notify = true;
+  for (;;) {
+    pthread_mutex_lock(&state->queue_lock);
+    while (!state->queued && !state->stopping) pthread_cond_wait(&state->queue_ready, &state->queue_lock);
+    RealRequest* request = state->queued;
+    const bool stopping = state->stopping;
+    if (!request) { pthread_mutex_unlock(&state->queue_lock); return NULL; }
+    state->queued = request->next;
+    if (!state->queued) state->queued_tail = NULL;
+    pthread_mutex_unlock(&state->queue_lock);
+    if (!stopping) execute_real(request);
+    pthread_mutex_lock(&state->queue_lock);
+    request->next = state->completed;
+    state->completed = request;
+    pthread_mutex_unlock(&state->queue_lock);
+    // Keep ownership in the completed list even when Node has stopped accepting
+    // callbacks. The cleanup hook joins workers and retires that list itself.
+    if (notify && napi_call_threadsafe_function(state->completion, NULL, napi_tsfn_nonblocking) != napi_ok) notify = false;
+  }
 }
 
 static bool real_integer(napi_env env, napi_value value, int maximum, int* result) {
@@ -1249,12 +1311,11 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
     request->bytes = malloc(request->length ? request->length : 1);
     if (!request->bytes) { napi_throw_error(env, NULL, "Unable to allocate native read"); goto invalid; }
   }
-  napi_value promise, resource;
+  napi_value promise;
   napi_status status = napi_create_promise(env, &request->deferred, &promise);
   if (status != napi_ok) { checked(env, status); goto invalid; }
   const napi_deferred deferred = request->deferred;
-  status = napi_create_string_utf8(env, "safe-fs:real", NAPI_AUTO_LENGTH, &resource);
-  if (status == napi_ok) status = napi_create_async_work(env, NULL, resource, execute_real, complete_real, request, &request->work);
+  status = request->state->pending ? napi_ok : napi_ref_threadsafe_function(env, request->state->completion);
   if (status != napi_ok) {
     destroy_real_descriptor(request->acquired); free(request->entries); free(request->bytes); free(request->bytes2); free(request);
     reject_failure(env, deferred, "Native real work creation failed", status, napi_ok);
@@ -1267,19 +1328,12 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
   }
   if (request->directory) request->directory->users++;
   request->state->pending++;
-  status = napi_queue_async_work(env, request->work);
-  if (status != napi_ok) {
-    const napi_status cleanup = napi_delete_async_work(env, request->work);
-    request->state->pending--;
-    if (request->closing) {
-      request->closing->retired = false;
-      request->closing->users--;
-      return_real_descriptor(request->state, request->closing);
-    }
-    release_real_descriptor_use(request->directory);
-    destroy_real_descriptor(request->acquired); free(request->entries); free(request->bytes); free(request->bytes2); free(request);
-    reject_failure(env, deferred, "Native real queue failed", status, cleanup);
-  }
+  pthread_mutex_lock(&request->state->queue_lock);
+  if (request->state->queued_tail) request->state->queued_tail->next = request;
+  else request->state->queued = request;
+  request->state->queued_tail = request;
+  pthread_cond_signal(&request->state->queue_ready);
+  pthread_mutex_unlock(&request->state->queue_lock);
   return promise;
 invalid:
   destroy_real_descriptor(request->acquired); free(request->entries); free(request->bytes); free(request->bytes2); free(request);
@@ -1956,12 +2010,33 @@ static napi_value initialize_kernel_fuse(napi_env env, napi_value exports) { nap
 static napi_value initialize(napi_env env, napi_value exports) {
   RealState* state = calloc(1, sizeof(*state));
   if (!state) { napi_throw_error(env, NULL, "Unable to allocate native filesystem state"); return NULL; }
-  napi_status status = napi_add_env_cleanup_hook(env, cleanup_real_state, state);
-  if (status != napi_ok) { free(state); checked(env, status); return NULL; }
+  if (pthread_mutex_init(&state->queue_lock, NULL)) {
+    free(state); napi_throw_error(env, NULL, "Unable to allocate native filesystem queue lock"); return NULL;
+  }
+  if (pthread_cond_init(&state->queue_ready, NULL)) {
+    pthread_mutex_destroy(&state->queue_lock); free(state);
+    napi_throw_error(env, NULL, "Unable to allocate native filesystem queue condition"); return NULL;
+  }
+  // Host I/O must not use libuv's pool: same-process FUSE clients may occupy
+  // every libuv worker while waiting for these operations to reply.
+  napi_value resource;
+  napi_status status = napi_create_string_utf8(env, "safe-fs:real", NAPI_AUTO_LENGTH, &resource);
+  if (status == napi_ok) status = napi_create_threadsafe_function(env, NULL, NULL, resource, 0, 1,
+    state, finalize_real_workers, state, drain_real_completions, &state->completion);
+  if (status == napi_ok) status = napi_unref_threadsafe_function(env, state->completion);
+  if (status != napi_ok) { cleanup_real_state(state); checked(env, status); return NULL; }
+  for (size_t index = 0; index < sizeof(state->workers) / sizeof(*state->workers); index++) {
+    if (pthread_create(&state->workers[index], NULL, run_real_worker, state)) {
+      cleanup_real_state(state); napi_throw_error(env, NULL, "Unable to start native filesystem workers"); return NULL;
+    }
+    state->worker_count++;
+  }
+  status = napi_add_env_cleanup_hook(env, cleanup_real_state, state);
+  if (status != napi_ok) { cleanup_real_state(state); checked(env, status); return NULL; }
   status = napi_set_instance_data(env, state, NULL, NULL);
   if (status != napi_ok) {
     napi_remove_env_cleanup_hook(env, cleanup_real_state, state);
-    free(state); checked(env, status); return NULL;
+    cleanup_real_state(state); checked(env, status); return NULL;
   }
   napi_value seek;
   CHECK(napi_create_function(env, "seekEnd", NAPI_AUTO_LENGTH, seek_end, NULL, &seek));

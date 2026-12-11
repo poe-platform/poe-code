@@ -60,6 +60,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "DIGAMMA": "_xlfngnumeric.DIGAMMA",
   "EIGEN": "_xlfngnumeric.EIGEN",
   "EXPM1": "_xlfngnumeric.EXPM1",
+  "EXCEL.GAMMA": "_xlfn.GAMMA",
   "GAMMA": "_xlfngnumeric.GAMMA",
   "HYPOT": "_xlfngnumeric.HYPOT",
   "IGAMMA": "_xlfngnumeric.IGAMMA",
@@ -94,7 +95,9 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "BITXOR": "_xlfngnumeric.BITXOR",
   "ERF": "_xlfn.ERF.PRECISE",
   "ERFC": "_xlfn.ERFC.PRECISE",
-  "GAMMALN": "_xlfn.GAMMALN.PRECISE"
+  "EXCEL.GAMMALN": "GAMMALN",
+  "EXCEL.GAMMALN.PRECISE": "_xlfn.GAMMALN.PRECISE",
+  "GAMMALN": "_xlfngnumeric.GAMMALN"
 });
 
 /** Released OpenFormula writer names from plugins/openoffice/openoffice-write.c. */

@@ -48,6 +48,9 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   ...Object.fromEntries(["BITAND", "BITOR", "BITXOR", "BITLSHIFT", "BITRSHIFT"].map(name => [
     "EXCEL." + name, { signature: "ff", flags: "GNM_FUNC_SIMPLE", group: "fn-numtheory" }
   ])),
+  "EXCEL.GAMMA": numericFunctionDescriptors.GAMMA,
+  "EXCEL.GAMMALN": numericFunctionDescriptors.GAMMALN,
+  "EXCEL.GAMMALN.PRECISE": numericFunctionDescriptors.GAMMALN,
   "EXCEL.MMULT": numericFunctionDescriptors.MMULT,
   "EXCEL.COUNT": statisticsFunctionDescriptors.COUNT!,
   "EXCEL.BESSELI": numericFunctionDescriptors.BESSELI,

@@ -11,7 +11,7 @@ it.each([
   ["=ERF(1)", "=_xlfn.ERF.PRECISE(1)"],
   ["=ERF(1,2)", "=ERF(1,2)"],
   ["=ERFC(1)", "=_xlfn.ERFC.PRECISE(1)"],
-  ["=GAMMALN(2)", "=_xlfn.GAMMALN.PRECISE(2)"],
+  ["=GAMMALN(2)", "=_xlfngnumeric.GAMMALN(2)"],
   ["=FLOOR(-2.5)", "=ROUNDDOWN(-2.5,0)"],
   ["=FLOOR(-2.5,-1)", "=FLOOR(-2.5,-1)"]
 ])("exports released XLSX numeric names and handlers: %s", (source, expected) => {
@@ -23,7 +23,7 @@ it.each([
 it.each([
   ["=_xlfn.ERF.PRECISE(1)", "=erf(1)"],
   ["=_xlfn.ERFC.PRECISE(1)", "=erfc(1)"],
-  ["=_xlfn.GAMMALN.PRECISE(2)", "=gammaln(2)"],
+  ["=_xlfn.GAMMALN.PRECISE(2)", "=EXCEL.GAMMALN.PRECISE(2)"],
   ["=_xlfngnumeric.SINPI(0.25)", "=sinpi(0.25)"],
   ["=_xlfnodf.SUMPRODUCT({1,2},{3,4})", "=sumproduct({1,2},{3,4})"],
   ["=ERF.PRECISE(1)", "=ERF.PRECISE(1)"]

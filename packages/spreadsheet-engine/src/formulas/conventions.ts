@@ -16,8 +16,8 @@ export const gnumericGrammar: FormulaGrammar = Object.freeze({
 });
 export const excelGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar,
   id: "excel", stringEscape: "double", singleQuotedStrings: false, quotedErrors: false, functionPrefixes: Object.freeze(["_XLFN.", "_XLFNODF.", "_XLFNGNUMERIC."]),
-  functionPrefixAliases: Object.freeze({ "_XLFN.": Object.freeze({ ...excelStatisticsImports, ...excelBitwiseImports, PDURATION: "EXCEL.PDURATION", "_XLWS.FILTER": "EXCEL.FILTER", "_XLWS.SORT": "EXCEL.SORT", "ERF.PRECISE": "ERF", "ERFC.PRECISE": "ERFC", "GAMMALN.PRECISE": "GAMMALN" }) }),
-  functionAliases: Object.freeze({ ...excelBitwiseImports, PDURATION: "EXCEL.PDURATION", ADDRESS: "EXCEL.ADDRESS", COUNT: "EXCEL.COUNT", MMULT: "EXCEL.MMULT", BESSELI: "EXCEL.BESSELI", BESSELJ: "EXCEL.BESSELJ", BESSELK: "EXCEL.BESSELK", BESSELY: "EXCEL.BESSELY" }),
+  functionPrefixAliases: Object.freeze({ "_XLFN.": Object.freeze({ ...excelStatisticsImports, ...excelBitwiseImports, GAMMA: "EXCEL.GAMMA", PDURATION: "EXCEL.PDURATION", "_XLWS.FILTER": "EXCEL.FILTER", "_XLWS.SORT": "EXCEL.SORT", "ERF.PRECISE": "ERF", "ERFC.PRECISE": "ERFC", "GAMMALN.PRECISE": "EXCEL.GAMMALN.PRECISE" }) }),
+  functionAliases: Object.freeze({ ...excelBitwiseImports, GAMMA: "EXCEL.GAMMA", GAMMALN: "EXCEL.GAMMALN", "GAMMALN.PRECISE": "EXCEL.GAMMALN.PRECISE", PDURATION: "EXCEL.PDURATION", ADDRESS: "EXCEL.ADDRESS", COUNT: "EXCEL.COUNT", MMULT: "EXCEL.MMULT", BESSELI: "EXCEL.BESSELI", BESSELJ: "EXCEL.BESSELJ", BESSELK: "EXCEL.BESSELK", BESSELY: "EXCEL.BESSELY" }),
   functionExportAliases: excelNumericFunctionNames, excelNumericHandlers: true
 });
 export const odfGrammar: FormulaGrammar = Object.freeze({ ...gnumericGrammar,

@@ -145,7 +145,13 @@ function gammaExponentOverflows(x: number): boolean {
   return positive - 1 >= 1073741823 || positive * Math.log2(positive / Math.E) > 1073741823;
 }
 export const scientificFunctions: Readonly<Record<string, FunctionImplementation>> = {
-  GAMMA: (args, host) => numericResult(gamma(numberArg(args, 0, host), host)),
+  ...Object.fromEntries(["GAMMA", "EXCEL.GAMMA"].map(name => [name,
+    ((args, host) => numericResult(gamma(numberArg(args, 0, host), host))) satisfies FunctionImplementation
+  ])),
+  ...Object.fromEntries(["EXCEL.GAMMALN", "EXCEL.GAMMALN.PRECISE"].map(name => [name, ((args, host) => {
+    const x = numberArg(args, 0, host);
+    return x <= 0 ? error("#NUM!") : numericResult(logGamma(x, host));
+  }) satisfies FunctionImplementation])),
   GAMMALN: (args, host) => {
     const x = numberArg(args, 0, host);
     return x === 0 || x < 0 && (x === Math.floor(x) || Math.floor(-x) % 2 === 0) ? error("#NUM!") : numericResult(logGamma(x, host));

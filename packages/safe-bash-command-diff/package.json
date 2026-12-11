@@ -67,7 +67,7 @@
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-diff-engine": "npm:@poe-platform/safe-bash-diff-engine@0.0.2",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.2",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.2",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.3",
     "safe-bash-command-pr": "npm:@poe-platform/safe-bash-command-pr@0.0.2",
     "safe-bash-command-fold": "npm:@poe-platform/safe-bash-command-fold@0.0.2"
   }

@@ -82,7 +82,7 @@
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "safe-bash-command-shuf": "npm:@poe-platform/safe-bash-command-shuf@0.0.2",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.2"
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.3"
   },
   "version": "0.0.2",
   "type": "module",

@@ -126,13 +126,24 @@ jobs:
           export NPM_CONFIG_GLOBALCONFIG="$PWD/../empty-global.npmrc"
           touch "$NPM_CONFIG_GLOBALCONFIG"
           node --input-type=module <<'NODE'
-          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync} from 'node:fs';
           import {execFileSync} from 'node:child_process';
           const manifest = JSON.parse(readFileSync(process.env.GITHUB_WORKSPACE + '/packages/' + process.env.PACKAGE + '/package.json', 'utf8'));
+          const pins = {...manifest.devDependencies, ...manifest.dependencies};
           const peers = (process.env.PACKAGE === 'safe-bash' ? ['safe-fs', 'safe-js'] : process.env.PACKAGE === 'safe-js' ? ['safe-fs'] : [])
-            .map(name => '@poe-platform/' + name + '@' + (manifest.dependencies?.['@poe-platform/' + name] ?? '1.0.6'));
+            .map(name => {
+              const pin = pins['@poe-platform/' + name] ?? pins['@poe-code/' + name];
+              assert.ok(pin, 'Missing published consumer dependency: ' + name);
+              return '@poe-platform/' + name + '@' + pin;
+            });
+          if (process.env.PACKAGE === 'safe-bash') {
+            const consumer = JSON.parse(readFileSync('package.json', 'utf8'));
+            consumer.overrides = {...consumer.overrides, '@poe-platform/safe-fs': pins['@poe-platform/safe-fs']};
+            writeFileSync('package.json', JSON.stringify(consumer, null, 2) + '\n');
+          }
           const packed = JSON.parse(readFileSync('../pack.json','utf8'))[0];
-          execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '../' + packed.filename, ...peers], {stdio:'inherit'});
+          execFileSync('npm', ['install', '--save-exact', '--ignore-scripts', '--no-audit', '--no-fund', '../' + packed.filename, ...peers], {stdio:'inherit'});
           NODE
           cp package-lock.json ../expected-lock.json
           npm ci --ignore-scripts --no-audit --no-fund --cache ../fresh-cache

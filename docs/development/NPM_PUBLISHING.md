@@ -78,6 +78,11 @@ SafeFS pin, and Safe Bash retains its SafeJS pin. Safe Bash publication does not
 require a new SafeJS release. The private workspace manifests are not publish
 manifests; publish only the workflow's generated artifacts.
 
+The combined consumer check installs the package's selected SafeJS version and
+uses an npm override to share its selected SafeFS version across both packages.
+This verifies shared filesystem identity across independently versioned runtimes;
+the fresh-cache reinstall must preserve the same lockfile.
+
 Safe Bash includes explicit command imports such as `/yes`, `/dd`, `/install`,
 and `/yq`, plus `/devices` and shell-extension imports. These are shipped in the
 same tarball and stay outside the default entry's runtime graph. There is no

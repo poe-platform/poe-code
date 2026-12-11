@@ -1230,7 +1230,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     page.setContentAst(content);
                   }
                 }
-                for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * runSize, x2: x + (bar.x + bar.width) * runSize, y1: mathY + bar.y * runSize, y2: mathY + (bar.y + (bar.rise ?? 0)) * runSize, stroke: color, strokeWidth: runSize * 0.045});
+                for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * runSize, x2: x + (bar.x + bar.width) * runSize, y1: mathY + bar.y * runSize, y2: mathY + (bar.y + (bar.rise ?? 0)) * runSize, stroke: color, strokeWidth: runSize * (bar.thickness ?? 0.045)});
                 x += active.math.width * runSize;
               } else {
                 const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;

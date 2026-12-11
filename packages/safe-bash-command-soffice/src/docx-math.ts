@@ -1,7 +1,7 @@
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
-import { docxFontAscent, docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
+import { docxFontAscent, docxFontHeight, docxFontInkAscent, docxParagraphAscent } from "./docx-font-height.js";
 
 // LibreOffice SmFormat defaults: 12pt, Times-compatible serif for equation text.
 export const docxMathSize = 12;
@@ -21,7 +21,7 @@ export interface DocxMathBox {
   descent: number;
   display: boolean;
   runs: { text: string; italic: boolean; actualText?: string; x: number; y: number; size: number }[];
-  bars: { x: number; y: number; width: number; rise?: number }[];
+  bars: { x: number; y: number; width: number; rise?: number; thickness?: number }[];
 }
 
 /** AS_CHARACTER formulas are centered in the surrounding text's ascent/descent. */
@@ -105,9 +105,16 @@ export function docxMathBox(root: MathElement): DocxMathBox {
           position.attributes.find(attr => attr.localName === "val")?.value !== "top" ||
           operand?.localName !== "e") unsupported("bar properties or operand");
       place(visit(operand, size), 0, 0);
-      const top = box.ascent + size * 0.025;
-      box.bars.push({x: 0, y: top, width: box.width});
-      box.ascent = top + size * 0.025;
+      // SmRectangleNode uses a 1/30-em rule with 1/20-em borders.
+      // AttributeHi follows the operand ink, including any nested rules,
+      // rather than the font ascent (which reserves room for taller glyphs).
+      const thickness = size / 30, border = size / 20;
+      const inkTop = Math.max(0,
+        ...box.runs.map(run => run.y + docxFontInkAscent(run.text, run.size, run.italic, docxMathFont)),
+        ...box.bars.map(bar => bar.y + Math.max(0, bar.rise ?? 0) + (bar.thickness ?? 0.045) / 2));
+      const top = inkTop + 2 * border + thickness / 2;
+      box.bars.push({x: border, y: top, width: Math.max(0, box.width - 2 * border), thickness});
+      box.ascent = Math.max(box.ascent, top + thickness / 2 + border);
     } else if (node.localName === "acc") {
       const [properties, operand] = node.children;
       const accent = properties?.children[0];

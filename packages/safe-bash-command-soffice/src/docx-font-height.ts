@@ -10,7 +10,7 @@ import { docxNotoSerifFontData } from "./docx-noto-serif-font-data.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 // Only the bundled faces enter this cache; document text cannot grow it.
-const heights = new Map<string | ParsedTrueTypeFont, {height: number; ascent: number; leading: number; doubleStrike: number; strikeSize: number; strikePosition: number}>();
+const heights = new Map<string | ParsedTrueTypeFont, {font: ReturnType<typeof fontkit.create>; height: number; ascent: number; leading: number; doubleStrike: number; strikeSize: number; strikePosition: number}>();
 function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolved?: ParsedTrueTypeFont) {
   const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
   const key = resolved ?? `${family}:${style}`;
@@ -20,7 +20,7 @@ function metrics(bold: boolean, italic: boolean, family: DocxFontFamily, resolve
     const bytes = resolved?.bytes ?? readZipArchiveEntries(Uint8Array.from(atob(data[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
     const font = fontkit.create(bytes);
     const {yStrikeoutSize: strikeSize, yStrikeoutPosition: strikePosition} = font["OS/2"] as typeof font["OS/2"] & {yStrikeoutSize: number; yStrikeoutPosition: number};
-    height = {strikeSize: strikeSize / font.unitsPerEm, strikePosition: strikePosition / font.unitsPerEm, doubleStrike: strikeSize / font.unitsPerEm * 2 / 3, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm, leading: font.lineGap / font.unitsPerEm};
+    height = {font, strikeSize: strikeSize / font.unitsPerEm, strikePosition: strikePosition / font.unitsPerEm, doubleStrike: strikeSize / font.unitsPerEm * 2 / 3, height: (font.ascent - font.descent + font.lineGap) / font.unitsPerEm, ascent: font.ascent / font.unitsPerEm, leading: font.lineGap / font.unitsPerEm};
     heights.set(key, height);
   }
   return height;
@@ -68,4 +68,12 @@ export function rtfSubscript(size: number, bold: boolean, italic: boolean, famil
 export function docxFontStrike(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica") {
   const font = metrics(bold, italic, family);
   return {width: size * font.strikeSize, offset: size * font.strikePosition};
+}
+
+/** Ink height, excluding the font ascent reserved for taller glyphs. */
+export function docxFontInkAscent(text: string, size: number, italic: boolean, family: DocxFontFamily): number {
+  const {font} = metrics(false, italic, family);
+  let top = 0;
+  for (const character of text) top = Math.max(top, font.glyphForCodePoint(character.codePointAt(0)!).bbox.maxY);
+  return top * size / font.unitsPerEm;
 }

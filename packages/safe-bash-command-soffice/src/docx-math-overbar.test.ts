@@ -33,20 +33,27 @@ it(`renders a selectable overbar with operand-driven geometry (${mode}, ${operan
     assert.equal(pdf.extractText("raw").split(/\s+/).join(""), operand === "supplied" ? "12" : operand === "long" ? "123456789" : "12345√9");
     const display = pdf.getPage(0).evaluateDisplayList();
     assert.equal(display.paths.length, operand === "nested" ? 6 : 1, "fraction and radical strokes survive");
+    for (const path of display.paths.slice(0, -1)) assert.equal(path.strokeWidth, 0.54, "inner strokes retain their thickness");
     const overbar = display.paths.at(-1)!;
     assert.ok(overbar.strokeColor && overbar.strokeWidth > 0);
     const points = overbar.segments.filter(segment => segment.kind === "move" || segment.kind === "line");
     assert.equal(points.length, 2);
     assert.equal(points[0]!.y, points[1]!.y);
-    assert.ok(points[0]!.x <= Math.min(...display.glyphs.map(g => g.bbox[0])) + 0.1);
-    assert.ok(points[1]!.x >= Math.max(...display.glyphs.map(g => g.bbox[2])) - 0.1);
+    assert.ok(points[0]!.x <= Math.min(...display.glyphs.map(g => g.bbox[0])) + 0.61);
+    assert.ok(points[1]!.x >= Math.max(...display.glyphs.map(g => g.bbox[2])) - 0.61);
     assert.ok(points[0]!.y > Math.max(...display.glyphs.map(g => g.bbox[3])), "bar clears the tallest operand");
-    if (operand === "supplied") {
+    if (operand !== "nested") {
       // Attached LibreOffice WASM 24.8.8 reference: selectable 12, 11.955pt,
       // one 10.8pt-wide bar about 9.33pt above the text baseline.
       assert.ok(Math.abs(display.glyphs[0]!.fontSize - 11.955) < 0.1);
-      assert.ok(Math.abs(points[1]!.x - points[0]!.x - 10.8) < 2);
-      assert.ok(Math.abs(points[0]!.y - display.glyphs[0]!.baselineY - 9.33) < 3);
+      assert.ok(Math.abs(points[1]!.x - points[0]!.x - (operand === "supplied" ? 10.8 : 52.8)) < 0.1);
+      assert.ok(Math.abs(points[0]!.y - display.glyphs[0]!.baselineY - 9.33) < 0.1);
+      assert.ok(Math.abs(overbar.strokeWidth - 0.397) < 0.02);
+      if (operand === "supplied") {
+        assert.ok(Math.abs(points[0]!.x - 90.6) < 0.1);
+        assert.ok(Math.abs(792 - points[0]!.y - 73.6465) < 0.1, "reference bar placement");
+        assert.ok(Math.abs(792 - display.glyphs[0]!.baselineY - 82.976) < 0.1, "reference operand baseline");
+      }
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
     assert.deepEqual(files.get("/input.docx"), original);

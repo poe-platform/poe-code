@@ -11,11 +11,13 @@ import { fileStatsSource } from './file-stats.js';
 import { zlibSource } from './zlib.js';
 import { zlibStreamsSource } from './zlib-streams.js';
 
-/** Executed only inside QuickJS. Host capabilities are serialized, never exposed as host objects. */
+/** Executed only inside QuickJS. Private bridges never expose host objects to the guest. */
 export const bootstrap = String.raw`
 (() => {
 const bridge = globalThis.__host;
 delete globalThis.__host;
+const updateHash = globalThis.__hashUpdate;
+delete globalThis.__hashUpdate;
 const schedule = globalThis.__schedule;
 const scheduleTick = globalThis.__nextTick;
 const cancelTimer = globalThis.__cancelTimer;

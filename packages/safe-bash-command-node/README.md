@@ -114,7 +114,12 @@ Configure execution limits through `nodeCommands({ limits })`:
 | `timeoutMs` | No deadline |
 
 Set `timeoutMs` to a positive integer to opt into a wall-clock deadline. Caller
-cancellation still applies when no timeout is set.
+cancellation still applies when no timeout is set. Hash and HMAC byte updates
+transfer at most 64 KiB at a time, check the owning shell budget between chunks,
+and yield to host cancellation callbacks every 1 MiB. Each `update()` uses one
+operation regardless of its byte length. These are cooperative boundaries: guest
+allocation, string encoding, HMAC key conversion and other synchronous operations
+can still delay cancellation.
 Larger documents may need higher limits. Each invocation gets fresh JavaScript
 state; files persist in the shell's filesystem.
 

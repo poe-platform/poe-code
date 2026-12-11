@@ -1,5 +1,12 @@
 /** Node helpers run inside the guest; only byte-oriented crypto calls cross out. */
 export const builtinsSource = String.raw`
+// Capture intrinsics before guest code can replace constructors, getters or methods.
+const HashBytes = Uint8Array;
+const hashView = Object.getPrototypeOf(HashBytes.prototype);
+const hashBuffer = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashView, 'buffer').get);
+const hashOffset = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashView, 'byteOffset').get);
+const hashLength = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(hashView, 'byteLength').get);
+const copyHashBytes = Function.prototype.call.bind(HashBytes.prototype.set);
 const finalized = () => Object.assign(new Error('Digest already called'), {code:'ERR_CRYPTO_HASH_FINALIZED'});
 const hash = (algorithm, key) => {
   const id = call('hashCreate', algorithm, key === undefined ? null : Array.from(Buffer.from(key)));
@@ -7,7 +14,16 @@ const hash = (algorithm, key) => {
   return {
     update(data, enc) {
       if (done) throw finalized();
-      call('hashUpdate', id, Array.from(Buffer.from(data, enc)));
+      const bytes = data instanceof HashBytes ? data : Buffer.from(data, enc);
+      const length = hashLength(bytes), offset = hashOffset(bytes), buffer = hashBuffer(bytes);
+      updateHash(id, undefined, length);
+      // A private, fixed-size buffer avoids species constructors and whole-input copies.
+      const chunk = new HashBytes(length < 65536 ? length : 65536);
+      for (let position = 0; position < length; position += 65536) {
+        const count = length - position < 65536 ? length - position : 65536;
+        copyHashBytes(chunk, new HashBytes(buffer, offset + position, count));
+        updateHash(id, hashBuffer(chunk), count);
+      }
       return this;
     },
     digest(enc) {

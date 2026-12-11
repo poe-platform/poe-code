@@ -186,7 +186,8 @@
     "packageLint": {
       "sourceExclude": [
         "src/shell.integration.ts",
-        "src/pdfkit.integration.ts"
+        "src/pdfkit.integration.ts",
+        "src/hash-budget.integration.ts"
       ]
     },
     "scriptTests": [

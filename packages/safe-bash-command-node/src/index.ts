@@ -273,6 +273,35 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         callbackError ??= error.dup();
       });
       vm.setProp(vm.global, '__reportCallbackError', reportCallbackError); reportCallbackError.dispose();
+      let hashChunks = 0;
+      const updateHash = contextVm.newAsyncifiedFunction('__hashUpdate', async (id, buffer, length) => {
+        check();
+        const hash = hashes.get(contextVm.getNumber(id));
+        if (!hash) throw new Error('Invalid hash handle');
+        const count = contextVm.getNumber(length);
+        if (!Number.isSafeInteger(count) || count < 0) throw new RangeError('Invalid hash update length');
+        if (contextVm.typeof(buffer) === 'undefined') {
+          // Admission uses primitive arguments, independent of guest JSON hooks.
+          bound(++operations, limits.operations, 'operations');
+          bound(count, limits.fileBytes, 'crypto');
+          return;
+        }
+        // getArrayBuffer copies into a temporary WASM allocation. The private guest
+        // bridge supplies at most 64 KiB; release it before yielding or re-entering JS.
+        const bytes = contextVm.getArrayBuffer(buffer);
+        try {
+          bound(bytes.value.length, 65536, 'crypto transfer');
+          if (count < 1 || count > bytes.value.length) throw new RangeError('Invalid hash chunk length');
+          check();
+          hash.update(bytes.value.subarray(0, count));
+          check();
+        } finally { bytes.dispose(); }
+        // Asyncify suspends the guest update, preserving synchronous Node semantics.
+        // Yield periodically so host abort callbacks can run during large updates.
+        if (++hashChunks % 16 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        check();
+      });
+      vm.setProp(vm.global, '__hashUpdate', updateHash); updateHash.dispose();
       const host = contextVm.newAsyncifiedFunction('__host', async (operation, payload) => {
         try {
           check(); bound(++operations, limits.operations, 'operations');
@@ -418,13 +447,6 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               if (key !== null) bound(key.length, limits.fileBytes, 'crypto');
               const hash = new RustHash(algorithm, 512, key === null ? undefined : new Uint8Array(key));
               value = ++hashId; hashes.set(hashId, hash); break;
-            }
-            case 'hashUpdate': {
-              const bytes = values[1] as number[];
-              bound(bytes.length, limits.fileBytes, 'crypto');
-              const hash = hashes.get(Number(values[0]));
-              if (!hash) throw new Error('Invalid hash handle');
-              hash.update(new Uint8Array(bytes)); break;
             }
             case 'hashDigest': {
               const id = Number(values[0]);

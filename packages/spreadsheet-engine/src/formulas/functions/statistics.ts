@@ -52,7 +52,7 @@ export function statisticalAggregate(name: string, values: readonly Value[], hos
     const variance = devsq / (population ? n : n - 1);
     return numericResult(name.startsWith('VAR') ? variance : Math.sqrt(variance));
   }
-  const population = name.endsWith('P'), kurtosis = name.startsWith('KURT'), required = population ? 1 : kurtosis ? 4 : 3;
+  const population = name.endsWith('P'), kurtosis = name.startsWith('KURT'), required = kurtosis ? (population ? 1 : 4) : 3;
   if (n < required || devsq === 0) return error('#DIV/0!');
   const sd = Math.sqrt(devsq / (population ? n : n - 1));
   const moment = sum(xs.map(x => ((x - mean) / sd) ** (kurtosis ? 4 : 3)), host.tick);

@@ -1,6 +1,8 @@
+import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize, docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox } from "./docx-math.js";
+import { docxRunColor } from "./docx-color.js";
 import {readFuseFile,writeFuseFile,mkdirFusePath,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
@@ -210,18 +212,20 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (value) blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), ...(footnotes.length ? {footnotes} : {})});
         text = ""; styles = []; footnotes = [];
       };
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, color: undefined as string | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         const {run} = current;
-        let {bold, italic, verticalAlign, size, uri} = current;
+        let {bold, italic, underline, color, verticalAlign, size, uri} = current;
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
-          bold = false; italic = false; verticalAlign = undefined; size = undefined;
+          bold = false; italic = false; underline = false; color = undefined; verticalAlign = undefined; size = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
             if (property.localName === "i") italic = enabled;
+            if (pdf && property.localName === "u") underline = docxRunUnderline(attribute(property, "val"), ["color", "themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
+            if (pdf && property.localName === "color") color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
             if (pdf && property.localName === "sz") size = docxRunSize(attribute(property, "val") ?? "");
             if (property.localName === "vertAlign") {
               const value = attribute(property, "val");
@@ -237,7 +241,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           if (math.display) flush();
         }
         else if (run.localName === "t") {
-          if (pdf && (bold || italic || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic, verticalAlign, size, uri});
+          if (pdf && (bold || italic || underline || color || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic, underline, color, verticalAlign, size, uri});
           text += run.text;
         }
         else if (pdf && run.localName === "footnoteReference") {
@@ -259,7 +263,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           let height = docxImageDimension(extent && attribute(extent, "cy"), 226.8);
           if (width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
           blocks.push({kind: "image", imageBytes, width, height});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, verticalAlign, size, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, underline, color, verticalAlign, size, uri})));
       }
       flush();
       if (pdf && blocks.length === firstBlock) blocks.push({kind, text: ""});
@@ -663,7 +667,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               const spaceSize = sized ? (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1) : size;
               if (sized) font = doc.embedStandardFont(heading || active?.bold ? active?.italic ? "Helvetica-BoldOblique" : "Helvetica-Bold" : active?.italic ? "Helvetica-Oblique" : "Helvetica");
-              page.drawText(" ", {x, y, size: spaceSize, font, color}); x += font.widthOfTextAtSize(" ", spaceSize);
+              page.drawText(" ", {x, y, size: spaceSize, font, color});
+              const advance = font.widthOfTextAtSize(" ", spaceSize);
+              if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y - spaceSize * 0.1, y2: y - spaceSize * 0.1, stroke: color, strokeWidth: spaceSize * 0.05});
+              x += advance;
             }
             offset = text.indexOf(word, offset);
             const limit = offset + word.length;
@@ -684,8 +691,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               } else {
                 const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
                 const rise = active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
-                page.drawText(part, {x, y: y + rise, size: paintSize, font, color});
-                x += font.widthOfTextAtSize(part, paintSize);
+                const paint = active?.color;
+                page.drawText(part, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
+                const advance = font.widthOfTextAtSize(part, paintSize);
+                // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
+                if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y + rise - paintSize * 0.1, y2: y + rise - paintSize * 0.1, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: paintSize * 0.05});
+                x += advance;
               }
               if (link) link.right = x;
               offset = end;

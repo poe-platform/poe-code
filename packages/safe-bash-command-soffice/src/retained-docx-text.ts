@@ -1,5 +1,7 @@
+import { docxRunUnderline } from "./docx-underline.js";
 import { docxRunSize } from "./docx-run-size.js";
 import { retainDocxCaps } from "./retained-docx-caps.js";
+import { docxRunColor } from "./docx-color.js";
 import { retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
@@ -118,11 +120,32 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     await output.add(await literal(html ? heading ? "</h1>\n" : "</p>\n" : "</w:t></w:r></w:p>"));
   };
   const runStyle = async (run: OfficeElement) => {
-    let bold = false, italic = false, size: number | undefined;
+    let bold = false, italic = false, underline = false, size: number | undefined;
+    let color: string | undefined;
     let verticalAlign: "superscript" | "subscript" | undefined;
     for await (const properties of xml.elements(run.open + 1, run.end, ["rPr"])) {
-      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "vertAlign", "sz"], true)) {
+      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "vertAlign", "sz", ...(documentBlocks ? ["color", "u"] : [])], true)) {
         const value = await xml.attribute(property, "val");
+        if (await xml.name(property.name) === "u") {
+          let setting: string | undefined;
+          if (value) {
+            if (value.length > 64) throw new Error("Unsupported DOCX run underline");
+            setting = "";
+            for await (const bytes of xml.xml.value(value, true)) setting += new TextDecoder().decode(bytes);
+          }
+          const colored = !!(await xml.attribute(property, "color") || await xml.attribute(property, "themeColor") || await xml.attribute(property, "themeTint") || await xml.attribute(property, "themeShade"));
+          underline = docxRunUnderline(setting, colored); continue;
+        }
+        if (await xml.name(property.name) === "color") {
+          let setting: string | undefined;
+          if (value && value.length <= 64) {
+            setting = "";
+            for await (const bytes of xml.xml.value(value, true)) setting += new TextDecoder().decode(bytes);
+          }
+          const themed = !!(await xml.attribute(property, "themeColor") || await xml.attribute(property, "themeTint") || await xml.attribute(property, "themeShade"));
+          color = docxRunColor(setting, themed);
+          continue;
+        }
         if (await xml.name(property.name) === "sz") {
           if (!documentBlocks) continue;
           if (!value || value.length > 64) throw new Error("Invalid DOCX run size");
@@ -138,7 +161,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         else verticalAlign = setting === "superscript" || setting === "subscript" ? setting : undefined;
       }
     }
-    return {bold, italic, verticalAlign, size};
+    return {bold, italic, underline, color, verticalAlign, size};
   };
   let caps: Awaited<ReturnType<typeof retainDocxCaps>>;
   let segmentNotes: string[] = [], referenceCount = 0, resolvedNotes = 0;
@@ -147,9 +170,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
-    const owners = xml.elements(element.open + 1, element.end, ["r"])[Symbol.asyncIterator]();
-    let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, styledOwner = -1, length = 0;
+    const owners = xml.elements(linkScope.open + 1, linkScope.end, ["r"])[Symbol.asyncIterator]();
+    let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, underline = false, styledOwner = -1, length = 0;
     let size: number | undefined;
+    let color: string | undefined;
     let verticalAlign: "superscript" | "subscript" | undefined;
     for await (const run of xml.elements(element.open + 1, element.end, ["t", "tab", "br", "cr", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(resolveNote ? ["footnoteReference"] : [])], true)) {
       const name = await xml.name(run.name);
@@ -172,8 +196,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         while (owner && !owner.done && owner.value.end < run.first) owner = await owners.next();
         const current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
         if ((current?.first ?? -1) !== styledOwner) {
-          bold = false; italic = false; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
-          if (current) ({bold, italic, verticalAlign, size} = await runStyle(current));
+          bold = false; italic = false; underline = false; color = undefined; verticalAlign = undefined; size = undefined; styledOwner = current?.first ?? -1;
+          if (current) ({bold, italic, underline, color, verticalAlign, size} = await runStyle(current));
         }
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
@@ -182,11 +206,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
-        if (bold || italic || verticalAlign || size !== undefined || uri?.size || math) {
+        if (bold || italic || underline || color || verticalAlign || size !== undefined || uri?.size || math) {
           const equation = math ? await literal(JSON.stringify(math)) : undefined;
-          const bytes = new Uint8Array(80), view = new DataView(bytes.buffer);
+          const bytes = new Uint8Array(88), view = new DataView(bytes.buffer);
           for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
-          const position = storage.allocate(80); await storage.write(position, bytes); await styles.add({position, size: 80});
+          bytes[87] = Number(underline);
+          if (color) bytes.set(encoder.encode(color), 80);
+          const position = storage.allocate(88); await storage.write(position, bytes); await styles.add({position, size: 88});
         }
       }
       await runs.add(span); length += span.size;

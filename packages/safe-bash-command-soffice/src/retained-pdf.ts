@@ -1,6 +1,5 @@
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
-import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { docxStoryLayout } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { RetainedPdf } from "./retained-pdf-storage.js";
@@ -183,16 +182,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if ((extraAbove || extraBelow) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       if (y - ((heading ? 26 : 16) + extraAbove + extraBelow) < bodyBottom()) await nextColumn();
       y -= extraAbove;
-      await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${columnLeft()} ${y} Tm\n`);
+      const defaultPaint = heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15";
+      let paint = defaultPaint;
+      await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${columnLeft()} ${y} Tm\n`);
       let x = columnLeft(), link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const finishLink = async () => {
         if (link) await pdf.link(link.uri, [link.left, y - descent, link.right, y + ascent]);
         link = undefined;
       };
       for (let word = first; word < end; word++) {
-        if (word > first && !sized) { await pdf.append("( ) Tj\n"); x += measureStandard14TextWidth(" ", "Helvetica", size); }
         const ranges = [{ start: Number(await words.get(BigInt(word * 7))), length: Number(await words.get(BigInt(word * 7 + 1))), space: false }];
-        if (sized && word > first && Number(await words.get(BigInt(word * 7 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 7 + 6))), length: 1, space: true});
+        if (word > first && Number(await words.get(BigInt(word * 7 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 7 + 6))), length: 1, space: true});
         for (const range of ranges) {
           let offset = range.start;
           const limit = range.start + range.length;
@@ -200,9 +200,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
             const end = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            const color = active?.color;
+            const nextPaint = color && !range.space ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
+            if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
-            const runSize = active?.size ?? size;
+            const runSize = active?.size ?? size, runLeft = x;
             if (range.space) x += await pdf.text(" ", heading || !!active?.bold, active?.verticalAlign ? runSize * 0.65 : runSize, active?.italic);
             else if (active?.math) {
               const math = active.math;
@@ -231,6 +234,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append("0 Ts\n");
                 await pdf.text("", heading || !!active?.bold, runSize, active?.italic);
               }
+            }
+            if (active?.underline && !active.math) {
+              const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
+              const rise = range.space ? 0 : active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
+              // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
+              const underlineY = y + rise - paintSize * 0.1;
+              await pdf.append(`ET\nq\n${paint} RG\n${paintSize * 0.05} w\n${runLeft} ${underlineY} m\n${x} ${underlineY} l\nS\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
             }
             if (link) link.right = x;
             offset = end;

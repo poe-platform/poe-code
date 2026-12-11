@@ -39,3 +39,105 @@ jobs:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-pdftoppm
+  verify-published:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NODE_AUTH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
+      - name: Download and verify the recorded publication
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+          const directory = 'packages/safe-bash-command-pdftoppm';
+          const source = JSON.parse(readFileSync(directory + '/package.json', 'utf8'));
+          const name = '@poe-platform/' + source.name;
+          const consumer = 'out/pdftoppm-consumer';
+          mkdirSync(consumer, { recursive: true });
+          const npm = (...args) => JSON.parse(execFileSync('npm', [...args, '--json', '--registry=https://npm.pkg.github.com', '--cache=' + process.cwd() + '/' + consumer + '/cache'], { encoding: 'utf8' }));
+          const metadata = npm('view', name + '@' + source.version);
+          assert.equal(metadata.version, source.version);
+          assert.deepEqual(metadata.dependencies, source.devDependencies);
+          assert.match(metadata.gitHead, /^[a-f0-9]{40}$/);
+          execFileSync('git', ['merge-base', '--is-ancestor', metadata.gitHead, 'HEAD']);
+          execFileSync('git', ['diff', '--exit-code', metadata.gitHead, 'HEAD', '--', directory + '/src']);
+          const [packed] = npm('pack', name + '@' + source.version, '--ignore-scripts', '--pack-destination=' + consumer);
+          const tarball = consumer + '/' + packed.filename;
+          const integrity = 'sha512-' + createHash('sha512').update(readFileSync(tarball)).digest('base64');
+          assert.equal(integrity, metadata.dist.integrity);
+          const manifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/package.json'], { encoding: 'utf8' }));
+          assert.equal(manifest.name, name);
+          assert.equal(manifest.version, source.version);
+          assert.deepEqual(manifest.dependencies, source.devDependencies);
+          writeFileSync(consumer + '/package.json', JSON.stringify({
+            private: true, type: 'module',
+            dependencies: { [name]: 'file:./' + packed.filename, ...manifest.dependencies }
+          }, null, 2) + '\n');
+          console.log(JSON.stringify({ name, version: metadata.version, gitHead: metadata.gitHead, integrity, dependencies: manifest.dependencies }, null, 2));
+          NODE
+      - name: Install only the published consumer dependencies
+        working-directory: out/pdftoppm-consumer
+        run: npm install --ignore-scripts --no-audit --no-fund --cache=./cache
+      - name: Verify installed identities and probe PNG and PDF output
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { lstatSync, readFileSync } from 'node:fs';
+          const consumer = 'out/pdftoppm-consumer';
+          const source = JSON.parse(readFileSync('packages/safe-bash-command-pdftoppm/package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync(consumer + '/package-lock.json', 'utf8'));
+          for (const [alias, pin] of Object.entries(source.devDependencies)) {
+            const specifier = pin.slice('npm:'.length);
+            const metadata = JSON.parse(execFileSync('npm', ['view', specifier, '--json', '--registry=https://npm.pkg.github.com', '--cache=' + consumer + '/cache'], { encoding: 'utf8' }));
+            const entry = lock.packages['node_modules/' + alias];
+            const location = consumer + '/node_modules/' + alias;
+            assert.equal(lstatSync(location).isSymbolicLink(), false);
+            const installed = JSON.parse(readFileSync(location + '/package.json', 'utf8'));
+            assert.equal(installed.name, metadata.name);
+            assert.equal(installed.version, metadata.version);
+            assert.equal(entry.integrity, metadata.dist.integrity);
+            console.log(JSON.stringify({ alias, name: metadata.name, version: metadata.version, gitHead: metadata.gitHead, integrity: entry.integrity }));
+          }
+          const ast = JSON.parse(execFileSync('npm', ['view', '@poe-platform/pdf-ast@0.0.7', '--json', '--registry=https://npm.pkg.github.com', '--cache=' + consumer + '/cache'], { encoding: 'utf8' }));
+          assert.equal(ast.gitHead, '79244af8c50c9dc94420756065b7d4c86b259484');
+          assert.equal(ast.dist.integrity, 'sha512-XPIDUMFJqvASFs72IE+j7awMUU1na58D+mrL8reM3Z3lvYsHVLebniskN+djsV9j+CsRZIZKvK58nX0rEtREXA==');
+          assert.equal(source.devDependencies['safe-bash-contracts'], 'npm:@poe-platform/safe-bash-contracts@0.0.3');
+          assert.equal(source.devDependencies['@poe-code/safe-fs'], 'npm:@poe-platform/safe-fs@1.0.0');
+          NODE
+          cd out/pdftoppm-consumer
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { PdfDocument, decodePng } from '@poe-code/pdf-ast';
+          import { runPdftoppmCli, runPdftocairoCli } from '@poe-platform/safe-bash-command-pdftoppm';
+          const doc = PdfDocument.create();
+          doc.addPage([16, 8]).drawRect({ x: 0, y: 0, width: 16, height: 8, fill: { r: 1, g: 0, b: 0 } });
+          for (const run of [runPdftoppmCli, runPdftocairoCli]) {
+            const files = new Map([['input.pdf', doc.save()]]);
+            const result = await run(['-png', '-r', '72', '-singlefile', 'input.pdf', 'output'], files);
+            assert.equal(result.exitCode, 0, result.stderr);
+            const png = decodePng(files.get('output.png'));
+            assert.deepEqual([png.width, png.height], [16, 8]);
+            assert.deepEqual(Array.from(png.data.slice(4 * 36, 4 * 37)), [255, 0, 0, 255]);
+          }
+          const files = new Map([['input.pdf', doc.save()]]);
+          const result = await runPdftocairoCli(['-pdf', 'input.pdf', 'copy.pdf'], files);
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(PdfDocument.load(files.get('copy.pdf')).getPages().length, 1);
+          console.log('Published pdftoppm and pdftocairo PNG dimensions/pixels and PDF roundtrip passed');
+          NODE

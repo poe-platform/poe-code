@@ -276,9 +276,9 @@ export class RetainedPdf {
         outputPages = selectedPages.length;
         copied = outputPages !== pageCount || selectedPages.some((page, index) => page !== index);
       }
-      if (requestedVersion === 15) version = "1.5";
-      else if (requestedVersion === 16) version = "1.6";
-      else if (requestedVersion === 20) version = "2.0";
+      if (requestedVersion === 15 || requestedVersion === "15") version = "1.5";
+      else if (requestedVersion === 16 || requestedVersion === "16") version = "1.6";
+      else if (requestedVersion === 20 || requestedVersion === "20") version = "2.0";
     }
   }
   const archival = usePdfa(filterOptions);

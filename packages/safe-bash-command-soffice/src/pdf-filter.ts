@@ -66,12 +66,10 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
     }
     if (useTaggedPdf(filterOptions)) writePdfStructure(pdfDoc);
     const verVal = unwrap("SelectPdfVersion");
-    if (typeof verVal === "number") {
-      if (verVal === 15) pdfDoc.setVersion("1.5");
-      else if (verVal === 16) pdfDoc.setVersion("1.6");
-      else if (verVal === 17) pdfDoc.setVersion("1.7");
-      else if (verVal === 20) pdfDoc.setVersion("2.0");
-    }
+    if (verVal === 15 || verVal === "15") pdfDoc.setVersion("1.5");
+    else if (verVal === 16 || verVal === "16") pdfDoc.setVersion("1.6");
+    else if (verVal === 17 || verVal === "17") pdfDoc.setVersion("1.7");
+    else if (verVal === 20 || verVal === "20") pdfDoc.setVersion("2.0");
     if (usePdfa(filterOptions)) writePdfa(pdfDoc);
     bytes = pdfDoc.save();
   }

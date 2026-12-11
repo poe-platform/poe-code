@@ -39,9 +39,9 @@ for (const route of ["command", "async", "sync"] as const) {
     for (const [index, line] of [...lines.values()].entries()) {
       const left = Math.min(...line.map(g => g.bbox[0])), right = Math.max(...line.map(g => g.bbox[2]));
       const actual = index === 2 || index === 5 ? left : index === 3 || index === 4 ? right : (left + right) / 2;
-      const expected = index === 2 || index === 5 ? 54 : index === 3 || index === 4 ? 558 : 306;
+      const expected = index === 2 || index === 5 ? 56.7 : index === 3 || index === 4 ? 555.3 : 306;
       assert.ok(Math.abs(actual - expected) < 0.02, `${text[index]}: expected ${expected}, got ${actual}`);
-      assert.ok(left >= 53.99 && right <= 558.01, "line stays within the content rectangle");
+      assert.ok(left >= 56.69 && right <= 555.31, "line stays within the content rectangle");
     }
   });
 }

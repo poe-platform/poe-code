@@ -1017,7 +1017,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (lineIndent(true) >= layout.contentWidth || lineIndent(false) >= layout.contentWidth) throw new Error("Unsupported DOCX paragraph indent: no text width");
       const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * (layout.contentWidth - lineIndent(first)) / layout.contentWidth));
       let lines: string[];
-      if (sized || block.indent || styles.some(style => style.math)) {
+      if (block.preformatted && !styles.length && !tabStops && !alignment) lines = text.split("\n");
+      else if (sized || block.indent || styles.some(style => style.math)) {
         lines = [];
         let line = "", word = "", units = 0, wordUnits = 0, offset = 0, styleIndex = 0;
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false;
@@ -2242,7 +2243,12 @@ function* runSofficeSteps(
             ? { kind: "heading", text: l.slice(2).trim() }
             : { kind: "paragraph", text: l }
         );
-        if (targetExt === "pdf") outBytes = yield* renderBlocksToPdf(blocks, stem, {tagged: useTaggedPdf(filterOpts)});
+        if (targetExt === "pdf") {
+          // Writer HTML uses 2cm horizontal and 1cm vertical page margins, in twips.
+          const stories: DocxStories[] | undefined = isHtml ? [{header: [], footer: [],
+            margins: {left: 1134 / 20, right: 1134 / 20, top: 567 / 20, bottom: 567 / 20, header: 0, footer: 0}}] : undefined;
+          outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts)});
+        }
         else if (targetExt === "docx") outBytes = buildDocxFromBlocks(blocks);
         else if (targetExt === "html") outBytes = renderBlocksToHtml(blocks, stem);
         else if (targetExt === "xlsx" || targetExt === "csv") {

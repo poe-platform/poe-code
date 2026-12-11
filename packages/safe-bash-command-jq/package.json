@@ -43,6 +43,6 @@
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
     "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.3",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.5"
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6"
   }
 }

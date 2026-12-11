@@ -659,6 +659,8 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   for (const key of slideKeys) {
     const xml = new TextDecoder().decode(entries.get(key)!);
     const slideRoot = pptxXml(entries.get(key)!);
+    if (pdf && !pptxElements(slideRoot, "chart").next().done)
+      throw new Error("PPTX chart PDF conversion requires the asynchronous runSofficeCli API");
     const relTargets = relationships(key);
     const shapes: string[][] = [];
     const textBoxes: SlideTextBoxPlacement[] = [];
@@ -1998,7 +2000,8 @@ export async function runSofficeCli(
   const signal = options.signal ?? new AbortController().signal;
   signal.throwIfAborted();
   const parsed = parseSofficeArguments(argv, cwd);
-  if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(isWordPackage) &&
+  if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(input => isWordPackage(input) ||
+      input.toLowerCase().endsWith(".pptx") && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "pdf") &&
       !(parsed.convertSpec?.startsWith("csv:") && starCalcCsvOptions(parsed.convertSpec.split(":").slice(2).join(":")).sheet !== 0) &&
       (parsed.convertSpec || parsed.inputs.every(isWordPackage))) {
     const fs = createMemoryFuseFileSystem();

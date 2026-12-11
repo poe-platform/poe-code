@@ -1,4 +1,5 @@
 import { resolvePath } from "@poe-code/safe-fs/core";
+import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { RetainedSlide, renderRetainedSlide } from "./retained-slide.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -179,6 +180,17 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const id=await attributeSpan(owner,element,'Id'),target=await attributeText(owner,element,'Target');
           if(id&&target&&await attributeText(owner,element,'TargetMode')!=='External')await relationships.set(id,await literal(resolvePath('/'+path.slice(0,slash),target).slice(1)));
         }}finally{await owner.xml.close();}}
+        for await (const frame of index.elements(0,index.count,['graphicFrame'])) {
+          for await (const chart of index.elements(frame.open+1,frame.end,['chart'],true,true)) {
+            const id=await attributeSpan(index,chart,'id'),target=id?await relationships.get(id):undefined,source=target?await resources.get(target):undefined;
+            if(!source)throw new Error('Missing referenced PPTX chart');
+            const off=await pair(index,frame.open+1,frame.end,'off','x','y',true),extent=await pair(index,frame.open+1,frame.end,'ext','cx','cy');
+            if(!off||!extent||![...off,...extent].every(Number.isFinite)||extent[0]<=0||extent[1]<=0)throw new Error('Invalid PPTX chart placement');
+            const owner=await open(source);
+            try { await renderRetainedPptxChart(pdf!,storage,owner,{x:off[0]/12700,y:(slideCy-off[1]-extent[1])/12700,width:extent[0]/12700,height:extent[1]/12700},signal); }
+            finally { await owner.xml.close(); }
+          }
+        }
         for await(const pic of index.elements(0,index.count,['pic'])){
           let media:SofficeSnapshot|undefined;
           for await(const blip of index.elements(pic.open+1,pic.end,['blip'],true,true)){

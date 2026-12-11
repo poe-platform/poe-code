@@ -1,0 +1,136 @@
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import { formatPdfNumber, measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { createAxisMap } from "@poe-code/spreadsheet-engine/rendering/chart/axis";
+import { yieldTurn } from "safe-bash-contracts/yield";
+import type { XmlRange } from "@poe-code/office-xml";
+import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
+import type { RetainedPdf } from "./retained-pdf-storage.js";
+import type { SofficeSnapshot } from "./retained-input.js";
+import { RetainedSpans } from "./retained-spans.js";
+import { SlideRecords } from "./retained-slide.js";
+
+/** Render cached DrawingML column data without buffering a chart or workbook. */
+export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedStorage, index: OfficeXml,
+  frame: { x: number; y: number; width: number; height: number }, signal: AbortSignal): Promise<void> {
+  const root: OfficeElement = { first: -1, open: -1, end: index.count, name: { start: 0, length: 0 }, body: { start: 0, length: 0 } };
+  const child = async (parent: OfficeElement, name: string) => {
+    for await (const element of index.elements(parent.open + 1, parent.end, [name], true)) return element;
+    return undefined;
+  };
+  const scalar = async (range: XmlRange | undefined, attribute = false) => {
+    if (!range) return undefined;
+    let value = "";
+    for await (const bytes of index.xml.value(range, attribute)) {
+      if (value.length + bytes.length > 128) throw new Error("Invalid PPTX chart scalar");
+      value += new TextDecoder().decode(bytes);
+    }
+    return value;
+  };
+  const property = async (parent: OfficeElement, name: string) => {
+    const element = await child(parent, name);
+    return element ? scalar(await index.attribute(element, "val"), true) : undefined;
+  };
+  const retainText = async (parent: OfficeElement, tags: readonly string[]) => {
+    const spans = new RetainedSpans(storage, signal);
+    for await (const element of index.elements(parent.open + 1, parent.end, tags)) {
+      const position = storage.allocate(0); let size = 0;
+      for await (const bytes of index.xml.value(element.body)) { await storage.append(bytes); size += bytes.length; }
+      await spans.add({ position, size });
+    }
+    return spans.finish();
+  };
+  const chart = await child(root, "chart"), plot = chart && await child(chart, "plotArea"), bars = plot && await child(plot, "barChart");
+  if (!chart || !plot || !bars || await property(bars, "barDir") !== "col" || await property(bars, "grouping") !== "clustered")
+    throw new Error("Unsupported PPTX chart type: expected clustered columns");
+  // Do not silently omit a second plot in a combination chart.
+  for (let token = plot.open + 1; token < plot.end; token++) {
+    const current = await index.token(token);
+    if (current.kind === "start-name" && (await index.name(current.range)).endsWith("Chart") && token !== bars.first)
+      throw new Error("Unsupported PPTX combination chart");
+  }
+  const series = new SlideRecords(storage, 4), points = new SlideRecords(storage, 4);
+  let minimum = 0, maximum = 0, categories = 0;
+  for await (const entry of index.elements(bars.open + 1, bars.end, ["ser"])) {
+    const labels = new IntegerTable(storage), cat = await child(entry, "cat"), values = await child(entry, "val"), tx = await child(entry, "tx");
+    const pointIndex = async (point: OfficeElement) => {
+      const value = Number(await scalar(await index.attribute(point, "idx"), true));
+      if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid PPTX chart point index");
+      return value;
+    };
+    if (cat) for await (const point of index.elements(cat.open + 1, cat.end, ["pt"])) {
+      const id = await pointIndex(point), label = await retainText(point, ["v"]);
+      await labels.set(BigInt(id) * 2n, BigInt(label.position)); await labels.set(BigInt(id) * 2n + 1n, BigInt(label.size));
+    }
+    const first = points.count;
+    if (values) for await (const point of index.elements(values.open + 1, values.end, ["pt"])) {
+      const id = await pointIndex(point), value = await child(point, "v"), raw = value && await scalar(value.body), number = Number(raw);
+      if (!raw?.trim() || !Number.isFinite(number)) throw new Error("Invalid PPTX chart value");
+      const position = Number(await labels.get(BigInt(id) * 2n) ?? 0n), size = Number(await labels.get(BigInt(id) * 2n + 1n) ?? 0n);
+      await points.add([id, number, position, size]);
+      categories = Math.max(categories, id + 1); minimum = Math.min(minimum, number); maximum = Math.max(maximum, number);
+    }
+    if (points.count === first) throw new Error("Missing cached PPTX chart values");
+    const label = tx ? await retainText(tx, ["v"]) : { position: 0, size: 0 };
+    await series.add([first, points.count - first, label.position, label.size]);
+  }
+  if (!series.count) throw new Error("Missing PPTX chart series");
+  const title = await child(chart, "title"), titleText = title ? await retainText(title, ["t", "v"]) : undefined;
+  const automaticTitle = !title && series.count === 1 && !["1", "true"].includes(await property(chart, "autoTitleDeleted") ?? "0");
+  const fontSize = Math.min(18, frame.width / 24, frame.height / 12), padding = fontSize * 0.6;
+  const legend = await child(chart, "legend"), legendHeight = legend ? series.count * fontSize * 1.4 : 0;
+  const left = frame.x + fontSize * 2, bottom = frame.y + fontSize * 1.8 + legendHeight;
+  const width = frame.width - fontSize * 2 - padding, height = frame.height - fontSize * 1.8 - legendHeight - (title || automaticTitle ? fontSize * 2.6 : padding);
+  if (width <= 0 || height <= 0) throw new Error("Invalid PPTX chart layout");
+  const range = maximum - minimum || 1, magnitude = 10 ** Math.floor(Math.log10(range / 5));
+  const step = [1, 2, 5, 10].find(value => value * magnitude >= range / 5)! * magnitude;
+  const low = Math.floor(minimum / step) * step, high = Math.ceil(maximum / step + 0.1) * step;
+  const axis = createAxisMap({ scale: "linear", minimum: low, maximum: high, offset: bottom, length: height });
+  if (!axis.valid || !Number.isFinite(step) || step <= 0 || !Number.isFinite(high - low)) throw new Error("Invalid PPTX chart scale");
+  const n = formatPdfNumber;
+  const label = async (span: SofficeSnapshot | string, x: number, y: number, size = fontSize, center = false, bold = false) => {
+    const chunks = async function* () {
+      if (typeof span === "string") { yield span; return; }
+      const decoder = new TextDecoder();
+      for (let offset = 0; offset < span.size; offset += 4096) {
+        signal.throwIfAborted();
+        yield decoder.decode(await storage.read(span.position + offset, Math.min(4096, span.size - offset)), { stream: true });
+      }
+      yield decoder.decode();
+    };
+    let advance = 0;
+    if (center) for await (const text of chunks()) advance += measureStandard14TextWidth(text, bold ? "Helvetica-Bold" : "Helvetica", size);
+    await pdf.append(`BT\n0 Tr\n0 0 0 rg\n1 0 0 1 ${n(x - advance / 2)} ${n(y)} Tm\n`);
+    for await (const text of chunks()) await pdf.text(text, bold, size);
+    await pdf.append("ET\n");
+  };
+  await pdf.append(`q\n${n(frame.x)} ${n(frame.y)} ${n(frame.width)} ${n(frame.height)} re W n\n`);
+  if (titleText?.size || automaticTitle) {
+    const [, , position, size] = await series.get(0);
+    await label(titleText?.size ? titleText : { position: position!, size: size! }, frame.x + frame.width / 2,
+      frame.y + frame.height - fontSize * 1.6, fontSize * 1.2, true, true);
+  }
+  for (let tick = 0, count = Math.round((high - low) / step); tick <= count; tick++) {
+    const value = low + tick * step, y = axis.toView(value);
+    await pdf.append(`0.8 0.8 0.8 RG\n0.5 w\n${n(left)} ${n(y)} m ${n(left + width)} ${n(y)} l S\n`);
+    await label(Number(value.toPrecision(12)).toString(), frame.x + padding, y - fontSize * 0.3);
+  }
+  const gap = Number(await property(bars, "gapWidth") ?? 150);
+  if (!Number.isFinite(gap) || gap < 0 || gap > 500) throw new Error("Invalid PPTX chart gap width");
+  const slot = width / categories, barWidth = slot / (series.count + gap / 100), palette = ["0.267 0.447 0.769", "0.929 0.490 0.192", "0.647 0.647 0.647", "1 0.753 0"];
+  for (let row = 0; row < series.count; row++) {
+    const [first, count, position, size] = await series.get(row), color = palette[row % palette.length]!;
+    for (let point = first!; point < first! + count!; point++) {
+      const [id, value, labelPosition, labelSize] = await points.get(point), y = axis.toView(value!), base = axis.baseline();
+      const x = left + id! * slot + (slot - barWidth * series.count) / 2 + row * barWidth;
+      await pdf.append(`${color} rg\n${n(x)} ${n(Math.min(base, y))} ${n(barWidth)} ${n(Math.abs(y - base))} re f\n`);
+      if (row === 0) await label({ position: labelPosition!, size: labelSize! }, left + (id! + 0.5) * slot, bottom - fontSize * 1.3, fontSize, true);
+      await yieldTurn(signal);
+    }
+    if (legend) {
+      const y = frame.y + padding + (series.count - row - 1) * fontSize * 1.4;
+      await pdf.append(`${color} rg\n${n(left)} ${n(y)} ${n(fontSize)} ${n(fontSize)} re f\n`);
+      await label({ position: position!, size: size! }, left + fontSize * 1.5, y);
+    }
+  }
+  await pdf.append("Q\n");
+}

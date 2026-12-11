@@ -206,6 +206,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-info"
   },
+  "FORMULATEXT": {
+    "signature": "r",
+    "flags": "GNM_FUNC_SIMPLE",
+    "group": "fn-info"
+  },
   "GET.LINK": {
     "signature": "r",
     "flags": "GNM_FUNC_SIMPLE",

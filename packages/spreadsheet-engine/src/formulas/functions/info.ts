@@ -3,6 +3,7 @@ import { blank, error, numeric, numericResult } from "../values.js";
 import { bool, collect, numberArg, scalarArg, str, textArg, unsupported } from "./common.js";
 import { parseExpression } from "../parser.js";
 import { serializeExpression } from "../serialization.js";
+import { excelNumericFunctionNames } from "../function-export-names.js";
 import type { FormulaNode } from "../ast.js";
 import type { FunctionHost, FunctionImplementation, Reference, SpecialForm, Value } from "./types.js";
 
@@ -12,8 +13,10 @@ function asciiKeyword(text: string): string {
 
 function metadata(name: string, args: readonly (Value | undefined)[], host: FunctionHost): Value {
   const value = args[0];
+  const formulaText = name === "FORMULATEXT";
+  if (formulaText && value?.kind !== "range") return error("#N/A");
   if (value?.kind !== "range") return name === "ISFORMULA" ? error("#REF!") : blank;
-  if (value.sheets.length !== 1 || value.firstRow !== value.lastRow || value.firstColumn !== value.lastColumn) return error("#REF!");
+  if (value.sheets.length !== 1 || !formulaText && (value.firstRow !== value.lastRow || value.firstColumn !== value.lastColumn)) return error("#REF!");
   const cell = host.cell(value.sheets[0]!, value.firstRow, value.firstColumn);
   if (name === "ISFORMULA") return bool(!!cell?.formula);
   if (name === "GET.LINK") {
@@ -21,7 +24,7 @@ function metadata(name: string, args: readonly (Value | undefined)[], host: Func
     if (cell?.style?.hyperlink !== undefined) unsupported("GET.LINK imported hyperlink representation");
     return blank;
   }
-  if (!cell?.formula) return blank;
+  if (!cell?.formula) return formulaText ? error("#N/A") : blank;
   const parsed = parseExpression(cell.formula, { maximumDepth: host.context.limits.formulaDepth, position: { sheet: value.sheets[0]!.id, row: cell.row, column: cell.column }, arrayStringLiterals: cell.arrayStringLiterals ?? false, workbook: host.book,
     signal: host.context.signal, maximumLength: host.context.limits.inputBytes, maximumNodes: host.context.limits.workbookWork ?? host.context.limits.cells * 32 + host.context.limits.inputBytes });
   if (!parsed.ok) unsupported("formula metadata syntax");
@@ -33,7 +36,12 @@ function metadata(name: string, args: readonly (Value | undefined)[], host: Func
     else if (node.kind === "call") pending.push(...node.args);
     else if (node.kind === "array") for (const row of node.rows) pending.push(...row);
   }
-  const formula = serializeExpression(parsed.document, parsed.document.grammar, false, true);
+  const formula = serializeExpression(parsed.document, parsed.document.grammar, false, true, formulaText ? {
+    functionName(name) {
+      const exported = excelNumericFunctionNames[name] ?? name;
+      return exported.startsWith("_xlfn.") ? exported.slice(6) : exported;
+    }
+  } : {});
   return str(name === "EXPRESSION" ? formula.slice((parsed.document.grammar.prefixes[0] ?? "=").length) : formula);
 }
 function cellInformation(type: string, range: Reference, host: FunctionHost): Value {
@@ -144,7 +152,7 @@ export const infoFunctions: Readonly<Record<string, FunctionImplementation>> = {
     }
     return error("Unknown info_type");
   },
-  ...Object.fromEntries(["EXPRESSION", "GET.FORMULA", "GET.LINK", "ISFORMULA"].map(name => [name, ((args, host) => metadata(name, args, host)) satisfies FunctionImplementation])),
+  ...Object.fromEntries(["EXPRESSION", "GET.FORMULA", "FORMULATEXT", "GET.LINK", "ISFORMULA"].map(name => [name, ((args, host) => metadata(name, args, host)) satisfies FunctionImplementation])),
   CELL: (args, host) => args[1]?.kind === "range" ? cellInformation(asciiKeyword(textArg(args, 0, host)), args[1], host) : error("#VALUE!")
 };
 export const infoSpecialForms: Readonly<Record<string, SpecialForm>> = {

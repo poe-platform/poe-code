@@ -28,6 +28,10 @@ class MarkdownTape {
   private firstTarget = 0;
   private lastTarget = 0;
   private targetCount = 0;
+  private firstNote = 0;
+  private lastNote = 0;
+  private noteCount = 0;
+  private readonly notes = emptyText();
   constructor(private readonly tree: BackedJson, private readonly storage: PagedStorage,
     private readonly context: ExecutionContext, private readonly options: ConversionOptions, private readonly selection: FormatSelection) {
     this.text = new BackedText(storage, units => context.cooperate(units));
@@ -221,11 +225,28 @@ class MarkdownTape {
       node = header.kind === "object" || header.kind === "array" ? node + 32 : header.end;
       await this.context.cooperate();
     }
+    await this.push({op: "notes", node: 0, path: 0, index: 0});
     await this.push(this.list(blocks, await this.path(0, "$.blocks"), "block"));
     let result = emptyText();
     while (this.top) {
       await this.context.cooperate();
       const frame = await this.read<{parent: number; job: Job}>(this.top); this.top = frame.parent; const job = frame.job; this.projection = job.projection ?? 0;
+      if (job.op === "notes") {
+        if (job.node) {
+          if (job.index! > 1) await this.text.append(this.notes, await this.literal("\n\n"));
+          await this.text.append(this.notes, await this.indent(result, `[^${job.index}]: `, "    "));
+          result = job.text!;
+        }
+        const note = job.node ? await this.pointer(job.node) : this.firstNote;
+        if (note) {
+          await this.push({...job, node: note, index: job.index! + 1, text: result});
+          await this.push(this.list(await this.pointer(note + 8), await this.pointer(note + 16), "block"));
+        } else if (this.firstNote) {
+          this.reserve(this.notes.units);
+          result = await this.join(result, await this.literal("\n\n"), this.notes);
+        }
+        continue;
+      }
       if (job.op === "projectionAdd") {await this.addProjection(result.units); continue;}
       if (job.op === "empty") {result = emptyText(); continue;}
       if (job.op === "line") {
@@ -477,7 +498,16 @@ class MarkdownTape {
           await this.loss(job.path, tag === "Math" ? "math" : tag === "RawInline" ? "raw inline content" : "raw blocks");
           result = await this.escape(await this.scalar(await this.at(content!, 1)), false, true); continue;
         }
-        if (tag === "Note") {await this.loss(job.path, "notes"); result = emptyText(); continue;}
+        if (tag === "Note") {
+          if (!this.selection.extensions.footnotes) {await this.loss(job.path, "notes"); result = emptyText(); continue;}
+          this.context.charge("references", 1);
+          // Queue bodies in backing storage so notes do not grow resident memory.
+          const note = this.storage.allocate(24);
+          await this.put(note + 8, content!); await this.put(note + 16, cp);
+          if (this.lastNote) await this.put(this.lastNote, note); else this.firstNote = note;
+          this.lastNote = note;
+          result = await this.join(await this.literal(`[^${++this.noteCount}]`)); continue;
+        }
         if (tag === "Plain" || tag === "Para") {await this.push({op: "paragraph", node: content!, path: cp, task: job.task}); continue;}
         if (tag === "LineBlock") {
           if (!this.selection.extensions.line_blocks) await this.loss(job.path, "LineBlock");

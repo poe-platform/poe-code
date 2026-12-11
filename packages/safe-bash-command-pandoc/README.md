@@ -118,8 +118,10 @@ figures, using the alt text as the caption. Disable this with `-f markdown-impli
 Markdown output keeps table captions attached using `: Caption` after the table, preserving inline formatting. Disable this with `-t markdown-table_captions`.
 Markdown output preserves image width and height attributes such as `{width="50%" height="1in"}`;
 disable this with `-t markdown-link_attributes`.
-The `markdown` and `md` readers resolve footnotes (`[^note]` with a matching
-`[^note]:` definition), including multi-paragraph notes; disable with `-footnotes`.
+The `markdown` and `md` readers and writers preserve footnotes (`[^note]` with a matching
+`[^note]:` definition), including formatted, multi-paragraph notes and notes in lists.
+Writers generate numbered labels. Disable footnotes with `-footnotes`; writing notes
+without the extension follows the usual explicit loss policy.
 The `markdown` and `md` readers preserve `| ` line blocks, including empty lines
 and indentation. Disable this with `-f markdown-line_blocks`.
 The `markdown` and `md` readers support definition lists with `:` or `~`

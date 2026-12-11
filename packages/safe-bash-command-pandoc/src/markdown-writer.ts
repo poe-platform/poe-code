@@ -8,6 +8,7 @@ import { writeGfm } from "./table-writers.js";
 
 /** Reserve worst-case expansion before constructing each intermediate string. */
 class Markdown {
+  readonly notes: {blocks: readonly Block[]; path: string}[] = [];
   readonly targets = new Map<string, {count: number; id: string; target: readonly [string, string]}>();
   constructor(readonly context: AdapterContext, readonly selection: FormatSelection) {}
   reserve(length: number): void {
@@ -158,7 +159,12 @@ class Markdown {
           const delimiter = node.c[0] === "DisplayMath" ? "$$" : "$";
           parts.push(this.join([delimiter, node.c[1], delimiter])); break;
         }
-        case "Note": this.loss(p, "notes"); break;
+        case "Note": {
+          if (!this.selection.extensions.footnotes) {this.loss(p, "notes"); break;}
+          this.context.charge("references", 1);
+          this.notes.push({blocks: node.c, path: `${p}.c`});
+          parts.push(this.join(["[^", String(this.notes.length), "]"])); break;
+        }
         default: this.loss(p, node.t); parts.push(this.inline(node.c, `${p}.c`));
       }
     }
@@ -307,6 +313,11 @@ export async function writeMarkdown(document: Document, context: AdapterContext,
   };
   await visit(document.blocks);
   let text = await out.blocks(document.blocks, "$.blocks");
+  const notes: string[] = [];
+  for (const [index, note] of out.notes.entries()) {
+    notes.push(out.indent(await out.blocks(note.blocks, note.path), `[^${index + 1}]: `, "    "));
+  }
+  if (notes.length) text = out.join([text, "\n\n", out.join(notes, "\n\n")]);
   const definitions: string[] = [];
   for(const entry of out.targets.values()) if(entry.count > 1) definitions.push(out.join(["[", entry.id, "]: <", out.escape(entry.target[0], true), ">", entry.target[1] ? out.join([' "', out.escape(entry.target[1], true), '"']) : ""]));
   if(definitions.length) text = out.join([text, "\n\n", out.join(definitions, "\n")]);

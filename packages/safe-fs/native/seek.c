@@ -48,8 +48,7 @@ static bool checked(napi_env env, napi_status status) {
 
 #define CHECK(call) do { if (!checked(env, (call))) return NULL; } while (0)
 
-static void reject_failure(napi_env env, napi_deferred deferred, const char* message,
-                           napi_status primary, napi_status cleanup) {
+static napi_value native_failure(napi_env env, const char* message, napi_status primary, napi_status cleanup) {
   bool pending = false;
   napi_value error;
   napi_value text;
@@ -64,8 +63,14 @@ static void reject_failure(napi_env env, napi_deferred deferred, const char* mes
     if (status == napi_ok) status = napi_create_int32(env, (int32_t)cleanup, &status_value);
     if (status == napi_ok) status = napi_set_named_property(env, error, "cleanupStatus", status_value);
   }
-  if (status == napi_ok) status = napi_reject_deferred(env, deferred, error);
-  if (status != napi_ok && status != napi_pending_exception) napi_throw_error(env, NULL, "Unable to reject native seek Promise");
+  if (!checked(env, status)) return NULL;
+  return error;
+}
+
+static void reject_failure(napi_env env, napi_deferred deferred, const char* message,
+                           napi_status primary, napi_status cleanup) {
+  napi_value error = native_failure(env, message, primary, cleanup);
+  if (error) checked(env, napi_reject_deferred(env, deferred, error));
 }
 
 static void execute_seek(napi_env env, void* data) {
@@ -183,6 +188,7 @@ typedef struct RealDescriptor {
 } RealDescriptor;
 
 typedef struct {
+  napi_env env;
   RealDescriptor** descriptors;
   size_t descriptor_capacity;
   size_t descriptor_count;
@@ -362,7 +368,7 @@ typedef struct RealRequest {
   int64_t birthtime_sec;
   uint32_t birthtime_nsec;
   struct RealRequest* next;
-  napi_deferred deferred;
+  napi_ref callback;
 } RealRequest;
 
 static int retained_stat(int descriptor, struct stat* metadata) {
@@ -1030,13 +1036,29 @@ static napi_status real_directory_page(napi_env env, napi_value result, const Re
   return status;
 }
 
+/* Promise ownership stays in JS. Unlike napi_deferred, a callback reference
+ * can be deleted during teardown without running JS or settling a Promise. */
+static napi_status deliver_real(napi_env env, napi_ref reference, napi_value result, napi_status status) {
+  napi_value callback, receiver, args[2];
+  if (status == napi_ok) status = napi_get_null(env, &args[0]);
+  else {
+    args[0] = native_failure(env, "Native real operation failed", status, napi_ok);
+    if (!args[0]) return napi_pending_exception;
+    status = napi_get_undefined(env, &result);
+  }
+  args[1] = result;
+  if (status == napi_ok) status = napi_get_reference_value(env, reference, &callback);
+  if (status == napi_ok) status = napi_get_undefined(env, &receiver);
+  if (status == napi_ok) status = napi_call_function(env, receiver, callback, 2, args, NULL);
+  return status;
+}
+
 static void complete_real(napi_env env, RealRequest* request) {
-  const napi_deferred deferred = request->deferred;
   napi_status status = env && !request->state->closing ? napi_ok : napi_cancelled;
   // Reserve before exposing the fd. Failure leaves it request-owned for cleanup.
   if (status == napi_ok && request->opened >= 0 && !request->state->closing
       && !reserve_real_descriptor(request->state)) status = napi_generic_failure;
-  napi_value result;
+  napi_value result = NULL;
   if (status == napi_ok) status = napi_create_object(env, &result);
   if (status == napi_ok) status = real_number(env, result, "errno", request->captured_errno);
   if (status == napi_ok && !request->captured_errno) {
@@ -1056,7 +1078,11 @@ static void complete_real(napi_env env, RealRequest* request) {
   }
   if (status == napi_ok && !request->captured_errno && request->operation == REAL_READDIR)
     status = real_directory_page(env, result, request);
-  if (status == napi_ok && !request->state->closing) status = napi_resolve_deferred(env, deferred, result);
+  if (env && !request->state->closing) {
+    const napi_status delivery = deliver_real(env, request->callback, result, status);
+    if (status == napi_ok) status = delivery;
+  }
+  napi_delete_reference(request->state->env, request->callback);
   if (request->opened >= 0 && status == napi_ok && !request->state->closing) {
     return_real_descriptor(request->state, request->acquired);
     request->acquired = NULL;
@@ -1074,7 +1100,6 @@ static void complete_real(napi_env env, RealRequest* request) {
   state->pending--;
   free(request);
   if (!state->pending && !shutting_down && env) napi_unref_threadsafe_function(env, state->completion);
-  if (status != napi_ok && !shutting_down && env) reject_failure(env, deferred, "Native real operation failed", status, napi_ok);
 }
 
 static void drain_real_completions(napi_env env, napi_value callback, void* context, void* data) {
@@ -1152,14 +1177,19 @@ static bool real_name(napi_env env, napi_value value, unsigned char** output, bo
   return true;
 }
 static napi_value real_operation(napi_env env, napi_callback_info info) {
-  size_t count = 6;
-  napi_value args[6];
+  size_t count = 7;
+  napi_value args[7];
   void* operation;
   CHECK(napi_get_cb_info(env, info, &count, args, NULL, &operation));
   const RealOperation kind = (RealOperation)(uintptr_t)operation;
   const size_t expected = kind == REAL_RENAME ? 5 : kind == REAL_CREATE ? 4
     : kind == REAL_MKDIR || kind == REAL_UNLINK || kind == REAL_LINK || kind == REAL_SYMLINK ? 3 : kind == REAL_LOOKUP || kind == REAL_ACCESS || kind == REAL_OPEN || kind == REAL_APPEND || kind == REAL_SETATTR || kind == REAL_FSYNC || kind == REAL_FSYNCDIR || kind == REAL_CREATE_ANONYMOUS ? 2 : kind == REAL_READ || kind == REAL_READDIR || kind == REAL_WRITE ? 3 : 1;
-  if (count != expected) { napi_throw_type_error(env, NULL, "invalid native operation arguments"); return NULL; }
+  if (count != expected + 1) { napi_throw_type_error(env, NULL, "invalid native operation arguments"); return NULL; }
+  napi_valuetype callback_type;
+  CHECK(napi_typeof(env, args[expected], &callback_type));
+  if (callback_type != napi_function) { napi_throw_type_error(env, NULL, "expected native completion callback"); return NULL; }
+  napi_value undefined;
+  CHECK(napi_get_undefined(env, &undefined));
   RealRequest* request = calloc(1, sizeof(*request));
   if (!request) { napi_throw_error(env, NULL, "Unable to allocate native real request"); return NULL; }
   request->operation = kind;
@@ -1311,15 +1341,14 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
     request->bytes = malloc(request->length ? request->length : 1);
     if (!request->bytes) { napi_throw_error(env, NULL, "Unable to allocate native read"); goto invalid; }
   }
-  napi_value promise;
-  napi_status status = napi_create_promise(env, &request->deferred, &promise);
+  napi_status status = napi_create_reference(env, args[expected], 1, &request->callback);
   if (status != napi_ok) { checked(env, status); goto invalid; }
-  const napi_deferred deferred = request->deferred;
   status = request->state->pending ? napi_ok : napi_ref_threadsafe_function(env, request->state->completion);
   if (status != napi_ok) {
+    deliver_real(env, request->callback, NULL, status);
+    napi_delete_reference(env, request->callback);
     destroy_real_descriptor(request->acquired); free(request->entries); free(request->bytes); free(request->bytes2); free(request);
-    reject_failure(env, deferred, "Native real work creation failed", status, napi_ok);
-    return promise;
+    return undefined;
   }
   if ((kind == REAL_CLOSE || kind == REAL_RELEASEDIR) && request->descriptor_owned) {
     request->closing = remove_real_descriptor(request->state, request->descriptor);
@@ -1334,7 +1363,7 @@ static napi_value real_operation(napi_env env, napi_callback_info info) {
   request->state->queued_tail = request;
   pthread_cond_signal(&request->state->queue_ready);
   pthread_mutex_unlock(&request->state->queue_lock);
-  return promise;
+  return undefined;
 invalid:
   destroy_real_descriptor(request->acquired); free(request->entries); free(request->bytes); free(request->bytes2); free(request);
   return NULL;
@@ -2017,6 +2046,7 @@ static napi_value initialize(napi_env env, napi_value exports) {
     pthread_mutex_destroy(&state->queue_lock); free(state);
     napi_throw_error(env, NULL, "Unable to allocate native filesystem queue condition"); return NULL;
   }
+  state->env = env;
   // Host I/O must not use libuv's pool: same-process FUSE clients may occupy
   // every libuv worker while waiting for these operations to reply.
   napi_value resource;

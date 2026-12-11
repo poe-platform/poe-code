@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { setImmediate as nextTurn } from "node:timers/promises";
+import { Worker } from "node:worker_threads";
+
+const { allocated } = createRequire(import.meta.url)(process.argv[2]);
+const loader = new URL("../../../dist/native/fs-seek/loader.mjs", import.meta.url).href;
+const root = fileURLToPath(new URL("./", import.meta.url));
+
+async function run(mode) {
+  const worker = new Worker(`
+    const assert = require("node:assert/strict");
+    const { parentPort, workerData } = require("node:worker_threads");
+    (async () => {
+      const binding = await (await import(workerData.loader)).loadBinding();
+      const root = await binding.realRoot(Buffer.from(workerData.root));
+      assert.equal(root.errno, 0);
+      if (workerData.mode === "settled") {
+        const { readdirSync } = require("node:fs");
+        const descriptors = readdirSync("/proc/self/fd").length;
+        const error = new Error("metadata construction failed");
+        Object.defineProperty(Object.prototype, "stat", {
+          configurable: true, set() { throw error; }
+        });
+        try { await assert.rejects(binding.realRoot(Buffer.from(workerData.root)), reason => reason === error); }
+        finally { delete Object.prototype.stat; }
+        assert.equal(readdirSync("/proc/self/fd").length, descriptors, "Rejected root leaked a descriptor");
+      }
+      const pending = Array.from({ length: 8192 }, () => binding.realGetattr(root.fd));
+      if (workerData.mode === "pending") {
+        parentPort.postMessage("queued");
+        // Do not allow completion callbacks to settle before termination.
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+      } else {
+        for (const result of await Promise.all(pending)) {
+          assert.equal(result.errno, 0);
+          assert.equal(typeof result.stat.ino, "bigint");
+        }
+        assert.equal((await binding.realClose(root.fd)).errno, 0);
+        parentPort.postMessage("settled");
+      }
+    })().catch(error => { console.error(error); process.exitCode = 1; });
+  `, { eval: true, workerData: { loader, root, mode } });
+  try {
+    await new Promise((resolve, reject) => {
+      worker.once("error", reject);
+      worker.once("exit", code => mode === "settled" && code === 0 ? resolve() : reject(new Error(`Worker exited ${code}`)));
+      worker.once("message", message => {
+        if (mode === "pending" && message === "queued") resolve();
+      });
+    });
+  } finally { await worker.terminate(); }
+}
+
+async function measure() {
+  await nextTurn();
+  global.gc();
+  return allocated();
+}
+
+// Warm up Node's worker/libuv infrastructure before checking fd/thread counts.
+await run("settled");
+await run("pending");
+const descriptors = (await readdir("/proc/self/fd")).length;
+const threads = (await readdir("/proc/self/task")).length;
+const growth = [];
+for (const mode of ["settled", "pending", "settled", "pending"]) {
+  const before = await measure();
+  for (let round = 0; round < 16; round++) await run(mode);
+  const bytes = await measure() - before;
+  growth.push(bytes);
+  console.log(JSON.stringify({ mode, allocatedGrowth: bytes }));
+  assert.equal((await readdir("/proc/self/fd")).length, descriptors, "Worker leaked descriptors");
+  assert.equal((await readdir("/proc/self/task")).length, threads, "Worker leaked threads");
+}
+const limit = Math.max(growth[0], growth[2], 0) + 1024 * 1024;
+for (const index of [1, 3]) {
+  assert.ok(growth[index] <= limit,
+    `pending teardown retained ${growth[index]} live native bytes; settled controls ${growth[0]}, ${growth[2]}`);
+}

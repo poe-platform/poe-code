@@ -1,3 +1,4 @@
+import { yieldTurn } from "safe-bash-contracts/yield";
 import type { OdtDocxParts } from "./retained-odt-docx-parts.js";
 import { SpanMap } from "./retained-office-xml.js";
 import { retainOdtBlocks } from "./retained-odt-blocks.js";
@@ -149,7 +150,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   }
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:page-number", "text:tab"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["draw:frame", "text:a", "text:page-number", "text:s", "text:tab"].includes(await name(token))) { hasRuns = true; break; }
   }
   const docxRuns = async (end: string) => {
     let hyperlink = false, pageField = false;
@@ -197,8 +198,35 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await markup(await options.docx!.frame(xml, tokens, resources));
       } else if (token.kind === "start-name" && await name(token) === "text:tab") {
         await markup("<w:r><w:tab/></w:r>");
-      } else if (token.kind === "text") {
-        const span = await retainXmlText(storage, xml.read(token.range), signal, false);
+      } else if (token.kind === "text" || token.kind === "start-name" && await name(token) === "text:s") {
+        let span: SofficeSnapshot;
+        if (token.kind === "text") span = await retainXmlText(storage, xml.read(token.range), signal, false);
+        else {
+          let count = 1, attribute = "";
+          for (;;) {
+            signal.throwIfAborted();
+            const next = await tokens.next();
+            if (next.done || next.value.kind === "start-end") break;
+            const part = next.value;
+            if (part.kind === "attribute-name") attribute = await name(part);
+            if (part.kind === "attribute-value" && attribute === "text:c") {
+              let value = "";
+              for await (const bytes of xml.value(part.range, true)) {
+                value += decoder.decode(bytes);
+                if (value.length > 32) throw new Error("Invalid ODT space count");
+              }
+              count = Number(value);
+              if (!Number.isSafeInteger(count) || count < 1) throw new Error("Invalid ODT space count");
+            }
+          }
+          const position = storage.allocate(count);
+          const buffer = new Uint8Array(Math.min(count, 16384)).fill(32);
+          for (let offset = 0; offset < count; offset += buffer.length) {
+            await yieldTurn(signal);
+            await storage.write(position + offset, buffer.subarray(0, Math.min(buffer.length, count - offset)));
+          }
+          span = {position, size: count};
+        }
         const format = await runs?.fonts.get(BigInt(token.range.start)) ?? 0n;
         const color = await runs?.colors.get(BigInt(token.range.start));
         const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +

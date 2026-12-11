@@ -425,10 +425,22 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       if ((grammar.id === "excel" || grammar.id === "gnumeric") && source[lookahead] === "[" && lookahead > offset && !digit(c)) {
         const table = source.slice(offset, lookahead);
         offset = lookahead + 1;
-        const currentRow = source.slice(offset, offset + 13).toUpperCase() === "[#THIS ROW],[";
-        if (currentRow) offset += 13;
-        const columnSpan = !currentRow && source[offset] === "[";
-        if (columnSpan) offset++;
+        const nested = source[offset] === "[";
+        if (nested) offset++;
+        const sections: string[] = [];
+        while (source[offset] === "#") {
+          const begin = offset;
+          while (offset < source.length && source[offset] !== "]") offset++;
+          const section = source.slice(begin, offset).toUpperCase();
+          if (!["#HEADERS", "#DATA", "#TOTALS", "#ALL", "#THIS ROW"].includes(section) || source[offset++] !== "]" || sections.includes(section)) fail("Invalid table section selector");
+          sections.push(section);
+          if (!nested || source[offset] !== ",") break;
+          offset++;
+          if (source[offset++] !== "[" || source[offset] === "]") fail("Invalid table section selector");
+        }
+        const currentRow = sections.includes("#THIS ROW");
+        if ((currentRow || sections.includes("#ALL")) && sections.length > 1 ||
+          sections.includes("#HEADERS") && sections.includes("#TOTALS") && !sections.includes("#DATA")) fail("Invalid table section union");
         const readColumn = () => {
           let column = "";
           while (offset < source.length && source[offset] !== "]") {
@@ -445,14 +457,17 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
           if (!column || source[offset++] !== "]") fail("Invalid table column reference");
           return column;
         };
-        const column = readColumn();
+        const column = sections.length && (!nested || source[offset] === "]") ? undefined : readColumn();
         let lastColumn: string | undefined;
-        if (columnSpan) {
-          if (source[offset++] !== ":" || source[offset++] !== "[") fail("Invalid table column span");
+        if (nested && source[offset] === ":" && column !== undefined) {
+          offset++;
+          if (source[offset++] !== "[") fail("Invalid table column span");
           lastColumn = readColumn();
         }
-        if ((currentRow || columnSpan) && source[offset++] !== "]") fail("Invalid table column reference");
-        return node({ kind: "table-column", table, column, ...(lastColumn !== undefined ? { lastColumn } : {}), ...(currentRow ? { currentRow: true } : {}), start, end: offset });
+        if (nested && source[offset++] !== "]") fail("Invalid table column reference");
+        return node({ kind: "table-column", table, ...(column !== undefined ? { column } : {}),
+          ...(lastColumn !== undefined ? { lastColumn } : {}), ...(currentRow ? { currentRow: true } : {}),
+          ...(sections.length && !currentRow ? { sections } : {}), start, end: offset });
       }
       while (whitespace(source[lookahead])) lookahead++;
       const reference = source[lookahead] === "(" && lookahead > offset ? undefined : referenceOrName();

@@ -27,7 +27,7 @@ it("roundtrips escaped table column delimiters without treating them as selector
   expect(serializeExpression(parsed.document, excelGrammar, false, true)).toBe(source);
 });
 
-it.each(["=SUM(Invoices[Revenue)", "=SUM(Invoices[])", "=SUM(Invoices[#All])", "=SUM(Invoices[@Revenue])", "=SUM(Invoices[[Revenue]])"])("rejects malformed or unsupported table selectors: %s", source => {
+it.each(["=SUM(Invoices[Revenue)", "=SUM(Invoices[])", "=SUM(Invoices[@Revenue])"])("rejects malformed or unsupported table selectors: %s", source => {
   expect(parseExpression(source, { position, grammar: excelGrammar }).ok).toBe(false);
 });
 
@@ -46,7 +46,7 @@ it("preserves current-row selectors and their escapes when copying formulas", ()
     .toBe("=ReadingTable[[#This Row],[Reading '#]]-B3");
 });
 
-it.each(["=T[[#This Row],[Reading]", "=T[[#This Row],[]]", "=T[[#All],[Reading]]"])("rejects invalid current-row selectors: %s", source => {
+it.each(["=T[[#This Row],[Reading]", "=T[[#This Row],[]]"])("rejects invalid current-row selectors: %s", source => {
   expect(parseExpression(source, { position, grammar: excelGrammar }).ok).toBe(false);
 });
 
@@ -84,4 +84,27 @@ it("binds escaped span endpoints by name, including intervening columns but excl
     expect(resolveTableColumn(book, { ...parsed.document.root, column: "Missing" }, position, () => {})).toBeUndefined();
     expect(resolveTableColumn(book, { ...parsed.document.root, lastColumn: "Missing" }, position, () => {})).toBeUndefined();
   }
+});
+
+it.each([
+  "T[#Headers]", "T[#Data]", "T[#Totals]", "T[#All]",
+  "T[[#Headers],[#Data]]", "T[[#Data],[#Totals]]",
+  "T[[#Headers],[#Data],[#Totals],[A]:[B]]",
+  "T[[#Headers],[#Data],[Amount '#]]", "T[[#Data],[#Totals],[A]:[B]]",
+  "T[[#This Row],[A]:[B]]"
+])("preserves section selectors when serializing and copying %s", reference => {
+  const source = `=SUM(${reference})+A1`;
+  const parsed = parseExpression(source, { position, grammar: excelGrammar });
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) return;
+  expect(serializeExpression(parsed.document, excelGrammar, false, true)).toBe(source);
+  expect(rewriteReferences(parsed.document, { translation: "copy", position: { ...position, row: 1 } })).toBe(`=SUM(${reference})+A2`);
+  expect(() => serializeExpression(parsed.document, odfGrammar)).toThrow("table column reference");
+});
+
+it.each([
+  "T[[#Data],[]]", "T[[#Data],[#Data]]", "T[[#Unknown],[A]]", "T[[#Data],[#Totals]",
+  "T[[#This Row],[#Data],[A]]", "T[[#All],[#Data]]", "T[[#Headers],[#Totals]]"
+])("rejects malformed section selectors %s", source => {
+  expect(parseExpression(`=${source}`, { position, grammar: excelGrammar }).ok).toBe(false);
 });

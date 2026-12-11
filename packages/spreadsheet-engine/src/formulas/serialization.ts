@@ -150,8 +150,10 @@ export function serializeExpression(document: FormulaDocument, grammar = documen
           throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: table column reference in target grammar");
         const [column, lastColumn] = [value.column, value.lastColumn].map(name => name === undefined ? undefined :
           [...name].map(character => "[]#'@".includes(character) ? "'" + character : character).join(""));
-        return value.table + (lastColumn !== undefined ? "[[" + column + "]:[" + lastColumn + "]]" :
-          value.currentRow ? "[[#This Row],[" + column + "]]" : "[" + column + "]");
+        const selectors = (value.currentRow ? ["#This Row"] : value.sections ?? []).map(section =>
+          "[" + ({ "#HEADERS": "#Headers", "#DATA": "#Data", "#TOTALS": "#Totals", "#ALL": "#All" }[section] ?? section) + "]");
+        if (column !== undefined) selectors.push("[" + column + "]" + (lastColumn === undefined ? "" : ":[" + lastColumn + "]"));
+        return value.table + (selectors.length === 1 && lastColumn === undefined ? selectors[0] : "[" + selectors.join(",") + "]");
       }
       case "reference": return value.first.workbook !== undefined && value.first.workbook !== "" && !value.label && options.externalReference ? options.externalReference(value) : value.label ? grammar.quotedLabels === "openformula" && options.quotedLabel
         ? quoteFormulaString(options.quotedLabel(value), "'", grammar) : serializeLabelReference(value, grammar, position) : options.reference ? options.reference(value) : serializeReference(

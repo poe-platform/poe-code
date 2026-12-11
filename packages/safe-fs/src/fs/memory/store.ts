@@ -1268,10 +1268,11 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
       },
       seekEnd: async (ino, fh, options = {}) => {
         const node = handle(ino, fh, "lseek").node;
+        const snapshot = handles.get(fh)!.snapshot;
         options.signal?.throwIfAborted();
         if (node.type === "directory") return ext4HtreeEof64;
         if (node.type !== "file") return fail("EINVAL", "lseek");
-        return BigInt(handles.get(fh)!.snapshot?.data.byteLength ?? node.byteLength);
+        return BigInt(snapshot?.data.byteLength ?? node.byteLength);
       },
       open: async (ino, options = {}) => {
         if (options.synchronization !== undefined && options.synchronization !== "data" && options.synchronization !== "all") return fail("EINVAL", "open");

@@ -6,7 +6,7 @@ import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
-/** Resolve the initial Writer master page; only its page-bounded header enters memory. */
+/** Resolve the initial Writer master page, its dimensions and page-bounded header. */
 export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks): Promise<void> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain(); await styles.retain();
@@ -64,6 +64,29 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     if (span) for await (const element of styles.elements(span.position, span.position + span.size, ["master-page"], true)) { master = element; break; }
   }
   if (!master) return;
+  const layoutName = await key(styles, master, "page-layout-name");
+  if (layoutName) {
+    const layouts = new SpanMap(storage, signal);
+    for await (const layout of styles.elements(0, styles.count, ["page-layout"], true)) {
+      const name = await key(styles, layout, "name");
+      if (name) await layouts.set(name, {position: layout.first, size: layout.end + 1 - layout.first});
+    }
+    const layout = await layouts.get(layoutName);
+    if (layout) for await (const properties of styles.elements(layout.position, layout.position + layout.size, ["page-layout-properties"], true)) {
+      for (const dimension of ["width", "height"] as const) {
+        const range = await styles.attribute(properties, `page-${dimension}`);
+        if (!range) continue;
+        if (range.length > 64) throw new Error("Invalid ODT page dimension");
+        let value = "";
+        for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+        const factor = {in: 72, cm: 72 / 2.54, mm: 72 / 25.4, pt: 1, pc: 12}[value.slice(-2)];
+        const points = Number(value.slice(0, -2)) * (factor ?? NaN);
+        if (!Number.isFinite(points) || points <= 0) throw new Error("Invalid ODT page dimension");
+        blocks.pageSize[dimension] = points;
+      }
+      break;
+    }
+  }
   for await (const header of styles.elements(master.open + 1, master.end, ["header"], true)) {
     const display = await styles.attribute(header, "display");
     if (display && display.length === 5) {

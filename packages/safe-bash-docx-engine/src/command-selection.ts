@@ -20,6 +20,8 @@ export function validateDocxSelection(operation: string, options: Readonly<Recor
   const action = pieces.at(-1)!;
   const target = resourceSelectors[resource];
   const token = has("select");
+  if (operation === "text.range" && !token && !has("paragraph"))
+    reject("Text ranges require --paragraph N (optionally --run N) or --select TOKEN; see docx help text range.");
   if (operation === "runs.set" && has("paragraph") && !has("run") && !token && options.all === undefined) {
     (options as Record<string, unknown>).all = true;
   }

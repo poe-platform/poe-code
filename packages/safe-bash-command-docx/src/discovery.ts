@@ -202,9 +202,22 @@ function details(id: string, declaration: DocxOperationSchema): string {
       "Add inserts before the given index; count+1 appends. Omitted add index appends.",
       "Remove requires an existing index and leaves at least one row and column.",
       "Insertion and column removal require an unmerged rectangular grid. Row removal through vertical spans requires --join paragraphs and preserves surviving owner content.");
+    if (id === "text.range") lines.push("", "Select one paragraph or run using its existing owner selectors or --select TOKEN.",
+      "--start and --end are zero-based, half-open Unicode scalar offsets relative to that owner, not UTF-16 units; an emoji counts as one scalar.",
+      "Plain stdout is the token alone; --json returns data.location and locations. The input remains unchanged.",
+      "Paragraph tokens support bookmarks/comments; comment endpoints must be whole-run boundaries. Run tokens retain run-relative offsets.",
+      "Recreate tokens after editing the input; stale fingerprints, out-of-bounds ranges and structural barriers reject.",
+      "Example: an emoji, a space, then Alpha uses --start 2 --end 7 to select Alpha.");
+    if (id === "comments.add") lines.push("", "Use a nonempty paragraph range whose endpoints align with whole runs; partial runs and unsafe structures reject.",
+      "Example for a paragraph containing the whole-run word proposal:",
+      '  range=$(docx text range input.docx --paragraph 1 --start 0 --end 8)',
+      '  docx comments add input.docx --select "$range" --text "Review this" --author Reviewer --timestamp 2026-12-11T00:00:00Z -o commented.docx');
     if (id.startsWith("bookmarks.")) {
       lines.push("", "Inspect paired ranges and structural issues; markers preserve unrelated fields and annotations.");
-      if (id === "bookmarks.add") lines.push("Use --select TOKEN for a nonempty paragraph range with half-open Unicode scalar offsets.", "Obtain the range with document.range(paragraphToken, start, end); multi-run and table-cell paragraphs are supported.");
+      if (id === "bookmarks.add") lines.push("Use --select TOKEN for a nonempty paragraph range with half-open Unicode scalar offsets.", "Multi-run and table-cell paragraphs are supported.",
+        "Example for a paragraph containing Alpha:",
+        '  range=$(docx text range input.docx --paragraph 1 --start 0 --end 5)',
+        '  docx bookmarks add input.docx --select "$range" --name release_point -o bookmarked.docx');
       if (id === "bookmarks.set") lines.push("--references update rewrites supported internal links and REF/PAGEREF fields; reject refuses referenced names.");
       if (id === "bookmarks.remove") lines.push("--references remove unwraps supported references while preserving visible results; reject refuses referenced names.");
       lines.push("Unsupported reference structures and unsafe range boundaries reject before publication.");

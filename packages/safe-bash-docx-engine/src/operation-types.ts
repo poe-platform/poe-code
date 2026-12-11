@@ -71,6 +71,7 @@ export interface DocxOperationArgumentMap extends MaintainedDocxOperationArgumen
   Readonly<Record<DocxLiveModelGetterId, MaintainedDocxOperationArgumentMap["model.text.paragraph.Paragraph.element.get"]>>,
   Readonly<Record<DocxLiveModelComparisonId, MaintainedDocxOperationArgumentMap["model.styles.style.BaseStyle.__eq__.call"]>> {}
 interface MaintainedDocxOperationArgumentMap {
+  "text.range": Readonly<{ start: number; end: number }> & Pick<DocxOperationArgumentMap["text.get"], "json" | "limit" | "select" | "scope" | "paragraph" | "run" | "table" | "cell" | "section" | "comment" | "note">;
   "model.styles.latent.LatentStyles.has.call": Readonly<{ name: string }>;
   "headers.remove": Omit<DocxOperationArgumentMap["headers.set"], "text" | "linkToPrevious" | "shared">;
   "footers.remove": Omit<DocxOperationArgumentMap["footers.set"], "text" | "linkToPrevious" | "shared">;

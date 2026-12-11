@@ -94,7 +94,7 @@ it("declares comment schema, capabilities, metadata defaults and errors", async 
   expect(discovery("help", "comments", "get").human).not.toContain("--run");
   expect(discovery("help", "comments", "get").human).toContain("Scope defaults to comments");
   expect(discovery("help", "comments", "get").human).not.toContain("body|headers");
-  expect(discovery("help", "comments", "add").human).not.toContain("--paragraph");
+  expect(discovery("help", "comments", "add").human).not.toContain("  --paragraph ");
   const input = await textFixture(paragraph("Ocean"));
   const select = await range(input, 0, 5);
   const output = await edit(input, "add", { select, author: "", timestamp });

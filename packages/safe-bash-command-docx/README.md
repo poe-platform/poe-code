@@ -17,6 +17,19 @@ wrappers and range markers while preserving paragraph/run formatting and unrelat
 bookmarks. Select both sides together; partial, nested, overlapping, cross-story
 or structurally unsupported moves fail before publication.
 
+Create a text range directly from shell selectors. Offsets are zero-based Unicode
+scalars (`🌊 Alpha` selects `Alpha` at `2..7`), and the input stays unchanged:
+
+```sh
+range=$(docx text range input.docx --paragraph 1 --start 2 --end 7)
+docx bookmarks add input.docx --select "$range" --name release_point -o bookmarked.docx
+```
+
+Use `--run N` with `--paragraph N` for run-relative ranges, or `--select TOKEN`
+for an inspected owner. `--json` returns `data.location`. Bookmarks and comments
+use paragraph ranges; comments require whole-run boundaries. Recreate tokens
+after editing the input. `docx help comments add` includes a shell example.
+
 Set `limits.maxArgumentBytes` to bound the bytes admitted before the engine runs. The engine controls document input and output budgets. Both single-command and command-list factories are available for custom registration.
 
 Pass `engine` to use a custom document engine.

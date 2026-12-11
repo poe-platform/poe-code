@@ -225,7 +225,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     for await (const run of xml.elements(element.open + 1, element.end, ["t", "tab", "br", "cr", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(resolveNote ? ["footnoteReference"] : [])], true)) {
       const name = await xml.name(run.name);
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
-      if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
+      if (math && (!preserveStyles || await xml.name(element.name) === "tc")) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
       if (math) span = await literal("\ufffc");
       else if (name === "footnoteReference") span = await resolveNote!(run);
@@ -713,7 +713,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   fill = docxCellShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed);
                 }
               }
-              await documentBlocks.cell(await text(cell), false, true, fill); cells++;
+              await documentBlocks.cell(await text(cell, true), false, true, fill); cells++;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));

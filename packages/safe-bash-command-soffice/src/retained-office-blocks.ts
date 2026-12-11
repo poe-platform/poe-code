@@ -95,7 +95,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));
     if (!pointer) return;
     const bytes = await this.storage.read(pointer, 24), view = new DataView(bytes.buffer, bytes.byteOffset, 24);
-    const position = view.getFloat64(0), size = view.getFloat64(8), shift = view.getFloat64(16);
+    yield* this.readStyles(view.getFloat64(0), view.getFloat64(8), view.getFloat64(16));
+  }
+  private async *readStyles(position: number, size: number, shift: number) {
     for (let offset = 0; offset < size; offset += 96) {
       this.signal.throwIfAborted();
       const bytes = await this.storage.read(position + offset, 96), view = new DataView(bytes.buffer, bytes.byteOffset, 96);
@@ -123,11 +125,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     return {position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), rotation: view.getFloat64(32), flipHorizontal: !!(flips & 1), flipVertical: !!(flips & 2), crop: [view.getFloat64(40), view.getFloat64(48), view.getFloat64(56), view.getFloat64(64)]};
   }
   beginTable(): void { this.tableFirst = this.rowCount; this.columns = 0; }
-  async cell(span: SofficeSnapshot, numeric = false, text = !numeric, fill?: string): Promise<void> {
-    await this.cells.set(BigInt(this.cellCount * 4), BigInt(span.position));
-    await this.cells.set(BigInt(this.cellCount * 4 + 1), BigInt(span.size));
-    await this.cells.set(BigInt(this.cellCount * 4 + 2), numeric ? 1n : text ? 0n : 2n);
-    if (fill !== undefined) await this.cells.set(BigInt(this.cellCount * 4 + 3), BigInt(Number.parseInt(fill, 16)) + 1n);
+  async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}, numeric = false, text = !numeric, fill?: string): Promise<void> {
+    await this.cells.set(BigInt(this.cellCount * 7), BigInt(span.position));
+    await this.cells.set(BigInt(this.cellCount * 7 + 1), BigInt(span.size));
+    await this.cells.set(BigInt(this.cellCount * 7 + 2), numeric ? 1n : text ? 0n : 2n);
+    await this.cells.set(BigInt(this.cellCount * 7 + 3), BigInt(span.styles?.position ?? 0));
+    await this.cells.set(BigInt(this.cellCount * 7 + 4), BigInt(span.styles?.size ?? 0));
+    await this.cells.set(BigInt(this.cellCount * 7 + 5), BigInt(span.trim ?? 0));
+    if (fill !== undefined) await this.cells.set(BigInt(this.cellCount * 7 + 6), BigInt(Number.parseInt(fill, 16)) + 1n);
     this.cellCount++;
   }
   async endRow(count = this.cellCount - this.rowFirst, repeatHeader = false, exactHeight?: number): Promise<void> {
@@ -167,7 +172,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const block = (snapshot.firstBlock + index) * 4;
     if (await this.blocks.get(BigInt(block)) !== 2n) return undefined;
     const first = Number(await this.blocks.get(BigInt(block + 1))), rows = Number(await this.blocks.get(BigInt(block + 2))), columns = Number(await this.blocks.get(BigInt(block + 3)));
-    const rowTable = this.rows, cellTable = this.cells, read = this.read.bind(this);
+    const rowTable = this.rows, cellTable = this.cells, read = this.read.bind(this), readStyles = this.readStyles.bind(this);
     let headerRows = 0;
     while (headerRows < rows && await rowTable.get(BigInt((first + headerRows) * 4 + 2)) === 1n) {
       this.signal.throwIfAborted(); headerRows++;
@@ -189,20 +194,24 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async cells(row) { return Number(await rowTable.get(BigInt((first + row) * 4 + 1))); },
       async fill(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
-        const value = await cellTable.get(BigInt(cell * 4 + 3));
+        const value = await cellTable.get(BigInt(cell * 7 + 6));
         return value ? (value - 1n).toString(16).padStart(6, "0") : undefined;
       },
       async isText(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
-        return await cellTable.get(BigInt(cell * 4 + 2)) === 0n;
+        return await cellTable.get(BigInt(cell * 7 + 2)) === 0n;
       },
       async isNumeric(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
-        return await cellTable.get(BigInt(cell * 4 + 2)) === 1n;
+        return await cellTable.get(BigInt(cell * 7 + 2)) === 1n;
+      },
+      async *styles(row, column) {
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
+        yield* readStyles(Number(await cellTable.get(BigInt(cell * 7 + 3))), Number(await cellTable.get(BigInt(cell * 7 + 4))), -Number(await cellTable.get(BigInt(cell * 7 + 5))));
       },
       async *streamCell(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
-        const position = Number(await cellTable.get(BigInt(cell * 4))), size = Number(await cellTable.get(BigInt(cell * 4 + 1)));
+        const position = Number(await cellTable.get(BigInt(cell * 7))), size = Number(await cellTable.get(BigInt(cell * 7 + 1)));
         yield* read(position, size);
       }
     };

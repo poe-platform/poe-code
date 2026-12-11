@@ -222,7 +222,30 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           if (family && family !== "Helvetica") throw new Error("Unsupported DOCX run font in table");
         }
       const tableRows = [...pptxElements(element, "tr")];
-      const rows = tableRows.map(row => [...pptxElements(row, "tc")].map(cell => [...pptxElements(cell, "t")].map(text => text.text).join("").trim()));
+      const cellStyles: NonNullable<DocBlock["styles"]>[][] = [];
+      const rows = tableRows.map(row => {
+        const styles: NonNullable<DocBlock["styles"]>[] = [];
+        cellStyles.push(styles);
+        return [...pptxElements(row, "tc")].map(cell => {
+          let text = "";
+          const spans: NonNullable<DocBlock["styles"]> = [];
+          for (const paragraph of pptxElements(cell, "p")) for (const run of pptxElements(paragraph, "r")) {
+            let {bold, italic} = styleFonts(paragraph, run);
+            for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
+              const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
+              if (property.localName === "b") bold = enabled;
+              if (property.localName === "i") italic = enabled;
+            }
+            for (const part of pptxElements(run, "t")) {
+              if (pdf && (bold || italic)) spans.push({start: text.length, end: text.length + part.text.length, bold, italic});
+              text += part.text;
+            }
+          }
+          const trim = text.length - text.trimStart().length;
+          styles.push(spans.map(span => ({...span, start: span.start - trim, end: span.end - trim})));
+          return text.trim();
+        });
+      });
       const cellFills = pdf ? tableRows.map(row => [...pptxElements(row, "tc")].map(cell => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
         return shading ? docxCellShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
@@ -263,7 +286,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
         return pdf && height ? docxExactRowHeight(attribute(height, "val"), attribute(height, "hRule")) : undefined;
       });
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, borders, ...(cellFills ? {cellFills} : {})});
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -886,16 +909,20 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               strokeWidth: 0.5
             });
           }
-          page.drawText(cellText, {
-            x: cellX + 6,
-            y: exact ? rowTop - 16 : rowBottom + 6,
-            size: 10,
-            font: rIdx === 0 ? "Helvetica-Bold" : "Helvetica"
-          });
-          if (exact && cellText) {
-            const nodes = page.getContentAst(), text = nodes.pop()!;
+          const styles = block.cellStyles?.[rIdx]?.[cIdx] ?? [];
+          let offset = 0, styleIndex = 0, x = cellX + 6, draws = 0;
+          while (offset < cellText.length) {
+            while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
+            const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
+            const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length);
+            const value = cellText.slice(offset, end), font = doc.embedStandardFont(docxFontName(undefined, active?.bold, active?.italic));
+            page.drawText(value, {x, y: exact ? rowTop - 16 : rowBottom + 6, size: 10, font});
+            x += font.widthOfTextAtSize(value, 10); offset = end; draws++;
+          }
+          if (exact && draws) {
+            const nodes = page.getContentAst(), text = nodes.splice(-draws);
             nodes.push({kind: "graphics-group", ops: [
-              {kind: "path-op", segments: [{kind: "rect", x: cellX, y: rowBottom, width: block.columnWidths?.[cIdx] ?? colWidth, height}], paint: "n", clip: "W"}, text
+              {kind: "path-op", segments: [{kind: "rect", x: cellX, y: rowBottom, width: block.columnWidths?.[cIdx] ?? colWidth, height}], paint: "n", clip: "W"}, ...text
             ]});
             page.setContentAst(nodes);
           }

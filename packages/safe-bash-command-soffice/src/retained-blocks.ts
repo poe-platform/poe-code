@@ -33,6 +33,7 @@ export interface RetainedTable {
   exactRowHeight?(row: number): Promise<number | undefined>;
   isText?(row: number, column: number): Promise<boolean>;
   isNumeric?(row: number, column: number): Promise<boolean>;
+  styles?(row: number, column: number): ReturnType<NonNullable<RetainedTextBlocks["styles"]>>;
   streamCell(row: number, column: number): AsyncIterable<Uint8Array>;
 }
 

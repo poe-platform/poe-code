@@ -95,14 +95,25 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         let x = left;
         for (let cell = 0; cell < cells; cell++) {
           if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);
-          await pdf.append(`q\n${exactHeight === undefined ? "" : `${x} ${bottom} ${table.columnWidths?.[cell] ?? width} ${height} re\nW n\n`}0 0 0 rg\nBT\n/${row === 0 ? "Heading" : "Body"} 10 Tf\n1 0 0 1 ${x + 6} ${exactHeight === undefined ? bottom + 6 : y - 16} Tm\n`);
+          await pdf.append(`q\n${exactHeight === undefined ? "" : `${x} ${bottom} ${table.columnWidths?.[cell] ?? width} ${height} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n1 0 0 1 ${x + 6} ${exactHeight === undefined ? bottom + 6 : y - 16} Tm\n`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+          const styles = table.styles?.(row, cell)[Symbol.asyncIterator]();
+          let style = await styles?.next(), position = 0;
           for await (const bytes of table.streamCell(row, cell)) {
-            const value = decoder.decode(bytes, { stream: true });
-            if (value) await pdf.text(value, row === 0, 10);
+            let offset = 0;
+            while (offset < bytes.length) {
+              signal.throwIfAborted();
+              while (style && !style.done && style.value.start + style.value.length <= position) style = await styles!.next();
+              const next = style && !style.done ? style.value : undefined;
+              const active = next && next.start <= position ? next : undefined;
+              const length = Math.min(bytes.length - offset, (active ? active.start + active.length : next?.start ?? Infinity) - position);
+              const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
+              if (value) await pdf.text(value, !!active?.bold, 10, active?.italic);
+              offset += length; position += length;
+            }
           }
           const tail = decoder.decode();
-          if (tail) await pdf.text(tail, row === 0, 10);
+          if (tail) await pdf.text(tail, false, 10);
           await pdf.append("ET\nQ\n");
           x += table.columnWidths?.[cell] ?? width;
         }

@@ -25,8 +25,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "cd ../.. && vitest run packages/safe-bash-command-dot",
-    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-dot",
-    "test:native": "cd ../.. && GRAPHVIZ_NATIVE=1 vitest run packages/safe-bash-command-dot/src/qualification.test.ts"
+    "test:unit": "cd ../.. && vitest run packages/safe-bash-command-dot"
   },
   "dependencies": {
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1",

@@ -1,0 +1,22 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=hello; out=; n=0; for ((i=0; i<2; i++)); do n=$((n+1)); a=\\\"$a$i\\\"; out+=$(echo \\\"x$(echo \\\"$a\\\")\\\"); echo \\\"$(echo \\\"x$(echo \\\"$i\\\")\\\")\\\"; done; printf \\\"%s:%s\\\\n\\\" \\\"$n\\\" \\\"$out\\\"; declare -p out\"],{},null,null,null]": {
+    "stdout": "eDAKeDEKMjp4aGVsbG8weGhlbGxvMDEKZGVjbGFyZSAtLSBvdXQ9InhoZWxsbzB4aGVsbG8wMSIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=hello; out=; n=0; i=0; while ((i++ < 2)); do n=$((n+1)); a=\\\"$a$i\\\"; out+=$(echo \\\"x$(echo \\\"$a\\\")\\\"); echo \\\"$(echo \\\"x$(echo \\\"$i\\\")\\\")\\\"; done; printf \\\"%s:%s\\\\n\\\" \\\"$n\\\" \\\"$out\\\"; declare -p out\"],{},null,null,null]": {
+    "stdout": "eDEKeDIKMjp4aGVsbG8xeGhlbGxvMTIKZGVjbGFyZSAtLSBvdXQ9InhoZWxsbzF4aGVsbG8xMiIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=hello; out=; n=0; i=0; until ((i++ >= 2)); do n=$((n+1)); a=\\\"$a$i\\\"; out+=$(echo \\\"x$(echo \\\"$a\\\")\\\"); echo \\\"$(echo \\\"x$(echo \\\"$i\\\")\\\")\\\"; done; printf \\\"%s:%s\\\\n\\\" \\\"$n\\\" \\\"$out\\\"; declare -p out\"],{},null,null,null]": {
+    "stdout": "eDEKeDIKMjp4aGVsbG8xeGhlbGxvMTIKZGVjbGFyZSAtLSBvdXQ9InhoZWxsbzF4aGVsbG8xMiIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=hello; out=; n=0; for i in 1 2; do n=$((n+1)); a=\\\"$a$i\\\"; out+=$(echo \\\"x$(echo \\\"$a\\\")\\\"); echo \\\"$(echo \\\"x$(echo \\\"$i\\\")\\\")\\\"; done; printf \\\"%s:%s\\\\n\\\" \\\"$n\\\" \\\"$out\\\"; declare -p out\"],{},null,null,null]": {
+    "stdout": "eDEKeDIKMjp4aGVsbG8xeGhlbGxvMTIKZGVjbGFyZSAtLSBvdXQ9InhoZWxsbzF4aGVsbG8xMiIK",
+    "stderr": "",
+    "status": 0
+  }
+}

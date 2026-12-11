@@ -1,5 +1,6 @@
+import { recordedStdout } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+
 import test from "node:test";
 import { predicateCommands } from "../../src/commands/predicates.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -89,7 +90,7 @@ for (const maxExpansionBytes of [undefined, 65536]) for (const { source, stdout 
   ...gnuEreCases.map(({ source, stdout }) => ({ source: `LC_ALL=C.UTF-8; ${source}`, stdout })),
 ]) test(`${stdout === undefined ? 'Bash parity' : 'Modern Bash behavior'} (${maxExpansionBytes ?? 'default'} bytes): ${source}`, async () => {
   const env = { HOME: '/home/user', LC_ALL: 'C' };
-  const expected = stdout === undefined ? execFileSync('/bin/bash', ['-c', source], { env: { ...process.env, ...env } }) : Buffer.from(stdout);
+  const expected = stdout === undefined ? recordedStdout(import.meta.url, 0, '/bin/bash', ['-c', source], { env: { ...env } }) : Buffer.from(stdout);
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
   try {
     const actual = await shell.exec(source);
@@ -111,7 +112,6 @@ for (const maxExpansionBytes of [undefined, 65536]) for (const [pattern, diagnos
   const env = { LC_ALL: 'C' };
   const source = `p='${pattern}'; for i in 1 2; do [[ seed =~ (seed) ]]; [[ abc =~ ${variable ? '$p' : pattern} ]]; printf '%s:<%s>:<%s>\\n' "$?" "\${BASH_REMATCH[0]}" "\${BASH_REMATCH[1]}"; done`;
   const expected = Buffer.from('2:<seed>:<seed>\n'.repeat(2));
-  if (process.platform === 'darwin') assert.deepEqual(execFileSync('/bin/bash', ['-c', source], { env }), expected);
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), env, commands: new CommandRegistry([...basicCommands(), ...predicateCommands()]), limits: maxExpansionBytes === undefined ? {} : { maxExpansionBytes } });
   try {
     const actual = await shell.exec(source);

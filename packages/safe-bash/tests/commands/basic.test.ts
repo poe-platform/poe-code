@@ -1,7 +1,8 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { escapeBytes } from "../../src/commands/internal.js";
 import { CommandRegistry, createCommandArguments, toByteSource } from "../../src/contracts/index.js";
 import { shellValueFromBytes, type ShellValue } from "../../src/contracts/value.js";
@@ -84,7 +85,7 @@ test("printf scans directive grammar consistently for text and opaque byte forma
     ["%#.*hx|%jd|%zu|%td|%hhd|%llX", ["4", "15", "17", "18", "-19", "20", "255"]],
     ["[% +0-6.2Lf]|%000*.*s|%s", ["1.5", "-5", "2", "abc", "tail"]],
   ] as const) {
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", 'printf -- "$@"', "printf", format, ...operands], {
+    const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", 'printf -- "$@"', "printf", format, ...operands], {
       env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000,
     });
     assert.ifError(native.error);
@@ -215,7 +216,7 @@ for (const [format, operand, expected] of [
 
 test("printf decimal formats match native Bash through variables, pipes and virtual files", async () => {
   const script = "printf -v value '%.0f|%.0f|%.2f|%#.0f|%#.4g|%.3G|%.3g|%.2e|%#.0e|%.3g|%#.3g' 4.5 -4.5 3.125 7 7 2000000 0.00002 3.125 7 999.5 2000000; printf '%s' \"$value\" | cat";
-  const native = spawnSync("bash", ["--noprofile", "--norc", "-c", script], { env: { ...process.env, LC_ALL: "C" }, encoding: "utf8" });
+  const native = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", script], { env: { LC_ALL: "C" }, encoding: "utf8" });
   assert.equal(native.status, 0, native.stderr);
   const shell = new Shell({ fs: (await fixture()), commands: new CommandRegistry(createStandardCommands()) });
   try {
@@ -1061,7 +1062,7 @@ test("printf preserves Bash string conversion flags", async () => {
 
 test("printf invalid conversions match native Bash diagnostics, status and partial output", async () => {
   for (const format of ["%1$s %1$s", "%2$*1$d", "prefix%Z", "prefix%", "%8-2s", "X%", "end%k", "[%5%]", "%5", "%.2", "%ll"]) {
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", 'printf -- "$@"', "printf", format, "hello"], {
+    const native = recordedNative(import.meta.url, 2, "bash", ["--noprofile", "--norc", "-c", 'printf -- "$@"', "printf", format, "hello"], {
       env: { PATH: "/usr/bin:/bin", LC_ALL: "C" }, timeout: 2000,
     });
     assert.ifError(native.error);

@@ -1,6 +1,5 @@
 import { linkFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { FsError } from "../../../src/contracts/index.js";
@@ -18,8 +17,7 @@ interface Observation {
 }
 const evidence = JSON.parse(encoded.toString()) as { observations: Observation[] };
 
-for (const fixture of nativeFixtures) test(`GNU 9.7: ${fixture.name}`, async context => {
-  context.diagnostic(`Frozen native evidence SHA256 ${createHash("sha256").update(encoded).digest("hex")}`);
+for (const fixture of nativeFixtures) test(`GNU 9.7: ${fixture.name}`, async () => {
   const expected = evidence.observations.find(row => row.name === fixture.name);
   assert.ok(expected);
   const base = createMemoryFuseFileSystem();

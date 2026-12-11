@@ -1,0 +1,27 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"LC_ALL=C; for i in 1 2; do if [ a = a ]; then echo YES; fi; done\"],{},null,null,null]": {
+    "stdout": "WUVTCllFUwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"shopt -s nocasematch; for i in 1 2; do if test A = a; then echo BAD; else echo OK; fi; done\"],{},null,null,null]": {
+    "stdout": "T0sKT0sK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 010 08 00 -0 -1000000000000; do n=$i; echo \\\"$(if [ \\\"$n\\\" -eq \\\"$i\\\" ]; then echo YES; fi)\\\"; done\"],{},null,null,null]": {
+    "stdout": "WUVTCllFUwpZRVMKWUVTCllFUwo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=hello; for i in 1; do [ -n \\\"$a\\\" ]; done; echo \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "XQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=hello; for i in 1; do if test -n \\\"\\\"; then :; fi; done; printf \\\"<%s>\\n\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "PD4K",
+    "stderr": "",
+    "status": 0
+  }
+}

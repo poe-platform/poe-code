@@ -1,0 +1,57 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"csum=0; for i in {1..2}; do case $i in 1) ((csum+=10));; *) ((csum+=1));; esac; done; echo \\\"$csum\\\"\"],{},null,null,null]": {
+    "stdout": "MTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=(1 2); n=0; for i in \\\"${a[@]}\\\"; do case $i in 1) ((n+=10));; *) ((n+=1));; esac; done; echo \\\"$n\\\"\"],{},null,null,null]": {
+    "stdout": "MTEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=0; for i in b; do case $i in [a\\\"-\\\"c]) ((n+=1));; esac; done; echo \\\"$n\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; n=0; while [ $j -lt 4 ]; do if [ $j -lt 2 ]; then ((n+=1)); fi; ((j+=1)); done; echo \\\"$n\\\"\"],{},null,null,null]": {
+    "stdout": "Mgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=0; for i in b; do case $i in [\\\"!a\\\"]) ((n+=1));; esac; done; echo \\\"$n\\\"\"],{},null,null,null]": {
+    "stdout": "MAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"n=0; for i in \\\"*\\\" a b; do case $i in \\\"*\\\") ((n+=10));; \\\"a\\\"|\\\"b\\\") ((n+=1));; esac; done; echo \\\"$n\\\"\"],{},null,null,null]": {
+    "stdout": "MTIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; while [ \\\"$j\\\" -lt 4 ]; do ((j+=1)); done; echo \\\"$j\\\"\"],{},null,null,null]": {
+    "stdout": "NAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; until [ $j -ge 4 ]; do ((j+=1)); done; echo \\\"$j\\\"\"],{},null,null,null]": {
+    "stdout": "NAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; while ((j<4)); do ((j+=1)); done; echo \\\"$j\\\"\"],{},null,null,null]": {
+    "stdout": "NAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; until [[ $j -ge 4 ]]; do ((j+=1)); done; echo \\\"$j\\\"\"],{},null,null,null]": {
+    "stdout": "NAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; while [ $j -lt 2 ]; do IFS=1; ((j+=1)); done; echo \\\"$j\\\"\"],{},null,null,null]": {
+    "stdout": "MQo=",
+    "stderr": "YmFzaDogbGluZSAxOiBbOiA6IGludGVnZXIgZXhwcmVzc2lvbiBleHBlY3RlZAo=",
+    "status": 0
+  }
+}

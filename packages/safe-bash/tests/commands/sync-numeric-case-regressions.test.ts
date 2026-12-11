@@ -1,7 +1,8 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import "../../src/shell/sync-extra-evaluators.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
@@ -23,7 +24,7 @@ for (const [name, source, expected] of cases) test(name, async () => {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxLoopIterations: 100 } });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   try {
-    const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const native = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(native.status, 0, native.stderr);
     assert.equal(native.stdout, expected);
     const result = await shell.exec(source);
@@ -103,7 +104,7 @@ for (const name of ["SHELLOPTS", "BASHOPTS"]) {
 
 test("unquoted numeric operands preserve IFS changes", async () => {
   const source = 'j=0; while [ $j -lt 2 ]; do IFS=1; ((j+=1)); done; echo "$j"';
-  const native = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+  const native = recordedNative(import.meta.url, 1, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), limits: { maxLoopIterations: 100 } });
   for (const command of [...basicCommands(), ...predicateCommands()]) shell.commands.register(command);
   try {

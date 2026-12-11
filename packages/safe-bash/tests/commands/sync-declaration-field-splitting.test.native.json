@@ -1,0 +1,367 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"suffix='bar baz'; x=foo; declare x+=\\\"$suffix\\\"; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2JhciBiYXpdW3grPWJhciBiYXpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"suffix='bar baz'; for i in 1 2; do x=foo; declare x+=\\\"$suffix\\\"; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2JhciBiYXpdW3grPWJhciBiYXpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"suffix='bar baz'; for ((i=0;i<2;i++)); do x=foo; declare x+=\\\"$suffix\\\"; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2JhciBiYXpdW3grPWJhciBiYXpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"suffix='bar baz'; x=foo; typeset x+=\\\"$suffix\\\"; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2JhciBiYXpdW3grPWJhciBiYXpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"suffix='bar baz'; for i in 1 2; do x=foo; typeset x+=\\\"$suffix\\\"; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2JhciBiYXpdW3grPWJhciBiYXpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"suffix='bar baz'; for ((i=0;i<2;i++)); do x=foo; typeset x+=\\\"$suffix\\\"; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2JhciBiYXpdW3grPWJhciBiYXpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"suffix='bar baz'; x=foo; export x+=\\\"$suffix\\\"; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2JhciBiYXpdW3grPWJhciBiYXpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"suffix='bar baz'; for i in 1 2; do x=foo; export x+=\\\"$suffix\\\"; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2JhciBiYXpdW3grPWJhciBiYXpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"suffix='bar baz'; for ((i=0;i<2;i++)); do x=foo; export x+=\\\"$suffix\\\"; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2JhciBiYXpdW3grPWJhciBiYXpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; f() { for i in 1 2; do local x=\\\"$x\\\"; done; echo \\\"in:$x\\\"; }; f; echo \\\"out:$x\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aW46b3V0ZXIKb3V0Om91dGVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; f() { for i in 1 2; do local a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"; }; f\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; f() { for i in 1 2; do declare x=\\\"$x\\\"; done; echo \\\"in:$x\\\"; }; f; echo \\\"out:$x\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aW46b3V0ZXIKb3V0Om91dGVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; f() { for i in 1 2; do declare a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"; }; f\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; f() { for i in 1 2; do typeset x=\\\"$x\\\"; done; echo \\\"in:$x\\\"; }; f; echo \\\"out:$x\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aW46b3V0ZXIKb3V0Om91dGVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; f() { for i in 1 2; do typeset a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"; }; f\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; for i in 1 2; do declare a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do x=foo; declare x=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Jhcl1beD1iYXJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do x=foo; declare x+=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2Jhcl1beCs9YmFyXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; for i in 1 2; do typeset a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do x=foo; typeset x=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Jhcl1beD1iYXJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do x=foo; typeset x+=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2Jhcl1beCs9YmFyXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; for i in 1 2; do export a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do x=foo; export x=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Jhcl1beD1iYXJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do x=foo; export x+=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2Jhcl1beCs9YmFyXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for i in 1 2; do unset x; export x; done; x=99; export -p | while read -r line; do case \\\"$line\\\" in *'x=\\\"99\\\"') echo found ;; esac; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Zm91bmQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { for i in 1 2; do local x; export x; done; x=99; export -p | while read -r line; do case \\\"$line\\\" in *'x=\\\"99\\\"') echo found ;; esac; done; }; f\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Zm91bmQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\r b\\\\r'; for i in 1 2; do for y in $v; do printf '[%s]\\\\n' \\\"$y\\\"; done; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ENXQpbYg1dClthDV0KW2INXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\r b\\\\r'; for i in 1 2; do set -- $v; printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ENXVtiDV0KW2ENXVtiDV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\r b\\\\r'; for i in 1 2; do for y in $(printf '%s' \\\"$v\\\"); do printf '[%s]\\\\n' \\\"$y\\\"; done; set -- $(printf '%s' \\\"$v\\\"); printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ENXQpbYg1dClthDV1bYg1dClthDV0KW2INXQpbYQ1dW2INXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\v b\\\\v'; for i in 1 2; do for y in $v; do printf '[%s]\\\\n' \\\"$y\\\"; done; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ELXQpbYgtdClthC10KW2ILXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\v b\\\\v'; for i in 1 2; do set -- $v; printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ELXVtiC10KW2ELXVtiC10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\v b\\\\v'; for i in 1 2; do for y in $(printf '%s' \\\"$v\\\"); do printf '[%s]\\\\n' \\\"$y\\\"; done; set -- $(printf '%s' \\\"$v\\\"); printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ELXQpbYgtdClthC11bYgtdClthC10KW2ILXQpbYQtdW2ILXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\f b\\\\f'; for i in 1 2; do for y in $v; do printf '[%s]\\\\n' \\\"$y\\\"; done; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2EMXQpbYgxdClthDF0KW2IMXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\f b\\\\f'; for i in 1 2; do set -- $v; printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2EMXVtiDF0KW2EMXVtiDF0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\f b\\\\f'; for i in 1 2; do for y in $(printf '%s' \\\"$v\\\"); do printf '[%s]\\\\n' \\\"$y\\\"; done; set -- $(printf '%s' \\\"$v\\\"); printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2EMXQpbYgxdClthDF1bYgxdClthDF0KW2IMXQpbYQxdW2IMXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a  b '; for i in 1 2; do for y in $v; do printf '[%s]\\\\n' \\\"$y\\\"; done; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2HCoF0KW2LCoF0KW2HCoF0KW2LCoF0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a  b '; for i in 1 2; do set -- $v; printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2HCoF1bYsKgXQpbYcKgXVtiwqBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a  b '; for i in 1 2; do for y in $(printf '%s' \\\"$v\\\"); do printf '[%s]\\\\n' \\\"$y\\\"; done; set -- $(printf '%s' \\\"$v\\\"); printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2HCoF0KW2LCoF0KW2HCoF1bYsKgXQpbYcKgXQpbYsKgXQpbYcKgXVtiwqBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v='a:b c'; for i in 1 2; do IFS=':'; for y in $v; do printf '[%s]' \\\"$y\\\"; done; done; echo\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2FdW2IgY11bYV1bYiBjXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v='a:b c'; for i in 1 2; do IFS=''; for y in $v; do printf '[%s]' \\\"$y\\\"; done; done; echo\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2E6YiBjXVthOmIgY10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v='a:b c'; for i in 1 2; do IFS=' '; for y in $v; do printf '[%s]' \\\"$y\\\"; done; done; echo\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2E6Yl1bY11bYTpiXVtjXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; f() { for ((i=0;i<2;i++)); do local x=\\\"$x\\\"; done; echo \\\"in:$x\\\"; }; f; echo \\\"out:$x\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aW46b3V0ZXIKb3V0Om91dGVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; f() { for ((i=0;i<2;i++)); do local a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"; }; f\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; f() { for ((i=0;i<2;i++)); do declare x=\\\"$x\\\"; done; echo \\\"in:$x\\\"; }; f; echo \\\"out:$x\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aW46b3V0ZXIKb3V0Om91dGVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; f() { for ((i=0;i<2;i++)); do declare a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"; }; f\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; f() { for ((i=0;i<2;i++)); do typeset x=\\\"$x\\\"; done; echo \\\"in:$x\\\"; }; f; echo \\\"out:$x\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "aW46b3V0ZXIKb3V0Om91dGVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; f() { for ((i=0;i<2;i++)); do typeset a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"; }; f\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; for ((i=0;i<2;i++)); do declare a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<2;i++)); do x=foo; declare x=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Jhcl1beD1iYXJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<2;i++)); do x=foo; declare x+=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2Jhcl1beCs9YmFyXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; for ((i=0;i<2;i++)); do typeset a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<2;i++)); do x=foo; typeset x=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Jhcl1beD1iYXJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<2;i++)); do x=foo; typeset x+=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2Jhcl1beCs9YmFyXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"a=outer; for ((i=0;i<2;i++)); do export a=1 b=\\\"$a\\\"; done; echo \\\"a:$a b:$b\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "YToxIGI6MQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<2;i++)); do x=foo; export x=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Jhcl1beD1iYXJdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<2;i++)); do x=foo; export x+=bar; done; printf '[%s][%s]\\\\n' \\\"$x\\\" \\\"$_\\\"\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2Zvb2Jhcl1beCs9YmFyXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((i=0;i<2;i++)); do unset x; export x; done; x=99; export -p | while read -r line; do case \\\"$line\\\" in *'x=\\\"99\\\"') echo found ;; esac; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Zm91bmQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"f() { for ((i=0;i<2;i++)); do local x; export x; done; x=99; export -p | while read -r line; do case \\\"$line\\\" in *'x=\\\"99\\\"') echo found ;; esac; done; }; f\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Zm91bmQK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\r b\\\\r'; for ((i=0;i<2;i++)); do for y in $v; do printf '[%s]\\\\n' \\\"$y\\\"; done; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ENXQpbYg1dClthDV0KW2INXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\r b\\\\r'; for ((i=0;i<2;i++)); do set -- $v; printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ENXVtiDV0KW2ENXVtiDV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\r b\\\\r'; for ((i=0;i<2;i++)); do for y in $(printf '%s' \\\"$v\\\"); do printf '[%s]\\\\n' \\\"$y\\\"; done; set -- $(printf '%s' \\\"$v\\\"); printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ENXQpbYg1dClthDV1bYg1dClthDV0KW2INXQpbYQ1dW2INXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\v b\\\\v'; for ((i=0;i<2;i++)); do for y in $v; do printf '[%s]\\\\n' \\\"$y\\\"; done; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ELXQpbYgtdClthC10KW2ILXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\v b\\\\v'; for ((i=0;i<2;i++)); do set -- $v; printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ELXVtiC10KW2ELXVtiC10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\v b\\\\v'; for ((i=0;i<2;i++)); do for y in $(printf '%s' \\\"$v\\\"); do printf '[%s]\\\\n' \\\"$y\\\"; done; set -- $(printf '%s' \\\"$v\\\"); printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2ELXQpbYgtdClthC11bYgtdClthC10KW2ILXQpbYQtdW2ILXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\f b\\\\f'; for ((i=0;i<2;i++)); do for y in $v; do printf '[%s]\\\\n' \\\"$y\\\"; done; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2EMXQpbYgxdClthDF0KW2IMXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\f b\\\\f'; for ((i=0;i<2;i++)); do set -- $v; printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2EMXVtiDF0KW2EMXVtiDF0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a\\\\f b\\\\f'; for ((i=0;i<2;i++)); do for y in $(printf '%s' \\\"$v\\\"); do printf '[%s]\\\\n' \\\"$y\\\"; done; set -- $(printf '%s' \\\"$v\\\"); printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2EMXQpbYgxdClthDF1bYgxdClthDF0KW2IMXQpbYQxdW2IMXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a  b '; for ((i=0;i<2;i++)); do for y in $v; do printf '[%s]\\\\n' \\\"$y\\\"; done; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2HCoF0KW2LCoF0KW2HCoF0KW2LCoF0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a  b '; for ((i=0;i<2;i++)); do set -- $v; printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2HCoF1bYsKgXQpbYcKgXVtiwqBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=$'a  b '; for ((i=0;i<2;i++)); do for y in $(printf '%s' \\\"$v\\\"); do printf '[%s]\\\\n' \\\"$y\\\"; done; set -- $(printf '%s' \\\"$v\\\"); printf '[%s][%s]\\\\n' \\\"$1\\\" \\\"$2\\\"; done\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2HCoF0KW2LCoF0KW2HCoF1bYsKgXQpbYcKgXQpbYsKgXQpbYcKgXVtiwqBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v='a:b c'; for ((i=0;i<2;i++)); do IFS=':'; for y in $v; do printf '[%s]' \\\"$y\\\"; done; done; echo\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2FdW2IgY11bYV1bYiBjXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v='a:b c'; for ((i=0;i<2;i++)); do IFS=''; for y in $v; do printf '[%s]' \\\"$y\\\"; done; done; echo\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2E6YiBjXVthOmIgY10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v='a:b c'; for ((i=0;i<2;i++)); do IFS=' '; for y in $v; do printf '[%s]' \\\"$y\\\"; done; done; echo\"],{\"LC_ALL\":\"en_US.UTF-8\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "W2E6Yl1bY11bYTpiXVtjXQo=",
+    "stderr": "",
+    "status": 0
+  }
+}

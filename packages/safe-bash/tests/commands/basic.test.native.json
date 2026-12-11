@@ -1,0 +1,82 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"%0005d|%.d|%.s\",\"7\",\"0\",\"text\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MDAwMDd8fA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"%hhhd|%llld|%jzd\",\"7\",\"8\",\"9\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "N3w4fDk=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"%#.*hx|%jd|%zu|%td|%hhd|%llX\",\"4\",\"15\",\"17\",\"18\",\"-19\",\"20\",\"255\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "MHgwMDBmfDE3fDE4fC0xOXwyMHxGRg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"[% +0-6.2Lf]|%000*.*s|%s\",\"1.5\",\"-5\",\"2\",\"abc\",\"tail\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "WysxLjUwIF18YWIgICB8dGFpbA==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -v value '%.0f|%.0f|%.2f|%#.0f|%#.4g|%.3G|%.3g|%.2e|%#.0e|%.3g|%#.3g' 4.5 -4.5 3.125 7 7 2000000 0.00002 3.125 7 999.5 2000000; printf '%s' \\\"$value\\\" | cat\"],{\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "NHwtNHwzLjEyfDcufDcuMDAwfDJFKzA2fDJlLTA1fDMuMTJlKzAwfDcuZSswMHwxZSswM3wyLjAwZSswNg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"%1$s %1$s\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYCQnOiBpbnZhbGlkIGZvcm1hdCBjaGFyYWN0ZXIK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"%2$*1$d\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYCQnOiBpbnZhbGlkIGZvcm1hdCBjaGFyYWN0ZXIK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"prefix%Z\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "cHJlZml4",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYFonOiBpbnZhbGlkIGZvcm1hdCBjaGFyYWN0ZXIK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"prefix%\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "cHJlZml4",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYCUnOiBtaXNzaW5nIGZvcm1hdCBjaGFyYWN0ZXIK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"%8-2s\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYC0nOiBpbnZhbGlkIGZvcm1hdCBjaGFyYWN0ZXIK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"X%\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "WA==",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYCUnOiBtaXNzaW5nIGZvcm1hdCBjaGFyYWN0ZXIK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"end%k\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "ZW5k",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYGsnOiBpbnZhbGlkIGZvcm1hdCBjaGFyYWN0ZXIK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"[%5%]\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "Ww==",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYCUnOiBpbnZhbGlkIGZvcm1hdCBjaGFyYWN0ZXIK",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"%5\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYCU1JzogbWlzc2luZyBmb3JtYXQgY2hhcmFjdGVyCg==",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"%.2\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYCUuMic6IG1pc3NpbmcgZm9ybWF0IGNoYXJhY3Rlcgo=",
+    "status": 1
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"printf -- \\\"$@\\\"\",\"printf\",\"%ll\",\"hello\"],{\"LC_ALL\":\"C\",\"PATH\":\"/usr/bin:/bin\"},null,null,null]": {
+    "stdout": "",
+    "stderr": "cHJpbnRmOiBsaW5lIDE6IHByaW50ZjogYCVsbCc6IG1pc3NpbmcgZm9ybWF0IGNoYXJhY3Rlcgo=",
+    "status": 1
+  }
+}

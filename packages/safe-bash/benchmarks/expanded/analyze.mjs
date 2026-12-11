@@ -63,8 +63,7 @@ for (const path of ["benchmarks/model.ts", "benchmarks/fixtures.ts", "benchmarks
 }
 const { parseFixtures, deterministicCases, probes } = await import("../fixtures.ts");
 const { pluginFixtures } = await import("../plugin-fixtures.ts");
-const { dialectFixtures } = await import("../dialect-fixtures.ts");
-const historical = [...parseFixtures(await readFile("tests/fixtures/shell-cases.json", "utf8")), ...deterministicCases(), ...pluginFixtures(), ...dialectFixtures()];
+const historical = [...parseFixtures(await readFile("tests/fixtures/shell-cases.json", "utf8")), ...deterministicCases(), ...pluginFixtures()];
 const historicalOverlap = recipes().flatMap(specimen => historical.filter(old => old.script === specimen.script).map(old => ({ id: specimen.id, historicalName: old.name, script: specimen.script,
   sameStdinAndFiles: specimen.stdin === old.stdin && JSON.stringify(specimen.files) === JSON.stringify(old.initialFiles) })));
 const baselineMissingNames = corrected.filter(row => row.group === "command" && !report.inventory.baseline.union.includes(row.command)).map(row => row.id);

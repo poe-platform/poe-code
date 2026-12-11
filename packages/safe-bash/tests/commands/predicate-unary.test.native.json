@@ -1,0 +1,12 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"test -o nounset; echo $?; set -u; test -o nounset; echo $?; test -o unknown; echo $?; test -t 1; echo $?\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQowCjEKMQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"[ -o nounset ]; echo $?; set -u; [ -o nounset ]; echo $?; [ -o unknown ]; echo $?; [ -t 1 ]; echo $?\"],{\"BASH_ENV\":\"/dev/null\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MQowCjEKMQo=",
+    "stderr": "",
+    "status": 0
+  }
+}

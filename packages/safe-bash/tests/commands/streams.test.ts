@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { linkFusePath, mkdirFusePath, readFuseFile, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { agentCommands, FsError, Shell, ShellLimitError, standardCommands } from "../../src/index.js";
 import { streamCommands } from "../../src/commands/streams.js";
 import { findCommands } from "../../src/commands/find.js";
@@ -25,11 +26,11 @@ for (const mode of ["-n", "-c"]) test(`tail ${mode} reads only the regular-file 
 });
 
 test("snapshot tail matches GNU bytes across record and block boundaries", async () => {
-  const oracle = process.platform === "darwin" ? "gtail" : "tail";
+  const oracle = "tail";
   for (const content of ["", "\n", "first\nsecond\nthird", "first\nsecond\nthird\n", "a\0b\0c\0", `first\n${"x".repeat(131073)}\nlast\n`, `first\n${"x".repeat(65535)}\nlast`, "a\n\n\n"]) {
     const fs = await fixture({ log: content });
     for (const args of [["-n", "0"], ["-n", "1"], ["-n", "2"], ["-n", "20"], ["-c", "5"], ["-c", "999999"], ["-z", "-n", "2"], ["-n", "+2"], ["-c", "+2"]]) {
-      const expected = spawnSync(oracle, args, { input: content });
+      const expected = recordedNative(import.meta.url, 0, oracle, args, { input: content });
       assert.equal(expected.status, 0, String(expected.stderr));
       const actual = await run("tail", [...args, "log"], { fs, commands: streamCommands() });
       assert.equal(actual.exitCode, 0, actual.stderr);

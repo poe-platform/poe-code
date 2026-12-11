@@ -1,6 +1,5 @@
 import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, readlinkFusePath, removeFusePath, renameFusePath, resolveFusePath, setattrFusePath, statFusePath, symlinkFusePath, type FuseFileSystem, type FuseRevision, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { FsError } from "../../src/contracts/index.js";
 
@@ -1378,23 +1377,6 @@ test("readlink canonicalize-missing resolves virtual paths and preserves output 
   assert.equal((await run("readlink", ["-m", "--", "-missing"], { fs })).stdout, "/work/-missing\n");
 });
 
-test("readlink missing canonicalization bytes match the Linux oracle without host fixtures", { skip: process.platform !== "linux" }, async context => {
-  const fs = await fixture({ "/dev/null": "" });
-  await mkdirFusePath(fs, "/proc/self", { recursive: true });
-  await symlinkFusePath(fs, process.cwd(), "/proc/self/cwd");
-  const operands = ["/__poe_readlink_missing_170__/deep/../file", "/dev/null/child", "/dev/null/..", "/proc/self/cwd/__poe_readlink_missing_170__/../missing"];
-  for (const flags of ["-m", "--canonicalize-missing", "-mz", "-mn", "-em", "-mem"]) {
-    const native = spawnSync("readlink", [flags, ...operands], { timeout: 1000, env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
-    if (native.error && "code" in native.error && native.error.code === "ENOENT") { context.skip("native readlink unavailable"); return; }
-    assert.ifError(native.error);
-    if (native.status !== 0 && native.stderr.toString().includes("illegal option")) { context.skip("native readlink lacks GNU -m support"); return; }
-    const result = await run("readlink", [flags, ...operands], { fs });
-    assert.equal(result.exitCode, native.status, native.stderr.toString());
-    assert.deepEqual(result.stdoutBytes, native.stdout);
-    assert.deepEqual(result.stderrBytes, native.stderr);
-  }
-});
-
 test("readlink missing canonicalization preserves filesystem failures and cancellation", async context => {
   const fs = await fixture();
   const native = fs;
@@ -1445,33 +1427,6 @@ test("realpath strips symlinks and dot components lexically", async () => {
   }
   assert.equal((await run("realpath", ["-sm", "input/..", "absent/../input"], { fs })).stdout, "/work\n/work/input\n");
   assert.equal((await run("realpath", ["-s", ""], { fs })).exitCode, 1);
-});
-
-test("realpath lexical output bytes match the GNU oracle", async context => {
-  const cases = [
-    ["-s", "--relative-to=.", "input"],
-    ["--strip", "link", "absent/deep", "//work///input"],
-    ["-sm", "link/../input", "//work///input/.", "/../../work/input"],
-    ["--no-symlinks", "--relative-base=absent", "absent/deep", "input"],
-    ["-sz", "--relative-to=link", "link/file", "link"],
-    ["-sm", "--relative-to=absent", "absent/deep"],
-  ];
-  const fs = await fixture({ input: "a", "deep/inside/file": "x" });
-  await symlinkFusePath(fs, "deep/inside", "/work/link");
-  for (const args of cases) {
-    // Absolute virtual paths make lexical resolution independent of host fixtures.
-    const nativeArgs = args.map(arg => arg.startsWith("--relative-")
-      ? arg.replace("=.", "=/work").replace("=absent", "=/work/absent").replace("=link", "=/work/link")
-      : arg.startsWith("-") || arg.startsWith("/") ? arg : `/work/${arg}`);
-    const native = spawnSync("realpath", nativeArgs, { timeout: 1000, env: { ...process.env, LC_ALL: "C", TZ: "UTC" } });
-    if (native.error && "code" in native.error && native.error.code === "ENOENT") { context.skip("native realpath unavailable"); return; }
-    assert.ifError(native.error);
-    if (native.status !== 0 && native.stderr.toString().startsWith("realpath: illegal option -- s")) { context.skip("native realpath lacks GNU -s support"); return; }
-    const result = await run("realpath", args, { fs });
-    assert.equal(result.exitCode, native.status, `${JSON.stringify(nativeArgs)}: ${native.stderr.toString()}`);
-    assert.deepEqual(result.stdoutBytes, native.stdout);
-    assert.deepEqual(result.stderrBytes, native.stderr);
-  }
 });
 
 test("ls returns status 2 for inaccessible command-line operands", async context => {

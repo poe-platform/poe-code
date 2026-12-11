@@ -1,8 +1,9 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { setattrFusePath } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { createStandardCommands } from "../../src/commands/index.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
 import { basicCommands } from "../../src/commands/basic.js";
@@ -31,7 +32,7 @@ for (const command of ["test", "["]) {
     assert.equal(result.stderr, "");
     const portableSource = `${expression("-o", "nounset")}; set -u; ${expression("-o", "nounset")}; ${expression("-o", "unknown")}; ${expression("-t", "1")}`;
     const portable = await shell.exec(portableSource);
-    const oracle = spawnSync("bash", ["--noprofile", "--norc", "-c", portableSource], { encoding: "utf8", env: { PATH: process.env.PATH, LC_ALL: "C", BASH_ENV: "/dev/null" } });
+    const oracle = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", portableSource], { encoding: "utf8", env: { LC_ALL: "C", BASH_ENV: "/dev/null" } });
     assert.equal(oracle.status, 0);
     assert.equal(portable.stdout, oracle.stdout);
     assert.equal(portable.stderr, oracle.stderr);

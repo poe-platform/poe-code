@@ -1,0 +1,1317 @@
+{
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do tmp=\\\"keep_$i\\\"; unset tmp; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3RtcF0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; (( x = i + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\"; (( x = i + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "a2VlcF8xCmtlZXBfMgpba2VlcF8yXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; if [[ $i == 2 ]]; then case $i in 99) : ;; esac; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; case $i in 2) if [[ $i == 99 ]]; then true; fi ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; [[ $i == 2 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; [ \\\"$i\\\" = 2 ]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; case $i in 99) echo never ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; if [[ $i == 99 ]]; then echo never; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; if (( 0 )); then echo never; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; if [ \\\"$i\\\" = 99 ]; then echo never; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do if [[ $i == 2 ]]; then echo hello >/dev/null; :; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "WzpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do if [[ $i == 2 ]]; then echo hello >/dev/null; true; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3RydWVdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do case $i in 2) echo hello >/dev/null; : ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "WzpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do (( x = i + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do (( x = i + 1 )); (( y = x + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do x=$((i + 1)); (( y = x + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do (( x = i + 1 )); y=$((x + 1)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do [[ $i == 2 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do [[ $i == 99 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do [[ $i == 2 ]]; (( x = i + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do (( x = i + 1 )); [[ $i == 2 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do x=$((i + 1)); [[ $i == 2 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do [[ $i == 2 ]]; x=$((i + 1)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do case $i in 99) : ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do if (( 0 )); then true; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do case $i in 2) echo hello >/dev/null; true ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3RydWVdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; if [[ $i == 2 ]]; then (( 1 )); fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; case $i in 2) [[ $i == 2 ]] ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; if [ \\\"$i\\\" = 2 ]; then (( 1 )); fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for i in 1 2; do echo \\\"keep_$i\\\" >/dev/null; if [[ $i == 99 ]]; then :; elif [ \\\"$i\\\" = 99 ]; then true; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do tmp=\\\"keep_$i\\\"; unset tmp; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3RtcF0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; (( x = i + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\"; (( x = i + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "a2VlcF8xCmtlZXBfMgpba2VlcF8yXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; if [[ $i == 2 ]]; then case $i in 99) : ;; esac; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; case $i in 2) if [[ $i == 99 ]]; then true; fi ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; [[ $i == 2 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; [ \\\"$i\\\" = 2 ]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; case $i in 99) echo never ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; if [[ $i == 99 ]]; then echo never; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; if (( 0 )); then echo never; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; if [ \\\"$i\\\" = 99 ]; then echo never; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do if [[ $i == 2 ]]; then echo hello >/dev/null; :; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "WzpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do if [[ $i == 2 ]]; then echo hello >/dev/null; true; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3RydWVdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do case $i in 2) echo hello >/dev/null; : ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "WzpdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do (( x = i + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do (( x = i + 1 )); (( y = x + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do x=$((i + 1)); (( y = x + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do (( x = i + 1 )); y=$((x + 1)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do [[ $i == 2 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do [[ $i == 99 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do [[ $i == 2 ]]; (( x = i + 1 )); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do (( x = i + 1 )); [[ $i == 2 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do x=$((i + 1)); [[ $i == 2 ]]; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do [[ $i == 2 ]]; x=$((i + 1)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do case $i in 99) : ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do if (( 0 )); then true; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3NlZWRdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do case $i in 2) echo hello >/dev/null; true ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3RydWVdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; if [[ $i == 2 ]]; then (( 1 )); fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; case $i in 2) [[ $i == 2 ]] ;; esac; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2tlZXBfMl0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; if [ \\\"$i\\\" = 2 ]; then (( 1 )); fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo seed >/dev/null; for ((i=1;i<=2;i++)); do echo \\\"keep_$i\\\" >/dev/null; if [[ $i == 99 ]]; then :; elif [ \\\"$i\\\" = 99 ]; then true; fi; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do ((i == 0)) && echo \\\"redir_$i\\\" >/dev/null; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3JlZGlyXzBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do ((i == 0)) && { echo \\\"redir_$i\\\" >/dev/null; }; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3JlZGlyXzBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo \\\"$v\\\" >/dev/null; ((v++)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "WzFdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo first >/dev/null; echo \\\"$v\\\" >/dev/null; ((v++)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "WzFdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo \\\"before_$i\\\" >/dev/null; for y in \\\"${empty[@]}\\\"; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2JlZm9yZV8xXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo \\\"before_$i\\\" >/dev/null; for ((j=0;j<0;j++)); do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2JlZm9yZV8xXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo \\\"before_$i\\\" >/dev/null; while [[ $i -lt 0 ]]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2JlZm9yZV8xXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo \\\"before_$i\\\" >/dev/null; until (( 1 )); do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2JlZm9yZV8xXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo \\\"before_$i\\\" >/dev/null; while [ \\\"$i\\\" -lt 0 ]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo \\\"before_$i\\\" >/dev/null; until [ \\\"$i\\\" -ge 0 ]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do j=0; while [ \\\"$j\\\" -lt 2 ]; do echo \\\"body_$j\\\" >/dev/null; ((j++)); done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do j=0; until [ \\\"$j\\\" -ge 2 ]; do echo \\\"body_$j\\\" >/dev/null; ((j++)); done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do j=\\\"run\\\"; while [ \\\"$j\\\" != \\\"done\\\" ]; do echo \\\"body_$j\\\" >/dev/null; j=\\\"done\\\"; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do j=\\\"run\\\"; until [ \\\"$j\\\" = \\\"done\\\" ]; do echo \\\"body_$j\\\" >/dev/null; j=\\\"done\\\"; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo \\\"before_$i\\\" >/dev/null; while [ \\\"$i\\\" = \\\"never\\\" ]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for i in 0 1; do echo \\\"before_$i\\\" >/dev/null; until [ \\\"$i\\\" != \\\"never\\\" ]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do ((i == 0)) && echo \\\"redir_$i\\\" >/dev/null; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3JlZGlyXzBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do ((i == 0)) && { echo \\\"redir_$i\\\" >/dev/null; }; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W3JlZGlyXzBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo \\\"$v\\\" >/dev/null; ((v++)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "WzFdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo first >/dev/null; echo \\\"$v\\\" >/dev/null; ((v++)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "WzFdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo \\\"before_$i\\\" >/dev/null; for y in \\\"${empty[@]}\\\"; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2JlZm9yZV8xXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo \\\"before_$i\\\" >/dev/null; for ((j=0;j<0;j++)); do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2JlZm9yZV8xXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo \\\"before_$i\\\" >/dev/null; while [[ $i -lt 0 ]]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2JlZm9yZV8xXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo \\\"before_$i\\\" >/dev/null; until (( 1 )); do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W2JlZm9yZV8xXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo \\\"before_$i\\\" >/dev/null; while [ \\\"$i\\\" -lt 0 ]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo \\\"before_$i\\\" >/dev/null; until [ \\\"$i\\\" -ge 0 ]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do j=0; while [ \\\"$j\\\" -lt 2 ]; do echo \\\"body_$j\\\" >/dev/null; ((j++)); done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do j=0; until [ \\\"$j\\\" -ge 2 ]; do echo \\\"body_$j\\\" >/dev/null; ((j++)); done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do j=\\\"run\\\"; while [ \\\"$j\\\" != \\\"done\\\" ]; do echo \\\"body_$j\\\" >/dev/null; j=\\\"done\\\"; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do j=\\\"run\\\"; until [ \\\"$j\\\" = \\\"done\\\" ]; do echo \\\"body_$j\\\" >/dev/null; j=\\\"done\\\"; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo \\\"before_$i\\\" >/dev/null; while [ \\\"$i\\\" = \\\"never\\\" ]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[1,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"v=0; empty=(); echo seed >/dev/null; for ((i=0;i<2;i++)); do echo \\\"before_$i\\\" >/dev/null; until [ \\\"$i\\\" != \\\"never\\\" ]; do echo never; done; done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; echo seed >/dev/null; while [ \\\"$j\\\" -lt 2 ]; do echo \\\"body_$j\\\" >/dev/null; ((j++)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; echo seed >/dev/null; until [ \\\"$j\\\" -ge 2 ]; do echo \\\"body_$j\\\" >/dev/null; ((j++)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; echo seed >/dev/null; while [ \\\"$j\\\" -lt 0 ]; do echo \\\"body_$j\\\" >/dev/null; ((j++)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[2,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=0; echo seed >/dev/null; until [ \\\"$j\\\" -ge 0 ]; do echo \\\"body_$j\\\" >/dev/null; ((j++)); done; printf '[%s]\\\\n' \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[3,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"j=\\\"run\\\"; while [ \\\"$j\\\" != \\\"done\\\" ]; do echo \\\"body_$j\\\" >/dev/null; j=\\\"done\\\"; done; printf \\\"[%s]\\\\n\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "W11dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; for i in 1 2; do declare x=\\\"in_$i\\\" y=\\\"$x\\\"; echo \\\"y:$y\\\"; done\"],{},null,null,null]": {
+    "stdout": "eTpvdXRlcgp5OmluXzEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=foo; for i in 1 2; do declare x+=bar; done; echo \\\"x:$x last:$_\\\"\"],{},null,null,null]": {
+    "stdout": "eDpmb29iYXJiYXIgbGFzdDp4Kz1iYXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; for i in 1 2; do typeset x=\\\"in_$i\\\" y=\\\"$x\\\"; echo \\\"y:$y\\\"; done\"],{},null,null,null]": {
+    "stdout": "eTpvdXRlcgp5OmluXzEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=foo; for i in 1 2; do typeset x+=bar; done; echo \\\"x:$x last:$_\\\"\"],{},null,null,null]": {
+    "stdout": "eDpmb29iYXJiYXIgbGFzdDp4Kz1iYXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; for i in 1 2; do export x=\\\"in_$i\\\" y=\\\"$x\\\"; echo \\\"y:$y\\\"; done\"],{},null,null,null]": {
+    "stdout": "eTpvdXRlcgp5OmluXzEK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; fn() { for i in 1 2; do local x=\\\"in_$i\\\" y=\\\"$x\\\"; echo \\\"y:$y\\\"; done; }; fn; echo \\\"after:$x\\\"\"],{},null,null,null]": {
+    "stdout": "eTpvdXRlcgp5OmluXzEKYWZ0ZXI6b3V0ZXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { local x=foo; for i in 1 2; do local x+=bar; done; echo \\\"x:$x last:$_\\\"; }; fn\"],{},null,null,null]": {
+    "stdout": "eDpmb29iYXJiYXIgbGFzdDp4Kz1iYXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"x=outer; fn() { for i in 1 2; do local x y=\\\"${x:-UNSET}\\\"; echo \\\"y:$y\\\"; x=outer; done; }; fn\"],{},null,null,null]": {
+    "stdout": "eTpvdXRlcgp5Om91dGVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo \\\"in1:$_\\\"; echo \\\"in2:$_\\\"; }; echo before >/dev/null; fn arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW4xOmJlZm9yZQppbjI6aW4xOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo \\\"in1:$_\\\"; echo \\\"in2:$_\\\"; }; echo before >/dev/null; fn; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW4xOmJlZm9yZQppbjI6aW4xOmJlZm9yZQphZnRlcjpmbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo \\\"in1:$_\\\"; echo \\\"in2:$_\\\"; }; echo before >/dev/null; X=1 fn arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW4xOmJlZm9yZQppbjI6aW4xOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo \\\"in1:$_\\\"; echo \\\"in2:$_\\\"; }; echo before >/dev/null; X=1 fn; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW4xOmJlZm9yZQppbjI6aW4xOmJlZm9yZQphZnRlcjpmbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo \\\"in1:$_\\\"; echo \\\"in2:$_\\\"; }; echo before >/dev/null; fn arg1 arg2 >/dev/null; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "YWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"fn() { echo \\\"in1:$_\\\"; echo \\\"in2:$_\\\"; }; echo before >/dev/null; for i in 1 2; do fn arg1 arg2; done; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW4xOmJlZm9yZQppbjI6aW4xOmJlZm9yZQppbjE6YXJnMgppbjI6aW4xOmFyZzIKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo before_eval >/dev/null; eval 'echo in_eval:$_'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5fZXZhbDpiZWZvcmVfZXZhbAphZnRlcjplY2hvIGluX2V2YWw6JF8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo before_eval >/dev/null; X=1 eval 'echo in_eval:$_'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5fZXZhbDpiZWZvcmVfZXZhbAphZnRlcjplY2hvIGluX2V2YWw6JF8K",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo before_eval >/dev/null; eval 'echo in_eval:$_; read -r v <<< value; echo read:$v'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5fZXZhbDpiZWZvcmVfZXZhbApyZWFkOnZhbHVlCmFmdGVyOmVjaG8gaW5fZXZhbDokXzsgcmVhZCAtciB2IDw8PCB2YWx1ZTsgZWNobyByZWFkOiR2Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo before_eval >/dev/null; eval ''; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "YWZ0ZXI6Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo before_eval >/dev/null; eval; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "YWZ0ZXI6ZXZhbAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[4,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"echo before_eval >/dev/null; eval 'echo in_eval:$_' >/dev/null; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "YWZ0ZXI6ZWNobyBpbl9ldmFsOiRfCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6ZWNobyAiaW5zaWRlOiRfIjsgOiBpbm5lcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; command eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6ZWNobyAiaW5zaWRlOiRfIjsgOiBpbm5lcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; builtin eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6ZWNobyAiaW5zaWRlOiRfIjsgOiBpbm5lcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command -- eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command -- eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; command -- eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6ZWNobyAiaW5zaWRlOiRfIjsgOiBpbm5lcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command builtin eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command builtin eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; command builtin eval 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjplY2hvICJpbnNpZGU6JF8iOyA6IGlubmVyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6ZWNobyAiaW5zaWRlOiRfIjsgOiBpbm5lcgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; . /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 . /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; . /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCmluc2lkZTpiZWZvcmUKYWZ0ZXI6L2Rldi9zdGRpbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; source /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 source /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; source /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCmluc2lkZTpiZWZvcmUKYWZ0ZXI6L2Rldi9zdGRpbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; command . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command . /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command . /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; command . /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCmluc2lkZTpiZWZvcmUKYWZ0ZXI6L2Rldi9zdGRpbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; command . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; builtin . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin . /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin . /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; builtin . /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCmluc2lkZTpiZWZvcmUKYWZ0ZXI6L2Rldi9zdGRpbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; builtin . /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; command source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command source /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command source /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; command source /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCmluc2lkZTpiZWZvcmUKYWZ0ZXI6L2Rldi9zdGRpbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; command source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; builtin source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin source /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin source /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; builtin source /dev/stdin <<< 'echo \\\"inside:$_\\\"; : inner'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCmluc2lkZTpiZWZvcmUKYWZ0ZXI6L2Rldi9zdGRpbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1 2; do : before; builtin source /dev/stdin arg1 arg2 <<< 'echo \\\"inside:$_\\\"; return 7'; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCmluc2lkZTpiZWZvcmUKYWZ0ZXI6YXJnMgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; . /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 . /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; . /dev/stdin arg1 arg2; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; . /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 . /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; . /dev/stdin; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; source /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 source /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; source /dev/stdin arg1 arg2; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; source /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 source /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; source /dev/stdin; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command . /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command . /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; command . /dev/stdin arg1 arg2; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command . /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command . /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; command . /dev/stdin; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin . /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin . /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; builtin . /dev/stdin arg1 arg2; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin . /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin . /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; builtin . /dev/stdin; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command source /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command source /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; command source /dev/stdin arg1 arg2; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; command source /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 command source /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; command source /dev/stdin; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin source /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin source /dev/stdin arg1 arg2; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; builtin source /dev/stdin arg1 arg2; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjphcmcyCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; builtin source /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; : before; X=1 builtin source /dev/stdin; echo \\\"after:$_\\\"\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[5,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"exec <<< 'echo \\\"inside:$_\\\"; : inner'; for i in 1; do : before; builtin source /dev/stdin; echo \\\"after:$_\\\"; done\"],{},null,null,null]": {
+    "stdout": "aW5zaWRlOmJlZm9yZQphZnRlcjovZGV2L3N0ZGluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while [[ -n \\\"$i\\\" ]]; do echo \\\"iter=$i status=$?\\\"; [[ \\\"$i\\\" == 0 ]] && i=1 || i=\\\"\\\"; [[ \\\"$i\\\" == 999 ]]; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0wCml0ZXI9MSBzdGF0dXM9MApzdGF0dXM9MSBsYXN0YXJnPVtdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do i=0; while [[ -n \\\"$i\\\" ]]; do echo \\\"iter=$i status=$?\\\"; [[ \\\"$i\\\" == 0 ]] && i=1 || i=\\\"\\\"; [[ \\\"$i\\\" == 999 ]]; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0wCml0ZXI9MSBzdGF0dXM9MApzdGF0dXM9MSBsYXN0YXJnPVtdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do i=0; while [[ -n \\\"$i\\\" ]]; do echo \\\"iter=$i status=$?\\\"; [[ \\\"$i\\\" == 0 ]] && i=1 || i=\\\"\\\"; [[ \\\"$i\\\" == 999 ]]; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0wCml0ZXI9MSBzdGF0dXM9MApzdGF0dXM9MSBsYXN0YXJnPVtdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until [[ -z \\\"$i\\\" ]]; do echo \\\"iter=$i status=$?\\\"; i=\\\"\\\"; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0xCnN0YXR1cz0wIGxhc3Rhcmc9W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do i=0; until [[ -z \\\"$i\\\" ]]; do echo \\\"iter=$i status=$?\\\"; i=\\\"\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0xCnN0YXR1cz0wIGxhc3Rhcmc9W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do i=0; until [[ -z \\\"$i\\\" ]]; do echo \\\"iter=$i status=$?\\\"; i=\\\"\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0xCnN0YXR1cz0wIGxhc3Rhcmc9W10K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; while ((i < 2)); do echo \\\"iter=$i status=$?\\\"; ((i++)); false; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0wCml0ZXI9MSBzdGF0dXM9MApzdGF0dXM9MSBsYXN0YXJnPVtmYWxzZV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do i=0; while ((i < 2)); do echo \\\"iter=$i status=$?\\\"; ((i++)); false; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0wCml0ZXI9MSBzdGF0dXM9MApzdGF0dXM9MSBsYXN0YXJnPVtmYWxzZV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do i=0; while ((i < 2)); do echo \\\"iter=$i status=$?\\\"; ((i++)); false; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0wCml0ZXI9MSBzdGF0dXM9MApzdGF0dXM9MSBsYXN0YXJnPVtmYWxzZV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"i=0; until ((i >= 2)); do echo \\\"iter=$i status=$?\\\"; ((i++)); done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0xCml0ZXI9MSBzdGF0dXM9MQpzdGF0dXM9MCBsYXN0YXJnPVtpdGVyPTEgc3RhdHVzPTFdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do i=0; until ((i >= 2)); do echo \\\"iter=$i status=$?\\\"; ((i++)); done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0xCml0ZXI9MSBzdGF0dXM9MQpzdGF0dXM9MCBsYXN0YXJnPVtpdGVyPTEgc3RhdHVzPTFdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do i=0; until ((i >= 2)); do echo \\\"iter=$i status=$?\\\"; ((i++)); done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "aXRlcj0wIHN0YXR1cz0xCml0ZXI9MSBzdGF0dXM9MQpzdGF0dXM9MCBsYXN0YXJnPVtpdGVyPTEgc3RhdHVzPTFdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=hello; while test -n \\\"$s\\\"; do s=\\\"\\\"; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do s=hello; while test -n \\\"$s\\\"; do s=\\\"\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do s=hello; while test -n \\\"$s\\\"; do s=\\\"\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=hello; until test -z \\\"$s\\\"; do s=\\\"\\\"; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do s=hello; until test -z \\\"$s\\\"; do s=\\\"\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do s=hello; until test -z \\\"$s\\\"; do s=\\\"\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=hello; while test \\\"$s\\\" = hello; do s=done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1baGVsbG9dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do s=hello; while test \\\"$s\\\" = hello; do s=done; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1baGVsbG9dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do s=hello; while test \\\"$s\\\" = hello; do s=done; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1baGVsbG9dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=hello; while test -z \\\"$s\\\"; do echo never; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1baGVsbG9dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do s=hello; while test -z \\\"$s\\\"; do echo never; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1baGVsbG9dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do s=hello; while test -z \\\"$s\\\"; do echo never; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1baGVsbG9dCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"s=hello; while [ -n \\\"$s\\\" ]; do s=\\\"\\\"; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do s=hello; while [ -n \\\"$s\\\" ]; do s=\\\"\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do s=hello; while [ -n \\\"$s\\\" ]; do s=\\\"\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for j in 1 2; do test \\\"$j\\\" = 9; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgbGFzdGFyZz1bOV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do for j in 1 2; do test \\\"$j\\\" = 9; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgbGFzdGFyZz1bOV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do for j in 1 2; do test \\\"$j\\\" = 9; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgbGFzdGFyZz1bOV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for j in 1 2; do test -n \\\"$?\\\"; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bMF0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do for j in 1 2; do test -n \\\"$?\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bMF0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do for j in 1 2; do test -n \\\"$?\\\"; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bMF0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for j in 1 2; do echo x >/dev/null; test \\\"$j\\\" = 9; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgbGFzdGFyZz1bOV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do for j in 1 2; do echo x >/dev/null; test \\\"$j\\\" = 9; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgbGFzdGFyZz1bOV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do for j in 1 2; do echo x >/dev/null; test \\\"$j\\\" = 9; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTEgbGFzdGFyZz1bOV0K",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for j in 1 2; do if test \\\"$j\\\" = 2; then s=yes; fi; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for outer in 1; do for j in 1 2; do if test \\\"$j\\\" = 2; then s=yes; fi; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXQo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[6,\"bash\",[\"--noprofile\",\"--norc\",\"-c\",\"for ((outer=0;outer<1;outer++)); do for j in 1 2; do if test \\\"$j\\\" = 2; then s=yes; fi; done; done; printf 'status=%s lastarg=[%s]\\\\n' \\\"$?\\\" \\\"$_\\\"\"],{},null,null,null]": {
+    "stdout": "c3RhdHVzPTAgbGFzdGFyZz1bXQo=",
+    "stderr": "",
+    "status": 0
+  }
+}

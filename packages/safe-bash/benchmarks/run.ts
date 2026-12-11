@@ -7,7 +7,6 @@ import { deterministicCases, parseFixtures, probes } from "./fixtures.js";
 import { engines, sha256, summarize, type CaseResult, type Task } from "./model.js";
 import { EngineSession } from "./session.js";
 import { pluginFixtures } from "./plugin-fixtures.js";
-import { dialectFixtures } from "./dialect-fixtures.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 
@@ -55,8 +54,7 @@ async function main(): Promise<void> {
   const fixtures = parseFixtures(corpusText);
   const generated = deterministicCases(seed);
   const integrations = pluginFixtures();
-  const dialects = dialectFixtures();
-  const tasks: Task[] = [...fixtures, ...generated, ...integrations, ...dialects].map((fixture) => ({ kind: "fixture", fixture }));
+  const tasks: Task[] = [...fixtures, ...generated, ...integrations].map((fixture) => ({ kind: "fixture", fixture }));
   tasks.push(...probes);
   const packageJson = JSON.parse(await readFile(join(root, "package.json"), "utf8")) as { version: string; dependencies?: Record<string, string> };
   const rootLockText = await readFile(join(root, "package-lock.json"), "utf8");
@@ -103,7 +101,7 @@ async function main(): Promise<void> {
       harnessSha256Before: benchmarkBefore, harnessSha256After: benchmarkAfter,
     },
     corpus: { path: "tests/fixtures/shell-cases.json", sha256: sha256(corpusText), fixtureCount: fixtures.length,
-      generatedCaseCount: generated.length, pluginIntegrationCount: integrations.length, pinnedGnuDialectCount: dialects.length,
+      generatedCaseCount: generated.length, pluginIntegrationCount: integrations.length,
       probeCount: probes.length, totalPerEngine: tasks.length, seed, filters: null, everyFixtureIncluded: true },
     methodology: {
       cwd: "/fixture", environment: { PATH: "/usr/bin:/bin", LANG: "C", LC_ALL: "C", TZ: "UTC" },

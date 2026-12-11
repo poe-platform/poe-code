@@ -1,3 +1,4 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, setattrFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import { createStreamFormatCommands, streamFormatCommands } from "../../src/commands/stream-format/index.js";
@@ -56,7 +57,7 @@ import { createPrintenvCommands } from "../../src/commands/printenv/index.js";
 import { createCsvkitCommands } from "../../src/commands/csvkit/index.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
@@ -178,7 +179,7 @@ for (const loop of [
 ]) {
   test(`substitution preserves effects and mutable operands: ${loop}`, async () => {
     const source = `a=hello; out=; n=0; ${loop} n=$((n+1)); a="$a$i"; out+=$(echo "x$(echo "$a")"); echo "$(echo "x$(echo "$i")")"; done; printf "%s:%s\\n" "$n" "$out"; declare -p out`;
-    const expected = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const expected = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(expected.error, undefined);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
     try {

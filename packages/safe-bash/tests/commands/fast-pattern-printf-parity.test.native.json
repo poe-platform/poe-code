@@ -1,0 +1,372 @@
+{
+  "[0,\"bash\",[\"-c\",\"printf \\\"%d|%05d\\\\n\\\" -0 -0; printf -v out \\\"%d\\\" -0; printf \\\"%s\\\\n\\\" \\\"$out\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MHwwMDAwMAowCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"printf \\\"[%6s][%-6s]\\\\n\\\" café café; printf -v out \\\"[%6s][%-6s]\\\" café café; printf \\\"%s\\\\n\\\" \\\"$out\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "WyBjYWbDqV1bY2Fmw6kgXQpbIGNhZsOpXVtjYWbDqSBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; echo $((++x)) $(echo a; echo b); printf \\\"x=%s\\\\n\\\" \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MSBhIGIKeD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; printf -v out \\\"%x\\\" $((++x)); printf \\\"x=%s out=%s\\\\n\\\" \\\"$x\\\" \\\"$out\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "eD0xIG91dD0xCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; for i in 1 2; do printf -v out \\\"%x\\\" $((++x)); done; printf \\\"x=%s out=%s\\\\n\\\" \\\"$x\\\" \\\"$out\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "eD0yIG91dD0yCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; for i in 1 2; do [ -f $((++x)) ]; done; printf \\\"x=%s\\\\n\\\" \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "eD0yCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=0; for i in 1 2; do test -f $((++x)); done; printf \\\"x=%s\\\\n\\\" \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "eD0yCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"[[ seed =~ (seed) ]]; s=$'a\\\\nb'; [[ \\\"$s\\\" =~ ^a.b$ ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YQpiPjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"s=$'a\\\\nb'; p='^a.b$'; for i in 1 2; do [[ seed =~ (seed) ]]; [[ \\\"$s\\\" =~ $p ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"; done\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8YQpiPjo8PgowOjxhCmI+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"[[ seed =~ (seed) ]]; s=$'a\\\\n'; [[ \\\"$s\\\" =~ ^a$ ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"s=$'a\\\\n'; p='^a$'; for i in 1 2; do [[ seed =~ (seed) ]]; [[ \\\"$s\\\" =~ $p ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"; done\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8PgoxOjw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"[[ seed =~ (seed) ]]; s=$']a'; [[ \\\"$s\\\" =~ ^[]a]+$ ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8XWE+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"s=$']a'; p='^[]a]+$'; for i in 1 2; do [[ seed =~ (seed) ]]; [[ \\\"$s\\\" =~ $p ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"; done\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8XWE+Ojw+CjA6PF1hPjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"[[ seed =~ (seed) ]]; s=$'xb'; [[ \\\"$s\\\" =~ ^[^]a]+$ ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8eGI+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"s=$'xb'; p='^[^]a]+$'; for i in 1 2; do [[ seed =~ (seed) ]]; [[ \\\"$s\\\" =~ $p ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"; done\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MDo8eGI+Ojw+CjA6PHhiPjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"[[ seed =~ (seed) ]]; s=$']a'; [[ \\\"$s\\\" =~ ^[^]a]+$ ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8Pgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"s=$']a'; p='^[^]a]+$'; for i in 1 2; do [[ seed =~ (seed) ]]; [[ \\\"$s\\\" =~ $p ]]; printf '%s:<%s>:<%s>\\\\n' \\\"$?\\\" \\\"${BASH_REMATCH[0]}\\\" \\\"${BASH_REMATCH[1]}\\\"; done\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "MTo8Pjo8PgoxOjw+Ojw+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user/bin; printf \\\"%s|%s|%s|%s\\\\n\\\" \\\"${p#~/}\\\" \\\"${p##~/}\\\" \\\"${p/~/X}\\\" \\\"${p/#~/X}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YmlufGJpbnxYL2JpbnwvaG9tZS91c2VyL2Jpbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user/bin; f() { printf \\\"%s|%s\\\\n\\\" \\\"${p#~/}\\\" \\\"${p/~/X}\\\"; }; f; f\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YmlufFgvYmluCmJpbnxYL2Jpbgo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=\\\"~/bin\\\"; printf \\\"%s|%s\\\\n\\\" \\\"${p#\\\"~/\\\"}\\\" \\\"${p/\\\"~\\\"/X}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "YmlufFgvYmluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; printf \\\"%s|%s|%s|%s\\\\n\\\" ${p/X/~} ${p/X/\\\"~\\\"} ${p/#X/~/bin} ${p/%X/~/bin}\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "L2hvbWUvdXNlcnx+fC9ob21lL3VzZXIvYmlufC9ob21lL3VzZXIvYmluCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; r=\\\"~\\\"; printf '<%s>\\\\n' \\\"${p/X/$r}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; r=\\\"~\\\"; printf '<%s>\\\\n' ${p/X/$r}\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; printf '<%s>\\\\n' ${p/X/\\\"~\\\"}\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; r=\\\"~\\\"; printf '<%s>\\\\n' \\\"${p//X/$r}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; r=\\\"~\\\"; printf '<%s>\\\\n' ${p//X/$r}\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; printf '<%s>\\\\n' ${p//X/\\\"~\\\"}\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; r=\\\"~\\\"; printf '<%s>\\\\n' \\\"${p/#X/$r}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; r=\\\"~\\\"; printf '<%s>\\\\n' ${p/#X/$r}\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; printf '<%s>\\\\n' ${p/#X/\\\"~\\\"}\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; r=\\\"~\\\"; printf '<%s>\\\\n' \\\"${p/%X/$r}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; r=\\\"~\\\"; printf '<%s>\\\\n' ${p/%X/$r}\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=X; printf '<%s>\\\\n' ${p/%X/\\\"~\\\"}\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4+Cg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user/X; r=\\\"~\\\"; printf \\\"<%s>\\\\n\\\" \\\"${p/~/$r}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "PH4vWD4K",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user; a=(/home/user /home/user); printf '%s|%s\\\\n' \\\"${p#~}\\\" \\\"${a[*]#~}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "fCAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user; a=(/home/user /home/user); printf '%s|%s\\\\n' \\\"${p##~}\\\" \\\"${a[*]##~}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "fCAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user; a=(/home/user /home/user); printf '%s|%s\\\\n' \\\"${p%~}\\\" \\\"${a[*]%~}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "fCAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user; a=(/home/user /home/user); printf '%s|%s\\\\n' \\\"${p%%~}\\\" \\\"${a[*]%%~}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "fCAK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user; a=(/home/user /home/user); printf '%s|%s\\\\n' \\\"${p/~/X}\\\" \\\"${a[*]/~/X}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "WHxYIFgK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user; a=(/home/user /home/user); printf '%s|%s\\\\n' \\\"${p//~/X}\\\" \\\"${a[*]//~/X}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "WHxYIFgK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user; a=(/home/user /home/user); printf '%s|%s\\\\n' \\\"${p/#~/X}\\\" \\\"${a[*]/#~/X}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "L2hvbWUvdXNlcnwvaG9tZS91c2VyIC9ob21lL3VzZXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"HOME=/home/user; p=/home/user; a=(/home/user /home/user); printf '%s|%s\\\\n' \\\"${p/%~/X}\\\" \\\"${a[*]/%~/X}\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "L2hvbWUvdXNlcnwvaG9tZS91c2VyIC9ob21lL3VzZXIK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='-'; [[ b == [a\\\"$c\\\"z] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='-'; [[ b != [a\\\"$c\\\"z] ]] && echo NOMATCH || echo MATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='-'; f() { case b in [a\\\"$c\\\"z]) echo MATCH ;; *) echo NOMATCH ;; esac; }; f; f\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSApOT01BVENICg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"[[ b == [a\\\"-\\\"z] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='-'; [[ \\\"$c\\\" == [a\\\"$c\\\"z] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "TUFUQ0gK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='!'; [[ b == [\\\"$c\\\"a] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='!'; [[ b != [\\\"$c\\\"a] ]] && echo NOMATCH || echo MATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='!'; f() { case b in [\\\"$c\\\"a]) echo MATCH ;; *) echo NOMATCH ;; esac; }; f; f\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSApOT01BVENICg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"[[ b == [\\\"!\\\"a] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='!'; [[ \\\"$c\\\" == [\\\"$c\\\"a] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "TUFUQ0gK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='^'; [[ b == [\\\"$c\\\"a] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='^'; [[ b != [\\\"$c\\\"a] ]] && echo NOMATCH || echo MATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='^'; f() { case b in [\\\"$c\\\"a]) echo MATCH ;; *) echo NOMATCH ;; esac; }; f; f\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSApOT01BVENICg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"[[ b == [\\\"^\\\"a] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c='^'; [[ \\\"$c\\\" == [\\\"$c\\\"a] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "TUFUQ0gK",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c=':'; [[ b == [[\\\"$c\\\"alpha:]] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c=':'; [[ b != [[\\\"$c\\\"alpha:]] ]] && echo NOMATCH || echo MATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c=':'; f() { case b in [[\\\"$c\\\"alpha:]]) echo MATCH ;; *) echo NOMATCH ;; esac; }; f; f\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSApOT01BVENICg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"[[ b == [[\\\":\\\"alpha:]] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"c=':'; [[ \\\"$c\\\" == [[\\\"$c\\\"alpha:]] ]] && echo MATCH || echo NOMATCH\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "Tk9NQVRDSAo=",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"printf '[%4s][%-4s]\\\\n' 'é' 'é'\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "WyAgw6ldW8OpICBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"printf -v x '[%4s][%-4s]' 'é' 'é'; printf '%s\\\\n' \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "WyAgw6ldW8OpICBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=$(printf '[%4s][%-4s]' 'é' 'é'); printf '%s\\\\n' \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "WyAgw6ldW8OpICBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"printf '[%4s][%-4s][%.1s][%4.1s]\\\\n' 'é' 'é' 'é' 'é'\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "WyAgw6ldW8OpICBdW8NdWyAgIMNdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"printf -v x '[%4s][%-4s][%.1s]' 'é' 'é' 'é'; printf '%s\\\\n' \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "WyAgw6ldW8OpICBdW8NdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=$(printf '[%4s][%-4s][%.1s]' 'é' 'é' 'é'); printf '%s\\\\n' \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "WyAgw6ldW8OpICBdW8NdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"printf '[%4s][%-4s]\\\\n' '😀' '😀'\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/CfmIBdW/CfmIBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"printf -v x '[%4s][%-4s]' '😀' '😀'; printf '%s\\\\n' \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/CfmIBdW/CfmIBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=$(printf '[%4s][%-4s]' '😀' '😀'); printf '%s\\\\n' \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/CfmIBdW/CfmIBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"printf '[%4s][%-4s][%.1s][%4.1s]\\\\n' '😀' '😀' '😀' '😀'\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/CfmIBdW/CfmIBdW/BdWyAgIPBdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"printf -v x '[%4s][%-4s][%.1s]' '😀' '😀' '😀'; printf '%s\\\\n' \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/CfmIBdW/CfmIBdW/BdCg==",
+    "stderr": "",
+    "status": 0
+  },
+  "[0,\"bash\",[\"-c\",\"x=$(printf '[%4s][%-4s][%.1s]' '😀' '😀' '😀'); printf '%s\\\\n' \\\"$x\\\"\"],{\"HOME\":\"/home/user\",\"LC_ALL\":\"C\"},null,null,null]": {
+    "stdout": "W/CfmIBdW/CfmIBdW/BdCg==",
+    "stderr": "",
+    "status": 0
+  }
+}

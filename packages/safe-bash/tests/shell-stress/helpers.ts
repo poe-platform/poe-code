@@ -52,7 +52,7 @@ async function executeVirtual(request: ChildRequest | BatchRequest) {
     timeout: hardDeadlineMs, maxBuffer,
   });
   const name = request.kind === "batch" ? request.fixtures.map(fixture => fixture.name).join(", ") : request.fixture?.name ?? request.probe;
-  const context = name;
+  const context = name ?? request.kind;
   checkChild(result, context);
   assert.equal(result.status, 0, `${context}\n${result.stderr}\n${result.stdout}`);
   assert.equal(result.stderr.toString(), "", `${context}: unexpected child stderr`);

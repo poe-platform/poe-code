@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { basicCommands } from "../../src/commands/basic.js";
 import { predicateCommands } from "../../src/commands/predicates.js";
@@ -23,7 +24,7 @@ for (const command of ["test", "["]) {
         for (const [left, right] of [pair, [...pair].reverse()]) {
           for (const operator of ["<", ">"]) {
             const source = `${command} '${left}' '${operator}' '${right}'${command === "[" ? " ]" : ""}`;
-            const native = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C", PATH: "/usr/bin:/bin" }, encoding: "utf8" });
+            const native = recordedNative(import.meta.url, 0, "/bin/bash", ["--noprofile", "--norc", "-c", source], { env: { LC_ALL: "C", PATH: "/usr/bin:/bin" }, encoding: "utf8" });
             assert.ifError(native.error);
             assert.ok(native.status === 0 || native.status === 1, source);
             const actual = await shell.exec(source);

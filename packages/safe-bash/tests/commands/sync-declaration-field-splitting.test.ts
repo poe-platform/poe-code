@@ -1,5 +1,6 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -35,7 +36,7 @@ for (const header of ['for i in 1 2', 'for ((i=0;i<2;i++))']) {
   for (const ifs of [':', '', ' ']) cases.push([`${header}: dynamic IFS ${JSON.stringify(ifs)}`, `v='a:b c'; ${header}; do IFS='${ifs}'; for y in $v; do printf '[%s]' "$y"; done; done; echo`]);
 }
 for (const [name, source, expected] of cases) test(name, async () => {
-  const oracle = spawnSync(process.env.SAFE_BASH_TEST_BASH ?? '/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'en_US.UTF-8' } });
+  const oracle = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', LC_ALL: 'en_US.UTF-8' } });
   assert.equal(oracle.error, undefined);
   assert.equal(oracle.status, 0);
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });

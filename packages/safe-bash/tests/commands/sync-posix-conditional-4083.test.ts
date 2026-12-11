@@ -1,6 +1,7 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { createStandardCommands } from "../../src/commands/index.js";
@@ -56,7 +57,7 @@ for (const source of [
   'a=hello; for i in 1; do if test -n ""; then :; fi; done; printf "<%s>\n" "$_"',
 ]) {
   test(`native Bash parity: ${source}`, async () => {
-    const expected = spawnSync("bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
+    const expected = recordedNative(import.meta.url, 0, "bash", ["--noprofile", "--norc", "-c", source], { encoding: "utf8" });
     assert.equal(expected.error, undefined);
     const actual = await execute(source);
     assert.equal(actual.stdout, expected.stdout);

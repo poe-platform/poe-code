@@ -1,7 +1,8 @@
+import { recordedNative } from "../helpers/recorded-native.js";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+
 import test from "node:test";
 import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
@@ -44,7 +45,7 @@ const bodies = [
 for (const header of ['for i in 1 2', 'for ((i=1;i<=2;i++))']) {
   for (const body of bodies) test(`${header}: ${body}`, async () => {
     const source = `echo seed >/dev/null; ${header}; do ${body}; done; printf '[%s]\\n' "$_"`;
-    const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
+    const oracle = recordedNative(import.meta.url, 0, '/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
     assert.equal(oracle.status, 0);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
     try {
@@ -77,7 +78,7 @@ const issue3957Bodies = [
 for (const header of ['for i in 0 1', 'for ((i=0;i<2;i++))']) {
   for (const body of issue3957Bodies) test(`3957 ${header}: ${body}`, async () => {
     const source = `v=0; empty=(); echo seed >/f; ${header}; do ${body}; done; printf '[%s]\\n' "$_"`;
-    const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source.replaceAll('>/f', '>/dev/null')], { encoding: 'utf8' });
+    const oracle = recordedNative(import.meta.url, 1, '/bin/bash', ['--noprofile', '--norc', '-c', source.replaceAll('>/f', '>/dev/null')], { encoding: 'utf8' });
     assert.equal(oracle.status, 0);
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
     try {
@@ -91,7 +92,7 @@ for (const header of ['for i in 0 1', 'for ((i=0;i<2;i++))']) {
 for (const header of ['while [ "$j" -lt 2 ]', 'until [ "$j" -ge 2 ]', 'while [ "$j" -lt 0 ]', 'until [ "$j" -ge 0 ]']) {
   test(`3957 outer ${header}`, async () => {
     const source = `j=0; echo seed >/f; ${header}; do echo "body_$j" >/f; ((j++)); done; printf '[%s]\\n' "$_"`;
-    const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source.replaceAll('>/f', '>/dev/null')], { encoding: 'utf8' });
+    const oracle = recordedNative(import.meta.url, 2, '/bin/bash', ['--noprofile', '--norc', '-c', source.replaceAll('>/f', '>/dev/null')], { encoding: 'utf8' });
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(source);
@@ -104,7 +105,7 @@ for (const header of ['while [ "$j" -lt 2 ]', 'until [ "$j" -ge 2 ]', 'while [ "
 
 test('3957 outer string bracket condition', async () => {
   const source = 'j="run"; while [ "$j" != "done" ]; do echo "body_$j" >/f; j="done"; done; printf "[%s]\\n" "$_"';
-  const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source.replaceAll('>/f', '>/dev/null')], { encoding: 'utf8' });
+  const oracle = recordedNative(import.meta.url, 3, '/bin/bash', ['--noprofile', '--norc', '-c', source.replaceAll('>/f', '>/dev/null')], { encoding: 'utf8' });
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
   try {
     const result = await shell.exec(source);
@@ -128,7 +129,7 @@ const issue4078Scripts = [
     `echo before_eval >/dev/null; ${call}; echo "after:$_"`),
 ];
 for (const middleware of [false, true]) for (const source of issue4078Scripts) test(`issue 4078 (${middleware ? "middleware" : "fast"}): ${source}`, async () => {
-  const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
+  const oracle = recordedNative(import.meta.url, 4, '/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
   assert.equal(oracle.status, 0);
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
   if (middleware) shell.use(async (_context, next) => next());
@@ -155,7 +156,7 @@ for (const middleware of [false, true]) for (const call of new Set([...issue4080
       : `: before; ${setup}${call}; echo "after:$_"`;
     // Prepare stdin in Bash before sourcing it; an externally supplied pipe can
     // be observed empty while spawnSync is still delivering its input.
-    const oracle = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", `exec <<< 'echo "inside:$_"; : inner'; ${source}`], { encoding: "utf8" });
+    const oracle = recordedNative(import.meta.url, 5, "/bin/bash", ["--noprofile", "--norc", "-c", `exec <<< 'echo "inside:$_"; : inner'; ${source}`], { encoding: "utf8" });
     assert.equal(oracle.status, 0);
     const fs = createMemoryFuseFileSystem();
     const body = call.includes("return 7") ? 'echo "inside:$_"; return 7' : 'echo "inside:$_"; : inner';
@@ -189,7 +190,7 @@ const issue3978Loops = [
 for (const loop of issue3978Loops) {
   for (const header of ['', 'for outer in 1', 'for ((outer=0;outer<1;outer++))']) test(`3978 ${header || 'outer'}: ${loop}`, async () => {
     const source = `${header ? `${header}; do ${loop}; done` : loop}; printf 'status=%s lastarg=[%s]\\n' "$?" "$_"`;
-    const oracle = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
+    const oracle = recordedNative(import.meta.url, 6, '/bin/bash', ['--noprofile', '--norc', '-c', source], { encoding: 'utf8' });
     const shell = new Shell({ fs: (createMemoryFuseFileSystem()), commands: new CommandRegistry(createStandardCommands()) });
     try {
       const result = await shell.exec(source);

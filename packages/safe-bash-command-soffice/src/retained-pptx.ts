@@ -567,7 +567,23 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const off=await pair(index,pic.open+1,pic.end,'off','x','y',true),extent=await pair(index,pic.open+1,pic.end,'ext','cx','cy');
           if(!off||!extent||![...off,...extent].every(Number.isFinite)||extent[0]<=0||extent[1]<=0)throw new Error('Invalid PPTX picture placement');
           const x=off[0]/12700,y=(slideCy-off[1]-extent[1])/12700,width=extent[0]/12700,height=extent[1]/12700;
-          await presentation.images.add([media.position,media.size,x,y,width,height]);
+          let angle=0;
+          for await(const transform of index.elements(pic.open+1,pic.end,['xfrm'])){
+            const range=await index.attribute(transform,'rot');
+            if(range){
+              let value='';
+              for await(const bytes of index.xml.value(range,true)){
+                if(value.length+bytes.length>64)throw new Error('Invalid PPTX picture rotation');
+                value+=new TextDecoder().decode(bytes);
+              }
+              value=value.trim();const digits=value.startsWith('-')||value.startsWith('+')?value.slice(1):value;
+              if(!digits||[...digits].some(char=>char<'0'||char>'9'))throw new Error('Invalid PPTX picture rotation');
+              angle=Number(value);
+              if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error('Invalid PPTX picture rotation');
+            }
+            break;
+          }
+          await presentation.images.add([media.position,media.size,x,y,width,height,(angle%21600000)/60000]);
         }
       }
       for await(const frame of index.elements(0,index.count,['graphicFrame'])){

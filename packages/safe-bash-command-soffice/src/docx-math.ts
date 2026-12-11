@@ -19,7 +19,7 @@ export interface DocxMathBox {
   ascent: number;
   descent: number;
   display: boolean;
-  runs: { text: string; actualText?: string; x: number; y: number; size: number }[];
+  runs: { text: string; italic: boolean; actualText?: string; x: number; y: number; size: number }[];
   bars: { x: number; y: number; width: number; rise?: number }[];
 }
 
@@ -40,7 +40,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     if (node.localName !== "t" && node.text.trim()) unsupported(`text outside a run in ${node.localName}`);
     for (const child of node.children) pending.push({node: child, depth: depth + 1});
   }
-  const visit = (node: MathElement, size: number): DocxMathBox => {
+  const visit = (node: MathElement, size: number, normal = false): DocxMathBox => {
     const box: DocxMathBox = {width: 0, ascent: 0, descent: 0, runs: [], bars: [], display: node.localName === "oMathPara"};
     const place = (child: DocxMathBox, x: number, y: number) => {
       box.runs.push(...child.runs.map(run => ({...run, x: run.x + x, y: run.y + y})));
@@ -50,19 +50,33 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       box.descent = Math.max(box.descent, child.descent - y);
     };
     const sequence = (children: readonly MathElement[]) => {
-      for (const child of children) place(visit(child, size), box.width, 0);
+      for (const child of children) place(visit(child, size, normal), box.width, 0);
     };
     if (node.localName === "t") {
       if (node.children.length || node.text.includes("\n") || node.text.includes("\t")) unsupported("non-text math run");
-      box.width = measureStandard14TextWidth(node.text, docxMathFont, size);
+      for (const character of node.text) {
+        const italic = !normal && character.toUpperCase() !== character.toLowerCase();
+        const previous = box.runs.at(-1);
+        if (previous?.italic === italic) previous.text += character;
+        else box.runs.push({text: character, italic, x: box.width, y: 0, size});
+        box.width += measureStandard14TextWidth(character, italic ? "Times-Italic" : docxMathFont, size);
+      }
       box.ascent = size * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
       box.descent = size * (docxFontHeight(docxMathSize, false, false, docxMathFont) - docxParagraphAscent(docxMathSize, false, false, docxMathFont)) / docxMathSize;
-      box.runs.push({text: node.text, x: 0, y: 0, size});
     } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den"].includes(node.localName)) {
       sequence(node.children);
     } else if (node.localName === "r") {
-      if (node.children.some(child => child.localName !== "t")) unsupported("math run properties or content");
-      sequence(node.children);
+      for (const child of node.children) {
+        if (child.localName === "t") continue;
+        if (child.localName !== "rPr") unsupported("math run properties or content");
+        for (const property of child.children) {
+          const value = property.attributes.find(attribute => attribute.localName === "val")?.value ?? "1";
+          if (!["nor", "lit"].includes(property.localName) || property.children.length ||
+              !["0", "1", "false", "true", "off", "on"].includes(value)) unsupported("math run properties or content");
+          normal ||= ["1", "true", "on"].includes(value);
+        }
+      }
+      sequence(node.children.filter(child => child.localName === "t"));
     } else if (node.localName === "rad") {
       const [properties, degree, operand] = node.children;
       const hidden = properties?.children[0];

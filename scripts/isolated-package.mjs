@@ -65,9 +65,17 @@ export function isolatedLockfile(lock, root, directory, manifest) {
   const isolated = structuredClone(lock);
   const selected = "packages/" + directory;
   const removed = new Set();
+  // A monorepo lock can place identical runtime versions in separate subtrees.
+  // Resolve published packages afresh so their class identities are shared in
+  // the selected installation, while keeping external build tools locked.
+  const published = Object.entries(lock.packages).filter(([location, entry]) =>
+    !entry.link && (entry.name?.startsWith("@poe-platform/")
+      || location.split("node_modules/").at(-1).startsWith("@poe-platform/")))
+    .map(([location]) => location);
   for (const [location, entry] of Object.entries(isolated.packages)) {
     if (entry.link && entry.resolved !== selected || location.startsWith("packages/")
-      && location !== selected && !location.startsWith(selected + "/node_modules/")) {
+      && location !== selected && !location.startsWith(selected + "/node_modules/")
+      || published.some(parent => location === parent || location.startsWith(parent + "/"))) {
       delete isolated.packages[location];
       removed.add(location);
     }

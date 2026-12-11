@@ -82,6 +82,27 @@ describe("isolated package installation", () => {
     expect(lock.packages["node_modules/safe-bash-byte-codec-engine"].link).toBe(true);
   });
 
+  it("forgets inherited published runtime placement while preserving external tool locks", () => {
+    const selected = "packages/safe-bash-command-fold";
+    const manifest = { name: "safe-bash-command-fold", devDependencies: {
+      "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2"
+    } };
+    const records = {
+      "": { workspaces: [selected] }, [selected]: manifest,
+      "node_modules/safe-bash-contracts": { name: "@poe-platform/safe-bash-contracts", version: "0.0.3" },
+      [selected + "/node_modules/safe-bash-contracts"]: { name: "@poe-platform/safe-bash-contracts", version: "0.0.2" },
+      "node_modules/stream/node_modules/safe-bash-contracts": { name: "@poe-platform/safe-bash-contracts", version: "0.0.2" },
+      "node_modules/@poe-platform/safe-fs": { version: "1.0.0" },
+      "node_modules/@poe-platform/safe-fs/node_modules/saxes": { version: "6.0.0" },
+      "node_modules/typescript": { version: "5.9.3", integrity: "sha512-locked" }
+    };
+    const isolated = isolatedLockfile({ lockfileVersion: 3, packages: records },
+      { workspaces: [selected] }, "safe-bash-command-fold", manifest);
+    expect(Object.keys(isolated.packages).sort()).toEqual(["", "node_modules/typescript", selected]);
+    expect(isolated.packages["node_modules/typescript"]).toEqual(records["node_modules/typescript"]);
+    expect(records[selected + "/node_modules/safe-bash-contracts"]).toHaveProperty("version", "0.0.2");
+  });
+
   it.each([false, true])("refreshes registry closure only when workspace pruning breaks it: complete=%s", complete => {
     const selected = "packages/remote-execution";
     const safeFs = selected + "/node_modules/@poe-code/safe-fs";

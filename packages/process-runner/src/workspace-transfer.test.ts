@@ -1,6 +1,5 @@
 import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
-import { entryPath } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it, vi, onTestFinished } from "vitest";
 import { downloadWorkspace, uploadWorkspace } from "./workspace-transfer.js";
 import type { FuseFileSystem, FuseInode } from "@poe-platform/safe-fs/contracts";
@@ -157,7 +156,8 @@ describe("downloadWorkspace", () => {
     const localFs: FuseFileSystem = {
       ...baseLocalFs,
       async create(parent, name, options) {
-        const target = await entryPath(baseLocalFs, parent, name);
+        const directory = new TextDecoder().decode((await baseLocalFs.getpath!(parent)).bytes());
+        const target = (directory === "/" ? "" : directory) + "/" + new TextDecoder().decode(name);
         const entry = await baseLocalFs.create!(parent, name, options);
         if (temporaryPath === undefined && target.startsWith("/repo/page.txt.") && target.endsWith(".download-tmp")) {
           temporaryPath = target;

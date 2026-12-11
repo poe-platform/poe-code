@@ -1,14 +1,20 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { decodePcm, stats, parseAudio } from "@poe-code/audio-ast";
-import { Volume } from "memfs";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, mkdirFusePath } from "@poe-code/safe-fs/core";
+import { dirname } from "node:path";
 import type { CommandContext } from "safe-bash-contracts";
 import { createAudioCommands } from "./index.js";
 
 async function virtual(name: string, args: string[], paths: string[]) {
-  const fs = Volume.fromJSON(Object.fromEntries(paths.map((path) => [path, readFileSync(path)])));
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  for (const path of paths) {
+    await mkdirFusePath(fs, dirname(path), { recursive: true });
+    await writeFuseFile(fs, path, readFileSync(path));
+  }
   const stdout: Uint8Array[] = [],
     stderr: Uint8Array[] = [];
   const command = createAudioCommands().find((command) => command.name === name)!;
@@ -28,12 +34,7 @@ async function virtual(name: string, args: string[], paths: string[]) {
         stderr.push(bytes.slice());
       }
     },
-    fs: {
-      readFile: async (path: string) => new Uint8Array(fs.readFileSync(path) as Buffer),
-      writeFile: async (path: string, data: Uint8Array) => {
-        fs.writeFileSync(path, Buffer.from(data));
-      }
-    }
+    fs
   } as unknown as CommandContext);
   expect(result.exitCode, Buffer.concat(stderr).toString()).toBe(0);
   return { stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr).toString(), fs };
@@ -163,9 +164,7 @@ describe.skipIf(!enabled || !available("sox"))("native SoX differential", () => 
   ] as const)("compares %s samples", async (_name, effects, tolerance) => {
     const expected = nativePcm([path], [...effects]);
     const actual = decodePcm(
-      (await virtual("sox", [path, "/out.wav", ...effects], [path])).fs.readFileSync(
-        "/out.wav"
-      ) as Buffer
+      await readFuseFile((await virtual("sox", [path, "/out.wav", ...effects], [path])).fs, "/out.wav")
     );
     expect(actual.sampleRate).toBe(expected.sampleRate);
     expect(actual.channels.length).toBe(expected.channels.length);
@@ -186,7 +185,7 @@ describe.skipIf(!enabled || !available("sox"))("native SoX differential", () => 
   it("compares concatenation sample for sample", async () => {
     const expected = nativePcm([path, path], []);
     const actual = decodePcm(
-      (await virtual("sox", [path, path, "/out.wav"], [path])).fs.readFileSync("/out.wav") as Buffer
+      await readFuseFile((await virtual("sox", [path, path, "/out.wav"], [path])).fs, "/out.wav")
     );
     expect(actual).toEqual(expected);
   });

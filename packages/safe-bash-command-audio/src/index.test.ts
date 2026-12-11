@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { Volume } from "memfs";
+import { expect, it, onTestFinished } from "vitest";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, resolveFusePath } from "@poe-code/safe-fs/core";
 import { encodeWav, decodePcm } from "@poe-code/audio-ast";
 import type { CommandContext } from "safe-bash-contracts";
 import { createAudioCommand, createAudioCommands, audioCommands } from "./index.js";
@@ -16,7 +16,10 @@ async function run(
   options: Parameters<typeof createAudioCommands>[0] = {},
   stdin: Uint8Array = wav
 ) {
-  const fs = Volume.fromJSON({ "/in.wav": Buffer.from(wav), "/two.wav": Buffer.from(wav) });
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  await writeFuseFile(fs, "/in.wav", wav);
+  await writeFuseFile(fs, "/two.wav", wav);
   const out: Uint8Array[] = [],
     err: Uint8Array[] = [];
   const command = createAudioCommands(options).find((c) => c.name === name)!;
@@ -38,12 +41,7 @@ async function run(
         err.push(bytes.slice());
       }
     },
-    fs: {
-      readFile: async (path: string) => new Uint8Array(fs.readFileSync(path) as Buffer),
-      writeFile: async (path: string, data: Uint8Array) => {
-        fs.writeFileSync(path, Buffer.from(data));
-      }
-    }
+    fs
   } as unknown as CommandContext;
   const result = await command.execute(context);
   return {
@@ -94,7 +92,7 @@ it("transforms multiple input files and honors output format overrides", async (
     "0.02"
   ]);
   expect(result.exitCode, result.stderr).toBe(0);
-  const pcm = decodePcm(new Uint8Array(result.fs.readFileSync("/out.wav") as Buffer));
+  const pcm = decodePcm(await readFuseFile(result.fs, "/out.wav"));
   expect(pcm.channels).toHaveLength(2);
   expect(pcm.channels[0]).toHaveLength(600);
   expect(pcm.sampleRate).toBe(4000);
@@ -114,7 +112,7 @@ it("synthesizes null input, analyzes null output, and reads stdin", async () => 
   const result = await run("sox", ["-", "-n", "stats"]);
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toContain("RMS lev dB");
-  expect(result.fs.existsSync("/-n")).toBe(false);
+  await expect(resolveFusePath(result.fs, "/-n")).rejects.toMatchObject({ code: "ENOENT" });
   expect((await run("ffprobe", ["-of", "json", "-show_streams", "-"])).stdout).toContain(
     "pcm_s16le"
   );
@@ -123,7 +121,7 @@ it("selects and combines remix channels", async () => {
   const result = await run("sox", ["in.wav", "out.wav", "remix", "1", "1", "0"]);
   expect(result.exitCode, result.stderr).toBe(0);
   expect(
-    decodePcm(new Uint8Array(result.fs.readFileSync("/out.wav") as Buffer)).channels
+    decodePcm(await readFuseFile(result.fs, "/out.wav")).channels
   ).toHaveLength(3);
 });
 it("fails without output for unknown effects, missing values and allocation limits", async () => {
@@ -135,7 +133,7 @@ it("fails without output for unknown effects, missing values and allocation limi
   ]) {
     const result = await run("sox", args);
     expect(result.exitCode, args.join(" ")).not.toBe(0);
-    expect(result.fs.existsSync("/out.wav")).toBe(false);
+    await expect(resolveFusePath(result.fs, "/out.wav")).rejects.toMatchObject({ code: "ENOENT" });
   }
   expect(
     (

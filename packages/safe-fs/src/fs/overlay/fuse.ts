@@ -447,8 +447,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     while (cursor.phase < 2 && result.length < maximum) {
       const layer = cursor.phase === 0 ? held.upper : held.lower;
       if (!layer) { cursor.phase++; cursor.offset = cursor.anchor = cursor.distance = 0n; cursor.window = 1n; continue; }
-      const page = await layer.side.core.readdir(layer.side.ino, layer.dh, cursor.offset, 1, options);
-      if (page.entries.length > 1 || !page.entries.length && !page.eof) fail("EIO");
+      const remaining = maximum - result.length;
+      const page = await layer.side.core.readdir(layer.side.ino, layer.dh, cursor.offset, remaining, options);
+      if (page.entries.length > remaining || !page.entries.length && !page.eof) fail("EIO");
       for (const entry of page.entries) {
         if (typeof entry.nextOffset !== "bigint" || entry.nextOffset < 0n || entry.nextOffset >= 2n ** 64n
           || entry.nextOffset === cursor.offset || entry.nextOffset === cursor.anchor) fail("EIO");

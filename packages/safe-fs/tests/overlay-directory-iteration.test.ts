@@ -1,4 +1,5 @@
 import { expect, it, onTestFinished, vi } from "vitest";
+import { FsError } from "../src/contracts/errors.js";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
 import { mkdirFusePath, removeFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
@@ -39,6 +40,86 @@ it("overlay pulls native pages lazily and closes early without retaining the dir
   expect(names((await fs.readdir(fs.root, dh, 0n, 1)).entries)).toEqual([{ name: "first", type: "file" }]);
   await fs.releasedir(fs.root, dh);
   expect(pulls).toBe(1); expect(closed).toHaveBeenCalledOnce();
+});
+
+it.each(["upper", "lower"] as const)("overlay batches a 128-entry page from %s and replays issued offsets", async layer => {
+  const { fs, upper, lower } = fixture(), backing = layer === "upper" ? upper : lower;
+  for (let index = 0; index < 256; index++) await writeFuseFile(backing, `/file${index}`, new Uint8Array());
+  const reads = vi.spyOn(backing, "readdir");
+  const dh = await fs.opendir(fs.root);
+  try {
+    const first = await fs.readdir(fs.root, dh, 0n, 128);
+    expect(first.entries.map(entry => new TextDecoder().decode(entry.name))).toEqual(Array.from({ length: 128 }, (_, index) => `file${index}`));
+    expect(reads.mock.calls.filter(call => call[3] > 0).map(call => call[3])).toEqual([128]);
+    expect(reads.mock.calls.some(call => call[3] === 0)).toBe(true);
+    const second = await fs.readdir(fs.root, dh, 128n, 128);
+    expect(second.entries.map(entry => entry.nextOffset)).toEqual(Array.from({ length: 128 }, (_, index) => BigInt(index + 129)));
+    expect((await fs.readdir(fs.root, dh, 256n, 128)).eof).toBe(true);
+    expect((await fs.readdir(fs.root, dh, 64n, 128)).entries).toEqual([...first.entries.slice(64), ...second.entries.slice(0, 64)]);
+    expect((await fs.readdir(fs.root, dh, 0n, 128)).entries).toEqual(first.entries);
+  } finally { await fs.releasedir(fs.root, dh); }
+});
+
+it("overlay fills only the remaining page capacity after duplicates and whiteouts", async () => {
+  const { fs, upper, lower } = fixture();
+  await mkdirFusePath(upper, "/shared");
+  for (const name of ["shared", "removed", "a", "b", "c", "d"])
+    await writeFuseFile(lower, `/${name}`, new Uint8Array());
+  await removeFusePath(fs, "/removed");
+  const reads = vi.spyOn(lower, "readdir"), dh = await fs.opendir(fs.root);
+  try {
+    const page = await fs.readdir(fs.root, dh, 0n, 4);
+    expect(names(page.entries)).toEqual([
+      { name: "shared", type: "directory" }, { name: "a", type: "file" },
+      { name: "b", type: "file" }, { name: "c", type: "file" },
+    ]);
+    expect(reads.mock.calls.filter(call => call[3] > 0).map(call => call[3])).toEqual([3, 2]);
+    expect(names((await fs.readdir(fs.root, dh, 4n, 1)).entries)).toEqual([{ name: "d", type: "file" }]);
+  } finally { await fs.releasedir(fs.root, dh); }
+});
+
+it.each([
+  { reason: "empty non-EOF page", cookies: [] },
+  { reason: "repeated cookie", cookies: [5n, 5n] },
+  { reason: "negative cookie", cookies: [5n, -1n] },
+  { reason: "oversized cookie", cookies: [5n, 2n ** 64n] },
+  { reason: "oversized page", cookies: [5n, 9n, 12n] },
+])(
+  "overlay rejects a batched $reason", async ({ cookies }) => {
+    const { fs, upper } = fixture();
+    vi.spyOn(upper, "readdir").mockImplementation(async (_ino, _dh, _offset, maximum) => ({
+      entries: maximum ? cookies.map((nextOffset, index) => ({ name: bytes(`file${index}`), type: "file", nextOffset })) : [], eof: false,
+    }));
+    const closed = vi.spyOn(upper, "releasedir"), dh = await fs.opendir(fs.root);
+    try { await expect(fs.readdir(fs.root, dh, 0n, 2)).rejects.toMatchObject({ code: "EIO" }); }
+    finally { await fs.releasedir(fs.root, dh); }
+    expect(closed).toHaveBeenCalledOnce();
+  },
+);
+
+it.each(["upper", "lower", "overlay"] as const)("overlay revalidates %s generations after a batch", async layer => {
+  const { fs, upper, lower } = fixture();
+  for (const name of ["a", "b", "c"]) await writeFuseFile(upper, `/${name}`, new Uint8Array());
+  const dh = await fs.opendir(fs.root);
+  try {
+    expect((await fs.readdir(fs.root, dh, 0n, 2)).entries).toHaveLength(2);
+    await writeFuseFile(layer === "upper" ? upper : layer === "lower" ? lower : fs, "/new", new Uint8Array());
+    await expect(fs.readdir(fs.root, dh, 2n, 2)).rejects.toMatchObject({ code: "EAGAIN" });
+  } finally { await fs.releasedir(fs.root, dh); }
+});
+
+it.each(["upper", "lower"] as const)("overlay preserves %s validation refusals after a batch", async layer => {
+  const { fs, upper, lower } = fixture();
+  for (const name of ["a", "b", "c"]) await writeFuseFile(upper, `/${name}`, new Uint8Array());
+  const dh = await fs.opendir(fs.root);
+  try {
+    expect((await fs.readdir(fs.root, dh, 0n, 2)).entries).toHaveLength(2);
+    vi.spyOn(layer === "upper" ? upper : lower, "readdir").mockImplementation(async (_ino, _dh, _offset, maximum) => {
+      expect(maximum).toBe(0);
+      throw new FsError("EACCES");
+    });
+    await expect(fs.readdir(fs.root, dh, 2n, 2)).rejects.toMatchObject({ code: "EACCES" });
+  } finally { await fs.releasedir(fs.root, dh); }
 });
 
 it("overlay releases its operation queue during consumer pauses and closes on cancellation", async () => {

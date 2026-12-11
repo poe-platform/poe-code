@@ -42,9 +42,9 @@ it("reads only source operands and charges their bytes once across normalized al
   await writeFuseFile(fs, "/work/data.csv", encode("a,b"));
   for (const name of ["txt", "Text", "en-US", "pid", "data.txt"]) await writeFuseFile(fs, `/work/${name}`, encode("not an input"));
   const reads: string[] = [];
-  const core=fs,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),open=core.open.bind(core);
+  const core=fs,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),openSnapshot=core.openSnapshot!.bind(core);
     core.lookup=async(parent,name,options)=>{const entry=await lookup(parent,name,options);const directory=new TextDecoder().decode((await core.getpath!(parent)).bytes());paths.set(entry.ino,(directory==="/"?"":directory)+"/"+new TextDecoder().decode(name));return entry;};
-    core.open=async(...args)=>{reads.push(paths.get(args[0])!);return open(...args);};
+    core.openSnapshot=async(...args)=>{reads.push(paths.get(args[0])!);return openSnapshot(...args);};
   const totals: number[] = [];
   const result = await createSofficeCommand().execute(invocation(fs, ["--convert-to", "txt", "--infilter", "Text", "--language", "en-US", "--pidfile", "pid", "--outdir", ".", "data.csv", "./data.csv"], bytes => totals.push(bytes)));
   assert.equal(result.exitCode, 0);
@@ -59,9 +59,9 @@ for (const outdir of [".", "./out", "../out", "/work/out/../out"]) {
     await mkdirFusePath(fs, "/work/sub", { recursive: true });
     await writeFuseFile(fs, "/work/data.csv", encode("a,b"));
     const observed: string[] = [];
-    const core=fs,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),open=core.open.bind(core);
+    const core=fs,paths=new Map<FuseInode,string>(),lookup=core.lookup.bind(core),openSnapshot=core.openSnapshot!.bind(core);
     core.lookup=async(parent,name,options)=>{const entry=await lookup(parent,name,options);const directory=new TextDecoder().decode((await core.getpath!(parent)).bytes());paths.set(entry.ino,(directory==="/"?"":directory)+"/"+new TextDecoder().decode(name));return entry;};
-    core.open=async(...args)=>{observed.push(paths.get(args[0])!);return open(...args);};
+    core.openSnapshot=async(...args)=>{observed.push(paths.get(args[0])!);return openSnapshot(...args);};
     const publish=core.publish!.bind(core);
     core.publish=async(parent,name,source,options)=>{const directory=new TextDecoder().decode((await core.getpath!(parent)).bytes());observed.push((directory==="/"?"":directory)+"/"+new TextDecoder().decode(name));return publish(parent,name,source,options);};
     const result = await createSofficeCommand().execute(invocation(fs, ["--convert-to=txt", `--outdir=${outdir}`, "./sub/../data.csv"], () => {}));
@@ -84,7 +84,9 @@ for (const args of [["--help", "data.csv"], ["--version", "data.csv"], ["data.cs
   it(`does not read files for a terminal argument result: ${args.join(" ")}`, async () => {
     const fs = createMemoryFuseFileSystem();
     const reads: string[] = [];
-    fs.open = async () => { reads.push("opened"); throw new Error("Unexpected input acquisition"); };
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/data.csv", encode("a,b"));
+    fs.openSnapshot = async () => { reads.push("opened"); throw new Error("Unexpected input acquisition"); };
     await createSofficeCommand().execute(invocation(fs, args, () => {}));
     assert.deepEqual(reads, []);
   });

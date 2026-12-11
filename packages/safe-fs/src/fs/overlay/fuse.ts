@@ -1410,9 +1410,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     const low = fuseQuotaCensuses.get(lower)?.([], limits, controls);
     if (!low || low.names || low.charge) return undefined;
     const mapped = new Map<FuseInode, FuseInode>();
+    const backingInodes = new Set<FuseInode>();
     for (const ino of inodes) {
       const side = selected(node(ino));
-      if (side.core !== upper || [...mapped.values()].includes(side.ino)) return undefined;
+      if (side.core !== upper || backingInodes.has(side.ino)) return undefined;
+      backingInodes.add(side.ino);
       mapped.set(ino, side.ino);
     }
     const current = fuseQuotaCensuses.get(upper)?.([...mapped.values()], limits, controls,

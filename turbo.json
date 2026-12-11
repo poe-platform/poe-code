@@ -1323,6 +1323,11 @@
       "dependsOn": [
         "build"
       ]
+    },
+    "terminal-pilot#test:unit": {
+      "dependsOn": [
+        "^build"
+      ]
     }
   }
 }

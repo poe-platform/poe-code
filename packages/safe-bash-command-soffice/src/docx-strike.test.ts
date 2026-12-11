@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -27,69 +28,139 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
     return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
   }
 
-  it(`paints only the struck DOCX run (${mode})`, async () => {
-    const result = await convert(document(`<w:p>${run("Before ")}${run("Target", "<w:strike/>")}${run(" After")}</w:p>`));
+  it(`renders the double-strike DOCX fixture (${mode})`, async () => {
+    const input = new Uint8Array(await readFile(new URL("./fixtures/double-strike.docx", import.meta.url)));
+    const result = await convert(input);
     assert.equal(result.exitCode, 0, result.stderr);
-    const pdf = PdfDocument.load(result.output), display = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(pdf.extractText().trim(), "Before Target After");
-    assert.equal(display.paths.length, 1);
-    const path = display.paths[0]!, target = display.glyphs.slice(7, 13);
-    assert.ok(path.strokeColor && path.strokeWidth > 0);
-    const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
-    assert.equal(points.length, 2);
-    assert.ok(Math.abs(points[0]!.x - target[0]!.matrix[4]) < 0.001);
-    assert.ok(Math.abs(points[1]!.x - display.glyphs[13]!.matrix[4]) < 0.001);
-    assert.ok(points.every(p => p.y > target[0]!.baselineY + 2 && p.y < target[0]!.baselineY + 5));
+    const pdf = PdfDocument.load(result.output), page = pdf.getPage(0).evaluateDisplayList();
+    assert.equal(pdf.extractText().trim(), "Double strike marker");
+    for (const glyph of page.glyphs.filter(glyph => glyph.unicode.trim())) {
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const paths = page.paths.filter(path => {
+        const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
+        return points.length === 2 && points[0]!.x <= middle && points[1]!.x >= middle &&
+          points.every(point => point.y > glyph.baselineY && point.y < glyph.baselineY + glyph.fontSize * 0.4);
+      });
+      assert.equal(paths.length, 2, glyph.unicode);
+    }
   });
 
-  it(`preserves mixed strikes, false values, wrapping, heading size and page boundaries (${mode})`, async () => {
-    const cases = [
-      ["Before ", "", false], ["Target", "<w:strike/>", true], [" After ", "", false],
-      ...["0", "false", "off"].map(value => ["Reset ", `<w:strike w:val="${value}"/>`, false] as const),
-      ...["1", "true", "on"].map(value => ["Enabled ", `<w:b/><w:i/><w:strike w:val="${value}"/>`, true] as const),
-      ["café wrapped ".repeat(16), "<w:strike/><w:i/>", true], ["Large", '<w:strike/><w:sz w:val="48"/>', true], ["Small", '<w:strike/><w:sz w:val="16"/>', true],
-      ["Super", '<w:strike/><w:vertAlign w:val="superscript"/>', true], ["Sub", '<w:strike/><w:vertAlign w:val="subscript"/>', true],
-      ["DoubleOff", '<w:dstrike w:val="false"/>', false], ["End", "", false]
-    ] as const;
-    const result = await convert(document(`<w:p>${cases.map(([text, properties]) => run(text, properties)).join("")}</w:p>` +
-      `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run("Heading", "<w:strike/>")}${run("Plain")}</w:p>` +
-      '<w:p><w:r><w:rPr><w:strike/></w:rPr><w:t>PageOne</w:t><w:br w:type="page"/><w:t>PageTwo</w:t></w:r>' + run("Reset") + '</w:p>'));
-    assert.equal(result.exitCode, 0, result.stderr);
-    const pdf = PdfDocument.load(result.output);
-    assert.equal(pdf.pageCount, 2);
-    const expected = [...cases, ["Heading", "", true], ["Plain", "", false], ["PageOnePageTwo", "", true], ["Reset", "", false]] as const;
-    const actual = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList()).flatMap(page =>
-      page.glyphs.filter(g => g.unicode.trim()).map(g => {
-        const middle = (g.bbox[0] + g.bbox[2]) / 2;
-        const struck = page.paths.some(path => {
+  for (const strike of ["strike", "dstrike"] as const) {
+    const strokes = strike === "dstrike" ? 2 : 1;
+    it(`paints only the struck DOCX run (${mode}, ${strike})`, async () => {
+      const result = await convert(document(`<w:p>${run("Before ")}${run("Target", `<w:${strike}/>`)}${run(" After")}</w:p>`));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const pdf = PdfDocument.load(result.output), display = pdf.getPage(0).evaluateDisplayList();
+      assert.equal(pdf.extractText().trim(), "Before Target After");
+      assert.equal(display.paths.length, strokes);
+      assert.equal(new Set(display.paths.map(path => path.segments[0] && "y" in path.segments[0] ? path.segments[0].y : undefined)).size, strokes);
+      for (const path of display.paths) {
+        const target = display.glyphs.slice(7, 13);
+        assert.ok(path.strokeColor && path.strokeWidth > 0);
+        const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
+        assert.equal(points.length, 2);
+        assert.ok(Math.abs(points[0]!.x - target[0]!.matrix[4]) < 0.001);
+        assert.ok(Math.abs(points[1]!.x - display.glyphs[13]!.matrix[4]) < 0.001);
+        assert.ok(points.every(p => p.y > target[0]!.baselineY + 1 && p.y < target[0]!.baselineY + 5));
+      }
+    });
+
+    it(`preserves mixed strikes, false values, wrapping, heading size and page boundaries (${mode}, ${strike})`, async () => {
+      const cases = [
+        ["Before ", "", false], ["Target", `<w:${strike}/>`, true], [" After ", "", false],
+        ...["0", "false", "off"].map(value => ["Reset ", `<w:${strike} w:val="${value}"/>`, false] as const),
+        ...["1", "true", "on"].map(value => ["Enabled ", `<w:b/><w:i/><w:${strike} w:val="${value}"/>`, true] as const),
+        ["café wrapped ".repeat(16), `<w:${strike}/><w:i/>`, true], ["Large", `<w:${strike}/><w:sz w:val="48"/>`, true], ["Small", `<w:${strike}/><w:sz w:val="16"/>`, true],
+        ["Super", `<w:${strike}/><w:vertAlign w:val="superscript"/>`, true], ["Sub", `<w:${strike}/><w:vertAlign w:val="subscript"/>`, true],
+        ["DoubleOff", '<w:dstrike w:val="false"/>', false], ["End", "", false]
+      ] as const;
+      const result = await convert(document(`<w:p>${cases.map(([text, properties]) => run(text, properties)).join("")}</w:p>` +
+        `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run("Heading", `<w:${strike}/>`)}${run("Plain")}</w:p>` +
+        `<w:p><w:r><w:rPr><w:${strike}/></w:rPr><w:t>PageOne</w:t><w:br w:type="page"/><w:t>PageTwo</w:t></w:r>` + run("Reset") + '</w:p>'));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const pdf = PdfDocument.load(result.output);
+      assert.equal(pdf.pageCount, 2);
+      const expected = [...cases, ["Heading", "", true], ["Plain", "", false], ["PageOnePageTwo", "", true], ["Reset", "", false]] as const;
+      const actual = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList()).flatMap(page =>
+        page.glyphs.filter(g => g.unicode.trim()).map(g => {
+          const middle = (g.bbox[0] + g.bbox[2]) / 2;
+          const struck = page.paths.filter(path => {
+            const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
+            return points.length === 2 && points[0]!.x <= middle && points[1]!.x >= middle &&
+              points.every(p => p.y > g.baselineY + g.fontSize * 0.1 && p.y < g.baselineY + g.fontSize * 0.4);
+          }).length;
+          return [g.unicode, struck];
+        }));
+      assert.deepEqual(actual, expected.flatMap(([text, , struck]) => Array.from(text).filter(c => c.trim()).map(c => [c, struck ? strokes : 0])));
+    });
+
+    it(`keeps strike across spaces alongside underline and color (${mode}, ${strike})`, async () => {
+      const result = await convert(document(`<w:p>${run("Before ")}${run("Two Words", `<w:${strike}/><w:u/><w:color w:val="FF0000"/>`)}${run(" After")}</w:p>`));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      const struck = page.paths.filter(path => path.segments.every(s => (s.kind === "move" || s.kind === "line") && s.y > 720));
+      assert.equal(struck.length, 3 * strokes, "both words and their separator have strike paths");
+      assert.equal(page.paths.length, 3 * (strokes + 1), "underline and strike both survive");
+      for (const glyph of page.glyphs.slice(7, 16)) {
+        const middle = (glyph.bbox[0] + glyph.bbox[2]) / 2;
+        assert.ok(struck.some(path => {
           const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
-          return points.length === 2 && points[0]!.x <= middle && points[1]!.x >= middle &&
-            points.every(p => p.y > g.baselineY + g.fontSize * 0.2 && p.y < g.baselineY + g.fontSize * 0.4);
-        });
-        return [g.unicode, struck];
-      }));
-    assert.deepEqual(actual, expected.flatMap(([text, , struck]) => Array.from(text).filter(c => c.trim()).map(c => [c, struck])));
+          return points[0]!.x <= middle && points[1]!.x >= middle;
+        }));
+      }
+      assert.deepEqual(struck[0]!.strokeColor, {r: 1, g: 0, b: 0});
+      assert.deepEqual(struck[2]!.strokeColor, {r: 1, g: 0, b: 0});
+    });
+
+  }
+
+  it(`preserves single strike when double strike is off and vice versa (${mode})`, async () => {
+    for (const off of ["0", "false", "off"]) {
+      const result = await convert(document(`<w:p>${run("Single", `<w:strike/><w:dstrike w:val="${off}"/>`)}${run("Double", `<w:dstrike/><w:strike w:val="${off}"/>`)}${run("After")}</w:p>`));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      assert.equal(page.paths.length, 3);
+      for (const [index, glyph] of page.glyphs.entries()) {
+        const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+        assert.equal(page.paths.filter(path => {
+          const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
+          return points[0]!.x <= middle && points[1]!.x >= middle;
+        }).length, index < 6 ? 1 : index < 12 ? 2 : 0);
+      }
+    }
   });
 
-  it(`keeps strike across spaces alongside underline and color (${mode})`, async () => {
-    const result = await convert(document(`<w:p>${run("Before ")}${run("Two Words", '<w:strike/><w:u/><w:color w:val="FF0000"/>')}${run(" After")}</w:p>`));
+  it(`double strike preserves run fonts, size and wrapping (${mode})`, async () => {
+    const properties = '<w:b/><w:i/><w:sz w:val="36"/><w:color w:val="FF0000"/>';
+    const body = (strike: string) => `<w:p>${run("Before ")}${run("Styled words ".repeat(12), properties + strike)}${run("After")}</w:p>`;
+    const result = await convert(document(body("<w:dstrike/>"))), control = await convert(document(body("")));
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(control.exitCode, 0, control.stderr);
+    const glyphs = (output: Uint8Array) => PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs.map(glyph =>
+      ({text: glyph.unicode, matrix: glyph.matrix.map(value => Math.round(value * 1000) / 1000), size: glyph.fontSize, font: glyph.fontName, color: glyph.color}));
+    assert.deepEqual(glyphs(result.output), glyphs(control.output));
+    assert.ok(new Set(glyphs(result.output).map(glyph => glyph.matrix[5])).size > 2);
+  });
+
+  if (mode !== "sync") it(`double strike covers shaped Arabic glyphs (${mode})`, async () => {
+    const result = await convert(document(`<w:p><w:pPr><w:bidi/></w:pPr>${run("مرحبا", '<w:dstrike/><w:color w:val="FF0000"/>')}${run(" End")}</w:p>`));
     assert.equal(result.exitCode, 0, result.stderr);
     const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
-    const struck = page.paths.filter(path => path.segments.every(s => (s.kind === "move" || s.kind === "line") && s.y > 720));
-    assert.equal(struck.length, 3, "both words and their separator have strike paths");
-    assert.equal(page.paths.length, 6, "underline and strike both survive");
-    for (const glyph of page.glyphs.slice(7, 16)) {
-      const middle = (glyph.bbox[0] + glyph.bbox[2]) / 2;
-      assert.ok(struck.some(path => {
+    const arabic = page.glyphs.filter(glyph => glyph.fontName.includes("DejaVu"));
+    assert.ok(arabic.length > 0);
+    assert.equal(page.paths.length, arabic.length * 2);
+    for (const glyph of arabic) {
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const paths = page.paths.filter(path => {
         const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
         return points[0]!.x <= middle && points[1]!.x >= middle;
-      }));
+      });
+      assert.equal(paths.length, 2);
+      assert.ok(paths.every(path => path.strokeColor?.r === 1 && path.strokeColor.g === 0 && path.strokeColor.b === 0));
     }
-    assert.deepEqual(struck[0]!.strokeColor, {r: 1, g: 0, b: 0});
-    assert.deepEqual(struck[2]!.strokeColor, {r: 1, g: 0, b: 0});
   });
 
-  for (const properties of ['<w:strike w:val="invalid"/>', '<w:dstrike/>'])
+  for (const properties of ['<w:strike w:val="invalid"/>', '<w:dstrike w:val="invalid"/>'])
     it(`rejects unsupported DOCX strike atomically: ${properties} (${mode})`, async () => {
       const result = await convert(document(`<w:p>${run("Target", properties)}</w:p>`));
       assert.equal(result.exitCode, 1);
@@ -97,10 +168,11 @@ for (const mode of ["command", "libreoffice", "file", "async", "sync"] as const)
     });
 }
 
+for (const strike of ["strike", "dstrike"] as const)
 for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves struck DOCX source and existing PDF on ${failure}`, async () => {
+it(`preserves struck DOCX source and existing PDF on ${failure} (${strike})`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document(`<w:p>${run("Target", "<w:strike/>")}</w:p>`), previous = encode("existing output");
+  const input = document(`<w:p>${run("Target", `<w:${strike}/>`)}</w:p>`), previous = encode("existing output");
   await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
   const reason = new Error("cancel struck PDF");
   const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});

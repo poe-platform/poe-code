@@ -83,7 +83,7 @@ function isoDateSerial(source: string, date1904: boolean): number {
 // Only these names use unprefixed identities in the shared spreadsheet model.
 const unprefixedNames = new Set(["Print_Area", "Sheet_Title", "_FilterDatabase"]);
 
-const standardErrors = new Set(["#NAME?", "#REF!", "#VALUE!", "#NUM!", "#DIV/0!", "#N/A", "#NULL!"]);
+const standardErrors = new Set(["#NAME?", "#REF!", "#VALUE!", "#NUM!", "#DIV/0!", "#N/A", "#NULL!", "#CALC!"]);
 
 const spreadsheetNamespaces = new Set(xlsxNamespaces["XL_NS_SS"]);
 const relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

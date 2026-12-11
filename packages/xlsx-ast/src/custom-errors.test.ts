@@ -22,7 +22,8 @@ const cases = [
   ["#NAME?", "#NAME?"],
   ["#NUM!", "#NUM!"],
   ["#N/A", "#N/A"],
-  ["#NULL!", "#NULL!"]
+  ["#NULL!", "#NULL!"],
+  ["#CALC!", "#CALC!"]
 ] as const;
 for (const edition of ["2006", "2008"] as const)
 it.each(cases)(`writes native custom-error syntax in ${edition}: %s`, async (message, wire) => {

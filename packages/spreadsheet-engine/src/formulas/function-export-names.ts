@@ -23,6 +23,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "UNIQUE": "_xlfn.UNIQUE",
   "SEQUENCE": "_xlfn.SEQUENCE",
   "SHEETS": "_xlfn.SHEETS",
+  "LET": "_xlfn.LET",
   "IMFACT": "_xlfngnumeric.IMFACT",
   "IMGAMMA": "_xlfngnumeric.IMGAMMA",
   "IMIGAMMA": "_xlfngnumeric.IMIGAMMA",

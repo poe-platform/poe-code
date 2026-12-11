@@ -558,22 +558,23 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       const upper = spelling.toUpperCase();
       if (upper === "TRUE" || upper === "FALSE") return node({ kind: "literal", start, end: offset, value: { kind: "boolean", value: upper === "TRUE" } });
       if (grammar.nativeNames) {
-        if (spelling[0] !== "_" && !isUnicodeAlpha(spelling.codePointAt(0)!) || Array.from(spelling).some(c => c !== "_" && !isUnicodeAlphanumeric(c.codePointAt(0)!)))
-          fail(`'${spelling}' cannot be used as a name`, start, offset);
+        const nativeName = upper.startsWith("_XLPM.") ? spelling.slice(6) : spelling;
+        if (nativeName[0] !== "_" && !isUnicodeAlpha(nativeName.codePointAt(0)!) || Array.from(nativeName).some(c => c !== "_" && !isUnicodeAlphanumeric(c.codePointAt(0)!)))
+          fail(`'${nativeName}' cannot be used as a name`, start, offset);
         let letters = 0, column = 0;
-        while (letter(spelling[letters])) { column = column * 26 + spelling[letters]!.toUpperCase().charCodeAt(0) - 64; letters++; }
-        let digits = letters; while (digit(spelling[digits])) digits++;
+        while (letter(nativeName[letters])) { column = column * 26 + nativeName[letters]!.toUpperCase().charCodeAt(0) - 64; letters++; }
+        let digits = letters; while (digit(nativeName[digits])) digits++;
         let reservedR1C1 = false;
-        if (spelling[0]?.toUpperCase() === "R") {
+        if (nativeName[0]?.toUpperCase() === "R") {
           let cursor = 1;
-          while (digit(spelling[cursor])) cursor++;
-          if (cursor > 1 && spelling[cursor]?.toUpperCase() === "C") {
+          while (digit(nativeName[cursor])) cursor++;
+          if (cursor > 1 && nativeName[cursor]?.toUpperCase() === "C") {
             const columnStart = ++cursor;
-            while (digit(spelling[cursor])) cursor++;
-            reservedR1C1 = cursor > columnStart && cursor === spelling.length;
+            while (digit(nativeName[cursor])) cursor++;
+            reservedR1C1 = cursor > columnStart && cursor === nativeName.length;
           }
         }
-        if (reservedR1C1 || column > 0 && column <= 16384 && digits > letters && digits === spelling.length || spelling.includes(".") || spelling.includes("$")) fail(`'${spelling}' cannot be used as a name`, start, offset);
+        if (reservedR1C1 || column > 0 && column <= 16384 && digits > letters && digits === nativeName.length || nativeName.includes(".") || nativeName.includes("$")) fail(`'${nativeName}' cannot be used as a name`, start, offset);
       }
       options.onName?.(spelling);
       return node({ kind: "name", start, end: offset, name: spelling });

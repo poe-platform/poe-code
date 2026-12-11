@@ -251,7 +251,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     const at = (v: Matrix, r: number, c: number) => v.rows[v.rows.length === 1 ? 0 : r]?.[(v.rows[0]?.length ?? 0) === 1 ? 0 : c] ?? error("#N/A");
     return { kind: "matrix", rows: Array.from({ length: rows }, (_, r) => Array.from({ length: columns }, (_, c) => { tick(); return apply(at(x, r, c), at(y, r, c)); })) };
   }
-  function evaluate(node: FormulaNode, position: ParsePosition, array = false, names = new Set<object>(), wantReference = true, aggregate = false): Value {
+  function evaluate(node: FormulaNode, position: ParsePosition, array = false, names = new Set<object>(), wantReference = true, aggregate = false, locals?: ReadonlyMap<string, Value>): Value {
     tick();
     if (++depth > (context.limits.formulaDependencyDepth ?? Infinity)) { depth--; throw new SsconvertError("resource-limit", "ssconvert formula dependency depth limit exceeded"); }
     try {
@@ -268,11 +268,13 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       if (node.kind === "parentheses") {
         // A union wrapper is set syntax; extra grouping is scalar even through names.
         const grouped = !(node.child.kind === "binary" && node.child.op === "union");
-        const value = evaluate(node.child, position, array, names, wantReference, aggregate && !grouped);
+        const value = evaluate(node.child, position, array, names, wantReference, aggregate && !grouped, locals);
         return aggregate && grouped && !array ? scalar(value, position) : value;
       }
-      if (node.kind === "array") return { kind: "matrix", rows: node.rows.map(row => row.map(child => scalar(evaluate(child, position, array, names), position))) };
+      if (node.kind === "array") return { kind: "matrix", rows: node.rows.map(row => row.map(child => scalar(evaluate(child, position, array, names, undefined, undefined, locals), position))) };
       if (node.kind === "name") {
+        const local = node.sheet === undefined && node.workbook === undefined ? locals?.get(node.name.toUpperCase()) : undefined;
+        if (local !== undefined) return !wantReference && local.kind === "range" && local.firstRow === local.lastRow && local.firstColumn === local.lastColumn ? scalar(local, position) : local;
         if (node.workbook !== undefined && node.workbook !== "") return external({ kind: "name", workbook: node.workbook, name: node.name,
           ...(node.sheet !== undefined ? { sheet: node.sheet } : {}), position });
         const sheet = node.workbook === "" && node.sheet === undefined ? undefined : node.sheet === undefined ? position.sheet : book.sheets.find(s => foldSheetName(s.name) === foldSheetName(node.sheet!))?.id;
@@ -287,7 +289,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           if (value.kind === "error" || node.op === "+") return value;
           const n = numeric(monetaryOperand(value)); return n === undefined ? error("#VALUE!") : numericResult(node.op === "-" ? -n : n / 100);
         };
-        const v = evaluate(node.child, position, array, names);
+        const v = evaluate(node.child, position, array, names, undefined, undefined, locals);
         return array && (v.kind === "range" || v.kind === "matrix") ? { kind: "matrix", rows: matrix(v).rows.map(row => row.map(apply)) } : apply(scalar(v, position));
       }
       if (node.kind === "binary") {
@@ -299,9 +301,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           // during tokenization, before selecting the label's data range. Keep
           // the original AST for serialization, dependencies and copy/move.
           a = reference(node.left, position, true);
-        } else a = evaluate(node.left, position, array, names, node.op === "union" ? wantReference : true, aggregate && node.op === "union");
+        } else a = evaluate(node.left, position, array, names, node.op === "union" ? wantReference : true, aggregate && node.op === "union", locals);
         if (node.op === "union") {
-          const b = evaluate(node.right, position, array, names, wantReference, aggregate);
+          const b = evaluate(node.right, position, array, names, wantReference, aggregate, locals);
           if (wantReference) return { kind: "set", values: [a, b] };
           const rows: CellValue[][] = [];
           const collect = (value: Value) => {
@@ -311,7 +313,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           collect(a); collect(b); return { kind: "matrix", rows };
         }
         if (["intersection", "label-intersection", ":"].includes(node.op)) {
-          const b = evaluate(node.right, position, array, names);
+          const b = evaluate(node.right, position, array, names, undefined, undefined, locals);
           const labels = node.op === "label-intersection";
           if (labels) {
             if (a.kind === "error") return a;
@@ -333,17 +335,28 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           if (left.kind === "error") return left;
           if (["+", "-", "*", "/", "^"].includes(node.op) && numeric(monetaryOperand(left)) === undefined) return error("#VALUE!");
         }
-        return mapBinary(node.op, a, evaluate(node.right, position, array, names), position, array);
+        return mapBinary(node.op, a, evaluate(node.right, position, array, names, undefined, undefined, locals), position, array);
+      }
+      if (node.name === "LET") {
+        if (node.args.length < 3 || node.args.length % 2 !== 1) return error("#VALUE!");
+        const scope = new Map(locals);
+        for (let index = 0; index < node.args.length - 1; index += 2) {
+          const binding = node.args[index]!;
+          if (binding.kind !== "name" || binding.sheet !== undefined || binding.workbook !== undefined) return error("#VALUE!");
+          const value = evaluate(node.args[index + 1]!, position, array, names, true, false, scope);
+          scope.set(binding.name.toUpperCase(), value);
+        }
+        return evaluate(node.args[node.args.length - 1]!, position, array, names, wantReference, aggregate, scope);
       }
       if (node.name === "SINGLE") {
         if (node.args.length !== 1) return error("#N/A");
-        return scalar(evaluate(node.args[0]!, position, true, names), position);
+        return scalar(evaluate(node.args[0]!, position, true, names, undefined, undefined, locals), position);
       }
       if (node.name === "IF") {
         if (node.args.length < 1 || node.args.length > 3) return error("#N/A");
         if (array) {
           // func.c's array path evaluates precomputed arguments before element dispatch.
-          let first = evaluate(node.args[0]!, position, true, names, false);
+          let first = evaluate(node.args[0]!, position, true, names, false, undefined, locals);
           if (first.kind === "error") return first;
           if (first.kind === "string") {
             const text = first.value.toLowerCase();
@@ -353,7 +366,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           const evaluated: Value[] = [];
           let shape: { height: number; width: number } | undefined;
           for (let index = 0; index < node.args.length; index++) {
-            const value = index === 0 ? first : evaluate(node.args[index]!, position, true, names, false);
+            const value = index === 0 ? first : evaluate(node.args[index]!, position, true, names, false, undefined, locals);
             if (value.kind === "range" || value.kind === "matrix") {
               const height = value.kind === "range" ? value.sheets.length * (value.lastRow - value.firstRow + 1) : value.rows.length;
               const width = value.kind === "range" ? value.lastColumn - value.firstColumn + 1 : value.rows[0]?.length ?? 0;
@@ -388,12 +401,12 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
             return at(args[branch]!, row, column);
           })) };
         }
-        const condition = scalar(evaluate(node.args[0]!, position, false, names), position);
+        const condition = scalar(evaluate(node.args[0]!, position, false, names, undefined, undefined, locals), position);
         if (condition.kind === "error") return condition;
         // IF's optimized scalar path ignores value_get_as_bool's text error flag.
         const yes = condition.kind === "string" ? condition.value.toLowerCase() === "true" : (numeric(condition) ?? 0) !== 0;
         const branch = yes ? 1 : 2, child = node.args[branch];
-        return child === undefined ? { kind: "boolean", value: yes } : child.kind === "omitted" ? numericResult(0) : evaluate(child, position, array, names, wantReference);
+        return child === undefined ? { kind: "boolean", value: yes } : child.kind === "omitted" ? numericResult(0) : evaluate(child, position, array, names, wantReference, undefined, locals);
       }
       if (node.name === "SUM" || node.name === "PRODUCT") {
         const values: number[] = [];
@@ -419,7 +432,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           for (const row of matrix(v).rows) for (const item of row) { tick(); if (item.kind === "error") { failure ??= item; return; } if (item.kind === "number") values.push(item.value); }
         };
         for (const arg of node.args) {
-          collect(evaluate(arg, position, array, names, true, true));
+          collect(evaluate(arg, position, array, names, true, true, locals));
           if (failure) return failure;
         }
         if (node.name === "SUM") return numericResult(sum(values, tick));
@@ -440,7 +453,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       const host: FunctionHost = {
         book, context, position, array, tick,
         ...(onDiagnostic === undefined ? {} : { diagnostic: onDiagnostic }),
-        evaluate: (child, retainReference = wantReference, permitNonScalar = false, aggregate = false) => evaluate(child, position, array || permitNonScalar, names, retainReference, aggregate),
+        evaluate: (child, retainReference = wantReference, permitNonScalar = false, aggregate = false) => evaluate(child, position, array || permitNonScalar, names, retainReference, aggregate, locals),
         scalar: value => scalar(value, position), matrix, storedRangeValues, read,
         cell: (sheet, row, column) => indexes.get(sheet)?.get(`${row}:${column}`),
         fetchCell: (sheet, row, column) => {

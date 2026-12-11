@@ -7,7 +7,7 @@ export interface RetainedTextBlocks {
   readonly pageSize?: { readonly width: number; readonly height: number };
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<string[]>;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined>;
-  styles?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{ start: number; length: number; bold: boolean; italic: boolean }>;
+  styles?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{ start: number; length: number; bold: boolean; italic: boolean; uri?: {position: number; size: number} | undefined }>;
   image?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedImage | undefined>;
   table?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTable | undefined>;
   isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;

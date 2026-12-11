@@ -81,22 +81,20 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) return { blocks: [], width: 612, height: 792 };
-  const relTargets = new Map<string, string>();
+  const relTargets = new Map<string, string>(), hyperlinks = new Map<string, string>();
   const relBytes = entries.get("word/_rels/document.xml.rels");
   if (relBytes) {
     const relXml = new TextDecoder().decode(relBytes);
-    for (const rel of relXml.matchAll(/<(?:[A-Za-z0-9_-]+:)?Relationship\b[^>]*?>/g)) {
-      const idMatch = /\bId="([^"]+)"/.exec(rel[0]);
-      const targetMatch = /\bTarget="([^"]+)"/.exec(rel[0]);
-      if (idMatch?.[1] && targetMatch?.[1]) {
-        const rawTarget = targetMatch[1].replace(/^\/+/, "");
-        const normalized = rawTarget.startsWith("../")
-          ? rawTarget.replace(/^\.\.\//, "")
-          : rawTarget.startsWith("word/")
-            ? rawTarget
-            : `word/${rawTarget}`;
-        relTargets.set(idMatch[1], normalized);
-      }
+    const root = parseXml(`<root>${relXml.startsWith("<?xml") ? relXml.slice(relXml.indexOf("?>") + 2) : relXml}</root>`);
+    for (const rel of pptxElements(root, "Relationship")) {
+      const attribute = (name: string) => rel.attributes.find(attr => attr.localName === name)?.value;
+      const id = attribute("Id"), target = attribute("Target");
+      if (!id || !target) continue;
+      if (attribute("TargetMode") === "External" && attribute("Type")?.endsWith("/hyperlink")) hyperlinks.set(id, target);
+      let first = 0;
+      while (target[first] === "/") first++;
+      const rawTarget = target.slice(first);
+      relTargets.set(id, rawTarget.startsWith("../") ? rawTarget.slice(3) : rawTarget.startsWith("word/") ? rawTarget : `word/${rawTarget}`);
     }
   }
   const headingStyleIds = new Set<string>(["title", "subtitle"]);
@@ -202,11 +200,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (value) blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), ...(footnotes.length ? {footnotes} : {})});
         text = ""; styles = []; footnotes = [];
       };
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         const {run} = current;
-        let {bold, italic} = current;
+        let {bold, italic, uri} = current;
+        if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           bold = false; italic = false;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
@@ -216,7 +215,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           }
         }
         if (run.localName === "t") {
-          if (pdf && (bold || italic)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic});
+          if (pdf && (bold || italic || uri)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic, uri});
           text += run.text;
         }
         else if (pdf && run.localName === "footnoteReference") {
@@ -238,7 +237,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           let height = docxImageDimension(extent && attribute(extent, "cy"), 226.8);
           if (width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
           blocks.push({kind: "image", imageBytes, width, height});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, uri})));
       }
       flush();
       if (pdf && blocks.length === firstBlock) blocks.push({kind, text: ""});
@@ -575,7 +574,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         if (!styles.length) page.drawText(line, {x: layout.left, y, size, font, color});
         else {
-          let x = layout.left;
+          let x = layout.left, link: {uri: string; left: number; right: number} | undefined;
+          const finishLink = () => {
+            if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - size * 0.25, link.right, y + size]});
+            link = undefined;
+          };
           for (const [index, word] of line.split(" ").entries()) {
             if (index) { page.drawText(" ", {x, y, size, font, color}); x += font.widthOfTextAtSize(" ", size); }
             offset = text.indexOf(word, offset);
@@ -587,12 +590,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const end = Math.min(limit, active ? active.end : style?.start ?? limit);
               const bold = heading || active?.bold, italic = active?.italic;
               font = doc.embedStandardFont(bold ? italic ? "Helvetica-BoldOblique" : "Helvetica-Bold" : italic ? "Helvetica-Oblique" : "Helvetica");
+              if (link?.uri !== active?.uri) finishLink();
+              if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
               const part = text.slice(offset, end);
               page.drawText(part, {x, y, size, font, color});
               x += font.widthOfTextAtSize(part, size);
+              if (link) link.right = x;
               offset = end;
             }
           }
+          finishLink();
         }
         y -= heading ? 24 : 15;
       }

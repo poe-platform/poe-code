@@ -7,7 +7,7 @@ export interface DocBlock {
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore";
   text?: string;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; uri?: string | undefined }[];
   rows?: string[][];
   imageBytes?: Uint8Array;
   width?: number;

@@ -18,7 +18,7 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
 export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks): Promise<SofficeSnapshot> {
-  const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal);
+  const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
     for await (const bytes of source) { signal.throwIfAborted(); await storage.append(bytes); size += bytes.length; }
@@ -66,6 +66,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const id = await xml.attribute(element, "Id"), target = await xml.attribute(element, "Target");
         if (!id?.length || !target?.length) continue;
         const key = await retain(xml.xml.read(id)), raw = await retain(xml.xml.read(target));
+        if (documentBlocks) {
+          const mode = await xml.attribute(element, "TargetMode"), type = await xml.attribute(element, "Type");
+          let modeText = "", typeText = "";
+          if (mode?.length === 8) for await (const bytes of xml.xml.read(mode)) modeText += new TextDecoder().decode(bytes);
+          if (type && type.length < 128) for await (const bytes of xml.xml.read(type)) typeText += new TextDecoder().decode(bytes);
+          if (modeText === "External" && typeText.endsWith("/hyperlink"))
+            await hyperlinks.set(await retain(xml.xml.value(id, true)), await retain(xml.xml.value(target, true)));
+        }
         let start = 0;
         for await (const bytes of read(raw)) { let index = 0; while (index < bytes.length && bytes[index] === 47) index++; start += index; if (index < bytes.length) break; }
         const tail = { position: raw.position + start, size: raw.size - start };
@@ -115,8 +123,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   };
   let segmentNotes: string[] = [], referenceCount = 0, resolvedNotes = 0;
   let resolveNote: ((reference: OfficeElement) => Promise<SofficeSnapshot>) | undefined;
-  const text = async (element: OfficeElement, preserveStyles = false, trim = true): Promise<SofficeSnapshot & { trim?: number; styles?: SofficeSnapshot }> => {
+  const text = async (element: OfficeElement, preserveStyles = false, trim = true, linkScope = element): Promise<SofficeSnapshot & { trim?: number; styles?: SofficeSnapshot }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal);
+    const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
+    let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
     const owners = xml.elements(element.open + 1, element.end, ["r"])[Symbol.asyncIterator]();
     let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, styledOwner = -1, length = 0;
     for await (const run of xml.elements(element.open + 1, element.end, ["t", "tab", "br", "cr", ...(resolveNote ? ["footnoteReference"] : [])], true)) {
@@ -133,10 +143,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bold = false; italic = false; styledOwner = current?.first ?? -1;
           if (current) ({bold, italic} = await runStyle(current));
         }
-        if (bold || italic) {
-          const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
-          for (const [index, value] of [length, span.size, Number(bold), Number(italic)].entries()) view.setFloat64(index * 8, value);
-          const position = storage.allocate(32); await storage.write(position, bytes); await styles.add({position, size: 32});
+        while (link && !link.done && link.value.end < run.first) link = await links.next();
+        const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
+        if ((linked?.first ?? -1) !== linkedOwner) {
+          linkedOwner = linked?.first ?? -1; uri = undefined;
+          const id = linked && await xml.attribute(linked, "id");
+          if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
+        }
+        if (bold || italic || uri?.size) {
+          const bytes = new Uint8Array(48), view = new DataView(bytes.buffer);
+          for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0].entries()) view.setFloat64(index * 8, value);
+          const position = storage.allocate(48); await storage.write(position, bytes); await styles.add({position, size: 48});
         }
       }
       await runs.add(span); length += span.size;
@@ -487,7 +504,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (segment.pageBreak) { await documentBlocks!.addPageBreak(); continue; }
           const element = segment.element;
           segmentNotes = [];
-          const value = await text(element, !!documentBlocks), list = firstSegment ? paragraphList : undefined;
+          const value = await text(element, !!documentBlocks, true, block), list = firstSegment ? paragraphList : undefined;
           firstSegment = false;
           if (html && list) {
             await closeLists(list.level);

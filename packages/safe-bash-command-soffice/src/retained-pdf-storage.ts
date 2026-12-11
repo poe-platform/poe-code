@@ -1,6 +1,6 @@
 import { pdfPageIndices } from "./pdf-filter.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
-import { createStandard14FontDict, encodeWinAnsiChar, encodeWinAnsiBytes, serializeCosNodeBytes, cosArray, formatPdfNumber, cosDict, cosName, cosNumber, cosRef, cosString, serializeRetainedCosDocumentChunks, type PdfRetainedOutputObject, type PdfSerializedOutputObject } from "@poe-code/pdf-ast";
+import { measureStandard14TextWidth, createStandard14FontDict, encodeWinAnsiChar, encodeWinAnsiBytes, serializeCosNodeBytes, cosArray, formatPdfNumber, cosDict, cosName, cosNumber, cosRef, cosString, serializeRetainedCosDocumentChunks, type PdfRetainedOutputObject, type PdfSerializedOutputObject } from "@poe-code/pdf-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedSofficeContext } from "./retained-input.js";
 import type { retainPdfImage } from "./retained-pdf-image.js";
@@ -38,6 +38,8 @@ export class RetainedPdf {
   private readonly pageImages: IntegerTable;
   private readonly signal: AbortSignal;
   private page: ByteChain;
+  private annotations: ByteChain;
+  private readonly pageAnnotations: IntegerTable;
   private readonly unicodeCharacters: IntegerTable;
   private readonly unicodeMappings: ByteChain;
   private imageCount = 0;
@@ -47,16 +49,18 @@ export class RetainedPdf {
     this.signal = context.signal;
     this.pages = new IntegerTable(storage); this.images = new IntegerTable(storage); this.pageImages = new IntegerTable(storage);
     this.page = new ByteChain(storage, this.signal);
+    this.annotations = new ByteChain(storage, this.signal);
+    this.pageAnnotations = new IntegerTable(storage);
     this.unicodeCharacters = new IntegerTable(storage);
     this.unicodeMappings = new ByteChain(storage, this.signal);
   }
   async append(value: string | Uint8Array): Promise<void> { await this.page.append(typeof value === "string" ? this.encoder.encode(value) : value); }
-  async text(value: string, heading: boolean, size: number, italic = false): Promise<void> {
+  async text(value: string, heading: boolean, size: number, italic = false): Promise<number> {
     // Keep Helvetica's metrics for WinAnsi runs; predefined CJK fonts use UTF-16
     // character codes and let PDF viewers supply the corresponding CID font.
     const font = italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";
     await this.append(`/${font} ${size} Tf\n`);
-    let run = "", unicode = false;
+    let run = "", unicode = false, width = 0;
     const flush = async () => {
       if (!run) return;
       if (unicode) {
@@ -84,11 +88,30 @@ export class RetainedPdf {
           await this.unicodeMappings.append(this.encoder.encode(`1 beginbfchar\n<${hex}> <${hex}>\nendbfchar\n`));
         }
       }
+      width += next ? size : measureStandard14TextWidth(character, heading ? italic ? "Helvetica-BoldOblique" : "Helvetica-Bold" : italic ? "Helvetica-Oblique" : "Helvetica", size);
       unicode = next; run += character;
     }
     await flush();
+    return width;
+  }
+  async link(uri: {position: number; size: number}, rect: readonly number[]): Promise<void> {
+    await this.annotations.append(this.encoder.encode(`<< /Type /Annot /Subtype /Link /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action /S /URI /URI <FEFF`));
+    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    const append = async (text: string) => {
+      let hex = "";
+      for (let index = 0; index < text.length; index++) hex += text.charCodeAt(index).toString(16).padStart(4, "0");
+      await this.annotations.append(this.encoder.encode(hex));
+    };
+    for (let offset = 0; offset < uri.size; offset += 4096) {
+      this.signal.throwIfAborted();
+      await append(decoder.decode(await this.storage.read(uri.position + offset, Math.min(4096, uri.size - offset)), {stream: true}));
+    }
+    await append(decoder.decode());
+    await this.annotations.append(this.encoder.encode("> >> >>\n"));
   }
   async finishPage(): Promise<void> {
+    await this.pageAnnotations.set(BigInt(this.pageCount), BigInt(this.annotations.first));
+    this.annotations = new ByteChain(this.storage, this.signal);
     await this.pageImages.set(BigInt(this.pageCount * 2), BigInt(this.pageImageFirst));
     await this.pageImages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.imageCount - this.pageImageFirst)); this.pageImageFirst = this.imageCount;
     await this.pages.set(BigInt(this.pageCount * 2), BigInt(this.page.first)); await this.pages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.page.size)); this.pageCount++;
@@ -100,7 +123,7 @@ export class RetainedPdf {
     await this.append(`q\n${formatPdfNumber(placement.width)} 0 0 ${formatPdfNumber(placement.height)} ${formatPdfNumber(placement.x)} ${formatPdfNumber(placement.y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
-    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings} = this;
+    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
   let selectedPages: number[] | undefined;
@@ -142,7 +165,14 @@ export class RetainedPdf {
       async function* pageBody() {
         yield encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}>> /XObject << `);
         for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);
-        yield encoder.encode(`>> >> /Contents ${7 + index * 2} 0 R >>`);
+        yield encoder.encode(`>> >> /Contents ${7 + index * 2} 0 R`);
+        const annotations = Number(await pageAnnotations.get(BigInt(selectedPages?.[index] ?? index)));
+        if (annotations) {
+          yield encoder.encode(" /Annots [");
+          yield* readChain(storage, annotations, signal);
+          yield encoder.encode("]");
+        }
+        yield encoder.encode(" >>");
       }
       let length = 0; for await (const bytes of pageBody()) length += bytes.length;
       yield {objectNumber: 6 + index * 2, generationNumber: 0, body: {length, chunks: pageBody()}};

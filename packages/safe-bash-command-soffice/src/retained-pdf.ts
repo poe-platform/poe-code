@@ -1,3 +1,4 @@
+import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import { docxStoryLayout } from "./docx-stories.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { RetainedPdf } from "./retained-pdf-storage.js";
@@ -123,8 +124,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       if (y - (heading ? 26 : 16) < bodyBottom()) await finishPage();
       await pdf.append(`q\n${heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15"} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${left} ${y} Tm\n`);
+      const size = heading ? 18 : 11;
+      let x = left, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
+      const finishLink = async () => {
+        if (link) await pdf.link(link.uri, [link.left, y - size * 0.25, link.right, y + size]);
+        link = undefined;
+      };
       for (let word = first; word < end; word++) {
-        if (word > first) await pdf.append("( ) Tj\n");
+        if (word > first) { await pdf.append("( ) Tj\n"); x += measureStandard14TextWidth(" ", "Helvetica", size); }
         const range = { start: Number(await words.get(BigInt(word * 3))), length: Number(await words.get(BigInt(word * 3 + 1))) };
         let offset = range.start;
         const limit = range.start + range.length;
@@ -132,16 +139,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
           const end = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+          if (link?.uri.position !== active?.uri?.position) await finishLink();
+          if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
             const value = decoder.decode(bytes, { stream: true });
-            if (value) await pdf.text(value, heading || !!active?.bold, heading ? 18 : 11, active?.italic);
+            if (value) x += await pdf.text(value, heading || !!active?.bold, size, active?.italic);
           }
           const tail = decoder.decode();
-          if (tail) await pdf.text(tail, heading || !!active?.bold, heading ? 18 : 11, active?.italic);
+          if (tail) x += await pdf.text(tail, heading || !!active?.bold, size, active?.italic);
+          if (link) link.right = x;
           offset = end;
         }
       }
+      await finishLink();
       if (first === end) await pdf.append("() Tj\n");
       await pdf.append("ET\nQ\n"); y -= heading ? 24 : 15; first = end < count && await words.get(BigInt(end * 3 + 2)) === 0n ? end + 1 : end;
       await yieldTurn(signal);

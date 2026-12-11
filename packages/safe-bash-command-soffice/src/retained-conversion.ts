@@ -207,7 +207,13 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       } else if (input.toLowerCase().endsWith(".rtf") || input.toLowerCase().endsWith(".md") || format === "html" || format === "docx" || format === "pdf") {
         const rich = input.toLowerCase().endsWith(".rtf"), text = rich ? rtf : plain, parsed = rich ? parsedRtf : parsedPlain;
         let retained = parsed.get(source);
-        if (!retained) { retained = await text.retain(source.position, source.size); parsed.set(source, retained); }
+        try {
+          if (!retained) { retained = await text.retain(source.position, source.size); parsed.set(source, retained); }
+        } catch (error) {
+          signal.throwIfAborted();
+          stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
+          messages.length = 0; break;
+        }
         const snapshot = retained;
         async function* chunks() {
           if (format !== "html") { yield* text.stream(snapshot, "\n\n"); yield Uint8Array.of(10); return; }

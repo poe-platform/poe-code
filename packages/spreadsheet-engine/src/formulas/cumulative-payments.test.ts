@@ -14,6 +14,20 @@ function calculate(formula: string) {
   return recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value;
 }
 
+it.each([
+  [29.9, -5557.470043410287, -618.008757727844],
+  [30.34, -5568.806241932207, -591.136668916254],
+  [29, -5532.548153782534, -677.0852841431729],
+  [30, -5560.093430505371, -611.79010419333]
+])("preserves a %s-period loan term in cumulative payments", (periods, interest, principal) => {
+  expect(calculate(`=CUMIPMT(.1,${periods},8000,3,10,1)`)).toEqual({
+    kind: "number", value: expect.closeTo(interest, 8)
+  });
+  expect(calculate(`=CUMPRINC(.1,${periods},8000,3,10,1)`)).toEqual({
+    kind: "number", value: expect.closeTo(principal, 8)
+  });
+});
+
 it.each(["CUMIPMT", "CUMPRINC"])("includes only integer payment periods within %s bounds", name => {
   for (const timing of [0, 1]) {
     const term = name === "CUMIPMT" ? "IPMT" : "PPMT";

@@ -56,11 +56,39 @@ for (const reference of ["3", "9", "0"]) test(`qpdf ignores invalid duplicate at
   } finally {await bash.dispose();}
 });
 
-test("qpdf attachment object-read errors remain errors", async () => {
+test("qpdf recovers attachments when an unused duplicate object is missing", async () => {
   const bytes = Buffer.from(cases.duplicates.pdf, "base64");
   const offset = bytes.indexOf("4 0 obj");
   assert.notEqual(offset, -1);
   bytes[offset] = "X".charCodeAt(0);
+  const bash = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
+  try {
+    for (const [flags, status, stdout, diagnostic] of [
+      ["--list-attachments", 3, "alpha -> 8,0\n", "qpdf: operation succeeded with warnings\n"],
+      ["--show-attachment=alpha", 3, "XYZ", "qpdf: operation succeeded with warnings\n"],
+      ["--show-attachment=actual.bin", 2, "", "qpdf: attachment actual.bin not found\n"],
+    ]) {
+      const result = await bash.exec(`qpdf in.pdf ${flags}`);
+      assert.deepEqual([result.exitCode, Buffer.from(result.stdoutBytes)], [status, Buffer.from(stdout)]);
+      assert.ok(result.stderr.includes("WARNING: in.pdf: file is damaged\n"));
+      assert.ok(result.stderr.includes("Attempting to reconstruct cross-reference table\n"));
+      assert.ok(result.stderr.endsWith(diagnostic));
+      const quiet = await bash.exec(`qpdf in.pdf ${flags} --warning-exit-0`);
+      assert.deepEqual([quiet.exitCode, quiet.stderr, quiet.stdoutBytes],
+        [status === 3 ? 0 : status, result.stderr, result.stdoutBytes]);
+    }
+    assert.deepEqual(await readFuseFile(bash.fs, "/in.pdf"), new Uint8Array(bytes));
+  } finally {await bash.dispose();}
+});
+
+test("qpdf attachment object-read errors remain errors", async () => {
+  // Alpha has no duplicate fallback here. An unterminated literal makes its
+  // required stream object unreadable while leaving its xref entry intact.
+  const bytes = Buffer.from(cases.sorted.pdf, "base64");
+  const header = "4 0 obj\n";
+  const offset = bytes.indexOf(`${header}<<`);
+  assert.notEqual(offset, -1);
+  bytes[offset + header.length] = "(".charCodeAt(0);
   const bash = await createRustWasmBash({forceNative: true, cwd: "/", files: {"/in.pdf": bytes}});
   try {
     for (const flags of ["--list-attachments", "--show-attachment=alpha", "--show-attachment=actual.bin"]) {

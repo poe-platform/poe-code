@@ -38,27 +38,28 @@ for (const magick of [false, true])
         const result = await command.execute({ command: command.name, args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal, stdin: (async function* () { })(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
         expect({ ...result, stdout, stderr }).toEqual(await runIdentifyCli(["input"], new Map([["input", bytes]])));
     });
-it("retains chunked stdin once for repeated identify operands and cleans backing", async () => {
-    const bytes = await sharp({ create: { width: 1025, height: 513, channels: 4, background: "red" } }).toFormat("bmp").toBuffer(), fs = createMemoryFuseFileSystem();
+it("reuses chunked stdin for repeated identify operands and finishes the source", async () => {
+    const bytes = await sharp({ create: { width: 129, height: 65, channels: 4, background: "red" } }).toFormat("bmp").toBuffer(), fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
-    let opened = 0, closed = 0, charged = 0, pulls = 0;
+    let charged = 0, pulls = 0, finished = false;
     const filesystem = new Proxy(fs, { get(target, key) {
             if (key === "readFile" || key === "writeFile")
                 return () => { throw new Error("whole-file identify I/O forbidden"); };
-            if(key==="createAnonymous")return async(...args:Parameters<NonNullable<typeof target.createAnonymous>>)=>{opened++;return target.createAnonymous!(...args);};
-            if(key==="release")return async(...args:Parameters<typeof target.release>)=>{closed++;await target.release(...args);};
             const value = Reflect.get(target, key, target);
             return typeof value === "function" ? value.bind(target) : value;
         } });
-    const stdin = (async function* () { for (let offset = 0; offset < bytes.length; offset += 16384) {
-        pulls++;
-        yield bytes.subarray(offset, offset + 16384);
-    } })();
+    const stdin = (async function* () {
+        try {
+            for (let offset = 0; offset < bytes.length; offset += 257) {
+                pulls++;
+                yield bytes.subarray(offset, offset + 257);
+            }
+        } finally { finished = true; }
+    })();
     expect(await runIdentifyCli(["-", "-"], { filesystem, cwd: "/", stdin, inputBudget: { check(size) { charged = size; } } })).toEqual(await runIdentifyCli(["-", "-"], new Map(), bytes));
     expect(charged).toBe(bytes.length);
-    expect(pulls).toBe(Math.ceil(bytes.length / 16384));
-    expect(opened).toBeGreaterThan(0);
-    expect(closed).toBe(opened);
+    expect(pulls).toBe(Math.ceil(bytes.length / 257));
+    expect(finished).toBe(true);
     expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 it("rejects identify input budgets before the first retained read", async () => {

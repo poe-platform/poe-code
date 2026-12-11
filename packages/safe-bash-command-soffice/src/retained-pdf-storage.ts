@@ -94,7 +94,7 @@ export class RetainedPdf {
       if (!resource) {resource = {name: `Embedded${this.embeddedFonts.size}`, glyphs: new Map()}; this.embeddedFonts.set(glyph.font, resource);}
       resource.glyphs.set(glyph.id, glyph.unicode);
       const style = glyph.style, size = style?.size ?? glyph.size;
-      const rise = style?.verticalAlign === "superscript" ? size * 0.35 : style?.verticalAlign === "subscript" ? -size * 0.2 : 0;
+      const rise = style?.baselineRise ?? (style?.verticalAlign === "superscript" ? size * 0.35 : style?.verticalAlign === "subscript" ? -size * 0.2 : 0);
       const left = x + glyph.x, bottom = y + glyph.y + rise;
       if (style?.highlight) await this.append(`ET\nq\n1 1 0 rg\n${left} ${bottom - glyph.size * 0.25} ${glyph.advance} ${glyph.size * 1.25} re f\nQ\nBT\n`);
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0.15 0.15 0.15";

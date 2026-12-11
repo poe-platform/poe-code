@@ -583,7 +583,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
           const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-          const rise = active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
+          const rise = active?.baselineRise ?? (active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
           const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), docxRunWidth(".", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily));
           if (leader) {
             const color = active?.color;
@@ -637,7 +637,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             } else {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-              const rise = active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
+              const rise = active?.baselineRise ?? (active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
               if (rise) await pdf.append(`${rise} Ts\n`);
               const draw = async (value: string) => {
                 if (!value) return;
@@ -666,7 +666,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if ((active?.underline || active?.strike) && !active.math) {
               const paintSize = active.verticalAlign ? runSize * 0.65 : runSize;
-              const rise = range.space ? 0 : active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
+              const rise = range.space ? 0 : active?.baselineRise ?? (active.verticalAlign === "superscript" ? runSize * 0.35 : active.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
               // Helvetica AFM: underline position -100 and thickness 50 per 1000 em.
               for (const offset of [...(active.underline === 2 ? [-0.1, -0.2] : active.underline ? [-0.1] : []), ...docxStrikeOffsets(active.strike)]) {
                 const lineY = y + rise + paintSize * offset;

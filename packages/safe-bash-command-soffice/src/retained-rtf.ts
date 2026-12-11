@@ -28,10 +28,10 @@ export class RetainedRtfText {
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
-    let runStart = 0, runSize = 12, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0;
+    let runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike = false, runUnderline = false, runFont = 0, runColor = 0;
     const finishRun = async () => {
       if (runStart === length) return;
-      const row = BigInt(this.runCount++ * 9);
+      const row = BigInt(this.runCount++ * 10);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
       await runs.set(row + 2n, BigInt(runSize * 2)); await runs.set(row + 3n, runBold ? 1n : 0n);
       await runs.set(row + 4n, BigInt(runFont));
@@ -39,6 +39,7 @@ export class RetainedRtfText {
       await runs.set(row + 6n, BigInt(runColor));
       await runs.set(row + 7n, runStrike ? 1n : 0n);
       await runs.set(row + 8n, runUnderline ? 1n : 0n);
+      await runs.set(row + 9n, BigInt(-runRise * 2));
       runStart = length;
     };
     const flush = async () => {
@@ -86,8 +87,8 @@ export class RetainedRtfText {
           if (start !== undefined || !whitespace) {
             start ??= length;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
-            if (runFont !== font || runSize !== step.size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color) {
-              await finishRun(); runSize = step.size; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color;
+            if (runFont !== font || runSize !== step.size || runRise !== step.baselineRise || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== step.color) {
+              await finishRun(); runSize = step.size; runRise = step.baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = step.color;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -117,9 +118,9 @@ export class RetainedRtfText {
     for (let run = first; run < last; run++) {
       this.signal.throwIfAborted();
       if ((run - first) % 256 === 255) await yieldTurn(this.signal);
-      const at = BigInt(run * 9), from = Number(await this.runs.get(at));
+      const at = BigInt(run * 10), from = Number(await this.runs.get(at));
       const to = Math.min(end, Number(await this.runs.get(at + 1n)));
-      if (to > from) yield {start: from - start, length: to - from,
+      if (to > from) yield {baselineRise: -Number(await this.runs.get(at + 9n)) / 2, start: from - start, length: to - from,
         strike: !!(await this.runs.get(at + 7n)),
         underline: Number(await this.runs.get(at + 8n)),
         color: Number(await this.runs.get(at + 6n)).toString(16).padStart(6, "0"),

@@ -2,6 +2,8 @@ import { taskListState } from "./task-list.js";
 import { PandocError } from "./errors.js";
 import type { Attr, Block, Inline, Alignment, Row } from "./ast-types.js";
 import type { AdapterContext, Document, SerializedDocument } from "./types.js";
+import {imageLength} from "./image-dimensions.js";
+import {rtfPictureSize} from "./rtf-picture-size.js";
 import { inspectRtfPicture } from "./rtf-pictures.js";
 
 const formatting = {Emph: "i", Strong: "b", Underline: "ul", Strikeout: "strike", Superscript: "super", Subscript: "sub", SmallCaps: "scaps"};
@@ -117,7 +119,13 @@ class RtfWriter {
           this.attrs(node.c[0]); if(node.c[0][2].length) this.add(" "); await this.inlines(node.c[1]); this.add("}}"); break;
         }
         case "Image": {
-          if(node.c[0][0] || node.c[0][1].length || node.c[0][2].length || node.c[2][1]) this.fail("RTF picture attributes/titles unsupported");
+          if(node.c[0][0] || node.c[0][1].length || node.c[2][1]) this.fail("RTF picture attributes/titles unsupported");
+          let width: number | undefined, height: number | undefined;
+          for (const [key, value] of node.c[0][2]) {
+            if (key === "width" && width === undefined) width = imageLength(value, 0, this.context, "rtf");
+            else if (key === "height" && height === undefined) height = imageLength(value, 0, this.context, "rtf");
+            else this.fail("RTF picture attributes/titles unsupported");
+          }
           const id = node.c[2][0];
           let bytes = this.resources.get(id);
           if(!bytes && this.context.resources) {
@@ -127,7 +135,8 @@ class RtfWriter {
           }
           if(!bytes) this.fail(`Missing explicit picture resource: ${id}`, "E_RESOURCE");
           const picture = await inspectRtfPicture(bytes, this.context);
-          const header = `{\\pict\\${picture.encoding}blip\\picw${picture.width}\\pich${picture.height}\\picwgoal${picture.width * 15}\\pichgoal${picture.height * 15} `;
+          const goal = rtfPictureSize(picture, width, height, this.context);
+          const header = `{\\pict\\${picture.encoding}blip\\picw${picture.width}\\pich${picture.height}\\picwgoal${goal.width}\\pichgoal${goal.height} `;
           this.context.bound("outputBytes", this.length + bytes.length * 2 + header.length + 1);
           this.add(header);
           for(const byte of bytes) this.add(byte.toString(16).padStart(2, "0"));

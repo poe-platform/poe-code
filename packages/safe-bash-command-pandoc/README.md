@@ -231,8 +231,10 @@ Pandoc sandbox or additional filesystem isolation.
 Resources use `resourcePath` (ordered VFS directories) and `extractMedia` (VFS
 output directory). RTF embeds local pictures from the configured VFS, using each
 input document’s directory or `resourcePath`; `extractMedia` is optional. SDK callers
-can also supply embedded resources or an explicit resolver. No media is downloaded
-implicitly. PDF options are `pdf`
+can also supply embedded resources or an explicit resolver. PNG/JPEG pictures preserve
+explicit `width` and `height` in `in`, `pt`, `cm`, `mm` or `px`, including DOCX display
+sizes; a single dimension preserves the raster aspect ratio. Unsupported image
+metadata and invalid dimensions fail explicitly. No media is downloaded implicitly. PDF options are `pdf`
 (`pageSize`: `a4` or `letter`; `orientation`: `portrait` or `landscape`; `margin`,
 `font`, `fontSize`, `lineHeight`), `pdfPage` (`width`, `height`, `margin`, in points),
 and `pdfFonts` (ordered supplied font inputs). The packaged named fonts are `sans` (default) and `mono`;

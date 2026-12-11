@@ -10,6 +10,8 @@ import type {ConversionOptions, WorkingStorageOptions} from "./types.js";
 import {readJsonNumber} from "./json-number.js";
 import {PandocError} from "./errors.js";
 
+import {retainedImageLength} from "./image-dimensions.js";
+import {rtfPictureSize} from "./rtf-picture-size.js";
 import {readRtfFontSize, RtfFontSizeError} from "./rtf-font-size.js";
 
 
@@ -330,9 +332,19 @@ class RtfTape {
         }
         if (tag === "Image") {
           const target = await this.at(content!, 2);
-          if (await this.present(content! + 32) || (await this.tree.describe(await this.at(target, 1))).end > await this.at(target, 1) + 32) this.fail("RTF picture attributes/titles unsupported");
+          const attr = content! + 32;
+          if ((await this.tree.describe(attr + 32)).end > attr + 64 || await this.count(await this.at(attr, 1)) || (await this.tree.describe(await this.at(target, 1))).end > await this.at(target, 1) + 32) this.fail("RTF picture attributes/titles unsupported");
+          let width: number | undefined, height: number | undefined;
+          const attrs = await this.at(attr, 2), end = (await this.tree.describe(attrs)).end;
+          for (let pair = attrs + 32; pair < end; pair = (await this.tree.describe(pair)).end) {
+            const key = await this.tree.smallText(pair + 32, 6);
+            if (key === "width" && width === undefined) width = await retainedImageLength(this.tree.scalarChunks(await this.at(pair, 1)), this.context, "rtf");
+            else if (key === "height" && height === undefined) height = await retainedImageLength(this.tree.scalarChunks(await this.at(pair, 1)), this.context, "rtf");
+            else this.fail("RTF picture attributes/titles unsupported");
+          }
           const picture = await this.image(target + 32);
-          const header = "{\\pict\\" + picture.encoding + "blip\\picw" + picture.width + "\\pich" + picture.height + "\\picwgoal" + picture.width * 15 + "\\pichgoal" + picture.height * 15 + " ";
+          const goal = rtfPictureSize(picture, width, height, this.context);
+          const header = "{\\pict\\" + picture.encoding + "blip\\picw" + picture.width + "\\pich" + picture.height + "\\picwgoal" + goal.width + "\\pichgoal" + goal.height + " ";
           if (Number.isFinite(this.context.limits.references) || Number.isFinite(this.context.limits.retainedBytes)) this.context.bound("outputBytes", this.output.units + picture.size * 2 + header.length + 1);
           await this.add(header);
           let buffer = "";

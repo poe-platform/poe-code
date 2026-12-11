@@ -1,3 +1,6 @@
+import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
+import { excelGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
+import { quoteFormulaString } from "@poe-code/spreadsheet-engine/formulas/serialization";
 import { writeXlsxControls, type ControlPart } from "./xlsx-controls.js";
 import { readCommentGeometry } from "./comment-geometry.js";
 import type { CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
@@ -190,12 +193,27 @@ export async function writeXlsxSheetMetadata(sheet: Sheet, number: number, xml: 
         await context.diagnostic?.({ code: "xlsx-write-loss", severity: "warning", message: `XLSX writer does not export sheet '${sheet.name}' validation type/operator '${typeKey}/${opKey}'` });
       let content = "";
       for (const [source, target] of [["Expression0", "formula1"], ["Expression1", "formula2"]] as const) {
-        const expr = child(validation, source); if (expr) content += xml(target, {}, escapeXlsx(encodeXlsxString(formula(expr.text, sheet, row, column, context))));
+        const expr = child(validation, source);
+        if (!expr) continue;
+        let expression = formula(expr.text, sheet, row, column, context);
+        if (typeKey === "IN_LIST" && source === "Expression0") {
+          const parsed = parseExpression("=" + expr.text, { position: { sheet: sheet.id, row, column }, arrayStringLiterals: true,
+            signal: context.signal, maximumDepth: context.limits.formulaDepth, maximumLength: context.limits.inputBytes, maximumNodes: context.limits.workbookNodes ?? Infinity });
+          if (parsed.ok && parsed.document.root.kind === "array") {
+            const items = parsed.document.root.rows.flat();
+            if (items.every(item => item.kind === "literal" && item.value.kind === "string" && !item.value.value.includes(",")))
+              expression = quoteFormulaString(items.map(item => item.kind === "literal" && item.value.kind === "string" ? item.value.value : "").join(","), '"', excelGrammar);
+          }
+        }
+        content += xml(target, {}, escapeXlsx(encodeXlsxString(expression)));
       }
       validations += xml("dataValidation", { type: Object.hasOwn(typeNames, typeKey) ? typeNames[typeKey] : undefined,
-        operator: Object.hasOwn(opNames, opKey) ? opNames[opKey] : undefined, errorStyle: v.Style?.endsWith("WARNING") ? "warning" : v.Style?.endsWith("INFO") ? "information" : undefined,
+        operator: Object.hasOwn(opNames, opKey) ? opNames[opKey] : undefined, errorStyle: v.ErrorStyle ?? (v.Style?.endsWith("WARNING") ? "warning" : v.Style?.endsWith("INFO") ? "information" : undefined),
         allowBlank: v.AllowBlank === "1" ? 1 : undefined, showDropDown: validation ? v.UseDropdown === "1" ? 0 : 1 : undefined,
-        errorTitle: v.Title, error: v.Message, showInputMessage: 1, showErrorMessage: 1, promptTitle: input?.attributes.Title, prompt: input?.attributes.Message, sqref: ref }, content);
+        errorTitle: v.Title === undefined ? undefined : encodeXlsxString(v.Title), error: v.Message === undefined ? undefined : encodeXlsxString(v.Message),
+        showInputMessage: v.ShowInputMessage ?? 1, showErrorMessage: v.ShowErrorMessage ?? (v.Style?.endsWith("NONE") ? 0 : 1),
+        promptTitle: input?.attributes.Title === undefined ? undefined : encodeXlsxString(input.attributes.Title),
+        prompt: input?.attributes.Message === undefined ? undefined : encodeXlsxString(input.attributes.Message), sqref: ref }, content);
       validationCount++;
     }
     const conditions = style?.children.filter(n => n.name === "Condition") ?? [];

@@ -69,6 +69,10 @@ Gnumeric XML and gzip imports read retained file ranges and decode in bounded
 chunks, including UTF-8, UTF-16 and supported legacy single-byte encodings.
 XML trees and workbook values remain resident; this is not yet a fully bounded
 large-workbook conversion path.
+XLSX list and whole-number validations survive Gnumeric round trips, including
+ranges, blank handling, dropdowns, messages and formulas without relative cell
+references. Message flags use ignorable XML annotations. Unsupported validation
+types, extended rules, IME settings and relative formulas fail explicitly.
 
 These commands register only the selected formats. Their VFS, cancellation,
 resource limits and output publication use the same shell adapter as the

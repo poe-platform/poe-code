@@ -43,6 +43,8 @@ absolute drawing anchors also survive saves. Other non-worksheet tabs and unsupp
 charts reject export before producing output.
 The same protection applies to extended (x14) data validation rules, including
 approved-value lists and their stop messages.
+Gnumeric list validations export as Excel dropdown choices, preserving explicit
+message flags, titles and prompts, including disabled messages.
 Named Excel tables and column formulas such as `SUM(PaidInvoices[Revenue])`
 survive XLSX saves and recalculate when their source values change.
 ODS database ranges export as named tables with their header labels and visibility

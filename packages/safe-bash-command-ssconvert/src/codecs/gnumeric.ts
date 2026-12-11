@@ -18,6 +18,7 @@ import { quoteFormulaString } from "../formulas/serialization.js";
 import { gnumericFormulaNodes } from "./gnumeric-formula-nodes.js";
 import { rewriteReferences } from "../formulas/rewriting.js";
 import { applyGnumericStyle, normalizeGnumericStyle, resolveGnumericStyleRegions } from "./gnumeric-style-regions.js";
+import { xlsxValidationRegions } from "./gnumeric-validations.js";
 import { gnumericNumber } from "./gnumeric-number.js";
 import { readGnumericRichText, writeGnumericRichText } from "./gnumeric-rich-text.js";
 import { objectKinds } from "../objects/registry.js";
@@ -925,15 +926,15 @@ async function* gnumericChunks(book: Workbook, context: CapabilityContext, sourc
           yield* retainedParts(sheet.unsupportedRecords, "PrintInformation", 3, writer);
           const sourceStyles = sheet.unsupportedRecords?.find(r => r.kind === "Styles" && r.source === "Gnumeric_XmlIO:sax");
           const savedStyle = object(sourceStyles?.data);
-          async function* regions(): AsyncGenerator<string> {
-            if (Array.isArray(savedStyle?.children)) for (const region of savedStyle.children) yield emitRecord(region, 4, writer);
+          async function* regions(regionWriter = writer): AsyncGenerator<string> {
+            if (Array.isArray(savedStyle?.children)) for (const region of savedStyle.children) yield emitRecord(region, 4, regionWriter);
             for (const record of sheet.unsupportedRecords ?? []) {
               if (record.disposition !== "retained" || record.kind !== "FormatRange" && record.kind !== "StyleRange") continue;
               const range = object(record.data); if (!range) continue;
               const bounds = [range.startColumn, range.startRow, range.endColumn, range.endRow];
               if (!bounds.every(v => typeof v === "number" && Number.isInteger(v) && v >= 0) || Number(bounds[0]) > Number(bounds[2]) || Number(bounds[1]) > Number(bounds[3])) invalid("invalid style range");
-              yield writer.element("gnm:StyleRegion", { startCol: Number(bounds[0]), startRow: Number(bounds[1]), endCol: Number(bounds[2]), endRow: Number(bounds[3]) }, "",
-                importedStyle(object(range.style), typeof range.format === "string" ? range.format : undefined, writer, range.reset === true), 4);
+              yield regionWriter.element("gnm:StyleRegion", { startCol: Number(bounds[0]), startRow: Number(bounds[1]), endCol: Number(bounds[2]), endRow: Number(bounds[3]) }, "",
+                importedStyle(object(range.style), typeof range.format === "string" ? range.format : undefined, regionWriter, range.reset === true), 4);
             }
             for await (const c of source ? source.cells(sheet.id) : sheet.cells) {
               context.signal.throwIfAborted();
@@ -954,11 +955,26 @@ async function* gnumericChunks(book: Workbook, context: CapabilityContext, sourc
                   ...(Array.isArray(saved.attributes) ? saved.attributes.filter(a => object(a)?.name !== "Format") : []),
                   ...(format ? [{ name: "Format", namespace: "", value: format }] : [])]
               } : undefined;
-              const style = modified ? emitRecord(modified, 5, writer) : importedStyle(c.style, format, writer);
-              yield writer.element("gnm:StyleRegion", { startCol: c.column, startRow: c.row, endCol: c.column, endRow: c.row }, "", style, 4);
+              const style = modified ? emitRecord(modified, 5, regionWriter) : importedStyle(c.style, format, regionWriter);
+              yield regionWriter.element("gnm:StyleRegion", { startCol: c.column, startRow: c.row, endCol: c.column, endRow: c.row }, "", style, 4);
             }
           }
-          yield* writer.container("gnm:Styles", {}, regions(), 3, true);
+          const validations = xlsxValidationRegions(sheet, context, () => writer.admit(4));
+          async function* validatedRegions(): AsyncGenerator<string> {
+            if (!validations.length) { yield* regions(); return; }
+            const patches: { region: XmlElement; style: XmlElement | undefined; bounds: Range; replace: boolean }[] = [];
+            const staging = new XmlWriter(maximum, context);
+            const add = (xml: string, replace: boolean) => {
+              const parser = parseXmlSteps(`<Root xmlns:gnm="${namespace}">${xml}</Root>`);
+              let step = parser.next(); while (!step.done) { writer.admit(4); step = parser.next(); }
+              const region = step.value.children[0]!;
+              patches.push({ region, style: child(region, "Style"), bounds: xmlRange(region), replace });
+            };
+            for await (const xml of regions(staging)) add(xml, true);
+            for (const validation of validations) add(emitRecord(validation, 4, staging), false);
+            for (const region of resolveGnumericStyleRegions(patches, () => writer.admit(4))) yield emitRecord(record(region), 4, writer);
+          }
+          yield* writer.container("gnm:Styles", {}, validatedRegions(), 3, true);
           for (const [kind, info, entries] of [["Cols", "ColInfo", sheet.columns], ["Rows", "RowInfo", sheet.rows]] as const) {
             const retained = object(sheet.unsupportedRecords?.find(r => r.kind === kind && r.source === "Gnumeric_XmlIO:sax")?.data);
             const axisAttrs = Object.fromEntries((Array.isArray(retained?.attributes) ? retained.attributes : []).flatMap(a => {

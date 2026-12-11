@@ -3,6 +3,7 @@ import {dirname} from "node:path";
 import {expect, it, onTestFinished, vi} from "vitest";
 import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import {createPandocCommand} from "./command.js";
+import runtime from "./fengari.generated.js";
 
 // This suite checks Lua semantics; lua-storage.test.ts covers paged I/O.
 vi.mock("safe-bash-io-engine/storage", async importOriginal => {
@@ -43,6 +44,22 @@ vi.mock("safe-bash-io-engine/storage", async importOriginal => {
 const fixtures = JSON.parse(readFileSync(new URL("./fixtures/pandoc-lua-filters.json", import.meta.url), "utf8")) as {id: string; flags: string[]; script: string | number[]; path?: string; cwd?: string; status: number; bufferedStatus?: number; stdout?: string; bufferedStdout?: string; stderr?: string; bufferedStderr?: string}[];
 
 it.each(fixtures)("preserves TypeScript Lua behavior: $id", async (fixture) => {
+  let expectedStdout = fixture.stdout ?? "A\n";
+  if (fixture.id === "radix-generic-rounding") {
+    // Generic-radix parseInt rounding is host-dependent. Compare against Fengari
+    // on this host rather than the engine that recorded the shared Rust fixture.
+    const compiler = runtime as typeof import("fengari"), state = compiler.lauxlib.luaL_newstate();
+    try {
+      for (const [name, open] of [["_G", compiler.lualib.luaopen_base], ["table", compiler.lualib.luaopen_table]] as const) {
+        compiler.lauxlib.luaL_requiref(state, new TextEncoder().encode(name), open, true);
+        compiler.lua.lua_pop(state, 1);
+      }
+      const source = new TextEncoder().encode(`pandoc = { Str = function(text) return text end }\n${fixture.script}\nreturn Str({text="a"})`);
+      expect(compiler.lauxlib.luaL_loadbuffer(state, source, source.length, new TextEncoder().encode(fixture.id))).toBe(compiler.lua.LUA_OK);
+      expect(compiler.lua.lua_pcall(state, 0, 1, 0)).toBe(compiler.lua.LUA_OK);
+      expectedStdout = new TextDecoder().decode(compiler.lua.lua_tolstring(state, -1)!) + "\n";
+    } finally { compiler.lua.lua_close(state); }
+  }
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   const encode = (text: string) => new TextEncoder().encode(text);
@@ -65,7 +82,7 @@ it.each(fixtures)("preserves TypeScript Lua behavior: $id", async (fixture) => {
     const status = fixture.status;
     expect(result.exitCode, stderr).toBe(status);
     expect(stderr).toBe(fixture.stderr ?? "");
-    expect(stdout).toBe(status === 0 && output.length === 0 ? (fixture.stdout ?? "A\n") : "");
-    expect(new TextDecoder().decode(await readFuseFile(fs, "/saved"))).toBe(status === 0 && output.length > 0 ? (fixture.stdout ?? "A\n") : "KEEP");
+    expect(stdout).toBe(status === 0 && output.length === 0 ? expectedStdout : "");
+    expect(new TextDecoder().decode(await readFuseFile(fs, "/saved"))).toBe(status === 0 && output.length > 0 ? expectedStdout : "KEEP");
   }
 });

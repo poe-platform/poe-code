@@ -631,7 +631,7 @@ test("a live 200k-entry directory retains bounded cookie state", { timeout: 2000
   } finally { await dir.close(); await mount.destroy(); await rm(directory, { recursive: true }); }
 });
 
-import { fork } from "node:child_process";
+import childProcess from "node:child_process";
 const mountLines = async () => (await readFile("/proc/self/mountinfo", "utf8")).split("\n");
 const mountedAt = async (path: string) => (await mountLines()).some(line => line.split(" ")[4] === path);
 async function waitUnmounted(path: string) {
@@ -642,18 +642,57 @@ async function waitUnmounted(path: string) {
   assert.fail("Lifetime owner left a mounted path: " + path);
 }
 async function startLifetimeChild(directory: string, sentinel?: string) {
-  const child = fork(new URL("./fixtures/kernel-lifetime.mjs", import.meta.url), [directory, ...(sentinel === undefined ? [] : [sentinel])],
+  const child = childProcess.fork(new URL("./fixtures/kernel-lifetime.mjs", import.meta.url), [directory, ...(sentinel === undefined ? [] : [sentinel])],
     { execArgv: [], stdio: ["ignore", "ignore", "pipe", "ipc"] });
   let stderr = "";
   child.stderr!.on("data", chunk => { stderr += chunk; });
   const ended = new Promise(resolve => child.once("exit", (code, signal) => resolve({ code, signal })));
-  await deadline(new Promise<void>((resolve, reject) => {
-    child.once("message", () => resolve());
-    child.once("error", reject);
-    child.once("exit", () => reject(new Error("Lifetime child failed: " + stderr)));
-  }));
+  try {
+    await deadline(new Promise<void>((resolve, reject) => {
+      child.once("message", () => resolve());
+      child.once("error", reject);
+      child.once("exit", () => reject(new Error("Lifetime child failed: " + stderr)));
+    }));
+  } catch (error) {
+    child.kill("SIGKILL");
+    if (child.pid !== undefined) await ended;
+    throw error;
+  }
   return { child, ended };
 }
+for (const failure of ["deadline", "error"] as const) {
+  test("lifetime readiness " + failure + " terminates and reaps its child", { timeout: 10000 }, async context => {
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"],
+      { stdio: ["ignore", "ignore", "pipe", "ipc"] });
+    const ended = new Promise(resolve => child.once("exit", resolve));
+    try {
+      await new Promise<void>((resolve, reject) => { child.once("spawn", resolve); child.once("error", reject); });
+      context.mock.method(childProcess, "fork", () => child);
+      context.mock.timers.enable({ apis: ["setTimeout"] });
+      const error = new Error("readiness failed");
+      const rejected = assert.rejects(startLifetimeChild(testRoot!), reason => {
+        if (failure === "error") assert.equal(reason, error);
+        else assert.equal((reason as Error).message, "deadline");
+        return true;
+      });
+      if (failure === "deadline") context.mock.timers.tick(3000);
+      else child.emit("error", error);
+      await rejected;
+      assert.equal(child.signalCode, "SIGKILL", "readiness must not reject before the child is reaped");
+      assert.throws(() => process.kill(child.pid!, 0), { code: "ESRCH" });
+    } finally {
+      child.kill("SIGKILL");
+      await ended;
+    }
+  });
+}
+test("lifetime readiness preserves spawn failure without waiting for an exit", { timeout: 10000 }, async context => {
+  const child = spawn(resolve(testRoot!, "missing-lifetime-executable"), [],
+    { stdio: ["ignore", "ignore", "pipe", "ipc"] });
+  context.mock.method(childProcess, "fork", () => child);
+  await assert.rejects(startLifetimeChild(testRoot!), { code: "ENOENT" });
+  assert.equal(child.pid, undefined);
+});
 for (const mode of ["normal", "exit", "throw", "SIGTERM", "SIGHUP", "SIGKILL"]) {
   test("lifetime owner unmounts after " + mode, { timeout: 10000 }, async () => {
     const directory = await mkdtemp(resolve(testRoot, "mount-"));

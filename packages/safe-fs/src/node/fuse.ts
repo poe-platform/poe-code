@@ -16,6 +16,7 @@ import type { NativeKernelEvent as Event, NativeKernelSession as NativeSession, 
 
 type Inode = { id: bigint; token: FuseInode; references: number; handles: number; active: number;
   files: Set<FuseFileHandle>;
+  retainedFile?: FuseFileHandle;
   identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> };
 type Handle = { inode: Inode; kind: "file"; token: FuseFileHandle } |
   { inode: Inode; kind: "directory"; token: FuseDirectoryHandle;
@@ -107,7 +108,9 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         entries.delete(inode.identity.node);
         if (!entries.size) backingInodes.delete(inode.identity.domain);
       }
-      await core.forget(inode.token, 1);
+      try {
+        if (inode.retainedFile !== undefined) await core.release(inode.token, inode.retainedFile);
+      } finally { await core.forget(inode.token, 1); }
     }
   };
   const acquire = (token: FuseInode, identity: Inode["identity"]): { inode: Inode; retained: boolean } => {
@@ -178,7 +181,10 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         handles.delete(event.fh!); inode.handles--;
         if (handle.kind === "file") {
           inode.files.delete(handle.token);
-          await core.release(inode.token, handle.token);
+          // O_PATH keeps a lookup alive without a data handle. Keep one reader
+          // for live backing metadata until FORGET retires the kernel inode.
+          if (inode.retainedFile === undefined) inode.retainedFile = handle.token;
+          else await core.release(inode.token, handle.token);
         }
         else await core.releasedir(inode.token, handle.token);
         native?.reply(event.id, {});
@@ -205,9 +211,8 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         }
         case "getattr": {
           const handle = event.fh === undefined ? undefined : getHandle(event, inode);
-          // Linux can omit FUSE_GETATTR_FH for fstat. Use an open reader of this
-          // kernel inode so metadata still describes its retained backing bytes.
-          const fh = handle?.kind === "file" ? handle.token : inode.files.values().next().value;
+          // Linux can omit FUSE_GETATTR_FH, including for metadata-only O_PATH.
+          const fh = handle?.kind === "file" ? handle.token : inode.retainedFile ?? inode.files.values().next().value;
           reply = { attr: attributes(inode.id, await core.getattr(inode.token, fh, { signal })) };
           break;
         }

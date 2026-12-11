@@ -59,11 +59,14 @@ it.each(["memory", "scoped", "quota", "overlay-upper", "overlay-lower", "scoped-
     if (kind.startsWith("scoped")) core = scopeFuseFileSystem(core, () => {}, new AbortController().signal);
     if (kind.startsWith("quota")) core = createQuotaFuseFileSystem(core, { maxBytes: 1024 });
     const copyUp = kind.endsWith("lower"), retainedSize = copyUp ? 3n : 0n;
+    const open = vi.spyOn(core, "open"), release = vi.spyOn(core, "release");
     const mount = await mountFuseFileSystem(core, "/mount");
     try {
       const old = (await request("lookup")).attr!.ino;
       const first = (await request("open", old)).fh!;
+      const firstToken = await open.mock.results.at(-1)!.value;
       const second = (await request("open", old)).fh!;
+      const secondToken = await open.mock.results.at(-1)!.value;
       await createNodeFsBridge(core).truncate("/f", 0);
       // Linux fstat may omit FUSE_GETATTR_FH, even before another path lookup.
       expect((await request("getattr", old)).attr?.size).toBe(retainedSize);
@@ -77,12 +80,21 @@ it.each(["memory", "scoped", "quota", "overlay-upper", "overlay-lower", "scoped-
       expect((await request("read", fresh.ino, current)).bytes).toEqual(new Uint8Array());
       expect((await request("getattr", old)).attr?.size).toBe(retainedSize);
       expect(await request("release", old, first)).toEqual({});
+      expect(release.mock.calls.some(([, token]) => token === firstToken)).toBe(false);
       expect((await request("getattr", old)).attr?.size).toBe(retainedSize);
       expect((await request("read", old, second)).bytes).toEqual(new TextEncoder().encode(copyUp ? "abc" : ""));
       expect(await request("release", old, second)).toEqual({});
+      expect(release.mock.calls.filter(([, token]) => token === secondToken)).toHaveLength(1);
+      // O_PATH can keep the lookup alive after every data reader has closed.
+      expect((await request("getattr", old)).attr?.size).toBe(retainedSize);
       if (copyUp) {
+        await createNodeFsBridge(memory).truncate("/f", 2);
+        expect((await request("getattr", old)).attr?.size).toBe(2n);
+        expect((await request("getattr", fresh.ino)).attr?.size).toBe(0n);
         receive({ op: "forget", id: ++id, ino: old, count: 1n } as NativeKernelEvent);
         await new Promise(resolve => setImmediate(resolve));
+        expect(release.mock.calls.filter(([, token]) => token === firstToken)).toHaveLength(1);
+        expect((await request("getattr", old)).errno).toBeDefined();
       }
       expect((await request("lookup")).attr?.ino).toBe(fresh.ino);
       expect(await request("release", fresh.ino, current)).toEqual({});

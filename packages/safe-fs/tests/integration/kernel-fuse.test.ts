@@ -68,6 +68,37 @@ for (const kind of ["overlay-lower", "scoped-overlay-lower", "quota-overlay-lowe
       await rm(directory, { recursive: true });
     }
   });
+
+  test(`kernel ${kind} O_PATH metadata survives the last reader closing`, { timeout: 10000 }, async () => {
+    const directory = await mkdtemp(resolve(testRoot, "mount-"));
+    const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", new TextEncoder().encode("abc"));
+    const overlay = createOverlayFuseFileSystem({ upper, lower });
+    const core = kind.startsWith("scoped") ? scopeFuseFileSystem(overlay, () => {}, new AbortController().signal)
+      : kind.startsWith("quota") ? createQuotaFuseFileSystem(overlay, { maxBytes: 1024 }) : overlay;
+    const mount = await mountFuseFileSystem(core, directory);
+    try {
+      const reader = await open(directory + "/file", "r");
+      // Linux O_PATH pins a lookup without issuing FUSE_OPEN or FUSE_RELEASE.
+      const metadata = await open(directory + "/file", 0o10000000);
+      try {
+        const original = await metadata.stat();
+        await createNodeFsBridge(core).truncate("/file", 0);
+        assert.equal((await metadata.stat()).size, 3);
+        await reader.close();
+        assert.equal((await metadata.stat()).ino, original.ino);
+        assert.equal((await metadata.stat()).size, 3);
+        const fresh = await stat(directory + "/file");
+        assert.equal(fresh.size, 0);
+        assert.notEqual(fresh.ino, original.ino);
+        await createNodeFsBridge(lower).truncate("/file", 2);
+        assert.equal((await metadata.stat()).size, 2);
+      } finally { await reader.close(); await metadata.close(); }
+    } finally {
+      await mount.destroy(); await upper.destroy(); await lower.destroy();
+      await rm(directory, { recursive: true });
+    }
+  });
 }
 
 for (const layer of ["upper", "lower"] as const) test(`kernel overlay ${layer} hardlinks share an inode and retain open aliases`, { timeout: 10000 }, async () => {

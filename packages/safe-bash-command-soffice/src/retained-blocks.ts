@@ -42,6 +42,7 @@ export interface RetainedTable {
   readonly borders?: DocxTableBorders | undefined;
   readonly columnWidths?: number[] | undefined;
   cells(row: number): Promise<number>;
+  direction?(row: number, column: number): Promise<"tbRl" | "btLr" | undefined>;
   fill?(row: number, column: number): Promise<string | undefined>;
   exactRowHeight?(row: number): Promise<number | undefined>;
   isText?(row: number, column: number): Promise<boolean>;

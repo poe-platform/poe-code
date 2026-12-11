@@ -271,6 +271,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           return text.trim();
         });
       });
+      const cellDirections = tableRows.map(row => [...pptxElements(row, "tc")].map(cell => {
+        const property = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "textDirection");
+        const value = property && attribute(property, "val");
+        return value === "tbRl" || value === "btLr" ? value : undefined;
+      }));
       const cellFills = pdf ? tableRows.map(row => [...pptxElements(row, "tc")].map(cell => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
         return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
@@ -311,7 +316,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         const height = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "trHeight");
         return pdf && height ? docxExactRowHeight(attribute(height, "val"), attribute(height, "hRule")) : undefined;
       });
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, borders, ...(cellFills ? {cellFills} : {})});
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, exactRowHeights, cellStyles, cellDirections, borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -992,7 +997,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const colCount = Math.max(1, ...block.rows.map((r) => r.length));
       const tableWidth = block.columnWidths?.reduce((sum, width) => sum + width, 0) ?? layout.contentWidth;
       const colWidth = tableWidth / colCount;
-      const rowHeight = (row: number) => (block.exactRowHeights?.[row] ?? 440) / 20;
+      const rowHeights = block.rows.map((row, rIdx) => {
+        const exact = block.exactRowHeights?.[rIdx];
+        if (exact !== undefined) return exact / 20;
+        let height = 22;
+        row.forEach((text, cIdx) => {
+          if (!block.cellDirections?.[rIdx]?.[cIdx]) return;
+          const styles = block.cellStyles?.[rIdx]?.[cIdx] ?? [];
+          let length = 0, offset = 0, styleIndex = 0;
+          for (const character of text) {
+            while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
+            const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
+            length += docxRunWidth(character, 10, !!active?.bold, !!active?.italic);
+            offset += character.length;
+          }
+          height = Math.max(height, length + 12);
+        });
+        return height;
+      });
+      const rowHeight = (row: number) => rowHeights[row]!;
       const headerRows = block.headerRows ?? 0;
       let headerHeight = 0;
       for (let header = 0; header < headerRows; header++) headerHeight += rowHeight(header);
@@ -1049,19 +1072,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             });
           }
           const styles = block.cellStyles?.[rIdx]?.[cIdx] ?? [];
-          let offset = 0, styleIndex = 0, x = cellX + 6, draws = 0;
+          const direction = block.cellDirections?.[rIdx]?.[cIdx];
+          const cellWidth = block.columnWidths?.[cIdx] ?? colWidth;
+          let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + 6, draws = 0;
           while (offset < cellText.length) {
             while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length);
             const value = cellText.slice(offset, end), font = doc.embedStandardFont(docxFontName(undefined, active?.bold, active?.italic));
-            page.drawText(value, {x, y: exact ? rowTop - 16 : rowBottom + 6, size: 10, font});
+            page.drawText(value, {x, y: direction ? 0 : exact ? rowTop - 16 : rowBottom + 6, size: 10, font});
             x += font.widthOfTextAtSize(value, 10); offset = end; draws++;
           }
-          if (exact && draws) {
+          if ((exact || direction) && draws) {
             const nodes = page.getContentAst(), text = nodes.splice(-draws);
             nodes.push({kind: "graphics-group", ops: [
-              {kind: "path-op", segments: [{kind: "rect", x: cellX, y: rowBottom, width: block.columnWidths?.[cIdx] ?? colWidth, height}], paint: "n", clip: "W"}, ...text
+              {kind: "path-op", segments: [{kind: "rect", x: cellX, y: rowBottom, width: cellWidth, height}], paint: "n", clip: "W"},
+              ...(direction ? [{kind: "state-op" as const, operator: "cm", operands: (direction === "tbRl"
+                ? [0, -1, 1, 0, cellX + cellWidth - 16, rowTop - 6]
+                : [0, 1, -1, 0, cellX + 16, rowBottom + 6]).map(value => cosNumber(value))}] : []), ...text
             ]});
             page.setContentAst(nodes);
           }

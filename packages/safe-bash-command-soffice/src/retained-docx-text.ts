@@ -732,8 +732,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (geometry && !columnWidths) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr"]))
               for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true)) geometry.add("tcW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
             if (documentBlocks) {
-              let fill: string | undefined;
+              let fill: string | undefined, direction: "tbRl" | "btLr" | undefined;
               for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr"], true)) {
+                for await (const property of xml.elements(properties.open + 1, properties.end, ["textDirection"], true)) {
+                  const value = await tableAttribute(property, "val");
+                  if (value === "tbRl" || value === "btLr") direction = value;
+                }
                 for await (const shading of xml.elements(properties.open + 1, properties.end, ["shd"], true)) {
                   const attribute = async (name: string) => {
                     const range = await xml.attribute(shading, name);
@@ -749,7 +753,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell");
                 }
               }
-              await documentBlocks.cell(await text(cell, true), false, true, fill); cells++;
+              await documentBlocks.cell(await text(cell, true), false, true, fill, direction); cells++;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));

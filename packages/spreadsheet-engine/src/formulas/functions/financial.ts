@@ -148,7 +148,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     if (name === "PV") { const factor = growth(r, n); return factor === 0 ? error("#DIV/0!") : numericResult((-f - p * (1 + r * t) * annuity(r, n)) / factor); }
     if (r <= -1) return error("#NUM!");
     const tmp = (n * (1 + r * t) - f * r) / (p * r + n * (1 + r * t));
-    return tmp <= 0 ? error("#VALUE!") : numericResult(Math.log(tmp) / Math.log1p(r));
+    return numericResult(Math.log(tmp) / Math.log1p(r));
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["IPMT", "PPMT"].map(name => [name, ((a, h) => {
     const r = numberArg(a, 0, h), per = numberArg(a, 1, h), n = numberArg(a, 2, h), pv = numberArg(a, 3, h), fv = numberArg(a, 4, h), t = numberArg(a, 5, h) === 0 ? 0 : 1;

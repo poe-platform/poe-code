@@ -13,10 +13,19 @@ const shell = new Shell({ fs, cwd: '/', env: {} }).use(ghCommands({
     assert.equal(request.headers.authorization, undefined);
     const url = new URL(request.url);
     assert.equal(url.origin, 'https://api.github.com');
+    if (url.pathname === '/repos/owner/repo/actions/secrets/TEST_VALUE') {
+      assert.equal(request.method, 'PUT');
+      const body = JSON.parse(new TextDecoder().decode(request.body));
+      assert.equal(body.key_id, 'fixture-key');
+      assert.equal(Buffer.from(body.encrypted_value, 'base64').length, 63);
+      assert.ok(!new TextDecoder().decode(request.body).includes('synthetic-value'));
+      return { status: 204, headers: {}, body: new Uint8Array() };
+    }
     assert.equal(request.method, 'GET');
     const data = url.pathname === '/search/code' ? { items: [{ path: 'src/live.ts' }] }
       : url.pathname === '/repos/owner/repo' ? { name: 'repo', full_name: 'owner/repo', default_branch: 'remote-branch' }
       : url.pathname === '/repos/owner/repo/pulls/7' ? { number: 7, title: 'Remote PR', state: 'open' }
+      : url.pathname === '/repos/owner/repo/actions/secrets/public-key' ? { key_id: 'fixture-key', key: Buffer.from('8f40c5adb68f25624ae5b214ea767a6ec94d829d3d7b5e1ad1ba6f3e2138285f', 'hex').toString('base64') }
       : undefined;
     assert.ok(data, request.url);
     return { status: 200, headers: {}, body: new TextEncoder().encode(JSON.stringify(data)) };
@@ -35,6 +44,10 @@ try {
     assert.equal(result.stdout, expected);
     assert.equal(requests.length, before + calls, 'Every remote command must call HTTP, including substitutions');
   }
+  const beforeEncryption = requests.length;
+  const encrypted = await shell.exec('gh secret set TEST_VALUE -R owner/repo -b synthetic-value');
+  assert.equal(encrypted.exitCode, 0, encrypted.stderr);
+  assert.equal(requests.length, beforeEncryption + 2);
   const before = requests.length;
   const denied = await shell.exec('gh auth token');
   assert.equal(denied.exitCode, 1);

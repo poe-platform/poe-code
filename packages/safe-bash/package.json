@@ -2013,8 +2013,11 @@
           "portable": true
         },
         "safe-bash-command-python": {
-          "version": "0.0.4",
-          "dependencies": {},
+          "version": "0.0.5",
+          "dependencies": {
+            "@antonz/python-wasi": "https://registry.npmjs.org/@antonz/python-wasi/-/python-wasi-3.12.0.tgz",
+            "@bjorn3/browser_wasi_shim": "https://registry.npmjs.org/@bjorn3/browser_wasi_shim/-/browser_wasi_shim-0.4.2.tgz"
+          },
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.5",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.7",
@@ -2022,8 +2025,6 @@
             "safe-bash-network-engine": "npm:@poe-platform/safe-bash-network-engine@0.0.2",
             "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.3",
             "safe-bash-zip-engine": "npm:@poe-platform/safe-bash-zip-engine@0.0.5",
-            "safe-bash-command-soffice": "npm:@poe-platform/safe-bash-command-soffice@0.0.3",
-            "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.3",
             "safe-bash-command-tar": "npm:@poe-platform/safe-bash-command-tar@0.0.3",
             "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.3",
             "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.3",
@@ -4341,7 +4342,7 @@
     "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.4",
     "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.4",
     "safe-bash-command-qrencode": "npm:@poe-platform/safe-bash-command-qrencode@0.0.2",
-    "safe-bash-command-python": "npm:@poe-platform/safe-bash-command-python@0.0.4",
+    "safe-bash-command-python": "npm:@poe-platform/safe-bash-command-python@0.0.5",
     "safe-bash-command-playwright-cli": "npm:@poe-platform/safe-bash-command-playwright-cli@0.0.2",
     "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.1",
     "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.3",

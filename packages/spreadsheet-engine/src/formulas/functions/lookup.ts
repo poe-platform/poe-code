@@ -183,13 +183,16 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   },
   ...Object.fromEntries(["XMATCH", "XLOOKUP"].map(name => [name, ((args, host) => {
     const seek = scalarArg(args, 0, host), area = args[1]!, dims = dimensions(area), vertical = dims.width <= dims.height, lookup = name === "XLOOKUP";
+    if (lookup) {
+      const resultDims = dimensions(args[2]!);
+      if (dims.width !== 1 && dims.height !== 1 || (vertical ? dims.height !== resultDims.height : dims.width !== resultDims.width)) return error("#VALUE!");
+    }
     if (!validSeek(seek)) return lookup ? args[3] ?? error("#N/A") : error("#N/A");
     const index = find(area, seek, vertical, Math.trunc(numberArg(args, lookup ? 4 : 2, host)), Math.trunc(numberArg(args, lookup ? 5 : 3, host, 1)), host);
     if (index === -2) return error("#VALUE!");
     if (index < 0) return lookup ? args[3] ?? error("#N/A") : error("#N/A");
     if (!lookup) return numericResult(index + 1);
     const result = args[2]!, resultDims = dimensions(result);
-    if (index >= (vertical ? resultDims.height : resultDims.width)) return error("#REF!");
     if ((vertical ? resultDims.width : resultDims.height) === 1) return entry(result, vertical ? index : 0, vertical ? 0 : index, host);
     return admitMatrix(vertical ? [Array.from({ length: resultDims.width }, (_, column) => entry(result, index, column, host))] : Array.from({ length: resultDims.height }, (_, row) => [entry(result, row, index, host)]), host);
   }) satisfies FunctionImplementation])),

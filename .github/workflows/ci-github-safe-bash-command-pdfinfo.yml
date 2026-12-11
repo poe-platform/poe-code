@@ -39,3 +39,137 @@ jobs:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-pdfinfo
+  verify-published:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NODE_AUTH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
+      - name: Download and verify the recorded publication
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+          const directory = 'packages/safe-bash-command-pdfinfo';
+          const source = JSON.parse(readFileSync(directory + '/package.json', 'utf8'));
+          const name = '@poe-platform/' + source.name;
+          const consumer = 'out/pdfinfo-consumer';
+          mkdirSync(consumer, { recursive: true });
+          const npm = (...args) => JSON.parse(execFileSync('npm', [...args, '--json', '--registry=https://npm.pkg.github.com', '--cache=' + process.cwd() + '/' + consumer + '/cache'], { encoding: 'utf8' }));
+          const metadata = npm('view', name + '@' + source.version);
+          assert.equal(source.version, '0.0.4');
+          assert.equal(metadata.version, source.version);
+          assert.deepEqual(metadata.dependencies, {
+            '@poe-code/pdf-ast': 'npm:@poe-platform/pdf-ast@0.0.7',
+            'safe-bash-contracts': 'npm:@poe-platform/safe-bash-contracts@0.0.3',
+            'safe-bash-command-pdfseparate': 'npm:@poe-platform/safe-bash-command-pdfseparate@0.0.4',
+            'safe-bash-command-pdfunite': 'npm:@poe-platform/safe-bash-command-pdfunite@0.0.4'
+          });
+          for (const [alias, pin] of Object.entries(metadata.dependencies)) assert.equal(source.devDependencies[alias], pin);
+          assert.equal(metadata.gitHead, '28b2d61ed21be0818ee83786bb50dd5d25eee059');
+          execFileSync('git', ['merge-base', '--is-ancestor', metadata.gitHead, 'HEAD']);
+          execFileSync('git', ['diff', '--exit-code', '79244af8c50c9dc94420756065b7d4c86b259484', metadata.gitHead, '--', directory + '/src']);
+          execFileSync('git', ['diff', '--exit-code', metadata.gitHead, 'HEAD', '--', directory + '/src']);
+          const [packed] = npm('pack', name + '@' + source.version, '--ignore-scripts', '--pack-destination=' + consumer);
+          const tarball = consumer + '/' + packed.filename;
+          const integrity = 'sha512-' + createHash('sha512').update(readFileSync(tarball)).digest('base64');
+          assert.equal(integrity, metadata.dist.integrity);
+          assert.equal(createHash('sha1').update(readFileSync(tarball)).digest('hex'), '9bf663a6a7f03079312b8bbcd8e3485317095357');
+          const manifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/package.json'], { encoding: 'utf8' }));
+          assert.equal(manifest.name, name);
+          assert.equal(manifest.version, source.version);
+          assert.deepEqual(manifest.dependencies, metadata.dependencies);
+          writeFileSync(consumer + '/package.json', JSON.stringify({
+            private: true, type: 'module',
+            dependencies: { [name]: 'file:./' + packed.filename, ...manifest.dependencies }
+          }, null, 2) + '\n');
+          const receipt = { name, version: metadata.version, gitHead: metadata.gitHead, integrity, dependencies: manifest.dependencies };
+          writeFileSync(consumer + '/receipt.json', JSON.stringify(receipt, null, 2) + '\n');
+          console.log(JSON.stringify(receipt, null, 2));
+          NODE
+      - name: Install only the published consumer dependencies
+        working-directory: out/pdfinfo-consumer
+        run: npm install --ignore-scripts --no-audit --no-fund --cache=./cache
+      - name: Verify installed identities and run standalone command probes
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { appendFileSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+          const consumer = 'out/pdfinfo-consumer';
+          const source = JSON.parse(readFileSync('packages/safe-bash-command-pdfinfo/package.json', 'utf8'));
+          const lock = JSON.parse(readFileSync(consumer + '/package-lock.json', 'utf8'));
+          const receipt = JSON.parse(readFileSync(consumer + '/receipt.json', 'utf8'));
+          assert.equal(lock.packages['node_modules/' + receipt.name].integrity, receipt.integrity);
+          assert.equal(lstatSync(consumer + '/node_modules/' + receipt.name).isSymbolicLink(), false);
+          for (const [alias, pin] of Object.entries({ ...receipt.dependencies, '@poe-code/safe-fs': source.devDependencies['@poe-code/safe-fs'] })) {
+            const specifier = pin.slice('npm:'.length);
+            const metadata = JSON.parse(execFileSync('npm', ['view', specifier, '--json', '--registry=https://npm.pkg.github.com', '--cache=' + consumer + '/cache'], { encoding: 'utf8' }));
+            const entry = lock.packages['node_modules/' + alias];
+            const location = consumer + '/node_modules/' + alias;
+            assert.equal(lstatSync(location).isSymbolicLink(), false);
+            const installed = JSON.parse(readFileSync(location + '/package.json', 'utf8'));
+            assert.equal(installed.name, metadata.name);
+            assert.equal(installed.version, metadata.version);
+            assert.equal(entry.integrity, metadata.dist.integrity);
+            console.log(JSON.stringify({ alias, name: metadata.name, version: metadata.version, gitHead: metadata.gitHead, integrity: entry.integrity }));
+          }
+          for (const [location, entry] of Object.entries(lock.packages)) {
+            if (entry.name === '@poe-platform/safe-fs' || entry.name === '@poe-platform/safe-bash-contracts') {
+              console.log(JSON.stringify({ location, name: entry.name, version: entry.version }));
+              if (entry.name === '@poe-platform/safe-fs') assert.equal(entry.version, '1.0.0');
+            }
+          }
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Verified published package and dependency identities:\n\n' + JSON.stringify(receipt, null, 2) + '\n');
+          const ast = JSON.parse(execFileSync('npm', ['view', '@poe-platform/pdf-ast@0.0.7', '--json', '--registry=https://npm.pkg.github.com', '--cache=' + consumer + '/cache'], { encoding: 'utf8' }));
+          assert.equal(ast.gitHead, '79244af8c50c9dc94420756065b7d4c86b259484');
+          assert.equal(ast.dist.integrity, 'sha512-XPIDUMFJqvASFs72IE+j7awMUU1na58D+mrL8reM3Z3lvYsHVLebniskN+djsV9j+CsRZIZKvK58nX0rEtREXA==');
+          assert.equal(source.devDependencies['safe-bash-contracts'], 'npm:@poe-platform/safe-bash-contracts@0.0.3');
+          assert.equal(source.devDependencies['@poe-code/safe-fs'], 'npm:@poe-platform/safe-fs@1.0.0');
+          const tarball = consumer + '/poe-platform-safe-bash-command-pdfinfo-0.0.4.tgz';
+          for (const path of execFileSync('tar', ['-tf', tarball], { encoding: 'utf8' }).trim().split('\n')) {
+            if (path.endsWith('/')) continue;
+            assert.ok(path.startsWith('package/'));
+            assert.deepEqual(readFileSync(consumer + '/node_modules/' + receipt.name + '/' + path.slice('package/'.length)),
+              execFileSync('tar', ['-xOf', tarball, path]));
+          }
+          for (const filename of ['version', 'retained-info', 'retained-detach', 'stdin-operands', 'poppler-pages', 'help-stream', 'pdffonts-args', 'pdfdetach-args']) {
+            const test = readFileSync('packages/safe-bash-command-pdfinfo/src/' + filename + '.test.ts', 'utf8');
+            assert.ok(test.includes('"./index.js"'));
+            writeFileSync(consumer + '/' + filename + '.test.ts', test.replaceAll('"./index.js"', '"@poe-platform/safe-bash-command-pdfinfo"'));
+          }
+          NODE
+          cd out/pdfinfo-consumer
+          node --test *.test.ts
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { PdfDocument } from '@poe-code/pdf-ast';
+          import { createPdfinfoCommands, runPdfseparateCli, runPdfuniteCli } from '@poe-platform/safe-bash-command-pdfinfo';
+          assert.deepEqual(createPdfinfoCommands().map(command => command.name), ['pdfinfo', 'pdfunite', 'pdfseparate', 'pdffonts', 'pdfdetach']);
+          const doc = PdfDocument.create();
+          doc.addPage([612, 792]);
+          doc.addPage([300, 400]);
+          const files = new Map([['input.pdf', doc.save()]]);
+          const split = await runPdfseparateCli(['input.pdf', 'page-%d.pdf'], files);
+          assert.equal(split.exitCode, 0, split.stderr);
+          assert.equal(PdfDocument.load(files.get('page-1.pdf')).getPages().length, 1);
+          assert.equal(PdfDocument.load(files.get('page-2.pdf')).getPages().length, 1);
+          const merged = await runPdfuniteCli(['page-1.pdf', 'page-2.pdf', 'merged.pdf'], files);
+          assert.equal(merged.exitCode, 0, merged.stderr);
+          assert.equal(PdfDocument.load(files.get('merged.pdf')).getPages().length, 2);
+          console.log('Published five-command inventory and split/merge roundtrip passed');
+          NODE

@@ -6,7 +6,7 @@ import type { TextStore } from "./stored-text.js";
 export class StoredNames {
   private readonly buckets: IntegerTable;
   constructor(private readonly storage: PagedStorage, private readonly text: TextStore, private readonly cooperate?: (work: number) => void | Promise<void>) {
-    this.buckets = new IntegerTable(storage, 64);
+    this.buckets = new IntegerTable(storage);
   }
 
   private async equal(a: number, b: number): Promise<boolean> {

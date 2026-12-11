@@ -1,8 +1,20 @@
 import { readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { afterEach, beforeEach, mock } from "node:test";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { convert } from "./fixtures.js";
+
+// Keep fault-injection fixtures small without exposing command cache tuning.
+// Capacity inheritance is checked independently in cache-defaults.test.ts.
+beforeEach(() => {
+  const allocate = PagedStorage.prototype.allocate;
+  mock.method(PagedStorage.prototype, "allocate", function (this: PagedStorage, length: number) {
+    Reflect.set(this, "maxPages", 1);
+    return allocate.call(this, length);
+  });
+});
+afterEach(() => mock.restoreAll());
 
 test("command stores large text in the injected filesystem and writes bounded output", async () => {
   const fs = createMemoryFuseFileSystem(), core = fs, release = core.release.bind(core), write = core.write!.bind(core);

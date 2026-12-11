@@ -41,7 +41,7 @@ export function createHtmlToMarkdownCommand(options: HtmlToMarkdownCommandsOptio
         work.registerCleanup?.(() => storage?.close());
         let written = false;
         for (const name of parsed.files) {
-          storage = new PagedStorage(work, 16);
+          storage = new PagedStorage(work);
           const text = new TextStore(storage, characters => { budget.work(characters); return budget.checkpoint(); });
           const tree = new StoredTree(storage, text), root = await tree.create("root");
           await inputs.document(name, new StoredParser(budget, storage, tree, root));

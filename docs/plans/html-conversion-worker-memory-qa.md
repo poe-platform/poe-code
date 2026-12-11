@@ -13,7 +13,10 @@ continuations use fixed-width records in the same storage, including pending
 list items and table cells. Incremental rope construction keeps a frontier of
 strictly decreasing AVL heights (fewer than 80 references for safe-integer text
 lengths), avoiding repeated spine copies while preserving immutable snapshots.
-The cache is 256 KiB and spills via the
+The html-to-markdown page cache inherits safe-fs/storage’s `defaultStorageCacheBytes`
+with capacity `floor(defaultStorageCacheBytes / pageBytes) * pageBytes`. Each
+name-bucket table additionally inherits `IntegerTable`’s entry-count default;
+entry counts are not bytes. Caches allocate lazily. Storage spills via the
 injected safe-fs retained descriptor in `TMPDIR`, falling back to the command
 working directory. A memory backend still retains backing bytes in RAM.
 

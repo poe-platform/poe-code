@@ -72,7 +72,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     if (current.kind === "start-name" && (await index.name(current.range)).endsWith("Chart") && token !== data.first)
       throw new Error("Unsupported PPTX combination chart");
   }
-  const series = new SlideRecords(storage, 5), points = new SlideRecords(storage, 5), categoryLabels = new SlideRecords(storage, 3);
+  const series = new SlideRecords(storage, 6), points = new SlideRecords(storage, 5), categoryLabels = new SlideRecords(storage, 3);
   let minimum = 0, maximum = 0, xMinimum = 0, xMaximum = 0, categories = 0;
   for await (const entry of index.elements(data.open + 1, data.end, ["ser"])) {
     const labels = new IntegerTable(storage), cat = await child(entry, "cat"), values = await child(entry, scatter ? "yVal" : "val"), tx = await child(entry, "tx");
@@ -89,7 +89,15 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     };
     // Retain x values on disk and join caches by OOXML index, never by iteration order.
     const xValues = new SlideRecords(storage, 1), xIndices = new IntegerTable(storage);
+    let markerSize = 5;
     if (scatter) {
+      const marker = await child(entry, "marker"), size = marker && await property(marker, "size");
+      if (size !== undefined) {
+        const value = size.trim();
+        markerSize = Number(value);
+        if (!value || [...value].some(char => !"0123456789".includes(char)) || !Number.isInteger(markerSize) || markerSize < 2 || markerSize > 72)
+          throw new Error("Invalid PPTX chart marker size");
+      }
       const style = await property(scatter, "scatterStyle"), properties = await child(entry, "spPr"), stroke = properties && await child(properties, "ln");
       if (style !== "marker" && !(style === "lineMarker" && stroke && await child(stroke, "noFill")))
         throw new Error("Unsupported connected PPTX scatter chart");
@@ -147,7 +155,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     }
     if (points.count === first) throw new Error("Missing cached PPTX chart values");
     const label = tx ? await retainText(tx, ["v"]) : { position: 0, size: 0 };
-    await series.add([first, points.count - first, label.position, label.size, seriesFill]);
+    await series.add([first, points.count - first, label.position, label.size, seriesFill, markerSize]);
   }
   if (pie && series.count > 1) throw new Error("Unsupported PPTX pie chart with multiple series");
   if (!series.count) throw new Error("Missing PPTX chart series");
@@ -395,7 +403,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     // Ordinary areas overlap with the first series in front.
     const row = area ? series.count - entry - 1 : entry;
     let previous: { id: number; x: number; y: number } | undefined;
-    const [first, count, position, size, seriesFill] = await series.get(row),
+    const [first, count, position, size, seriesFill, markerSize] = await series.get(row),
       seriesColor = line ? palette[row % palette.length]! : color(seriesFill!, row);
     const base = axis.baseline();
     if (area) await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${seriesColor} rg\n${n(categoryX(0))} ${n(base)} m\n`);
@@ -415,7 +423,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       const base = stacked ? axis.toView(Math.max(low, Math.min(high, start))) : axis.baseline();
       const x = (horizontal ? bottom : left) + id! * slot + (slot - barWidth * (stacked ? 1 : series.count)) / 2 + (stacked ? 0 : row * barWidth);
       if (xMap) {
-        const center = xMap.toView(id!), diameter = 5;
+        const center = xMap.toView(id!), diameter = markerSize!;
         await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${color(pointFill!, row)} rg\n${n(center - diameter / 2)} ${n(y - diameter / 2)} ${diameter} ${diameter} re f\nQ\n`);
       } else if (area) {
         // LibreOffice's AreaChart treats LEAVE_GAP as USE_ZERO. Retain only

@@ -13,45 +13,54 @@ const methods = ["abs", "acos", "acosh", "asin", "asinh", "atan", "atan2", "atan
   "fround", "hypot", "imul", "log", "log1p", "log10", "log2", "max", "min",
   "pow", "random", "round", "sign", "sin", "sinh", "sqrt", "sumPrecise", "tan", "tanh", "trunc"];
 
-it.each(methods)("exposes standard Math.%s name and arity descriptors", async name => {
-  const native = Math[name as keyof Math] as ((...args: number[]) => number) | undefined;
-  const length = name === "f16round" || name === "sumPrecise" ? 1 : native!.length;
-  const result = await run(`const fn=Math.${name};return [fn.name,fn.length,
-    Object.getOwnPropertyDescriptor(fn,"name"),Object.getOwnPropertyDescriptor(fn,"length")]`);
-  expect(result.returnValue).toEqual([name, length,
-    {value:name,writable:false,enumerable:false,configurable:true},
-    {value:length,writable:false,enumerable:false,configurable:true}]);
+it("exposes every standard Math method's name and arity descriptors", async () => {
+  const cases = methods.map(name => `(() => {const fn=Math.${name};return [fn.name,fn.length,
+    Object.getOwnPropertyDescriptor(fn,"name"),Object.getOwnPropertyDescriptor(fn,"length")]})()`);
+  const result = await run(`return [${cases.join(",")}];`);
+  expect(result.returnValue).toEqual(methods.map(name => {
+    const native = Math[name as keyof Math] as ((...args: number[]) => number) | undefined;
+    const length = name === "f16round" || name === "sumPrecise" ? 1 : native!.length;
+    return [name, length,
+      {value:name,writable:false,enumerable:false,configurable:true},
+      {value:length,writable:false,enumerable:false,configurable:true}];
+  }));
 });
 
-it.each(methods)("allows standard property mutation on Math.%s", async name => {
-  const source = `const fn=Math.${name};Object.defineProperty(fn,"name",{value:"changed"});
+it("allows standard property mutation on every Math method", async () => {
+  const cases = methods.map(name => `(() => {const fn=Math.${name};Object.defineProperty(fn,"name",{value:"changed"});
     Object.defineProperty(fn,"length",{value:7});fn.extra=9;
-    return [fn.name,fn.length,fn.extra,Object.keys(fn),Object.hasOwn(fn,"prototype")]`;
-  expect((await run(source)).returnValue).toEqual(["changed",7,9,["extra"],false]);
+    return [fn.name,fn.length,fn.extra,Object.keys(fn),Object.hasOwn(fn,"prototype")]})()`);
+  expect((await run(`return [${cases.join(",")}];`)).returnValue)
+    .toEqual(methods.map(() => ["changed",7,9,["extra"],false]));
 });
 
-it.each(methods)("preserves the qualified Math.%s intrinsic identity", name => {
+it("preserves every qualified Math intrinsic identity", () => {
   const budget = new Budget();
   try {
     const globals = createBuiltinBindings({budget});
-    const id = JSON.stringify(["Math",name]);
-    expect(getIntrinsicIdentity(globals.Math[name] as object)).toBe(id);
-    expect(validateGuestHeapNode({kind:"intrinsic",id},{})).toBe(true);
+    for (const name of methods) {
+      const id = JSON.stringify(["Math",name]);
+      expect(getIntrinsicIdentity(globals.Math[name] as object)).toBe(id);
+      expect(validateGuestHeapNode({kind:"intrinsic",id},{})).toBe(true);
+    }
   } finally { releaseObjectPrototype(budget); }
 });
 
-it.each(methods.flatMap(name => ["pending","completed"].map(mode => ({name,mode}))))(
-  "preserves Math.$name metadata in $mode checkpoints", async ({name,mode}) => {
-    const source = `const fn=Math.${name};Object.defineProperty(fn,"name",{value:"changed"});
-      Object.defineProperty(fn,"length",{value:7});fn.extra=9;await 0;
-      return [fn===Math.${name},fn.name,fn.length,fn.extra]`;
+it.each(["pending","completed"])(
+  "preserves every Math method's metadata in %s checkpoints", async mode => {
+    const source = `const names=${JSON.stringify(methods)};
+      const functions=[${methods.map(name => `Math.${name}`).join(",")}];
+      for (const fn of functions) {Object.defineProperty(fn,"name",{value:"changed"});
+        Object.defineProperty(fn,"length",{value:7});fn.extra=9;}
+      await 0;
+      return functions.map((fn,index)=>[fn===Math[names[index]],fn.name,fn.length,fn.extra]);`;
     const pending = run(source);
     const completed = pending.catch(error => error);
     try {
       if (mode === "completed") await completed;
       const snapshot = restore(JSON.parse(await dump(pending)),{source});
       const result = await completed;
-      expect(result).toMatchObject({ok:true,returnValue:[true,"changed",7,9]});
+      expect(result).toMatchObject({ok:true,returnValue:methods.map(() => [true,"changed",7,9])});
       expect(await run(source,{snapshot})).toMatchObject({ok:true,returnValue:result.returnValue});
       expect(await run(source,{snapshot:result.snapshot})).toMatchObject({ok:true,returnValue:result.returnValue});
     } finally { await completed; }

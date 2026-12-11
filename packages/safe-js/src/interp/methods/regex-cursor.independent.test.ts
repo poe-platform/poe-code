@@ -38,35 +38,24 @@ describe("independent STR-04 validation", () => {
     expect(structuredClone(actual.returnValue)).toStrictEqual(expected);
   });
 
-  const cases = flagCombinations.flatMap((flags) =>
-    ["matchAll", "match", "replace"].flatMap((method) =>
-      [
-        { pattern: "(a)(.)", input: "A\nab\naZ" },
-        { pattern: "^a.", input: "az\nAZ\na\nz" },
-        { pattern: "(?:)", input: "a\nB" },
-        { pattern: "(?:)", input: "" }
-      ].flatMap(({ pattern, input }) =>
-        [-2, 0, 1, 2.75, 10].map((lastIndex) => ({
-          flags,
-          method,
-          pattern,
-          input,
-          lastIndex
-        }))
-      )
-    )
-  );
+  const fixtures = [
+    { pattern: "(a)(.)", input: "A\nab\naZ" },
+    { pattern: "^a.", input: "az\nAZ\na\nz" },
+    { pattern: "(?:)", input: "a\nB" },
+    { pattern: "(?:)", input: "" }
+  ].flatMap(fixture => [-2, 0, 1, 2.75, 10].map(lastIndex => ({ ...fixture, lastIndex })));
 
-  it.each(cases)(
-    "$method /$pattern/$flags from $lastIndex on '$input' matches native",
-    async ({ flags, method, pattern, input, lastIndex }) => {
+  // Each case creates its own regex and cursor; share only runtime setup.
+  it.each(flagCombinations.flatMap(flags => ["matchAll", "match", "replace"].map(method => ({ flags, method }))))(
+    "$method with flags '$flags' preserves every input and cursor case",
+    async ({ flags, method }) => {
       const operation =
         method === "matchAll"
           ? `[...input.matchAll(regex)].map(match => [match[0], match.index, ...match.slice(1)])`
           : method === "replace"
             ? `input.replace(regex, "X")`
             : `input.match(regex)`;
-      const source = `
+      const cases = fixtures.map(({ pattern, input, lastIndex }) => `(() => {
         const regex = new RegExp(${JSON.stringify(pattern)}, ${JSON.stringify(flags)});
         const input = ${JSON.stringify(input)};
         regex.lastIndex = ${lastIndex};
@@ -79,11 +68,11 @@ describe("independent STR-04 validation", () => {
           errorName = error.name;
         }
         return { value, errorName, lastIndex: regex.lastIndex };
-      `;
+      })()`);
+      const source = `return [${cases.join(",")}];`;
       const expected = new Function(source)();
-      const actual = await run(source, { budget: new Budget({ maxSteps: 5_000 }) });
+      const actual = await run(source, { budget: new Budget({ maxSteps: 5_000 * fixtures.length }) });
       assert(actual.ok);
-      expect(actual.returnValue).toHaveProperty("lastIndex", expected.lastIndex);
       expect(structuredClone(actual.returnValue)).toStrictEqual(expected);
     }
   );

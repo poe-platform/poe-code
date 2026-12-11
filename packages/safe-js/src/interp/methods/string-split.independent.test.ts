@@ -76,33 +76,32 @@ describe("independent STR-05 typed split validation", () => {
     { input: "", pattern: "(b)" }
   ];
 
-  it.each(
-    flagCombinations.flatMap((flags) =>
-      fixtures.flatMap(({ input, pattern }) =>
-        [undefined, 0, 2, 5].map((limit) => ({ flags, input, pattern, limit }))
-      )
-    )
-  )(
-    "preserves typed slots for /$pattern/$flags on '$input', limit $limit",
-    async ({ flags, input, pattern, limit }) => {
-      const nativeRegex = new RegExp(pattern, flags);
-      nativeRegex.lastIndex = 2;
-      const expected = input.split(nativeRegex, limit);
-      const regex = createSandboxRegex(pattern, flags, 2);
-      const direct = await callStringMethod(input, "split", [regex, limit], new Budget());
-      assertSplitSlots(direct, expected);
-      expect(regex.lastIndex).toBe(nativeRegex.lastIndex);
-      const source = `
+  it.each(flagCombinations.flatMap(flags => [undefined, 0, 2, 5].map(limit => ({ flags, limit }))))(
+    "preserves every typed-slot fixture with flags '$flags', limit $limit",
+    async ({ flags, limit }) => {
+      for (const { input, pattern } of fixtures) {
+        const nativeRegex = new RegExp(pattern, flags);
+        nativeRegex.lastIndex = 2;
+        const expected = input.split(nativeRegex, limit);
+        const regex = createSandboxRegex(pattern, flags, 2);
+        const direct = await callStringMethod(input, "split", [regex, limit], new Budget());
+        assertSplitSlots(direct, expected);
+        expect(regex.lastIndex).toBe(nativeRegex.lastIndex);
+      }
+      // Fixture-local scopes keep regex state independent within one runtime.
+      const cases = fixtures.map(({ input, pattern }) => `(() => {
       const regex = new RegExp(${JSON.stringify(pattern)}, ${JSON.stringify(flags)});
       regex.lastIndex = 2;
       const result = ${JSON.stringify(input)}.split(regex, ${limit === undefined ? "undefined" : limit});
       return { result, lastIndex: regex.lastIndex };
-    `;
+    })()`);
+      const source = `return [${cases.join(",")}];`;
       const native = new Function(source)();
       const actual = await run(source, { modules: {}, budget: new Budget({ maxSteps: 5_000 }) });
       assert(actual.ok);
       expect(structuredClone(actual.returnValue)).toStrictEqual(native);
-      assertSplitSlots((actual.returnValue as { result: unknown }).result, expected);
+      const results = actual.returnValue as { result: unknown }[];
+      for (const [index, result] of results.entries()) assertSplitSlots(result.result, native[index].result);
     }
   );
 

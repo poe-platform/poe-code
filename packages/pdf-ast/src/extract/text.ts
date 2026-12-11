@@ -350,7 +350,8 @@ export function formatExtractedPageText(
       // horizontal sorting: an indent would otherwise reverse those lines.
       if (lastRow && previous && !vertical(l) && !vertical(lastRow[0]!)
         && Math.abs(lastRow[0]!.baselineY - l.baselineY) < Math.abs(lastRow[0]!.words[0]?.fontSize ?? 12) * 0.5
-        && Math.abs(previous.baselineY - l.baselineY) <= Math.abs(previous.words[0]?.fontSize ?? 12) * 0.5) {
+        && (previous.bbox[2] <= l.bbox[0] || l.bbox[2] <= previous.bbox[0]
+          || Math.abs(previous.baselineY - l.baselineY) <= Math.abs(previous.words[0]?.fontSize ?? 12) * 0.5)) {
         lastRow.push(l);
       } else {
         rows.push([l]);

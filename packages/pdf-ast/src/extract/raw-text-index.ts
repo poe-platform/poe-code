@@ -421,16 +421,17 @@ export class PdfRawTextIndex {
         while(pending){
           const reference=pending.record[7]!,size=Math.abs((await read(pending.record[1]!))[7]!),vertical=!!pending.record[8];
           async function* band(){
-            let previous=reference,previousSize=size;
+            let previous=pending!.record,previousSize=size;
             do{
-              previous=pending!.record[7]!;
+              previous=pending!.record;
               previousSize=Math.abs((await read(pending!.record[1]!))[7]!);
               yield pending!.position;
               next=await source.next();pending=next.done?undefined:{position:next.value,record:await read(next.value,72)};
             // Match buffered bands: a large heading must not bridge smaller
             // paragraph baselines before the left-to-right sort.
             }while(pending&&!vertical&&!pending.record[8]&&Math.abs(reference-pending.record[7]!)<size*0.5
-              &&Math.abs(previous-pending.record[7]!)<=previousSize*0.5);
+              &&(previous[5]!<=pending.record[3]!||pending.record[5]!<=previous[3]!
+                ||Math.abs(previous[7]!-pending.record[7]!)<=previousSize*0.5));
           }
           const sorted=await PdfTextRecordOrder.create(band(),async(a,b)=>(await read(a))[3]!-(await read(b))[3]!,storage,sortOptions);let bandFailed=false;
           try{

@@ -15,7 +15,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   title: string, context: RetainedSofficeContext, filterOptions?: string): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context);
   const {width, height} = text.pageSize ?? {width: 612, height: 792};
-  const layout = docxStoryLayout(width, height, text.stories), {contentWidth, left} = layout;
+  let page = 1, layout = docxStoryLayout(width, height, text.stories);
+  const {contentWidth, left} = layout;
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
   const columnLeft = () => left + column * (contentWidth + (text.stories?.columnGap ?? 0));
   const bodyBottom = () => layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0);
@@ -26,12 +27,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     pageNotes = [];
     for (const kind of ["header", "footer"] as const) {
-      for (const [index, line] of (text.stories?.[kind] ?? []).entries()) {
+      for (const [index, line] of layout[kind].entries()) {
         await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left} ${(kind === "header" ? layout.headerY : layout.footerY) - index * 15} Tm\n`);
         await pdf.text(line, false, 11); await pdf.append("ET\nQ\n");
       }
     }
-    await pdf.finishPage(); y = layout.top; column = 0; previousAfter = 0;
+    await pdf.finishPage();
+    layout = docxStoryLayout(width, height, text.stories, ++page);
+    y = layout.top; column = 0; previousAfter = 0;
   };
   const nextColumn = async () => {
     if (text.stories?.columnGap !== undefined && column === 0) { column = 1; y = layout.top; previousAfter = 0; }

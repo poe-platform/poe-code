@@ -32,6 +32,23 @@ function document(stories = ["header", "footer"], problem = "", crowded = false)
   return createStoredZipArchive(Object.fromEntries(Object.entries(entries).map(([name, value]) => [name, new TextEncoder().encode(value)])));
 }
 
+function variants(title = "on", even = "on", missing = "") {
+  const entries = Object.fromEntries(readZipArchiveEntries(document()));
+  const encode = (value: string) => new TextEncoder().encode(value);
+  let refs = "", rels = "";
+  for (const variant of ["default", "first", "even"]) for (const kind of ["header", "footer"]) {
+    if (`${variant}-${kind}` === missing) continue;
+    const id = `${variant}-${kind}`, tag = kind === "header" ? "hdr" : "ftr";
+    refs += `<w:${kind}Reference w:type="${variant}" r:id="${id}"/>`;
+    rels += `<Relationship Id="${id}" Type="${r}/${kind}" Target="${id}.xml"/>`;
+    entries[`word/${id}.xml`] = encode(`<w:${tag} xmlns:w="${w}">${paragraph(`${variant.toUpperCase()} ${kind.toUpperCase()}`)}</w:${tag}>`);
+  }
+  entries["word/document.xml"] = encode(`<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body>${["Alpha overview", "Beta details", "Gamma conclusion"].map((label, index) => (index ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : "") + paragraph(label)).join("")}<w:sectPr>${refs}${title === "absent" ? "" : `<w:titlePg w:val="${title}"/>`}</w:sectPr></w:body></w:document>`);
+  entries["word/_rels/document.xml.rels"] = encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`);
+  entries["word/settings.xml"] = encode(`<w:settings xmlns:w="${w}">${even === "absent" ? "" : `<w:evenAndOddHeaders w:val="${even}"/>`}</w:settings>`);
+  return createStoredZipArchive(entries);
+}
+
 const modes = ["sync", "async", "retained", "soffice", "libreoffice"] as const;
 async function convert(mode: typeof modes[number], input: Uint8Array, previous?: Uint8Array) {
   const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
@@ -47,6 +64,52 @@ async function convert(mode: typeof modes[number], input: Uint8Array, previous?:
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), buffered && !previous ? ["doc.docx"] : ["doc.docx", "doc.pdf"]);
   return { result, diagnostic, output: buffered ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf") };
 }
+
+for (const mode of modes) for (const [title, even] of [["on", "on"], ["on", "absent"], ["absent", "on"], ["absent", "absent"], ["0", "0"], ["false", "false"], ["off", "off"]]) {
+  it(`selects page stories with title=${title}, even=${even} (${mode})`, async () => {
+    const {result, diagnostic, output} = await convert(mode, variants(title, even));
+    assert.equal(result.exitCode, 0, diagnostic);
+    const pdf = PdfDocument.load(output);
+    assert.equal(pdf.pageCount, 3);
+    for (let page = 0; page < 3; page++) {
+      const text = pdf.getPage(page).extractText();
+      assert.ok(text.includes(["Alpha overview", "Beta details", "Gamma conclusion"][page]!));
+      const selected = page === 0 && title === "on" ? "FIRST" : page === 1 && even === "on" ? "EVEN" : "DEFAULT";
+      for (const label of ["FIRST", "EVEN", "DEFAULT"]) for (const kind of ["HEADER", "FOOTER"])
+        assert.equal(text.includes(`${label} ${kind}`), label === selected, text);
+    }
+  });
+}
+for (const mode of modes) for (const missing of ["first-header", "even-footer", "default-header"]) it(`leaves missing ${missing} blank (${mode})`, async () => {
+  const {result, diagnostic, output} = await convert(mode, variants("on", "on", missing));
+  assert.equal(result.exitCode, 0, diagnostic);
+  const pdf = PdfDocument.load(output);
+  for (const [page, variant] of ["first", "even", "default"].entries()) for (const kind of ["header", "footer"])
+    assert.equal(pdf.getPage(page).extractText().includes(`${variant.toUpperCase()} ${kind.toUpperCase()}`), `${variant}-${kind}` !== missing);
+});
+
+for (const mode of modes) it(`reserves selected story heights during automatic pagination (${mode})`, async () => {
+  const entries = Object.fromEntries(readZipArchiveEntries(variants()));
+  const decode = new TextDecoder(), encode = new TextEncoder();
+  const xml = decode.decode(entries["word/document.xml"]);
+  entries["word/document.xml"] = encode.encode(xml.slice(0, xml.indexOf("<w:body>") + 8) + Array.from({length: 120}, (_, index) => paragraph(`Body row ${index}`)).join("") + xml.slice(xml.indexOf("<w:sectPr>")));
+  for (const [index, variant] of ["first", "even", "default"].entries()) for (const kind of ["header", "footer"]) {
+    const tag = kind === "header" ? "hdr" : "ftr";
+    entries[`word/${variant}-${kind}.xml`] = encode.encode(`<w:${tag} xmlns:w="${w}">${paragraph(`${variant.toUpperCase()} ${kind.toUpperCase()}`).repeat(index + 1)}</w:${tag}>`);
+  }
+  const {result, diagnostic, output} = await convert(mode, createStoredZipArchive(entries));
+  assert.equal(result.exitCode, 0, diagnostic);
+  const pdf = PdfDocument.load(output);
+  assert.ok(pdf.pageCount >= 3);
+  for (let page = 0; page < pdf.pageCount; page++) {
+    const selected = page === 0 ? "FIRST" : page % 2 === 1 ? "EVEN" : "DEFAULT";
+    const text = pdf.getPage(page).extractText();
+    for (const label of ["FIRST", "EVEN", "DEFAULT"]) assert.equal(text.includes(`${label} HEADER`), label === selected);
+    const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+    const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))].sort((a, b) => a - b);
+    for (let index = 1; index < baselines.length; index++) assert.ok(baselines[index]! - baselines[index - 1]! >= 14.9);
+  }
+});
 
 for (const mode of modes) {
   for (const stories of [[], ["header"], ["footer"], ["header", "footer"]]) it(`repeats plain DOCX ${stories.join("+") || "body only"} on explicit pages (${mode})`, async () => {
@@ -82,7 +145,7 @@ for (const mode of modes) {
       assert.ok(lines.at(-1)! - lines.at(-2)! >= 15);
     }
   });
-  for (const problem of ["missing-rels", "missing-part", "wrong-type", "external", "first", "even", "sections", "title", "even-setting", "field", "table", "missing-id", "duplicate", "wrong-root", "overflow", "invalid-margin", "no-body-space"]) it(`rejects DOCX story ${problem} atomically (${mode})`, async () => {
+  for (const problem of ["missing-rels", "missing-part", "wrong-type", "external", "sections", "field", "table", "missing-id", "duplicate", "wrong-root", "overflow", "invalid-margin", "no-body-space"]) it(`rejects DOCX story ${problem} atomically (${mode})`, async () => {
     const previous = Uint8Array.of(1, 2, 3);
     const { result, diagnostic, output } = await convert(mode, document(undefined, problem), previous);
     assert.equal(result.exitCode, 1);
@@ -112,7 +175,7 @@ for (const mode of modes) it(`wraps multiline plain stories within the page (${m
 
 for (const mode of ["write", "finish", "publish", "cancel", "budget"] as const) it(`preserves story input/output and cleans retained storage on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(), previous = Uint8Array.of(1, 2, 3);
+  const input = variants(), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
   const filesystem = new Proxy(fs, {get(target, key) {
     if (key === "publish") return async (parent: Parameters<NonNullable<typeof target.publish>>[0], name: Uint8Array, chunks: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<typeof target.publish>>[3]) => {

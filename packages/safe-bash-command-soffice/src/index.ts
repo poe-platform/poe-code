@@ -620,11 +620,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   doc.setTitle(title);
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
 
-  const layout = docxStoryLayout(width, height, stories);
+  let layout = docxStoryLayout(width, height, stories);
   const addPage = () => {
+    layout = docxStoryLayout(width, height, stories, doc.pageCount + 1);
     const page = doc.addPage([width, height]);
     for (const kind of ["header", "footer"] as const) {
-      for (const [index, text] of (stories?.[kind] ?? []).entries())
+      for (const [index, text] of layout[kind].entries())
         page.drawText(text, {x: layout.left, y: (kind === "header" ? layout.headerY : layout.footerY) - index * 15, size: 11, font: "Helvetica"});
     }
     return page;

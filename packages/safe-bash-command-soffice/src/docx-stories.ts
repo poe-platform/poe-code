@@ -5,6 +5,8 @@ import { resolvePath } from "@poe-code/safe-fs/core";
 
 export interface DocxStories {
   columnGap?: number;
+  first?: { header: string[]; footer: string[] };
+  even?: { header: string[]; footer: string[] };
   header: string[];
   footer: string[];
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
@@ -57,9 +59,10 @@ export class DocxStoryLines {
   }
 }
 
-export function docxStoryLayout(width: number, height: number, stories?: DocxStories) {
-  if (!stories) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0};
-  const {margins, header, footer} = stories;
+export function docxStoryLayout(width: number, height: number, stories?: DocxStories, page = 1) {
+  if (!stories) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
+  const {margins} = stories;
+  const {header, footer} = page === 1 && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
   const headerY = height - margins.header - 11;
   const footerY = margins.footer + 3 + Math.max(0, footer.length - 1) * 15;
   const top = Math.min(height - margins.top - 11, header.length ? headerY - (header.length - 1) * 15 - 20 : height - 11);
@@ -69,7 +72,7 @@ export function docxStoryLayout(width: number, height: number, stories?: DocxSto
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11 || top - bottom < 26 || header.length && headerY > height - 11 || footer.length && footerY > height - 11)
     throw new Error("DOCX header/footer leaves no usable body area");
-  return {left: margins.left, contentWidth, top, bottom, headerY, footerY};
+  return {left: margins.left, contentWidth, top, bottom, headerY, footerY, header, footer};
 }
 
 const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.localName === name)?.value;
@@ -99,13 +102,12 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   if (sections.length !== 1) throw new Error("Unsupported DOCX page margins/header/footer in multiple sections");
   const section = sections[0]!;
   const settings = entries.get("word/settings.xml");
-  if (references.length && [...section.children, ...(settings ? elements(parseXml(new TextDecoder().decode(settings))) : [])].some(element =>
-    ["titlePg", "evenAndOddHeaders"].includes(element.localName) && !["0", "false", "off"].includes(attribute(element, "val") ?? "")))
-    throw new Error("Unsupported DOCX first/even header/footer");
   const margins = section.children.filter(element => element.localName === "pgMar");
   if (margins.length > 1) throw new Error("Invalid duplicate DOCX page margins");
   const margin = margins[0];
   const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+  if (section.children.some(element => element.localName === "titlePg" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""))) stories.first = {header: [], footer: []};
+  if (settings && [...elements(parseXml(new TextDecoder().decode(settings)))].some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""))) stories.even = {header: [], footer: []};
   for (const name of Object.keys(stories.margins) as (keyof DocxStories["margins"])[])
     stories.margins[name] = docxStoryMargin(margin && attribute(margin, name), stories.margins[name]);
   if (columnGap !== undefined && docxStoryMargin(margin && attribute(margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
@@ -114,8 +116,11 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   const seen = new Set<string>();
   for (const reference of references) {
     const kind = reference.localName === "headerReference" ? "header" : "footer";
-    if (attribute(reference, "type") !== "default" || seen.has(kind)) throw new Error(`Unsupported DOCX ${kind} variant`);
-    seen.add(kind);
+    const variant = attribute(reference, "type");
+    if ((variant !== "default" && variant !== "first" && variant !== "even") || seen.has(`${kind}-${variant}`)) throw new Error(`Unsupported DOCX ${kind} variant`);
+    seen.add(`${kind}-${variant}`);
+    const selected = variant === "default" ? stories : stories[variant];
+    if (!selected) continue;
     const id = attribute(reference, "id"), matching = relationships.filter(rel => id && attribute(rel, "Id") === id);
     if (matching.length !== 1) throw new Error(`Missing or invalid DOCX ${kind} relationship`);
     const rel = matching[0]!;
@@ -138,8 +143,8 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       for (const child of element.children) visit(child);
       if (element.localName === "p") lines.endLine();
     };
-    visit(story); stories[kind] = lines.lines;
+    visit(story); selected[kind] = lines.lines;
   }
-  docxStoryLayout(width, height, stories);
+  for (const page of [1, 2, 3]) docxStoryLayout(width, height, stories, page);
   return stories;
 }

@@ -362,13 +362,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const owner = await open(settings);
           try {
             for await (const setting of owner.elements(0, owner.count, ["evenAndOddHeaders"], true)) {
-              if (!["0", "false", "off"].includes(await value(owner, setting, "val") ?? "")) throw new Error("Unsupported DOCX even header/footer");
+              if (!["0", "false", "off"].includes(await value(owner, setting, "val") ?? "")) stories.even = {header: [], footer: []};
             }
           } finally { await owner.xml.close(); }
         }
         for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
           for await (const setting of xml.elements(section.open + 1, section.end, ["titlePg"], true)) {
-            if (hasStories && !["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) throw new Error("Unsupported DOCX first header/footer");
+            if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) stories.first = {header: [], footer: []};
           }
           for await (const margin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
             if (columnGap !== undefined && docxStoryMargin(await value(xml, margin, "gutter"), 0)) throw new Error("Unsupported DOCX columns with a gutter");
@@ -378,8 +378,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const seen = new Set<string>();
           for await (const reference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) {
             const kind = await xml.name(reference.name) === "headerReference" ? "header" : "footer";
-            if (await value(xml, reference, "type") !== "default" || seen.has(kind)) throw new Error(`Unsupported DOCX ${kind} variant`);
-            seen.add(kind);
+            const variant = await value(xml, reference, "type");
+            if ((variant !== "default" && variant !== "first" && variant !== "even") || seen.has(`${kind}-${variant}`)) throw new Error(`Unsupported DOCX ${kind} variant`);
+            seen.add(`${kind}-${variant}`);
+            const selected = variant === "default" ? stories : stories[variant];
+            if (!selected) continue;
             const id = await value(xml, reference, "id");
             if (!id || !rels) throw new Error(`Missing DOCX ${kind} relationship`);
             const relationships = await open(rels);
@@ -434,10 +437,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               if (!root) throw new Error(`Invalid DOCX ${kind} part`);
             } finally { await story.xml.close(); }
-            stories[kind] = lines.lines;
+            selected[kind] = lines.lines;
           }
         }
-        docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories);
+        for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page);
         documentBlocks.stories = stories;
       }
       for await (const ignored of xml.elements(0, xml.count, ["footnoteReference"], true)) referenceCount++;

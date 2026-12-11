@@ -1275,7 +1275,7 @@
           "portable": true
         },
         "safe-bash-command-pdftoppm": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {},
           "devDependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
@@ -1379,7 +1379,7 @@
           "devDependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.2",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
-            "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.1",
+            "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.2",
             "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.2",
             "safe-bash-command-pdfunite": "npm:@poe-platform/safe-bash-command-pdfunite@0.0.2",
             "safe-bash-command-pdfseparate": "npm:@poe-platform/safe-bash-command-pdfseparate@0.0.2",

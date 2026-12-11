@@ -332,6 +332,11 @@ replacement decoding). Geometric ordering admits 512 KiB and logical ordering
 592 KiB, including a fixed 64 KiB duplicate cache/filter and bounded decoded-glyph cache.
 Duplicate heads spill to indexed storage when the packed cache fills; hash
 matches still compare complete text and geometry.
+For the five-page SSA SS-5 form, the packed cache reduced cumulative requested
+reads from 545 MB to 94 MB and writes from 286 MB to 39 MB. A local HTTP/PGlite
+agent-filesystem replay took 33.8 seconds versus 121.0 seconds before the cache
+change, with byte-identical layout text. These are cumulative I/O requests,
+not peak memory or network transfer; timings depend on the runtime and storage.
 Layout assigns equal left edges once and scans compact column records in
 storage order. Caller glyph strings and evaluator resources are separate.
 `maxStorageBytes` bounds page-rounded backing

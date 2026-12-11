@@ -10,6 +10,7 @@ import { createOverlayFuseFileSystem } from "../../src/fs/overlay/fuse.js";
 import { createQuotaFuseFileSystem } from "../../src/fs/quota/index.js";
 import { scopeFuseFileSystem } from "../../src/fs/fuse-scoped.js";
 import { mountFuseFileSystem } from "../../src/node/fuse.js";
+import { createNodeFsBridge } from "../../src/node/filesystem.js";
 
 const testRoot = process.env.SAFE_FS_KERNEL_TEST_ROOT;
 if (!testRoot) throw new Error("Run the explicit test:kernel-fuse command");
@@ -36,6 +37,38 @@ for (const kind of ["memory", "overlay-upper", "overlay-lower"] as const) test(`
     await rm(directory, { recursive: true });
   }
 });
+
+for (const kind of ["overlay-lower", "scoped-overlay-lower", "quota-overlay-lower"]) {
+  test(`kernel ${kind} fstat retains lower metadata after copy-up`, { timeout: 10000 }, async () => {
+    const directory = await mkdtemp(resolve(testRoot, "mount-"));
+    const upper = createMemoryFuseFileSystem(), lower = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", new TextEncoder().encode("abc"));
+    const overlay = createOverlayFuseFileSystem({ upper, lower });
+    const core = kind.startsWith("scoped") ? scopeFuseFileSystem(overlay, () => {}, new AbortController().signal)
+      : kind.startsWith("quota") ? createQuotaFuseFileSystem(overlay, { maxBytes: 1024 }) : overlay;
+    const mount = await mountFuseFileSystem(core, directory);
+    try {
+      const retained = await open(directory + "/file", "r");
+      try {
+        await createNodeFsBridge(core).truncate("/file", 0);
+        // No fresh path lookup or open before fstat: Linux need not supply fh.
+        assert.equal((await retained.stat()).size, 3);
+        assert.equal((await stat(directory + "/file")).size, 0);
+        const current = await open(directory + "/file", "r");
+        try {
+          assert.notEqual((await current.stat()).ino, (await retained.stat()).ino);
+          assert.equal((await current.stat()).size, 0);
+          assert.equal((await retained.stat()).size, 3);
+          assert.equal((await retained.readFile()).toString(), "abc");
+          assert.equal((await current.readFile()).length, 0);
+        } finally { await current.close(); }
+      } finally { await retained.close(); }
+    } finally {
+      await mount.destroy(); await upper.destroy(); await lower.destroy();
+      await rm(directory, { recursive: true });
+    }
+  });
+}
 
 for (const layer of ["upper", "lower"] as const) test(`kernel overlay ${layer} hardlinks share an inode and retain open aliases`, { timeout: 10000 }, async () => {
   const directory = await mkdtemp(resolve(testRoot, "mount-"));

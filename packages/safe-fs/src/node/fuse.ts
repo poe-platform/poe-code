@@ -15,6 +15,7 @@ import { loadNativeSeekBinding } from "./native-seek.js";
 import type { NativeKernelEvent as Event, NativeKernelSession as NativeSession, NativeKernelBinding } from "../native/loader.js";
 
 type Inode = { id: bigint; token: FuseInode; references: number; handles: number; active: number;
+  files: Set<FuseFileHandle>;
   identity?: Awaited<ReturnType<typeof resolveFuseIdentity>> };
 type Handle = { inode: Inode; kind: "file"; token: FuseFileHandle } |
   { inode: Inode; kind: "directory"; token: FuseDirectoryHandle;
@@ -77,7 +78,7 @@ function errno(error: unknown): number {
  * sandbox. Entries requiring shared-runtime boundary semantics reject ENOTSUP.
  */
 export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: string): Promise<{ destroy(): Promise<void> }> {
-  const root: Inode = { id: 1n, token: core.root, references: 0, handles: 0, active: 0 };
+  const root: Inode = { id: 1n, token: core.root, references: 0, handles: 0, active: 0, files: new Set() };
   const inodes = new Map<bigint, Inode>([[1n, root]]);
   const identities = new WeakMap<FuseInode, Inode>([[core.root, root]]);
   const backingInodes = new Map<object, Map<object | string, Inode>>();
@@ -99,7 +100,8 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
   const recordCleanup = (error: unknown) => { firstCleanupError ??= error; };
   const retire = async (inode: Inode) => {
     if (inode !== root && inode.references === 0 && inode.handles === 0 && inode.active === 0) {
-      inodes.delete(inode.id); identities.delete(inode.token);
+      inodes.delete(inode.id);
+      if (identities.get(inode.token) === inode) identities.delete(inode.token);
       if (inode.identity) {
         const entries = backingInodes.get(inode.identity.domain)!;
         entries.delete(inode.identity.node);
@@ -109,12 +111,15 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
     }
   };
   const acquire = (token: FuseInode, identity: Inode["identity"]): { inode: Inode; retained: boolean } => {
-    let inode = identities.get(token) ?? (identity && backingInodes.get(identity.domain)?.get(identity.node));
+    // Overlay tokens can switch backing storage during copy-up. A new backing
+    // inode must not inherit the kernel identity of retained lower readers.
+    let inode = token === core.root ? root : identity
+      ? backingInodes.get(identity.domain)?.get(identity.node) : identities.get(token);
     const retained = !inode;
     if (!inode) {
       do { nextInode++; } while (nextInode === 0xffffffffn);
       if (nextInode > U64_MAX) throw new FsError("ENOSPC");
-      inode = { id: nextInode, token, references: 0, handles: 0, active: 0, identity };
+      inode = { id: nextInode, token, references: 0, handles: 0, active: 0, files: new Set(), identity };
       identities.set(token, inode); inodes.set(inode.id, inode);
       if (identity) {
         let entries = backingInodes.get(identity.domain);
@@ -171,7 +176,10 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         const handle = getHandle(event, inode);
         if ((event.op === "release") !== (handle.kind === "file")) throw new FsError("EBADF");
         handles.delete(event.fh!); inode.handles--;
-        if (handle.kind === "file") await core.release(inode.token, handle.token);
+        if (handle.kind === "file") {
+          inode.files.delete(handle.token);
+          await core.release(inode.token, handle.token);
+        }
         else await core.releasedir(inode.token, handle.token);
         native?.reply(event.id, {});
         return;
@@ -197,7 +205,10 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
         }
         case "getattr": {
           const handle = event.fh === undefined ? undefined : getHandle(event, inode);
-          reply = { attr: attributes(inode.id, await core.getattr(inode.token, handle?.kind === "file" ? handle.token : undefined, { signal })) };
+          // Linux can omit FUSE_GETATTR_FH for fstat. Use an open reader of this
+          // kernel inode so metadata still describes its retained backing bytes.
+          const fh = handle?.kind === "file" ? handle.token : inode.files.values().next().value;
+          reply = { attr: attributes(inode.id, await core.getattr(inode.token, fh, { signal })) };
           break;
         }
         case "access":
@@ -215,12 +226,16 @@ export async function mountFuseFileSystem(core: FuseFileSystem, mountpoint: stri
                 cursor: initialCursor(), checkpoints: new Map() };
           cleanup = async () => {
             if (handles.delete(id)) owner.handles--;
-            if (handle.kind === "file") await core.release(owner.token, handle.token);
+            if (handle.kind === "file") {
+              owner.files.delete(handle.token);
+              await core.release(owner.token, handle.token);
+            }
             else await core.releasedir(owner.token, handle.token);
             await retire(owner);
           };
           signal.throwIfAborted();
           handles.set(id, handle); inode.handles++;
+          if (handle.kind === "file") inode.files.add(handle.token);
           reply = { fh: id };
           break;
         }

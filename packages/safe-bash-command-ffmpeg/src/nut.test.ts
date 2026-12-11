@@ -9,7 +9,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 for (const fixture of ["tone", "s64le", "s64be"]) {
   for (const sync of [false, true]) {
     it(`reads native NUT ${fixture} (${sync ? "sync" : "async"})`, async () => {
-      const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}.nut`, import.meta.url));
+      const input = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}.nut`, import.meta.url));
       const volume = Volume.fromJSON({});
       volume.writeFileSync("/in.nut", input);
       const args = ["-v", "error", "-y", "-i", "/in.nut", ...(fixture === "tone" ? ["-c", "copy"] : []),

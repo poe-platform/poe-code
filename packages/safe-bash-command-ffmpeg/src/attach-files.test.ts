@@ -7,7 +7,7 @@ import { Volume } from "memfs";
 import { parseMkv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
-const source = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-picture-types.mp4", import.meta.url));
+const source = readFileSync(new URL("./fixtures/mp4-ast/h264-picture-types.mp4", import.meta.url));
 
 async function run(extra: string[], output = "/out.mkv", limits = {}) {
   const volume = Volume.fromJSON({ "/a.txt": "Notes for track A\n", "/b.txt": "Notes for track B\n" });

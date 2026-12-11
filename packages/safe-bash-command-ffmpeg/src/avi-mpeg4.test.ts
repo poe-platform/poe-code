@@ -6,8 +6,8 @@ import { Volume } from "memfs";
 import { parseMp4, parseMkv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/xvid.avi", import.meta.url));
-const reference = parseMp4(readFileSync(new URL("../../mp4-ast/src/fixtures/xvid.mp4", import.meta.url))).tracks[0]!;
+const input = readFileSync(new URL("./fixtures/mp4-ast/xvid.avi", import.meta.url));
+const reference = parseMp4(readFileSync(new URL("./fixtures/mp4-ast/xvid.mp4", import.meta.url))).tracks[0]!;
 
 for (const sync of [false, true]) {
   for (const format of ["mp4", "mkv"] as const) {

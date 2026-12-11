@@ -31,7 +31,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           registry-url: https://npm.pkg.github.com
-          scope: '@poe-platform'
+          scope: "@poe-platform"
           cache: npm
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
@@ -55,6 +55,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg
+      - uses: ./.github/actions/setup-ffmpeg-oracle
+        if: inputs.package == 'safe-bash-command-ffmpeg'
+      - name: Install ImageMagick interoperability baseline
+        if: inputs.package == 'safe-bash-command-imagemagick'
+        run: |-
+          curl -fL --retry 3 -o "$RUNNER_TEMP/magick.AppImage" https://github.com/ImageMagick/ImageMagick/releases/download/7.1.2-35/ImageMagick-7.1.2-35-gcc-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/magick.AppImage"
+          cd "$RUNNER_TEMP"
+          ./magick.AppImage --appimage-extract > /dev/null
+          mkdir -p imagemagick-bin
+          ln -s "$RUNNER_TEMP/squashfs-root/AppRun" imagemagick-bin/magick
+          echo "$RUNNER_TEMP/imagemagick-bin" >> "$GITHUB_PATH"
       - name: Identify compiler runtime
         run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
       - name: Restore package task cache

@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { concatBytes, parseMp4, parseMp4Boxes, parseStreamingManifest } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/dash-local-index.mp4", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/dash-local-index.mp4", import.meta.url));
 const source = parseMp4(input).tracks[0]!;
 
 for (const flags of [[], ["-streaming", "0"], ["-streaming", "1"], ["-streaming", "1", "-frag_type", "none"]]) {

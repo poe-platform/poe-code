@@ -8,7 +8,7 @@ import { createFfmpegCommand } from "./index.js";
 
 for (const version of [1, 3]) {
   it(`stream copies FFV1 version ${version} without changing its headers or frames`, async () => {
-    const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/ffv1-v${version}.mkv`, import.meta.url));
+    const input = readFileSync(new URL(`./fixtures/mp4-ast/ffv1-v${version}.mkv`, import.meta.url));
     const volume = Volume.fromJSON({});
     volume.writeFileSync("/meeting.mkv", input);
     const errors: Uint8Array[] = [];

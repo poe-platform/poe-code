@@ -11,7 +11,7 @@ for (const stamped of [false, true]) {
     for (const format of ["mp4", "mov", "null"]) {
       it(`suppresses mapped data with -dn while preserving timecode for the output container (${stamped}, ${map}, ${format})`, async () => {
         const input = stamped
-          ? readFileSync(new URL("../../mp4-ast/src/fixtures/timecode.mp4", import.meta.url))
+          ? readFileSync(new URL("./fixtures/mp4-ast/timecode.mp4", import.meta.url))
           : createSyntheticMp4({ width: 32, height: 24, frameCount: 10, includeAudio: false });
         const source = parseMp4(Buffer.from(input));
         const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(input) });

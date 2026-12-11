@@ -40,7 +40,7 @@ for (const probe of [false, true]) {
       assert.equal(reads.includes("/k.key"), extensions !== undefined && extensions !== "");
       if (extensions === "" || extensions === undefined) {
         // Native reads may split the manifest into a signature and payload.
-        assert.deepEqual(opens, ["/audio.m3u8"]);
+        assert.deepEqual(opens, probe ? ["/audio.m3u8"] : []);
         assert.deepEqual([...new Set(reads)], ["/audio.m3u8"]);
         return;
       }

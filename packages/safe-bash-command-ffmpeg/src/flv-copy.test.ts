@@ -11,7 +11,7 @@ for (const codec of ["mpeg4", "h264"] as const) {
   for (const sync of [false, true]) {
     for (const explicitFormat of [false, true]) {
       it(`${sync ? "sync" : "async"} ${explicitFormat ? "explicit" : "inferred"} FLV copy ${codec === "mpeg4" ? "rejects MPEG-4 Part 2" : "preserves H.264"}`, async () => {
-        const input = readFileSync(new URL(codec === "mpeg4" ? "./fixtures/mpeg4.mp4" : "../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+        const input = readFileSync(new URL(codec === "mpeg4" ? "./fixtures/mpeg4.mp4" : "./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
         const source = parseMp4(new Uint8Array(input)).tracks.find(track => track.type === "video")!;
         assert.equal(source.codecDescriptions[0]!.codecName, codec);
         const volume = Volume.fromJSON({ "/in.mp4": input });

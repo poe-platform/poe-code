@@ -9,7 +9,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 for (const target of ["pipe:0", "/input.wav"]) {
   for (const sync of [false, true]) {
     it(`exports WAV cue ends from ${target} (${sync ? "sync" : "async"})`, async () => {
-      const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/wav-cue-before-data.wav", import.meta.url));
+      const bytes = readFileSync(new URL("./fixtures/mp4-ast/wav-cue-before-data.wav", import.meta.url));
       // Keep the interval visible even in a millisecond FFmetadata timebase.
       bytes.writeUInt32LE(8, 24);
       bytes.writeUInt32LE(16, 28);

@@ -31,7 +31,7 @@ for (const sync of [false, true]) {
     });
   }
   it(`${sync ? "sync" : "async"} M4A copy preserves packets and shifts priming timestamps`, async () => {
-    const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4", import.meta.url));
+    const bytes = readFileSync(new URL("./fixtures/mp4-ast/packet-positions-interleaved.mp4", import.meta.url));
     const source = parseMp4(bytes);
     const result = await run(["-y", "-i", "/in", "-vn", "-c", "copy", "-output_ts_offset", "0.25", "/out.m4a"], sync, bytes);
     assert.ok(result.success, result.stderr);
@@ -46,7 +46,7 @@ for (const sync of [false, true]) {
   });
 }
 it("input offsets apply only to the next input and output offsets reset between outputs", async () => {
-  const bytes = readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4", import.meta.url));
+  const bytes = readFileSync(new URL("./fixtures/mp4-ast/packet-positions-interleaved.mp4", import.meta.url));
   const result = await run(["-y", "-i", "/in", "-itsoffset", "0.5", "-i", "/in", "-i", "/in", "-map", "0:v", "-map", "1:a", "-c", "copy", "-output_ts_offset", "2", "/out.mp4", "-map", "2:v", "-c", "copy", "/plain.mp4"], false, bytes);
   assert.ok(result.success, result.stderr);
   const doc = parseMp4(result.volume.readFileSync("/out.mp4") as Buffer);

@@ -8,7 +8,7 @@ import { parseMkv, serializeMkv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 // Native VP8 WebM: eight packets at 2 fps, keyframes every second.
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/mkv-keyframes.webm", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/mkv-keyframes.webm", import.meta.url));
 const source = parseMkv(input);
 
 function elements(bytes: Uint8Array, start = 0, end = bytes.length) {

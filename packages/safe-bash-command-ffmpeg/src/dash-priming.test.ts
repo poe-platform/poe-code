@@ -7,7 +7,7 @@ import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 
 it("copies every AAC packet while excluding priming from the advertised DASH duration", async () => {
-  const input = readFileSync(new URL("../../mp4-ast/src/fixtures/dash-priming.mp4", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/mp4-ast/dash-priming.mp4", import.meta.url));
   const volume = Volume.fromJSON({});
   volume.writeFileSync("/av.mp4", input);
   let stderr = "";

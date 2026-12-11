@@ -10,7 +10,7 @@ const expected = "WEBVTT\n\nspeaker-a\n00:00.125 --> 00:00.625 align:start posit
 for (const kind of ["subtitles", "captions", "descriptions", "metadata"]) {
   for (const sync of [false, true]) {
     it(`${sync ? "sync" : "async"} copies native WebVTT ${kind}`, async () => {
-      const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/webvtt-${kind}.webm`, import.meta.url));
+      const input = readFileSync(new URL(`./fixtures/mp4-ast/webvtt-${kind}.webm`, import.meta.url));
       const volume = Volume.fromJSON({ "/in.webm": input });
       const args = ["-v", "error", "-y", "-i", "/in.webm", ...(sync ? [] : ["-map", "0:s:0"]), "-c", "copy", "/out.vtt"];
       if (sync) {

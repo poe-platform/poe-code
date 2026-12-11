@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseMp4, probeMp4, serializeMp4 } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const fixture = readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/mp4-ast/packet-positions-interleaved.mp4", import.meta.url));
 for (const sync of [false, true]) {
   for (const priming of [true, false]) {
     it(`excludes AAC priming from frame-limited presentation (${sync ? "sync" : "async"}, priming=${priming})`, async () => {

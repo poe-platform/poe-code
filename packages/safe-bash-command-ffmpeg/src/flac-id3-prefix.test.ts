@@ -8,7 +8,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 for (const name of ["base", "bare", "v3", "v4", "id3only"]) for (const sync of [false, true]) {
   it(`copies ${name} FLAC with leading ID3 (${sync ? "sync" : "async"})`, async () => {
-    const bytes = new Uint8Array(readFileSync(new URL(`../../audio-ast/src/fixtures/id3-prefix-${name}.flac`, import.meta.url)));
+    const bytes = new Uint8Array(readFileSync(new URL(`./fixtures/audio-ast/id3-prefix-${name}.flac`, import.meta.url)));
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/no-extension", bytes);
     await writeFuseFile(fs, "/out.flac", new TextEncoder().encode("KEEP"));

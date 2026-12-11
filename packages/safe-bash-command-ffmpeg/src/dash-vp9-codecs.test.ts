@@ -7,7 +7,7 @@ import { createFfmpegCommand } from "./index.js";
 
 it("copies VP9 to DASH with the full native codec string", async () => {
   const volume = Volume.fromJSON({});
-  volume.writeFileSync("/vp9.webm", readFileSync(new URL("../../mp4-ast/src/fixtures/dash-vp9-codec.webm", import.meta.url)));
+  volume.writeFileSync("/vp9.webm", readFileSync(new URL("./fixtures/mp4-ast/dash-vp9-codec.webm", import.meta.url)));
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "/vp9.webm", "-map", "0", "-c", "copy", "-f", "dash", "-seg_duration", "1", "/out.mpd"],

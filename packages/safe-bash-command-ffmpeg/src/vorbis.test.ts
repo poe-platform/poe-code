@@ -30,7 +30,7 @@ for (const count of [6720, 36000, 4800, 64]) {
   const fixture = count === 6720;
   it(`decodes ${fixture ? "fixture" : `${count}-sample`} Ogg Vorbis to PCM WAV with native sample timing`, async () => {
     const fs = createMemoryFuseFileSystem();
-    const source = fixture ? readFileSync(new URL("../../safe-bash-command-audio/fixtures/tone.ogg", import.meta.url))
+    const source = fixture ? readFileSync(new URL("./fixtures/audio/tone.ogg", import.meta.url))
       : oggAst().serialize(parseWav(encodeWav({ sampleRate: 48000,
         channels: [Float64Array.from({ length: count }, (_, i) => Math.sin(i * 0.1) * 0.4)] })));
     await writeFuseFile(fs, "/in.ogg", source);

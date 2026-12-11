@@ -11,10 +11,10 @@ import { createFfmpegCommand } from "./index.js";
 for (const law of ["mulaw", "alaw"]) {
   for (const copy of [true, false]) {
     it(`${copy ? "copies" : "decodes"} every ${law} code from native FLV`, async () => {
-      const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/g711-${law}.flv`, import.meta.url));
+      const input = readFileSync(new URL(`./fixtures/mp4-ast/g711-${law}.flv`, import.meta.url));
       const expected = copy
         ? Buffer.from(Array.from({ length: 256 }, (_, i) => i))
-        : readFileSync(new URL(`../../mp4-ast/src/fixtures/g711-${law}.pcm`, import.meta.url));
+        : readFileSync(new URL(`./fixtures/mp4-ast/g711-${law}.pcm`, import.meta.url));
       const volume = Volume.fromJSON({ "/in.flv": input });
       let stderr = "";
       const result = await executeWithVolume(createFfmpegCommand(), {

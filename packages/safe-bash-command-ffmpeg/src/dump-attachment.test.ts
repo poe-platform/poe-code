@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseMp4, parseMkv, serializeMkv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
-const source = readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4", import.meta.url));
+const source = readFileSync(new URL("./fixtures/mp4-ast/packet-positions-interleaved.mp4", import.meta.url));
 const doc = parseMp4(source);
 const attachmentData = [Buffer.from("Notes for track A\n"), Buffer.from("Notes for track B\n")];
 const mkv = serializeMkv({ ...doc, attachments: attachmentData.map((data, i) => ({

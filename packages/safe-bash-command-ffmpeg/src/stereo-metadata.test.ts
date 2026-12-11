@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseMkv, serializeMkv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const source = parseMkv(readFileSync(new URL("../../mp4-ast/src/fixtures/vp9-stereo.webm", import.meta.url)));
+const source = parseMkv(readFileSync(new URL("./fixtures/mp4-ast/vp9-stereo.webm", import.meta.url)));
 const video = source.tracks[0]!;
 
 for (const sync of [false, true]) {

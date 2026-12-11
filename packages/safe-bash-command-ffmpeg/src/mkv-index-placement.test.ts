@@ -14,7 +14,7 @@ function readVint(bytes: Uint8Array, offset: number, size: boolean) {
 }
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/mkv-keyframes.webm", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/mkv-keyframes.webm", import.meta.url));
 const cases = [
   { args: [], front: false },
   { args: ["-cues_to_front", "0"], front: false },

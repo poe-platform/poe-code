@@ -450,7 +450,7 @@ describe("negate available components", () => {
         data: new Uint8Array([10, 40, 90, 64, 20, 50, 100, 192]),
         format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true
       }, { format: "png" }).data;
-      const input = source === "rgba" ? png : readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+      const input = source === "rgba" ? png : readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
       const path = source === "rgba" ? "/in.png" : "/in.mp4";
       const vfs = createTestVfs({ [path]: input, "/out.png": png });
       const result = await runCmd(createFfmpegCommand(), [
@@ -1576,7 +1576,7 @@ for (const sync of [false, true]) {
   it(`${sync ? "sync" : "async"} stream copy preserves VP9 alpha and default duration`, async () => {
     // Native FFmpeg: color=red@0.25:s=16x16:r=2:d=1,format=yuva420p,
     // -c:v libvpx-vp9 -threads 1. Decoded alpha: 63 (approximately 25% opacity).
-    const input = new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/vp9-alpha.webm", import.meta.url)));
+    const input = new Uint8Array(readFileSync(new URL("./fixtures/mp4-ast/vp9-alpha.webm", import.meta.url)));
     const vfs = createTestVfs({ "/in.webm": input });
     const args = ["-i", "/in.webm", ...(sync ? [] : ["-map", "0"]), "-c", "copy", "/out.webm"];
     if (sync) {
@@ -1602,7 +1602,7 @@ for (const sync of [false, true]) {
 
   for (const layout of ["mono", "surround"]) {
     it(`${sync ? "sync" : "async"} stream copy preserves ${layout} Opus discard padding`, async () => {
-      const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/opus-padding-${layout}.webm`, import.meta.url));
+      const input = readFileSync(new URL(`./fixtures/mp4-ast/opus-padding-${layout}.webm`, import.meta.url));
       const vfs = createTestVfs({ "/in.webm": input });
       const args = ["-i", "/in.webm", ...(sync ? [] : ["-map", "0"]), "-c", "copy", "/out.webm"];
       if (sync) {
@@ -1620,7 +1620,7 @@ for (const sync of [false, true]) {
   }
 
   it(`${sync ? "sync" : "async"} stream copy preserves H.264 B-frame decode order`, async () => {
-    const input = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mkv", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mkv", import.meta.url));
     const vfs = createTestVfs({ "/meeting.mkv": input });
     const args = ["-i", "/meeting.mkv", ...(sync ? [] : ["-map", "0"]), "-c", "copy", "/out.mkv"];
     if (sync) {
@@ -1661,7 +1661,7 @@ for (const sync of [false, true]) {
 for (const sync of [false, true]) {
   for (const map of sync ? [undefined] : [undefined, "0:a:0", "0:a:1", "0:a"]) {
     it(`${sync ? "sync" : "async"} selects the default Matroska speaker with map=${map}`, async () => {
-      const fixture = parseMkv(readFileSync(new URL("../../mp4-ast/src/fixtures/track-dispositions.mkv", import.meta.url)));
+      const fixture = parseMkv(readFileSync(new URL("./fixtures/mp4-ast/track-dispositions.mkv", import.meta.url)));
       const input = serializeMkv({ ...fixture, tracks: fixture.tracks.map((track, index) => ({
         ...track, language: index === 0 ? "eng" : "fra"
       })) });
@@ -1692,7 +1692,7 @@ for (const sync of [false, true]) {
   for (const disabled of [false, true]) {
     for (const override of [false, true]) {
       it(`${sync ? "sync" : "async"} copies Matroska languages with metadata disabled=${disabled}, override=${override}`, async () => {
-        const fixture = parseMkv(readFileSync(new URL("../../mp4-ast/src/fixtures/track-dispositions.mkv", import.meta.url)));
+        const fixture = parseMkv(readFileSync(new URL("./fixtures/mp4-ast/track-dispositions.mkv", import.meta.url)));
         const input = serializeMkv({ ...fixture, tracks: fixture.tracks.filter(track => track.type === "audio").map((track, index) => ({
           ...track, language: index === 0 ? "eng" : "fra"
         })) });
@@ -1720,7 +1720,7 @@ for (const sync of [false, true]) {
 }
 
 it("keeps speaker titles with their audio tracks when stream-copy maps reorder them", async () => {
-  const source = parseMkv(readFileSync(new URL("../../mp4-ast/src/fixtures/track-dispositions.mkv", import.meta.url)));
+  const source = parseMkv(readFileSync(new URL("./fixtures/mp4-ast/track-dispositions.mkv", import.meta.url)));
   const tracks = source.tracks.filter(track => track.type === "audio").map((track, index) => ({
     ...track, language: index === 0 ? "eng" : "fra", metadata: { title: index === 0 ? "Alice" : "Bob" }
   }));
@@ -1737,7 +1737,7 @@ it("keeps speaker titles with their audio tracks when stream-copy maps reorder t
 });
 
 it("copies Matroska PCM audio without changing its codec or packets", async () => {
-  const input = readFileSync(new URL("../../mp4-ast/src/fixtures/track-dispositions.mkv", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/mp4-ast/track-dispositions.mkv", import.meta.url));
   const original = parseMkv(input).tracks.filter(track => track.type === "audio");
   for (const map of ["0:a", "0"]) {
     const vfs = createTestVfs({ "/input.mkv": input });
@@ -3362,7 +3362,7 @@ describe("pad chroma dimensions", () => {
       it(`aligns pad=${size} dimensions and placement for ${source}`, async () => {
         const { encodeImage, decodeImage } = await import("@poe-code/image-ast/portable");
         const input = source === "yuv420p"
-          ? readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url))
+          ? readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url))
           : encodeImage({ width: 64, height: 48, channels: 4,
             data: new Uint8Array(64 * 48 * 4).fill(255), format: "png", space: "srgb",
             depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
@@ -3504,7 +3504,7 @@ describe("rotate frame expressions", () => {
 describe("rotate bilinear sampling", () => {
   it("uses nearest sampling on native YUV frames", async () => {
     const { decodeImage } = await import("@poe-code/image-ast/portable");
-    const input = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
     const vfs = createTestVfs({ "/input.mp4": input });
     const result = await runCmd(createFfmpegCommand(), [
       "-i", "/input.mp4", "-vf", "rotate=0.4:bilinear=0", "-frames:v", "1", "/out.png"
@@ -6792,7 +6792,7 @@ describe("animated GIF and lavfi source regressions", () => {
 
 it("decodes AAC before audio filters, resampling and channel conversion", async () => {
   const { readFileSync } = await import("node:fs");
-  const source = readFileSync(new URL("../../safe-bash-command-audio/fixtures/tone.m4a", import.meta.url));
+  const source = readFileSync(new URL("./fixtures/audio/tone.m4a", import.meta.url));
   const command = createFfmpegCommand();
   const vfs = createTestVfs({ "/in.m4a": source });
   const plain = await runCmd(command, ["-i", "/in.m4a", "-c:a", "pcm_s16le", "/plain.wav"], vfs);
@@ -6827,7 +6827,7 @@ it("decodes AAC before audio filters, resampling and channel conversion", async 
 
 it("extracts external AAC to WAV and leaves existing output intact on corrupt AAC", async () => {
   const { readFileSync } = await import("node:fs");
-  const source = readFileSync(new URL("../../mp4-ast/src/fixtures/aac-external.mp4", import.meta.url));
+  const source = readFileSync(new URL("./fixtures/mp4-ast/aac-external.mp4", import.meta.url));
   const command = createFfmpegCommand();
   const vfs = createTestVfs({ "/demo.mp4": source });
   const result = await runCmd(command, ["-y", "-i", "demo.mp4", "-vn", "-c:a", "pcm_s16le", "audio.wav"], vfs);
@@ -7328,7 +7328,7 @@ describe("output stream frame selectors", () => {
     assert.deepEqual(tracks.map(t => t.samples.map(s => s.data)), [source.samples.slice(0, 1).map(s => s.data), source.samples.slice(0, 1).map(s => s.data)]);
   });
   it("counts blank timed-text packets toward subtitle limits", async () => {
-    const vfs = createTestVfs({ "/in.mp4": readFileSync(new URL("../../mp4-ast/src/fixtures/timed-text-styles.mp4", import.meta.url)) });
+    const vfs = createTestVfs({ "/in.mp4": readFileSync(new URL("./fixtures/mp4-ast/timed-text-styles.mp4", import.meta.url)) });
     const source = mp4Ast().probe(vfs.store.get("/in.mp4")!, { showPackets: true }).packets!;
     assert.equal(Number(source[0]!.size), 2);
     const copied = await runCmd(createFfmpegCommand(), ["-i", "/in.mp4", "-map", "0:s", "-c:s", "copy", "-frames:s", "2", "/out.mp4"], vfs);
@@ -8097,7 +8097,7 @@ for (const [width, height] of [[32, 24], [96, 72], [33, 25]]) {
   it(`matches native default scaling of decoded YUV H.264 pixels at ${width}x${height}`, async () => {
     const { readFileSync } = await import("node:fs");
     const { decodeImage } = await import("@poe-code/image-ast/portable");
-    const vfs = createTestVfs({ "/input.mp4": readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url)) });
+    const vfs = createTestVfs({ "/input.mp4": readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url)) });
     const result = await runCmd(createFfmpegCommand(), [
       "-i", "/input.mp4", "-vf", `scale=${width}:${height}`, "-frames:v", "1", "/out.png"
     ], vfs);
@@ -8122,7 +8122,7 @@ for (const [fixture, digest] of [
     const { readFileSync } = await import("node:fs");
     const { createHash } = await import("node:crypto");
     const { decodeImage } = await import("@poe-code/image-ast/portable");
-    const vfs = createTestVfs({ "/input.mp4": readFileSync(new URL(`../../mp4-ast/src/fixtures/h264-${fixture}.mp4`, import.meta.url)) });
+    const vfs = createTestVfs({ "/input.mp4": readFileSync(new URL(`./fixtures/mp4-ast/h264-${fixture}.mp4`, import.meta.url)) });
     const result = await runCmd(createFfmpegCommand(), ["-i", "/input.mp4", "-frames:v", "1", "/out.png"], vfs);
     assert.equal(result.exitCode, 0, result.stderr);
     const pixels = decodeImage(vfs.store.get("/out.png")!).data;
@@ -8133,7 +8133,7 @@ for (const [fixture, digest] of [
 for (const [fixture, count] of [["cbr", 6912], ["vbr", 5760]] as const) {
   it(`decodes ${fixture} MP3 to PCM WAV with native sample count`, async () => {
     const { readFileSync } = await import("node:fs");
-    const source = readFileSync(new URL(`../../safe-bash-command-audio/fixtures/${fixture}.mp3`, import.meta.url));
+    const source = readFileSync(new URL(`./fixtures/audio/${fixture}.mp3`, import.meta.url));
     const vfs = createTestVfs({ "/in.mp3": source });
     const result = await runCmd(createFfmpegCommand(), ["-y", "-v", "error", "-i", "/in.mp3", "-vn", "-c:a", "pcm_s16le", "/out.wav"], vfs);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -8512,7 +8512,7 @@ describe("Matroska chapter stream copy", () => {
   for (const sync of [false, true]) {
     for (const mapping of [undefined, "0", "-1"]) {
       it(`${sync ? "sync" : "async"} preserves written chapters with mapping ${mapping ?? "default"}`, async () => {
-        const input = readFileSync(new URL("../../mp4-ast/src/fixtures/chapters.mka", import.meta.url));
+        const input = readFileSync(new URL("./fixtures/mp4-ast/chapters.mka", import.meta.url));
         const vfs = createTestVfs({ "/in.mkv": input });
         const args = ["-i", "/in.mkv", ...(sync ? [] : ["-map", "0"]),
           ...(mapping === undefined ? [] : ["-map_chapters", mapping]), "-c", "copy", "/out.mkv"];
@@ -8642,7 +8642,7 @@ for (const channels of [1, 2]) {
 }
 
 it("copies source stream bitrates into DASH representation bandwidths", async () => {
-  const input = readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/mp4-ast/packet-positions-interleaved.mp4", import.meta.url));
   const vfs = createTestVfs({ "/in.mp4": input });
   const result = await runCmd(createFfmpegCommand(), ["-i", "/in.mp4", "-map", "0", "-c", "copy", "-f", "dash", "/out.mpd"], vfs);
   assert.equal(result.exitCode, 0, result.stderr);

@@ -53,7 +53,7 @@ async function run(volume: Volume, args: string[]) {
 }
 
 for (const sync of [false, true]) for (const filter of ["setts=ts=TS+8000", "setts=ts=TS,setts=ts=TS+8000"]) it(`shifts AAC packets including priming (sync=${sync}, ${filter})`, async () => {
-  const input = readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-interleaved.mp4", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/mp4-ast/packet-positions-interleaved.mp4", import.meta.url));
   const volume = Volume.fromJSON({ "/in.mp4": input });
   const args = ["-y", "-i", "/in.mp4", "-vn", "-c:a", "copy", "-bsf:a", filter, "/out.mp4"];
   if (sync) assert.equal(evalSyncFfmpeg(args, undefined, path => volume.readFileSync(path) as Buffer,

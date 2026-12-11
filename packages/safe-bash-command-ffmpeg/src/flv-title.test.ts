@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseFlv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const fixture = readFileSync(new URL("../../mp4-ast/src/fixtures/title.flv", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/mp4-ast/title.flv", import.meta.url));
 
 for (const sync of [false, true]) {
   it(`${sync ? "sync" : "async"} FLV stream copy preserves title and encoded packets`, async () => {

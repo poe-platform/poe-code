@@ -7,7 +7,7 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/caf-alac-copy.mov", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/caf-alac-copy.mov", import.meta.url));
 
 it("decodes native ALAC MOV to exact PCM and preserves stream-copy packets", async () => {
   const volume = Volume.fromJSON({ "/out.raw": "keep" });

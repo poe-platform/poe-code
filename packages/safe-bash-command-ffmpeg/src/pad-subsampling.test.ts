@@ -8,7 +8,7 @@ import { Volume } from "memfs";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { createFfmpegCommand } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
 
 async function pad(filter: string, source = input, pixelFormat?: "yuv420p") {
   const volume = Volume.fromJSON({});

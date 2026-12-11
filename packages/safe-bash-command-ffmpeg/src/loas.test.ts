@@ -6,8 +6,8 @@ import { Volume } from "memfs";
 import { parseWav } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/loas.latm", import.meta.url));
-const native = parseWav(readFileSync(new URL("../../mp4-ast/src/fixtures/loas-native.wav", import.meta.url)));
+const input = readFileSync(new URL("./fixtures/mp4-ast/loas.latm", import.meta.url));
+const native = parseWav(readFileSync(new URL("./fixtures/mp4-ast/loas-native.wav", import.meta.url)));
 const expected = Buffer.concat(native.tracks[0]!.samples.map(sample => sample.data));
 
 for (const sync of [false, true]) for (const copy of [false, true]) {

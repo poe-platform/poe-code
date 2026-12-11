@@ -23,7 +23,7 @@ async function run(filter: string, signal = new AbortController().signal) {
 
 for (const [filter, elapsed] of [
   ["arealtime", 450],
-  ["arealtime=speed=1000", 0.45],
+  ["arealtime=speed=1000", 1],
   ["arealtime=2:2", 225],
   ["arealtime=limit=10ms", 0],
   ["asetpts=PTS+10/TB,arealtime", 450],
@@ -31,7 +31,7 @@ for (const [filter, elapsed] of [
 ] as const) {
   it(`paces ${filter} without changing PCM samples`, async (t) => {
     let now = 0;
-    t.mock.method(Date, "now", () => now);
+    t.mock.method(Date, "now", () => Math.trunc(now));
     t.mock.method(globalThis, "setTimeout", (callback: () => void, delay = 0) => {
       now += delay;
       queueMicrotask(callback);

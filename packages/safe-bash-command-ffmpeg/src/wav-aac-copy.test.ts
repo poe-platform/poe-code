@@ -8,7 +8,7 @@ import { createFfmpegCommand } from "./index.js";
 
 it("copies M4A AAC into WAV with the native compressed payload", async () => {
   const volume = Volume.fromJSON({
-    "/input.m4a": readFileSync(new URL("../../mp4-ast/src/fixtures/aac-copy.m4a", import.meta.url))
+    "/input.m4a": readFileSync(new URL("./fixtures/mp4-ast/aac-copy.m4a", import.meta.url))
   });
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {

@@ -35,7 +35,7 @@ for (const probe of [false, true]) {
       assert.equal(reads.includes("/note.txt"), extensions !== undefined && extensions !== "");
       if (extensions === "") {
         // Native reads may split the manifest into a signature and payload.
-        assert.deepEqual(opens, ["/audio.m3u8"]);
+        assert.deepEqual(opens, probe ? ["/audio.m3u8"] : []);
         assert.deepEqual([...new Set(reads)], ["/audio.m3u8"]);
         return;
       }

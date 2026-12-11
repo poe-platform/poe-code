@@ -7,7 +7,7 @@ import { Volume } from "memfs";
 import { parseMkv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const source = readFileSync(new URL("../../mp4-ast/src/fixtures/vp9-alpha.webm", import.meta.url));
+const source = readFileSync(new URL("./fixtures/mp4-ast/vp9-alpha.webm", import.meta.url));
 
 function elements(bytes: Buffer, start = 0, end = bytes.length) {
   const result: { id: number; start: number; data: number; end: number }[] = [];

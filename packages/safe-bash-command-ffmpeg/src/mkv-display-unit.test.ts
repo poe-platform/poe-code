@@ -8,7 +8,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 for (const sync of [false, true]) {
   it(`preserves native Matroska DisplayUnit=3 aspect ratio in MP4 stream copies (sync=${sync})`, async () => {
-    const input = readFileSync(new URL('../../mp4-ast/src/fixtures/display-unit-ratio.mkv', import.meta.url));
+    const input = readFileSync(new URL('./fixtures/mp4-ast/display-unit-ratio.mkv', import.meta.url));
     const volume = Volume.fromJSON({ "/in.mkv": input });
     const args = ["-y", "-v", "error", "-i", "/in.mkv", ...(sync ? [] : ["-map", "0:v"]), "-c", "copy", "/out.mp4"];
     if (sync) {

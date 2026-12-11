@@ -7,7 +7,7 @@ import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 
 it("transcodes G.726 WAV to the complete native PCM16 output", async () => {
-  const input = readFileSync(new URL("../../mp4-ast/src/fixtures/g726-4.wav", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/mp4-ast/g726-4.wav", import.meta.url));
   const volume = Volume.fromJSON({});
   volume.writeFileSync("/in.wav", input);
   let stderr = "";

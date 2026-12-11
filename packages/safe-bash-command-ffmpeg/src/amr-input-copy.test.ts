@@ -8,8 +8,8 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 // Native FFmpeg AMR inputs and matching 3GP stream copies.
 for (const mode of ["nb", "wb"]) {
-  const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/amr-copy-${mode}.amr`, import.meta.url));
-  const reference = readFileSync(new URL(`../../mp4-ast/src/fixtures/amr-copy-${mode}.3gp`, import.meta.url));
+  const input = readFileSync(new URL(`./fixtures/mp4-ast/amr-copy-${mode}.amr`, import.meta.url));
+  const reference = readFileSync(new URL(`./fixtures/mp4-ast/amr-copy-${mode}.3gp`, import.meta.url));
   for (const [explicit, truncated] of [[false, false], [true, false], [false, true]]) {
     it(`copies standalone AMR-${mode} packets to 3GP (explicit: ${explicit}, truncated: ${truncated})`, async () => {
       const volume = Volume.fromJSON({ "/input": input.subarray(0, truncated ? -1 : undefined), "/output.3gp": "KEEP" });

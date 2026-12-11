@@ -15,7 +15,7 @@ for (const [name, frames, packets] of [
     for (const sync of mode === "probe" ? [false] : [false, true]) {
       it(`handles ${name} CAF packet tables for ${mode} (${sync ? "sync" : "async"})`, async () => {
         const volume = Volume.fromJSON({ "/out.raw": "KEEP" });
-        volume.writeFileSync("/in.caf", readFileSync(new URL(`../../mp4-ast/src/fixtures/${name}.caf`, import.meta.url)));
+        volume.writeFileSync("/in.caf", readFileSync(new URL(`./fixtures/mp4-ast/${name}.caf`, import.meta.url)));
         const args = mode === "probe"
           ? ["-v", "error", "-show_packets", "-show_entries", "packet=pts,duration,size:stream=sample_rate,duration_ts,nb_frames", "-of", "json", "/in.caf"]
           : ["-v", "error", "-y", "-i", "/in.caf", "-c:a", mode === "copy" ? "copy" : "pcm_s16le", "-f", mode === "copy" ? "s16be" : "s16le", "/out.raw"];

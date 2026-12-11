@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseMp4 } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const fixture = readFileSync(new URL("../../mp4-ast/src/fixtures/timecode.mp4", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/mp4-ast/timecode.mp4", import.meta.url));
 for (const sync of [false, true]) {
   it(`preserves the timecode link in ordinary copy (sync=${sync})`, async () => {
     const volume = Volume.fromJSON({ "/in.mp4": fixture });

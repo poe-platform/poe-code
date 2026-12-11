@@ -11,7 +11,7 @@ for (const fixture of ["wav-multiple-data.wav", "wav-multiple-data-gap.wav"]) {
   for (const target of ["pipe:0", "/input.wav"]) {
     for (const codec of ["pcm_s16le", "copy"]) {
       it(`reads ${fixture} from ${target} with ${codec}`, async () => {
-        const bytes = readFileSync(new URL(`../../mp4-ast/src/fixtures/${fixture}`, import.meta.url));
+        const bytes = readFileSync(new URL(`./fixtures/mp4-ast/${fixture}`, import.meta.url));
         const volume = Volume.fromJSON({ "/input.wav": bytes });
         let diagnostic = "";
         const result = await executeWithVolume(createFfmpegCommand(), {

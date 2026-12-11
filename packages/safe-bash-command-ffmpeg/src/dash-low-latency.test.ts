@@ -8,7 +8,7 @@ import { createFfmpegCommand } from "./index.js";
 
 async function run(flags: string[]) {
   const volume = Volume.fromJSON({});
-  volume.writeFileSync("/clean.mp4", readFileSync(new URL("../../mp4-ast/src/fixtures/dash-low-latency.mp4", import.meta.url)));
+  volume.writeFileSync("/clean.mp4", readFileSync(new URL("./fixtures/mp4-ast/dash-low-latency.mp4", import.meta.url)));
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "clean.mp4", "-map", "0", "-c", "copy", "-f", "dash", "-seg_duration", "1", ...flags, "out.mpd"],

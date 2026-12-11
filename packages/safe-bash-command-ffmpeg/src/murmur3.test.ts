@@ -7,7 +7,7 @@ import { murmur3 } from "./murmur3.js";
 import { RustHash } from "safe-bash-checksum-engine";
 
 // FFmpeg 7.0.2: -f u8 -ar 8000 -ac 1 -i pipe:0 -c:a copy -f streamhash -hash murmur3 -
-const vectors = readFileSync(new URL("../../safe-bash-checksum-engine/tests/fixtures/murmur3.txt", import.meta.url), "utf8")
+const vectors = readFileSync(new URL("./fixtures/checksum/murmur3.txt", import.meta.url), "utf8")
   .trim().split("\n").filter(line => !line.startsWith("#")).map(line => {
     const [length, expected] = line.split(" ");
     return {length: Number(length), expected: expected!};

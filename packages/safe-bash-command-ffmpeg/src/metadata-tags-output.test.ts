@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseMp4, probeMp4, parseMp4Boxes } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const native = readFileSync(new URL("../../mp4-ast/src/fixtures/aac-external.mp4", import.meta.url));
+const native = readFileSync(new URL("./fixtures/mp4-ast/aac-external.mp4", import.meta.url));
 for (const sync of [false, true]) {
   for (const [options, expected] of [
     [["-movflags", "+use_metadata_tags"], "xyz"],

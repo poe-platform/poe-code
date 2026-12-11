@@ -8,7 +8,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 // Native fixture: ffmpeg -f lavfi -i sine=frequency=440:sample_rate=16000:duration=0.05
 // -c:a aac -metadata composer=Writer -metadata album_artist=Band -metadata title=One -metadata artist=Solo composer.m4a
-const native = readFileSync(new URL("../../mp4-ast/src/fixtures/composer.m4a", import.meta.url));
+const native = readFileSync(new URL("./fixtures/mp4-ast/composer.m4a", import.meta.url));
 for (const sync of [false, true]) {
   for (const [options, expected] of [
     [[], "Writer"], [["-metadata", "composer=NewWriter"], "NewWriter"],

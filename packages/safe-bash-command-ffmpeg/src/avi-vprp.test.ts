@@ -8,7 +8,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 for (const sync of [false, true]) {
   it(`preserves native AVI vprp aspect ratio in MP4 stream copies (sync=${sync})`, async () => {
-    const input = readFileSync(new URL('../../mp4-ast/src/fixtures/vprp-wide.avi', import.meta.url));
+    const input = readFileSync(new URL('./fixtures/mp4-ast/vprp-wide.avi', import.meta.url));
     const volume = Volume.fromJSON({ "/in.avi": input });
     const args = ["-y", "-v", "error", "-i", "/in.avi", ...(sync ? [] : ["-map", "0:v"]), "-c", "copy", "/out.mp4"];
     if (sync) {

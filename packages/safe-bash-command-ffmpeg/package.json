@@ -20,23 +20,24 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc && esbuild src/index.ts --bundle --minify --platform=browser --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --alias:safe-bash-command-ffprobe=../safe-bash-command-ffprobe/src --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:#ffmpeg-morphology-wasm --external:safe-bash-byte-codec-engine",
+    "build": "node ../../scripts/guard-package-dist.mjs && node scripts/build-wasm.mjs && tsc && esbuild src/index.ts --bundle --minify --platform=browser --format=esm --target=es2022 --external:safe-bash-contracts --external:safe-bash-contracts/* --external:@poe-code/pdf-ast --external:@poe-code/pdf --external:pdf-lib --external:@pdf-lib/fontkit --external:@poe-code/image-ast --external:@poe-code/office-package --external:@poe-code/office-package/* --outfile=dist/index.js --external:safe-bash-checksum-engine --external:safe-bash-checksum-engine/* --external:#ffmpeg-morphology-wasm --external:safe-bash-byte-codec-engine",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts && npm run typecheck",
-    "test": "cargo test --locked --tests && node --import tsx --test --test-concurrency=1 src/*.test.ts",
-    "test:unit": "cargo test --locked --tests && node --import tsx --test --test-concurrency=1 src/*.test.ts"
+    "lint": "cargo clippy --all-targets -- -D warnings && cargo clippy --target wasm32-unknown-unknown --features wasm -- -D warnings && eslint src scripts tests && npm run typecheck",
+    "test": "cargo test --locked --tests && node --import tsx --test --test-concurrency=4 src/*.test.ts && cd ../.. && vitest run packages/safe-bash-command-ffmpeg/tests/",
+    "test:unit": "cargo test --locked --tests && node --import tsx --test --test-concurrency=4 src/*.test.ts && cd ../.. && vitest run packages/safe-bash-command-ffmpeg/tests/"
   },
   "dependencies": {},
   "devDependencies": {
-    "@poe-code/mp4-ast": "*",
-    "@poe-code/image-ast": "*",
-    "@poe-code/audio-ast": "*",
-    "safe-bash-contracts": "*",
-    "safe-bash-command-ffprobe": "*",
-    "safe-bash-calendar-engine": "*",
+    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.1",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.1",
+    "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.1",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.1",
+    "safe-bash-calendar-engine": "npm:@poe-platform/safe-bash-calendar-engine@0.0.1",
     "@noble/hashes": "2.4.0",
-    "safe-bash-checksum-engine": "*",
-    "@poe-code/safe-fs": "*"
+    "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
   },
   "sideEffects": false,
   "imports": {

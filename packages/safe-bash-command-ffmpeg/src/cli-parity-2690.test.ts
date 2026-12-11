@@ -298,7 +298,7 @@ for (const [filter, compressed] of [
 ] as const) {
   it(`matches native YUV MP4 pixels for ${filter}`, async () => {
     const { decodeImage } = await import("@poe-code/image-ast/portable");
-    const input = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
     const vfs = createTestVfs({ "/input.mp4": input });
     const result = await runCmd(createFfmpegCommand(), [
       "-i", "/input.mp4", "-vf", filter, "-frames:v", "1", "/out.png"
@@ -413,7 +413,7 @@ for (const options of [
 
 it("centers native YUV planes in the resized rotation canvas", async () => {
   const { decodeImage } = await import("@poe-code/image-ast/portable");
-  const input = readFileSync(new URL("../../mp4-ast/src/fixtures/h264-b-frames.mp4", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/mp4-ast/h264-b-frames.mp4", import.meta.url));
   const vfs = createTestVfs({ "/input.mp4": input });
   for (const [filter, output] of [["null", "/original.png"], ["rotate=PI/2:ow=ih:oh=iw", "/out.png"]]) {
     const result = await runCmd(createFfmpegCommand(), [

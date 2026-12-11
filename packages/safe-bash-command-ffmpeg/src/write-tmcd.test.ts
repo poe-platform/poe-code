@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { createSyntheticMp4, parseMp4 } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const fixture = readFileSync(new URL("../../mp4-ast/src/fixtures/timecode.mp4", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/mp4-ast/timecode.mp4", import.meta.url));
 for (const [sync, map] of [[false, false], [false, true], [true, false]] as const) {
   for (const value of ["0", "1", "-1"]) {
     const enabled = value !== "0";

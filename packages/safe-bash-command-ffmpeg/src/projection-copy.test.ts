@@ -10,7 +10,7 @@ for (const name of ["flat", "sphere", "tilted", "cube"]) {
   for (const sync of [false, true]) {
     for (const extension of ["mkv", "webm"]) {
       it(`${sync ? "sync" : "async"} ${extension} copy preserves ${name} projection and packets`, async () => {
-        const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/projection-${name}.mkv`, import.meta.url));
+        const input = readFileSync(new URL(`./fixtures/mp4-ast/projection-${name}.mkv`, import.meta.url));
         const source = parseMkv(new Uint8Array(input));
         const projection = source.tracks[0]!.codecDescriptions[0]!.rawMkvProjectionBytes;
         assert.equal(projection !== undefined, name !== "flat");

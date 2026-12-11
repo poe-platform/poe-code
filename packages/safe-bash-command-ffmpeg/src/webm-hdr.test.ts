@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseMkv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const fixture = readFileSync(new URL("../../mp4-ast/src/fixtures/vp9-hdr.webm", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/mp4-ast/vp9-hdr.webm", import.meta.url));
 
 for (const sync of [false, true]) {
   it(`${sync ? "sync" : "async"} WebM copy preserves PQ and BT.2020 Colour signaling`, async () => {

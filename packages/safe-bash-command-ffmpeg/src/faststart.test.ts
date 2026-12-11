@@ -19,7 +19,7 @@ for (const [flags, faststart] of [
   for (const mode of ["sync", "async", "multiple"]) {
     const sync = mode === "sync";
     it(`places the movie header correctly for ${JSON.stringify(flags)} (${mode})`, async () => {
-      const input = readFileSync(new URL("../../mp4-ast/src/fixtures/packet-positions-faststart.mp4", import.meta.url));
+      const input = readFileSync(new URL("./fixtures/mp4-ast/packet-positions-faststart.mp4", import.meta.url));
       const volume = Volume.fromJSON({ "/in.mp4": input });
       const args = ["-y", "-i", "/in.mp4", "-c", "copy", ...flags.flatMap(flag => ["-movflags", flag]), "/out.mp4",
         ...(mode === "multiple" ? ["-c", "copy", "/default.mp4"] : [])];

@@ -7,7 +7,7 @@ import { parseMp4 } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
 async function copy(maps: string[], format = "mov") {
-  const input = readFileSync(new URL("../../mp4-ast/src/fixtures/timecode.mp4", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/mp4-ast/timecode.mp4", import.meta.url));
   const volume = Volume.fromJSON({ "/in.mp4": input });
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {

@@ -6,7 +6,7 @@ import { parseMkv } from "@poe-code/mp4-ast";
 import { Volume } from "memfs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const native = readFileSync(new URL("../../mp4-ast/src/fixtures/ass-styled.mkv", import.meta.url));
+const native = readFileSync(new URL("./fixtures/mp4-ast/ass-styled.mkv", import.meta.url));
 const packet = "0,0,Default,,0,0,0,,Plain {\\i1}slant{\\i0} {\\b1}bold{\\b0}\\NNext line";
 for (const sync of [false, true]) {
     for (const copy of [false, true]) {

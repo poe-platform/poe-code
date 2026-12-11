@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { concatBytes, createSyntheticMp4, parseMkv, parseMp4, parseStreamingManifest } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
-const vp9 = new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/dash-vp9.webm", import.meta.url)));
+const vp9 = new Uint8Array(readFileSync(new URL("./fixtures/mp4-ast/dash-vp9.webm", import.meta.url)));
 
 async function run(type: string | undefined, input: Uint8Array = vp9) {
   const volume = Volume.fromJSON({ "/out.mpd": "existing manifest" });

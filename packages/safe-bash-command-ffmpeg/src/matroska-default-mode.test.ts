@@ -7,7 +7,7 @@ import { Volume } from "memfs";
 import { parseMkv, serializeMkv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const source = parseMkv(readFileSync(new URL("../../mp4-ast/src/fixtures/track-dispositions.mkv", import.meta.url)));
+const source = parseMkv(readFileSync(new URL("./fixtures/mp4-ast/track-dispositions.mkv", import.meta.url)));
 const tracks = source.tracks.filter(track => track.type === "audio" || track.type === "subtitle").map((track, index) => ({
   ...track, disposition: { default: 0 }, metadata: { title: ["Alice", "Bob", "Captions"][index]! }
 }));

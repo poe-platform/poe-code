@@ -11,7 +11,7 @@ for (const sync of [false, true]) {
   for (const aac of [false, true]) {
     it(`aac_adtstoasc validates the audio codec (aac=${aac}, sync=${sync})`, async () => {
       const input = aac
-        ? readFileSync(new URL("../../mp4-ast/src/fixtures/aac-external.mp4", import.meta.url))
+        ? readFileSync(new URL("./fixtures/mp4-ast/aac-external.mp4", import.meta.url))
         : encodeWav({ sampleRate: 8000, channels: [Float64Array.from({ length: 20 }, (_, i) => (i + 1) / 32768)] });
       const source = aac ? "/in.m4a" : "/in.wav";
       const target = aac ? "/out.m4a" : "/out.wav";

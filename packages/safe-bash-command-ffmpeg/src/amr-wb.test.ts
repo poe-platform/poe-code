@@ -6,9 +6,9 @@ import { Volume } from "memfs";
 import { parseMp4 } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/amr-wb.3gp", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/amr-wb.3gp", import.meta.url));
 // Native FFmpeg 7.0.2: -i amr-wb.3gp -c:a pcm_s16le -f s16le amr-wb.s16
-const reference = readFileSync(new URL("../../mp4-ast/src/fixtures/amr-wb.s16", import.meta.url));
+const reference = readFileSync(new URL("./fixtures/mp4-ast/amr-wb.s16", import.meta.url));
 
 for (const sync of [false, true]) for (const copy of [false, true]) {
   it(`${sync ? "sync" : "async"} ${copy ? "copies" : "decodes"} AMR-WB packets from 3GP`, async () => {

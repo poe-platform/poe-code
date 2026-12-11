@@ -8,7 +8,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 for (const sync of [false, true]) {
   it(`${sync ? "sync" : "async"} stream copy preserves VP9 through WebM and AVI`, async () => {
-    const input = readFileSync(new URL("../../mp4-ast/src/fixtures/avi-vp9.webm", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/mp4-ast/avi-vp9.webm", import.meta.url));
     const expected = parseMkv(new Uint8Array(input)).tracks[0]!;
     const volume = Volume.fromJSON({ "/source.webm": input });
     for (const [source, output] of [["/source.webm", "/out.avi"], ["/out.avi", "/back.webm"]] as const) {

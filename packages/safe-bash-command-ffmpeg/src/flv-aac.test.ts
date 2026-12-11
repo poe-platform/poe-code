@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseFlv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const fixture = readFileSync(new URL("../../mp4-ast/src/fixtures/aac-lc.flv", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/mp4-ast/aac-lc.flv", import.meta.url));
 
 // Native fixture: ffmpeg -f lavfi -i sine=f=880:r=44100:d=2 -c:a aac -profile:a aac_low aac-lc.flv
 for (const objectType of [1, 2]) {

@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 // Native ALAC MOV with three packets, including an eight-frame tail.
-const alacMov = readFileSync(new URL("../../mp4-ast/src/fixtures/caf-alac-copy.mov", import.meta.url));
+const alacMov = readFileSync(new URL("./fixtures/mp4-ast/caf-alac-copy.mov", import.meta.url));
 
 for (const sync of [false, true]) {
   it(`copies MOV ALAC to a lossless seekable CAF (${sync ? "sync" : "async"})`, async () => {

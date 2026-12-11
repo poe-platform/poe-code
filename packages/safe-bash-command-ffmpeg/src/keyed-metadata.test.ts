@@ -8,7 +8,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 // Native FFmpeg AAC fixture generated with -movflags +use_metadata_tags,
 // -metadata session_id=abc123 -metadata title=Meeting.
-const native = readFileSync(new URL("../../mp4-ast/src/fixtures/keyed.m4a", import.meta.url));
+const native = readFileSync(new URL("./fixtures/mp4-ast/keyed.m4a", import.meta.url));
 for (const sync of [false, true]) {
   for (const [options, expected] of [
     [[], "Meeting"], [["-metadata", "title=Updated"], "Updated"],

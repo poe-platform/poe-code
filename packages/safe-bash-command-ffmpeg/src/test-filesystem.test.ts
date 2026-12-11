@@ -16,7 +16,7 @@ export async function executeWithVolume(command: CommandDefinition, context: Omi
     } else {
       await writeFuseFile(memory, path, volume.readFileSync(path) as Uint8Array);
     }
-    await setattrFusePath(memory, path, { mode: Number(stat.mode) & 0o7777, atimeNs: BigInt(Math.trunc(Number(stat.atimeMs) * 1000000)), mtimeNs: BigInt(Math.trunc(Number(stat.mtimeMs) * 1000000)) });
+    await setattrFusePath(memory, path, { mode: Number(stat.mode) & 0o7777, atimeNs: BigInt(Math.trunc(Number(stat.atimeMs))) * 1000000n, mtimeNs: BigInt(Math.trunc(Number(stat.mtimeMs))) * 1000000n });
   };
   await seed("/");
   const copy = async (path: string): Promise<void> => {

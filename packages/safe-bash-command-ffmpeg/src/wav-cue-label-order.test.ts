@@ -8,7 +8,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 // Native FFmpeg 7.0.2 ignores labels preceding the cue chunk in these PCM WAVs.
 for (const labelsFirst of [false, true]) {
   const bytes = readFileSync(new URL(
-    `../../safe-bash-command-ffprobe/src/fixtures/wav-cue-order/${labelsFirst ? "labels-first" : "cues-first"}.wav`, import.meta.url
+    `./fixtures/safe-bash-command-ffprobe/wav-cue-order/${labelsFirst ? "labels-first" : "cues-first"}.wav`, import.meta.url
   ));
   const chapters = "[CHAPTER]\nTIMEBASE=1/8000\nSTART=0\nEND=400\n" +
     (labelsFirst ? "" : "title=Intro\n") +

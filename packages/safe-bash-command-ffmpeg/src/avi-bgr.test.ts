@@ -6,7 +6,7 @@ import { parseAvi } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
 it("stream-copies native padded BGR AVI without changing its codec or pixels", async () => {
-  const input = new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/bgr24.avi", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/mp4-ast/bgr24.avi", import.meta.url)));
     const files = new Map<string, Uint8Array>([["/in.avi", input]]);
     const errors: Uint8Array[] = [];
     const result = await executeWithFiles(createFfmpegCommand(), {

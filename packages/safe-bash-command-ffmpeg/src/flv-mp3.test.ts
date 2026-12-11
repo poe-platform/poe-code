@@ -7,7 +7,7 @@ import { parseFlv } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
 it("maps and copies MP3 audio from native FLV", async () => {
-  const input = new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/mp3.flv", import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/mp4-ast/mp3.flv", import.meta.url)));
   const volume = Volume.fromJSON({ "/in.flv": Buffer.from(input) });
   const args = ["-y", "-v", "error", "-i", "/in.flv", "-map", "0:a", "-c", "copy", "/out.flv"];
   let stderr = "";

@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseMp4, probeMp4, probeMp4MetadataSource } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const native = readFileSync(new URL("../../mp4-ast/src/fixtures/compilation.m4a", import.meta.url));
+const native = readFileSync(new URL("./fixtures/mp4-ast/compilation.m4a", import.meta.url));
 for (const sync of [false, true]) {
   for (const [options, expected] of [
     [[], "1"], [["-metadata", "compilation=0"], "0"],

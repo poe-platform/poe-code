@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const bytes = readFileSync(new URL("../../safe-bash-command-ffprobe/src/fixtures/chapters.flac", import.meta.url));
+const bytes = readFileSync(new URL("./fixtures/safe-bash-command-ffprobe/chapters.flac", import.meta.url));
 const chapters = "[CHAPTER]\nTIMEBASE=1/1000\nSTART=125\nEND=625\ntitle=Intro\n" +
   "[CHAPTER]\nTIMEBASE=1/1000\nSTART=625\nEND=1000\ntitle=Q and A\n";
 it("exports named FLAC Vorbis-comment chapters in asynchronous and synchronous FFmetadata", async () => {

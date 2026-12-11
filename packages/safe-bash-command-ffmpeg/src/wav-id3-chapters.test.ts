@@ -9,7 +9,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 for (const sync of [false, true]) for (const input of ["/in.wav", "-"]) {
   for (const output of ["chapters", "disabled", "wav"]) {
     it(`imports WAV ID3 chapters for ${output} output (${sync ? "sync" : "async"}, ${input})`, async () => {
-      const volume = Volume.fromJSON({ "/in.wav": readFileSync(new URL("../../mp4-ast/src/fixtures/chapid3.wav", import.meta.url)) });
+      const volume = Volume.fromJSON({ "/in.wav": readFileSync(new URL("./fixtures/mp4-ast/chapid3.wav", import.meta.url)) });
       const path = output === "wav" ? "/out.wav" : "/out.ffmeta";
       const args = ["-y", "-v", "error", "-i", input, "-bitexact",
         ...(output === "disabled" ? ["-map_chapters", "-1"] : []),

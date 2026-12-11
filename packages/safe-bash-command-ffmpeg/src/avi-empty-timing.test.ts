@@ -7,7 +7,7 @@ import { createFfmpegCommand } from "./index.js";
 
 // Native FFmpeg: 12 H.264 frames at 25 fps, copied with -r 50 to AVI.
 // The 50 Hz AVI clock uses one empty timing chunk after each coded frame.
-const input = new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/empty-timing.avi", import.meta.url)));
+const input = new Uint8Array(readFileSync(new URL("./fixtures/mp4-ast/empty-timing.avi", import.meta.url)));
 
 it("AVI copy preserves 25 fps video with empty 50 Hz timing chunks", async () => {
   const source = parseAvi(input).tracks[0]!;

@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { parseAvi } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const input = new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/stream-names.avi", import.meta.url)));
+const input = new Uint8Array(readFileSync(new URL("./fixtures/mp4-ast/stream-names.avi", import.meta.url)));
 
 for (const sync of [false, true]) {
   for (const streams of sync ? [1] : [1, 2]) {

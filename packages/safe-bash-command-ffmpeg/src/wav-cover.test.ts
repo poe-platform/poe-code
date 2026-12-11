@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/wav-cover.wav", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/wav-cover.wav", import.meta.url));
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFUlEQVQI12NkYPjPwMDAwMDAxAADABErAQPyz1XMAAAAAElFTkSuQmCC", "base64");
 for (const cover of [false, true]) for (const sync of [false, true]) {
   it(`extracts WAV ID3 artwork byte-for-byte (cover=${cover}, sync=${sync})`, async () => {

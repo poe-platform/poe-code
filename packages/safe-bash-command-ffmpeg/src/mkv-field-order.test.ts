@@ -9,7 +9,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 for (const sync of [false, true]) {
   for (const [name, fieldOrder] of [["normal", "progressive"], ["top", "tt"], ["bottom", "bb"]]) {
     it(`${sync ? "sync" : "async"} stream copy preserves ${fieldOrder} and both VP8 packets`, async () => {
-      const bytes = new Uint8Array(readFileSync(new URL(`../../mp4-ast/src/fixtures/vp8-field-${name}.mkv`, import.meta.url)));
+      const bytes = new Uint8Array(readFileSync(new URL(`./fixtures/mp4-ast/vp8-field-${name}.mkv`, import.meta.url)));
       const volume = Volume.fromJSON({ "/input.mkv": Buffer.from(bytes) });
       const args = ["-v", "error", "-y", "-i", "/input.mkv", ...(sync ? [] : ["-map", "0:v:0"]), "-c", "copy", "/output.mkv"];
       if (sync) {

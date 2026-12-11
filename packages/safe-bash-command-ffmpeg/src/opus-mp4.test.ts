@@ -8,11 +8,11 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 // FFmpeg 7.0.2: a 0.75-second, 48 kHz mono sine encoded with libopus,
 // then copied from Ogg into Matroska and MP4. All three hold the same 38 packets.
-const reference = parseMp4(new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/opus-remux.mp4", import.meta.url))), { decodeAudio: false }).tracks[0]!;
+const reference = parseMp4(new Uint8Array(readFileSync(new URL("./fixtures/mp4-ast/opus-remux.mp4", import.meta.url))), { decodeAudio: false }).tracks[0]!;
 for (const format of ["ogg", "mkv", "mp4"]) for (const sync of [false, true]) {
   for (const timing of [[], ["-copyts"], ["-copyts", "-start_at_zero"]]) {
     it(`${sync ? "sync" : "async"} copies ${format} Opus configuration and native MP4 timing ${timing.join(" ")}`, async () => {
-      const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/opus-remux.${format}`, import.meta.url));
+      const input = readFileSync(new URL(`./fixtures/mp4-ast/opus-remux.${format}`, import.meta.url));
       const volume = Volume.fromJSON({ [`/in.${format}`]: input });
       const args = ["-y", "-v", "error", ...timing, "-i", `/in.${format}`, ...(sync ? [] : ["-map", "0:a:0"]), "-c", "copy", "/out.mp4"];
       if (sync) {

@@ -7,7 +7,7 @@ import { concatBytes, parseMp4, parseMp4Boxes } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
 async function run(flags: string[], output = "/out.mpd") {
-  const input = readFileSync(new URL("../../mp4-ast/src/fixtures/dash-duration.mp4", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/mp4-ast/dash-duration.mp4", import.meta.url));
   const volume = Volume.fromJSON({ "/clean.mp4": input });
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {

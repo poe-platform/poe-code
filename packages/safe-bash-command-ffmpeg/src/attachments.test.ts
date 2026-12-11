@@ -9,7 +9,7 @@ import { createFfmpegCommand } from "./index.js";
 
 const data = new TextEncoder().encode("speaker notes\0\xff");
 const attachment = { data, size: data.length, tags: { filename: "guide.txt", mimetype: "text/plain", title: "Speaker notes" } };
-const source = parseMkv(readFileSync(new URL("../../mp4-ast/src/fixtures/track-dispositions.mkv", import.meta.url)));
+const source = parseMkv(readFileSync(new URL("./fixtures/mp4-ast/track-dispositions.mkv", import.meta.url)));
 const input = serializeMkv({ ...source, attachments: [attachment] });
 const nativeAvailable = spawnSync("ffprobe", ["-version"]).status === 0;
 

@@ -14,7 +14,7 @@ for (const [fixture, filename, valid] of [
   ["same.wav", "same.wav", true]
 ] as const) {
   it(`decodes NIST reference ${filename} and preserves output on rejection`, async () => {
-    const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/nist-${fixture}`, import.meta.url));
+    const input = readFileSync(new URL(`./fixtures/mp4-ast/nist-${fixture}`, import.meta.url));
     const volume = Volume.fromJSON({ [`/${filename}`]: input, "/out.raw": "KEEP" });
     let stderr = "";
     const result = await executeWithVolume(createFfmpegCommand(), {

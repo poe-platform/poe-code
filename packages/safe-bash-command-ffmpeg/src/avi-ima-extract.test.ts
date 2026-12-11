@@ -8,7 +8,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 for (const sync of [false, true]) {
   it(`${sync ? "sync" : "async"} extracts AVI IMA ADPCM to WAV without changing encoded or decoded audio`, async () => {
-    const input = readFileSync(new URL("../../mp4-ast/src/fixtures/ima-adpcm.avi", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/mp4-ast/ima-adpcm.avi", import.meta.url));
     const volume = Volume.fromJSON({ "/input.avi": input });
     const args = ["-i", "/input.avi", ...(sync ? ["-vn"] : ["-map", "0:a"]), "-c", "copy", "/out.wav"];
     if (sync) {
@@ -37,7 +37,7 @@ for (const sync of [false, true]) {
       Buffer.concat(expected.samples.map(sample => sample.data)));
     const decoded = actual.decodedAudio!.channelData[0]!;
     // Compare with the native FFmpeg 7.0.2 WAV stream copy using the same decoder.
-    const reference = parseWav(readFileSync(new URL("../../mp4-ast/src/fixtures/ima-adpcm.wav", import.meta.url))).tracks[0]!;
+    const reference = parseWav(readFileSync(new URL("./fixtures/mp4-ast/ima-adpcm.wav", import.meta.url))).tracks[0]!;
     assert.equal(decoded.length * 2, 28574);
     assert.deepEqual(decoded, reference.decodedAudio!.channelData[0]);
   });

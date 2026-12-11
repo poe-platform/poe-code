@@ -5,8 +5,8 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/amr-nb-decode.3gp", import.meta.url));
-const reference = readFileSync(new URL("../../mp4-ast/src/fixtures/amr-nb.s16", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/amr-nb-decode.3gp", import.meta.url));
+const reference = readFileSync(new URL("./fixtures/mp4-ast/amr-nb.s16", import.meta.url));
 for (const sync of [false, true]) for (const malformed of [false, true]) {
   it(`decodes 3GP AMR-NB to native PCM${malformed ? " rejects malformed input" : ""} (${sync ? "sync" : "async"})`, async () => {
     const volume = Volume.fromJSON({ "/out.raw": "KEEP" });

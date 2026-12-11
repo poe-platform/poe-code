@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseMp4, serializeMp4 } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const fixture = readFileSync(new URL("../../mp4-ast/src/fixtures/compilation.m4a", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/mp4-ast/compilation.m4a", import.meta.url));
 const document = parseMp4(fixture);
 const original = { title: "One", artist: "Solo", albumArtist: "Band", copyright: "Studio", description: "Session", trackNumber: "3/12", discNumber: "1/2" };
 const native = Buffer.from(serializeMp4({ ...document, metadata: original }));

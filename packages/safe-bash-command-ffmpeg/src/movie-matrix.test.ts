@@ -11,7 +11,7 @@ for (const sync of [false, true]) {
     for (const override of [false, true]) {
       for (const file of ["movie-rotation.mp4", "movie-rotation-cancel.mp4"]) {
         it(`copies the effective movie transform (${file}, sync=${sync}, fragmented=${fragmented}, override=${override})`, async () => {
-          const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/${file}`, import.meta.url));
+          const input = readFileSync(new URL(`./fixtures/mp4-ast/${file}`, import.meta.url));
           const volume = Volume.fromJSON({ "/in.mp4": Buffer.from(input) });
           const args = ["-y", "-v", "error", ...(override ? ["-display_rotation", "0"] : []), "-i", "/in.mp4", ...(sync ? [] : ["-map", "0:v:0"]), "-c:v", "copy",
             ...(fragmented ? ["-movflags", "frag_keyframe+empty_moov"] : []), "/out.mp4"];

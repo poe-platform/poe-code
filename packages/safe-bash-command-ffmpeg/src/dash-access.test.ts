@@ -8,7 +8,7 @@ import { createFfmpegCommand } from "./index.js";
 
 it("advertises native DASH segment access and switching flags through ffmpeg stream copy", async () => {
   const volume = Volume.fromJSON({});
-  volume.writeFileSync("/av.mp4", readFileSync(new URL("../../mp4-ast/src/fixtures/dash-priming.mp4", import.meta.url)));
+  volume.writeFileSync("/av.mp4", readFileSync(new URL("./fixtures/mp4-ast/dash-priming.mp4", import.meta.url)));
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {
     args: ["-v", "error", "-y", "-i", "/av.mp4", "-map", "0", "-c", "copy", "-f", "dash", "-seg_duration", "1", "/out.mpd"],

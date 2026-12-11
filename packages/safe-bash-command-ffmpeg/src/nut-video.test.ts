@@ -11,7 +11,7 @@ for (const input of ["rgb", "bgr"]) for (const sync of [false, true]) {
   for (const output of sync ? ["png"] : ["raw", "cut", "png"]) {
     it(`converts NUT ${input} to ${output} (${sync ? "sync" : "async"})`, async () => {
       const volume = Volume.fromJSON({});
-      volume.writeFileSync("/in.nut", readFileSync(new URL(`../../mp4-ast/src/fixtures/${input}.nut`, import.meta.url)));
+      volume.writeFileSync("/in.nut", readFileSync(new URL(`./fixtures/mp4-ast/${input}.nut`, import.meta.url)));
       const args = ["-v", "error", "-y", "-i", "/in.nut", "-an",
         ...(output === "cut" ? ["-ss", "0.2", "-t", "0.4"] : []),
         ...(output === "png" ? ["-frames:v", "1", "-c:v", "png", "-f", "image2"] : ["-pix_fmt", "rgb24", "-f", "rawvideo"]), "/output"];

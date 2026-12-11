@@ -8,7 +8,7 @@ import { createFfmpegCommand } from "./index.js";
 
 for (const singleFile of [false, true]) {
   it(`copies VP9 into native-compatible DASH WebM resources (singleFile=${singleFile})`, async () => {
-    const input = readFileSync(new URL("../../mp4-ast/src/fixtures/dash-vp9.webm", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/mp4-ast/dash-vp9.webm", import.meta.url));
     const volume = Volume.fromJSON({});
     volume.writeFileSync("/vp9.webm", input);
     let stderr = "";

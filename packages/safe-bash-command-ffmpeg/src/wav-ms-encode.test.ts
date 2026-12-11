@@ -38,7 +38,12 @@ for (const channels of [1, 2]) for (const count of [1, 160, 4097]) for (const bl
     assert.equal(result.exitCode, 0, stderr);
     const output = volume.readFileSync("/out.wav") as Buffer;
     const encoded = chunks(output);
-    assert.deepEqual(encoded.get("fmt "), reference.get("fmt "));
+    // FFmpeg 7 wrote the requested 128 kbit/s header rate; newer releases
+    // derive it from block geometry. Keep that compatibility value while
+    // comparing codec fields and encoded samples against the current decoder.
+    assert.equal(encoded.get("fmt ")!.readUInt32LE(8), 16000);
+    assert.deepEqual(encoded.get("fmt ")!.subarray(0, 8), reference.get("fmt ")!.subarray(0, 8));
+    assert.deepEqual(encoded.get("fmt ")!.subarray(12), reference.get("fmt ")!.subarray(12));
     assert.deepEqual(encoded.get("data"), reference.get("data"));
     assert.equal(encoded.get("fact")!.readUInt32LE(), count);
     if (channels === 1 && count === 160 && blockSize === 1024) {

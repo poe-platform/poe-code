@@ -6,7 +6,7 @@ import { Volume } from "memfs";
 import { parseMkv, parseMp4 } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/tone-opus.mp4", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/tone-opus.mp4", import.meta.url));
 for (const sync of [false, true]) for (const format of ["mkv", "webm", "mp4"]) {
   it(`${sync ? "sync" : "async"} preserves MP4 Opus configuration and packets when copying to ${format}`, async () => {
     const volume = Volume.fromJSON({ "/in.mp4": input });

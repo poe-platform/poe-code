@@ -18,7 +18,7 @@ for (const sync of [false, true]) {
       it(`${sync ? "sync" : "async"} copies ${input} to ${format} only with compatible codecs`, async () => {
         const bytes = input === "in.srt" ? Buffer.from("1\n00:00:00,000 --> 00:00:01,000\nHello\n")
           : input === "in.vtt" ? Buffer.from("WEBVTT\n\n00:00.000 --> 00:01.000\nHello\n")
-          : readFileSync(new URL(input === "vorbis.ogg" ? "./fixtures/vorbis.ogg" : `../../mp4-ast/src/fixtures/${input}`, import.meta.url));
+          : readFileSync(new URL(input === "vorbis.ogg" ? "./fixtures/vorbis.ogg" : `./fixtures/mp4-ast/${input}`, import.meta.url));
         const volume = Volume.fromJSON({ [`/${input}`]: bytes });
         const target = format === "webm" ? "/out.webm" : "/out.mkv";
         const accepted = valid || format === "matroska";

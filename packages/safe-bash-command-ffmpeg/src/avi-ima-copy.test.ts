@@ -7,7 +7,7 @@ import { createSyntheticMp4, parseWav } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 // Native FFmpeg 7.0.2: mono 16 kHz IMA ADPCM, seven 1024-byte blocks.
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/avi-ima.wav", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/avi-ima.wav", import.meta.url));
 const source = parseWav(input, { decodeAudio: false }).tracks[0]!;
 
 for (const sync of [false, true]) for (const video of [false, true]) {

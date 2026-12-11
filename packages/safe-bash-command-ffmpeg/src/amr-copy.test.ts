@@ -8,8 +8,8 @@ import { createFfmpegCommand } from "./index.js";
 // Native FFmpeg 7.0.2: ffmpeg -y -v error -i nb.3gp -c:a copy nb.amr
 // (and the same command for wb). References contain the original compressed frames.
 for (const band of ["nb", "wb"]) {
-  const input = readFileSync(new URL(`../../mp4-ast/src/fixtures/amr-copy-${band}.3gp`, import.meta.url));
-  const expected = readFileSync(new URL(`../../mp4-ast/src/fixtures/amr-copy-${band}.amr`, import.meta.url));
+  const input = readFileSync(new URL(`./fixtures/mp4-ast/amr-copy-${band}.3gp`, import.meta.url));
+  const expected = readFileSync(new URL(`./fixtures/mp4-ast/amr-copy-${band}.amr`, import.meta.url));
   for (const output of ["extension", "explicit", "stdout", "limit"] as const) {
     it(`stream-copies ${band} AMR from 3GP (${output})`, async () => {
       const target = output === "stdout" ? "-" : output === "explicit" ? "/out.bin" : "/out.amr";

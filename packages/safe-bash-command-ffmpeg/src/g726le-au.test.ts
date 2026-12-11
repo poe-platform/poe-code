@@ -22,7 +22,7 @@ it("encodes little-endian G.726 AU matching native FFmpeg and decoded PCM", asyn
     assert.equal(result.exitCode, 0, stderr);
   };
   await run(["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/source.raw", "-c:a", "g726le", "-b:a", "32000", "-f", "au", "/out.au"]);
-  assert.deepEqual(volume.readFileSync("/out.au"), readFileSync(new URL("../../mp4-ast/src/fixtures/g726le32000.au", import.meta.url)));
+  assert.deepEqual(volume.readFileSync("/out.au"), readFileSync(new URL("./fixtures/mp4-ast/g726le32000.au", import.meta.url)));
   await run(["-v", "error", "-y", "-i", "/out.au", "-c:a", "pcm_s16le", "-f", "s16le", "/decoded.raw"]);
   const decoded = volume.readFileSync("/decoded.raw") as Buffer;
   assert.equal(decoded.length, 1024);

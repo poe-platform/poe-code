@@ -8,8 +8,8 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 for (const sync of [false, true]) {
   it(`stream-copies native Matroska ACM PCM64 to WAV without losing low bits (sync=${sync})`, async () => {
-    const input = readFileSync(new URL("../../mp4-ast/src/fixtures/pcm64-acm.mka", import.meta.url));
-    const original = readFileSync(new URL("../../mp4-ast/src/fixtures/pcm64-acm.wav", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/mp4-ast/pcm64-acm.mka", import.meta.url));
+    const original = readFileSync(new URL("./fixtures/mp4-ast/pcm64-acm.wav", import.meta.url));
     const volume = Volume.fromJSON({ "/depth64.mka": input });
     const args = ["-v", "error", "-y", "-i", "/depth64.mka", ...(sync ? [] : ["-map", "0:a"]), "-c:a", "copy", "-f", "wav", "/out.wav"];
     if (sync) {

@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { createSyntheticMp4, parseMp4, serializeMp4, parseAvi } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
-const input = new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/multitrack.avi", import.meta.url)));
+const input = new Uint8Array(readFileSync(new URL("./fixtures/mp4-ast/multitrack.avi", import.meta.url)));
 
 for (const [maps, order] of [
   [["0:v:0"], [0]],
@@ -49,7 +49,7 @@ for (const [maps, order] of [
 
 // Native FFmpeg: testsrc2 at 10 fps, select frames 0, 1, 2, 8, 9; H.264 without B-frames.
 it("MP4 to AVI copy preserves all five nonuniform packet times", async () => {
-    const files = new Map<string, Uint8Array>([["/in.mp4", new Uint8Array(readFileSync(new URL("../../mp4-ast/src/fixtures/nonuniform.mp4", import.meta.url)))]]);
+    const files = new Map<string, Uint8Array>([["/in.mp4", new Uint8Array(readFileSync(new URL("./fixtures/mp4-ast/nonuniform.mp4", import.meta.url)))]]);
     const errors: Uint8Array[] = [];
     const result = await executeWithFiles(createFfmpegCommand(), {
       args: ["-i", "/in.mp4", "-map", "0", "-c", "copy", "/out.avi"],

@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 
-const input = readFileSync(new URL("../../mp4-ast/src/fixtures/packet-copy.ac3", import.meta.url));
+const input = readFileSync(new URL("./fixtures/mp4-ast/packet-copy.ac3", import.meta.url));
 const reference = readFileSync(new URL("./fixtures/ac3-copy-ref.txt", import.meta.url), "utf8")
   .split("\n").filter(line => !line.startsWith("#software:")).join("\n");
 

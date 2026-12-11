@@ -8,7 +8,7 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 for (const sync of [false, true]) {
   it(`${sync ? "sync" : "async"} MP4 subtitle stream copy preserves styled packets and timing`, async () => {
-    const input = readFileSync(new URL("../../mp4-ast/src/fixtures/timed-text-styles.mp4", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/mp4-ast/timed-text-styles.mp4", import.meta.url));
     const volume = Volume.fromJSON({ "/in.mp4": input });
     const args = ["-v", "error", "-y", "-i", "/in.mp4", ...(sync ? [] : ["-map", "0:s"]), "-c:s", "copy", "/out.mp4"];
     if (sync) {

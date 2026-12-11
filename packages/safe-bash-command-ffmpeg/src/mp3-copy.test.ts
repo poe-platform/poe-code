@@ -11,7 +11,7 @@ for (const fixture of ["cbr", "vbr", "mono"]) {
   for (const sync of [false, true]) {
     for (const duration of [undefined, "0.4"]) {
       it(`copies ${fixture} MP3 packets and gapless timing (${sync ? "sync" : "async"}, ${duration ?? "full"})`, async () => {
-        const input = readFileSync(new URL(fixture === "mono" ? "./fixtures/copy-mono.mp3" : `../../safe-bash-command-audio/fixtures/${fixture}.mp3`, import.meta.url));
+        const input = readFileSync(new URL(fixture === "mono" ? "./fixtures/copy-mono.mp3" : `./fixtures/audio/${fixture}.mp3`, import.meta.url));
         const volume = Volume.fromJSON({});
         volume.writeFileSync("/in.mp3", input);
         const args = ["-v", "error", "-y", "-i", "/in.mp3", "-c", "copy", ...(duration ? ["-t", duration] : []), "/out.mp3"];

@@ -8,12 +8,12 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 // Native fixture: ffmpeg -f lavfi -i testsrc2=s=64x48:r=5:d=2 -f lavfi -i sine=f=880:r=44100:d=2
 // -c:v flv1 -threads 1 -c:a libmp3lame legacy.flv
-const fixture = readFileSync(new URL("../../mp4-ast/src/fixtures/legacy.flv", import.meta.url));
+const fixture = readFileSync(new URL("./fixtures/mp4-ast/legacy.flv", import.meta.url));
 
 // AVI/MKV fixtures: ffmpeg -f lavfi -i testsrc2=s=64x48:r=5:d=2 -c:v flv1 -threads 1 flv1.avi
 // ffmpeg -i flv1.avi -map 0:v -c copy flv1.mkv
 for (const format of ["flv", "avi", "mkv"] as const) {
-  const input = format === "flv" ? fixture : readFileSync(new URL(`../../mp4-ast/src/fixtures/flv1.${format}`, import.meta.url));
+  const input = format === "flv" ? fixture : readFileSync(new URL(`./fixtures/mp4-ast/flv1.${format}`, import.meta.url));
   for (const sync of [false, true]) {
     it(`${sync ? "sync video-only copy" : "async video map"} FLV1 from ${format} preserves legacy packets and timing`, async () => {
       const volume = Volume.fromJSON({ [`/in.${format}`]: input });

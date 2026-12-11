@@ -7,6 +7,7 @@ import { RetainedSpans } from "./retained-spans.js";
 import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
+import { retainOdtFamilies } from "./retained-odt-families.js";
 import { retainOdtAlignment } from "./retained-odt-alignment.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
@@ -18,6 +19,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   if (definitions) await definitions.retain();
   const font = await retainOdtFonts(index, definitions, storage, signal);
   const colors = await retainOdtColors(index, definitions, storage, signal);
+  const families = await retainOdtFamilies(index, definitions, storage, signal);
   const alignment = await retainOdtAlignment(index, definitions, storage, signal);
   const attribute = async (element: OfficeElement, name: string, maximum = 64, source = index) => {
     const range = await source.attribute(element, name);
@@ -101,10 +103,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         for (let offset = 0; offset < run.size; offset += 16384) inspect(decoder.decode(await storage.read(run.position + offset, Math.min(16384, run.size - offset)), {stream: true}));
         inspect(decoder.decode());
         const color = await colors.get(BigInt(at));
-        if (size !== undefined || bold !== undefined || italic || color) {
+        const family = await families.get(BigInt(at));
+        if (size !== undefined || bold !== undefined || italic || color || family) {
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (bold !== undefined ? (heading ? 18 : 11) : 0));
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
+          bytes[89] = Number(family ?? 0n);
           const position = storage.allocate(96); await storage.write(position, bytes);
           await formats.add({position, size: 96});
         }

@@ -1433,12 +1433,20 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
             // moves even when only a suffix of the followed operand needs them.
             let moves = origin.moves;
             if (directory && !origin.target.startsWith("/")) {
-              const previous = moves.at(-1);
-              // For disjoint A and B, A -> B -> A equals B -> A for every
-              // operand, including suffixes resolving outside the link target.
-              // Keep the return mapping: dropping both would change B operands.
-              if (previous?.source === after && previous.destination === before
-                && !isPathWithin(before, after) && !isPathWithin(after, before)) moves = moves.slice(0, -1);
+              // A cycle A -> B -> ... -> A leaves A operands unchanged when
+              // every intermediate name is disjoint from A. Drop only its first
+              // move: the rest must still map external suffix operands back to A.
+              let current = before;
+              for (let index = moves.length - 1; index >= 0; index--) {
+                if (isPathWithin(current, after) || isPathWithin(after, current)) break;
+                const previous = moves[index]!;
+                if (previous.destination !== current) break;
+                if (previous.source === after) {
+                  moves = [...moves.slice(0, index), ...moves.slice(index + 1)];
+                  break;
+                }
+                current = previous.source;
+              }
               moves = [...moves, { source: before, destination: after }];
             }
             if (normalizePath(origin.target, dirname(destination)) !== movedPath(origin.canonical, moves)) fail("ENOTSUP");

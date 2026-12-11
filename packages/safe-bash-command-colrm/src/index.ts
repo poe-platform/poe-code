@@ -7,11 +7,7 @@ export type ColrmCommandsOptions = StreamInspectionCommandsOptions;
 export type ColrmLimits = StreamInspectionLimits;
 
 export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandDefinition {
-  const limits = settings({ limits: {
-    maxInputBytes: 16 * 1024 * 1024, maxOutputBytes: 32 * 1024 * 1024,
-    maxChunkBytes: 16 * 1024 * 1024, maxSteps: 64 * 1024 * 1024,
-    maxArgumentBytes: 65536, ...options.limits,
-  } });
+  const limits = settings(options);
   return command("colrm", limits, async session => {
     const parsed = parseOptions(session.context.args, "hV", { help: "h", version: "V" });
     const encoder = new TextEncoder();

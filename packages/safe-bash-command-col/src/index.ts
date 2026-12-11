@@ -7,11 +7,7 @@ export type ColCommandsOptions = StreamInspectionCommandsOptions;
 export type ColLimits = StreamInspectionLimits;
 
 export function createColCommand(options: ColCommandsOptions = {}): CommandDefinition {
-  const limits = settings({ limits: {
-    maxInputBytes: 16 * 1024 * 1024, maxOutputBytes: 32 * 1024 * 1024,
-    maxRecordBytes: 1024 * 1024, maxChunkBytes: 16 * 1024 * 1024,
-    maxSteps: 64 * 1024 * 1024, maxArgumentBytes: 65536, ...options.limits,
-  } });
+  const limits = settings(options);
   return command("col", limits, async session => {
     let tabs = true;
     let bufferLines = 32;

@@ -4,16 +4,48 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { toByteSource, type ByteSource } from "safe-bash-contracts";
 import { createColCommand, type ColCommandsOptions } from "./index.js";
 
-async function run(args: string[], input: string | ByteSource, options: ColCommandsOptions = {}) {
+async function run(args: string[], input: string | ByteSource, options: ColCommandsOptions = {}, signal = new AbortController().signal) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const result = await createColCommand(options).execute({
     command: "col", args, cwd: "/", env: { LC_ALL: "C.UTF-8" }, fs: createMemoryFuseFileSystem(),
     stdin: typeof input === "string" ? toByteSource(input) : input,
     stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-    stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: new AbortController().signal,
+    stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal,
   });
   return { ...result, stdout: Buffer.concat(stdout).toString(), stderr: Buffer.concat(stderr).toString() };
 }
+
+test("col inherits the shared argument quota by default", async () => {
+  assert.deepEqual(await run(["-l", " ".repeat(65536) + "1"], "ab\bc\n"),
+    { exitCode: 0, stdout: "ab\bc\n", stderr: "" });
+});
+
+for (const [name, boundary] of [
+  ["maxInputBytes", 4], ["maxOutputBytes", 4], ["maxRecordBytes", 3],
+  ["maxChunkBytes", 4], ["maxArgumentBytes", 2],
+] as const) test(`col accepts the ${name} boundary and rejects one byte beyond`, async () => {
+  assert.deepEqual(await run(["-b"], "abc\n", { limits: { [name]: boundary } }),
+    { exitCode: 0, stdout: "abc\n", stderr: "" });
+  const rejected = await run(["-b"], "abc\n", { limits: { [name]: boundary - 1 } });
+  assert.equal(rejected.exitCode, 1);
+  assert.match(rejected.stderr, /limit exceeded/u);
+});
+
+test("col cancels an unlimited stream and closes its input", async () => {
+  const controller = new AbortController();
+  const reason = new Error("cancel col");
+  let closed = false;
+  const input: ByteSource = { async *[Symbol.asyncIterator]() {
+    try {
+      yield Buffer.from("ab\bc\n");
+      controller.abort(reason);
+      yield Buffer.from("unread\n");
+      assert.fail("read after cancellation");
+    } finally { closed = true; }
+  } };
+  await assert.rejects(run([], input, {}, controller.signal), error => error === reason);
+  assert.ok(closed);
+});
 
 for (const [args, input, expected] of [
   [["-bx"], "a\u000eb\u000fc\n", "a\u000eb\u000fc\n"],

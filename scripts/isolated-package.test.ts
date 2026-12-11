@@ -76,6 +76,17 @@ describe("isolated package installation", () => {
     expect(packages.get("safe-bash-byte-engine")!.manifest.devDependencies).toEqual({ "safe-bash-byte-codec-engine": "*" });
   });
 
+  it("installs main's published dependencies before enabling publication bundles", () => {
+    const manifest = { name: "@poe-platform/safe-bash", bundleDependencies: true, bundledDependencies: true,
+      dependencies: { "@poe-platform/safe-fs": "1.0.1" } };
+    const main = new Map([[manifest.name, { directory: "safe-bash", manifest }]]);
+    const prepared = isolatedPackage(root, main, "safe-bash", { tasks: {} });
+    expect(prepared.manifest.bundleDependencies).toBeUndefined();
+    expect(prepared.manifest.bundledDependencies).toBeUndefined();
+    expect(prepared.manifest.dependencies).toEqual(manifest.dependencies);
+    expect(manifest.bundleDependencies).toBe(true);
+  });
+
   it("preserves a consumer's existing published pin", () => {
     const pinned = new Map(packages);
     pinned.set("safe-bash-byte-engine", { directory: "safe-bash-byte-engine", manifest: {
@@ -265,7 +276,7 @@ describe("isolated Safe Bash shared runtime", () => {
     expect(memoryFs.existsSync(nested)).toBe(true);
   });
 
-  it.each(["matching", "newer nested", "inconsistent aliases"])("validates canonical public SafeFS ownership: %s", kind => {
+  it.each(["matching", "older hoisted", "newer nested", "inconsistent aliases"])("validates canonical public SafeFS ownership: %s", kind => {
     const filesystemPackages = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
     filesystemPackages.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } });
     filesystemPackages.set("@poe-platform/safe-bash", { directory: "safe-bash", manifest: {
@@ -276,18 +287,27 @@ describe("isolated Safe Bash shared runtime", () => {
     for (const name of ["@poe-code/safe-fs", "@poe-platform/safe-fs"]) {
       vol.fromJSON({
         ["node_modules/" + name + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-fs",
-          version: kind === "inconsistent aliases" && name === "@poe-code/safe-fs" ? "1.0.0" : "1.0.1" }),
+          version: ["inconsistent aliases", "older hoisted"].includes(kind) && name === "@poe-code/safe-fs" ? "1.0.0" : "1.0.1" }),
         ["node_modules/command/node_modules/" + name + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-fs", version: kind === "newer nested" ? "1.0.2" : "1.0.0" })
       }, process.cwd());
     }
-    if (kind === "matching") normalizeSharedRuntimes("safe-bash", filesystemPackages);
+    if (kind === "older hoisted") {
+      vol.fromJSON({
+        "packages/safe-bash/node_modules/@poe-code/safe-fs/package.json": JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.1" })
+      }, process.cwd());
+      memoryFs.mkdirSync("packages/safe-bash/node_modules/@poe-platform", { recursive: true });
+      memoryFs.renameSync("node_modules/@poe-platform/safe-fs", "packages/safe-bash/node_modules/@poe-platform/safe-fs");
+    }
+    const accepted = kind === "matching" || kind === "older hoisted";
+    if (accepted) normalizeSharedRuntimes("safe-bash", filesystemPackages);
     else expect(() => normalizeSharedRuntimes("safe-bash", filesystemPackages))
       .toThrow(kind === "newer nested" ? "newer than" : "same published version");
     for (const name of ["@poe-code/safe-fs", "@poe-platform/safe-fs"]) {
       expect(memoryFs.existsSync("node_modules/" + name + "/package.json")).toBe(true);
-      expect(memoryFs.existsSync("node_modules/command/node_modules/" + name)).toBe(kind !== "matching");
+      expect(memoryFs.existsSync("node_modules/command/node_modules/" + name)).toBe(!accepted);
     }
-    if (kind === "matching") {
+    if (accepted) {
+      expect(memoryFs.existsSync("packages/safe-bash/node_modules/@poe-code/safe-fs")).toBe(false);
       expect(memoryFs.realpathSync("node_modules/@poe-code/safe-fs"))
         .toBe(memoryFs.realpathSync("node_modules/@poe-platform/safe-fs"));
       normalizeSharedRuntimes("safe-bash", filesystemPackages);

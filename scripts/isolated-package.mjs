@@ -25,6 +25,10 @@ export function isolatedPackage(root, packages, directory, configuration) {
   const selected = [...packages.values()].find(pkg => pkg.directory === directory);
   assert.ok(selected, "Unknown package directory: " + directory);
   const manifest = pinDependencies(selected.manifest, packages);
+  if (directory === "safe-bash") {
+    delete manifest.bundleDependencies;
+    delete manifest.bundledDependencies;
+  }
   const installation = structuredClone(root);
   installation.private = true;
   installation.workspaces = ["packages/" + directory];
@@ -120,6 +124,7 @@ export function normalizeSharedRuntimes(directory, packages) {
   const pins = { ...selected.devDependencies, ...selected.dependencies };
   const removals = [];
   const aliases = [];
+  const promotions = [];
   for (const { directory: owner, manifest } of packages.values()) {
     const published = manifest.name.startsWith("@poe-platform/") ? manifest.name : "@poe-platform/" + owner;
     const filesystem = owner === "safe-fs" && selected.dependencies?.[published] !== undefined;
@@ -128,7 +133,9 @@ export function normalizeSharedRuntimes(directory, packages) {
     if (filesystem) names.push(published, manifest.name);
     let version;
     for (const name of new Set(names)) {
-      const canonical = path.resolve("node_modules", name);
+      const hoisted = path.resolve("node_modules", name);
+      const local = path.resolve("packages/safe-bash/node_modules", name);
+      const canonical = filesystem && fs.existsSync(local) ? local : hoisted;
       const publicDirectory = path.resolve("node_modules", published);
       assert.ok(!fs.lstatSync(canonical).isSymbolicLink()
         || filesystem && name !== published && fs.realpathSync(canonical) === fs.realpathSync(publicDirectory),
@@ -140,7 +147,11 @@ export function normalizeSharedRuntimes(directory, packages) {
         "Shared runtime does not match its selected published pin: " + name);
       if (filesystem && version !== undefined) assert.equal(installed.version, version, "Shared runtime aliases must select the same published version");
       version = installed.version;
-      if (filesystem && name !== published) aliases.push({ canonical, publicDirectory });
+      if (filesystem && name !== published) {
+        aliases.push({ canonical: hoisted, publicDirectory });
+        if (canonical !== hoisted) removals.push(canonical);
+      }
+      if (filesystem && name === published && canonical !== hoisted) promotions.push({ source: canonical, target: hoisted });
       for (const filename of installedManifests) {
         const parent = path.dirname(filename);
         if (parent === canonical || !parent.endsWith(path.sep + path.join("node_modules", name))) continue;
@@ -153,9 +164,13 @@ export function normalizeSharedRuntimes(directory, packages) {
   }
   // Main's bundle uses its explicitly pinned published dependency versions.
   for (const directory of removals) fs.rmSync(directory, { recursive: true, force: true });
+  for (const { source, target } of promotions) {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.renameSync(source, target);
+  }
   for (const { canonical, publicDirectory } of aliases) {
-    if (fs.lstatSync(canonical).isSymbolicLink()) continue;
-    fs.rmSync(canonical, { recursive: true });
+    if (fs.existsSync(canonical) && fs.lstatSync(canonical).isSymbolicLink()) continue;
+    fs.rmSync(canonical, { recursive: true, force: true });
     fs.symlinkSync(path.relative(path.dirname(canonical), publicDirectory), canonical, "dir");
   }
 }

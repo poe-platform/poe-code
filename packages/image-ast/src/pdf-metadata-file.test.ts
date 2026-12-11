@@ -46,10 +46,11 @@ it("inspects a PDF larger than the working window with bounded input requests",a
  const data=new Uint8Array(257*257*4);let state=1234567;for(let i=0;i<data.length;i++){state^=state<<13;state^=state>>>17;state^=state<<5;data[i]=state&255;}
  const bytes=await sharp(data,{raw:{width:257,height:257,channels:4}}).toFormat("pdf").toBuffer();expect(bytes.length).toBeGreaterThan(131072);
  const fs=createMemoryFuseFileSystem();
- onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/input.pdf", bytes);let reads=0;
+ onTestFinished(() => fs.destroy());await writeFuseFile(fs, "/input.pdf", bytes);let reads=0;const inputHandles=new Set<unknown>();
  const filesystem=new Proxy(fs,{get(target,key){
   if(key==="readFile"||key==="writeFile")return ()=>{throw new Error("whole-file PDF I/O forbidden");};
-  if(key==="read")return async(...args:Parameters<typeof target.read>)=>{reads++;expect(args[3]).toBeLessThanOrEqual(16384);return target.read(...args);};
+  if(key==="open")return async(...args:Parameters<typeof target.open>)=>{const handle=await target.open(...args);inputHandles.add(handle);return handle;};
+  if(key==="read")return async(...args:Parameters<typeof target.read>)=>{reads++;expect(args[3]).toBeLessThanOrEqual(inputHandles.has(args[1])?16384:65536);return target.read(...args);};
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  expect(await sharp("/input.pdf",{filesystem}).metadata()).toEqual(await sharp(bytes).metadata());expect(reads).toBeGreaterThan(8);

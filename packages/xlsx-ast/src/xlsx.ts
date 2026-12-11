@@ -14,7 +14,7 @@ import { createXlsxCellStorage } from "./cell-storage.js";
 import { createWorksheetIndexes, type XlsxSharedFormula } from "./worksheet-indexes.js";
 import { createWorksheetStorage } from "./worksheet-storage.js";
 import { createSharedStringStorage } from "./shared-string-storage.js";
-import { readXlsxCellMetadata, writeXlsxCellMetadata } from "./xlsx-cell-metadata.js";
+import { readXlsxCellMetadata, writeXlsxCellMetadata, xlsxRichValueParts } from "./xlsx-cell-metadata.js";
 import { writeXlsxTheme } from "./xlsx-theme.js";
 import { writeXlsxWorkbookProtection } from "./xlsx-workbook-protection.js";
 import type { Codec, WorkbookSource } from "@poe-code/spreadsheet-engine/codecs/types";
@@ -524,8 +524,20 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     const cellMetadata = await related("sheetMetadata");
     if (cellMetadata) {
       rootIs(cellMetadata, "metadata");
-      workbookRecords.push({ source: workbookRelations.find(r => r.type === relationships + "/sheetMetadata")!.target,
+      const metadataPath = workbookRelations.find(r => r.type === relationships + "/sheetMetadata")!.target;
+      if ((await opc.relations(metadataPath)).length)
+        throw new SsconvertError("unsupported-feature", "Unsupported XLSX metadata relationships: conversion would lose metadata dependencies");
+      workbookRecords.push({ source: metadataPath,
         kind: "metadata", disposition: "retained", data: readXlsxCellMetadata(cellMetadata) });
+      for (const part of xlsxRichValueParts) {
+        const relation = workbookRelations.find(r => r.type === part.relationship);
+        if (!relation) continue;
+        if (relation.external) invalid(`external ${part.kind} part`);
+        if ((await opc.relations(relation.target)).length)
+          throw new SsconvertError("unsupported-feature", `Unsupported XLSX ${part.kind} relationships: conversion would lose metadata dependencies`);
+        workbookRecords.push({ source: relation.target, kind: part.kind, disposition: "retained",
+          data: readXlsxCellMetadata(await opc.document(relation.target)) });
+      }
     }
     const differentialStyles = child(styleRoot, "dxfs");
     if (differentialStyles) workbookRecords.push(record(differentialStyles, workbookRelations.find(relation => relation.type === relationships + "/styles")!.target));
@@ -864,10 +876,11 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
                 : { formula: expression, ...semantics, formulaDirty: !hasCache, ...(cache === undefined ? {} : { cachedResult: cache }) }),
               ...(f && expression === undefined && !hasCache && previous?.formula ? { formulaDirty: true } : {}),
               ...(groupId ? { formulaGroup: groupId } : {}), ...(style ?? {}), ...(richText ? { richText } : {}),
-              ...(stringStyle || cellMetadata && attr(node, "cm") !== undefined ? {
+              ...(stringStyle || cellMetadata && (attr(node, "cm") !== undefined || attr(node, "vm") !== undefined) ? {
                 style: { ...(previous ? {} : cellStyles[0]?.style), ...retained.style, ...style?.style,
                   ...(stringStyle ? { xlsxCellStyle: styleId! } : {}),
-                  ...(cellMetadata && attr(node, "cm") !== undefined ? { xlsxCellMetadata: attr(node, "cm")! } : {}) }
+                  ...(cellMetadata && attr(node, "cm") !== undefined ? { xlsxCellMetadata: attr(node, "cm")! } : {}),
+                  ...(cellMetadata && attr(node, "vm") !== undefined ? { xlsxValueMetadata: attr(node, "vm")!, xlsxMetadataValue: value } : {}) }
               } : {}) };
             if (index === undefined) { await cellIndexes.set(key, cells.size); await cells.set(cells.size, cell); }
             else await cells.set(index, cell);
@@ -1582,7 +1595,13 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
                   type = value.kind === "boolean" ? "b" : value.kind === "error" ? "e" : undefined;
                   body += xml("v", {}, value.kind === "boolean" ? value.value ? "1" : "0" : value.kind === "number" ? gnumericNumber(value.value) : escapeXlsx(standardErrors.has(value.value) ? value.value : "#" + quoteFormulaString(value.value, '"', gnumericGrammar)));
                 }
+                // Value metadata belongs to the imported value, not its formatting.
+                // Editing that cell must not attach the old rich error to its replacement.
+                const importedValue = cell.style?.xlsxMetadataValue;
+                const sameValue = importedValue && typeof importedValue === "object" && "kind" in importedValue &&
+                  importedValue.kind === value.kind && (value.kind === "blank" || importedValue.value === value.value);
                 yield xml("c", { r: formatA1(cell.row, cell.column), s: style, t: type,
+                  vm: cellMetadata && sameValue && typeof cell.style?.xlsxValueMetadata === "string" ? cell.style.xlsxValueMetadata : undefined,
                   cm: cellMetadata && typeof cell.style?.xlsxCellMetadata === "string" ? cell.style.xlsxCellMetadata : undefined }, body);
                 next = await cursor.next();
               }
@@ -1732,6 +1751,10 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
     if (cellMetadata) {
       await add("xl/metadata.xml", cellMetadata.content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml");
       workbookRelations.push({ id: `rId${workbookRelations.length + 1}`, type: relationships + "/sheetMetadata", target: "metadata.xml" });
+      for (const part of cellMetadata.parts) {
+        await add("xl/" + part.name, part.content, part.contentType);
+        workbookRelations.push({ id: `rId${workbookRelations.length + 1}`, type: part.relationship, target: part.name });
+      }
     }
     const theme = writeXlsxTheme(book, xml, charge);
     if (theme) {
@@ -1825,7 +1848,7 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
       { id: "rId4", type: relationships + "/custom-properties", target: "docProps/custom.xml" }
     ]));
     for (const record of book.unsupportedRecords ?? []) {
-      if (databaseTables.handled.has(record) || externalLinks.handled.has(record) || pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord || record === cellMetadata?.record) continue;
+      if (databaseTables.handled.has(record) || externalLinks.handled.has(record) || pivots.handled.has(record) || protection.handled.has(record) || record === theme?.record || record === differentialRecord || record === cellMetadata?.record || cellMetadata?.parts.some(part => part.record === record)) continue;
       const node = metadataNode(record.data, charge);
       const office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0", meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
       if (record.kind === "document-meta" && node?.namespace === office && node.children.length === 1 &&

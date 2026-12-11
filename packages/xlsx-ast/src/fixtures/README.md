@@ -44,3 +44,12 @@ identity during XLSX saves.
 It contains an external-workbook formula cached as 30 and a minimal link record.
 
 Source: https://github.com/apache/poi/blob/d0aa8ad5e18dbf1e08021267a460bc9ade83a971/test-data/spreadsheet/link-external-workbook-b.xlsx
+
+`rich-error-constant.xlsx` is reduced from the Excel-authored IronCalc
+`xlsx/tests/calc_tests/LOOKUP_AND_REFERENCE/FILTER_ERRORS.xlsx` at revision
+`cbb40012a4e3a69a989058ce0e24e17438668522` ([Apache-2.0 license](rich-error-constant.LICENSE)).
+It retains only E1 (rich CALC) and J1 (ordinary VALUE), removes their formulas and
+cell metadata flags, and removes the calculation chain and its package entries.
+The original value metadata, rich-value parts and namespace declarations remain.
+
+Source: https://github.com/ironcalc/IronCalc/blob/cbb40012a4e3a69a989058ce0e24e17438668522/xlsx/tests/calc_tests/LOOKUP_AND_REFERENCE/FILTER_ERRORS.xlsx

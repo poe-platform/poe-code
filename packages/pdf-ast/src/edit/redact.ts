@@ -1,6 +1,7 @@
 import {
   cosNumber,
   cosString,
+  dictGet,
   type PdfContentNode,
   type PdfCosDict,
   type PdfCosNumber,
@@ -88,6 +89,9 @@ export function redactPageContentAst(params: {
       : replacement.items;
   };
 
+  let removals = 0;
+  const affectedScopes = new Set<object>();
+
   const filterNodes = (nodes: readonly PdfContentNode[], initialCtm: Matrix6): PdfContentNode[] => {
     const out: PdfContentNode[] = [];
     let curCtm: Matrix6 = initialCtm;
@@ -110,10 +114,10 @@ export function redactPageContentAst(params: {
         continue;
       }
       if (node.kind === "marked-content") {
-        out.push({
-          ...node,
-          children: filterNodes(node.children, curCtm),
-        });
+        const before = removals;
+        const filtered = { ...node, children: filterNodes(node.children, curCtm) };
+        if (removals !== before) affectedScopes.add(node.scope ?? filtered);
+        out.push(filtered);
         continue;
       }
       const evalNodes: PdfContentNode[] = [
@@ -127,9 +131,11 @@ export function redactPageContentAst(params: {
       if (node.kind === "text-object") {
         const commands = node.commands.map((command): PdfTextCommand => {
           if (command.kind === "show-text" && redactedText.has(command.token)) {
+            removals++;
             return { kind: "show-text-array", items: replaceToken(command.token) };
           }
           if (command.kind === "show-text-array" && command.items.some(item => item.kind === "string" && redactedText.has(item))) {
+            removals++;
             return { ...command, items: command.items.flatMap(item => item.kind === "string" ? replaceToken(item) : [item]) };
           }
           return command;
@@ -161,7 +167,7 @@ export function redactPageContentAst(params: {
         const formGlyphHit = singleDl.glyphs.some(g => regions.some(r => boxesIntersect(g.bbox, r)));
         if (!imgHit && !formGlyphHit) {
           out.push(node);
-        }
+        } else removals++;
         continue;
       }
       if (node.kind === "path-op") {
@@ -192,6 +198,7 @@ export function redactPageContentAst(params: {
           return regions.some(r => boxesIntersect([minX, minY, maxX, maxY], r));
         });
         if (!pathHit) out.push(node);
+        else removals++;
         continue;
       }
       out.push(node);
@@ -200,6 +207,29 @@ export function redactPageContentAst(params: {
   };
 
   const cleaned = filterNodes(params.nodes, [1, 0, 0, 1, 0, 0]);
+  const clearReplacementText = (nodes: PdfContentNode[]): void => {
+    for (const [index, node] of nodes.entries()) {
+      if (node.kind === "graphics-group") clearReplacementText(node.ops);
+      else if (node.kind === "marked-content") {
+        clearReplacementText(node.children);
+        if (!affectedScopes.has(node.scope ?? node)) continue;
+        const resources = params.resourcesDict;
+        const named = resources && params.cosDoc?.resolveDict(dictGet(resources, "Properties"));
+        const properties = typeof node.properties === "string"
+          ? named && params.cosDoc?.resolveDict(dictGet(named, node.properties))
+          : node.properties;
+        // Replacement text describes the whole original span; it cannot safely
+        // be mapped to the remaining glyphs. Copy so other uses stay intact.
+        nodes[index] = {
+          ...node, actualText: undefined, storedActualText: undefined,
+          properties: properties && dictGet(properties, "ActualText")
+            ? { kind: "dict", entries: properties.entries.filter(entry => entry.key.decoded !== "ActualText") }
+            : node.properties,
+        };
+      }
+    }
+  };
+  clearReplacementText(cleaned);
   const fill = params.options?.fillColor ?? { r: 0, g: 0, b: 0 };
   const overlayOps: PdfContentNode[] = [
     {

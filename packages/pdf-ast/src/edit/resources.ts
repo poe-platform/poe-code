@@ -3,13 +3,13 @@ import type { PdfPage } from "../canvas.js";
 import { parseContentStream } from "../content/parser.js";
 import type { ParsedCosDocument } from "../cos/parser.js";
 
-/** Follow named resource use, as qpdf's ResourceFinder does, before discarding XObjects. */
-export function pruneUnusedXObjects(doc: ParsedCosDocument, pages: readonly PdfPage[]): void {
-  const used = new Map<PdfCosDict, Set<string>>();
+/** Follow named resource use before discarding redacted XObjects and properties. */
+export function pruneUnusedResources(doc: ParsedCosDocument, pages: readonly PdfPage[]): void {
+  const used = new Map<PdfCosDict, { XObject: Set<string>; Properties: Set<string> }>();
   const scanned = new Map<PdfCosStream, Set<PdfCosDict>>();
   const pending: Array<{ nodes: readonly PdfContentNode[]; resources: PdfCosDict }> = [];
   const operators: Readonly<Record<string, string>> = {
-    CS: "ColorSpace", cs: "ColorSpace", gs: "ExtGState", SCN: "Pattern", scn: "Pattern", sh: "Shading",
+    CS: "ColorSpace", cs: "ColorSpace", gs: "ExtGState", SCN: "Pattern", scn: "Pattern", sh: "Shading", DP: "Properties",
   };
 
   const enqueueStream = (node: PdfCosNode | undefined, inherited: PdfCosDict) => {
@@ -24,7 +24,7 @@ export function pruneUnusedXObjects(doc: ParsedCosDocument, pages: readonly PdfP
   };
 
   const useResource = (category: string, name: string, resources: PdfCosDict) => {
-    if (category === "XObject") used.get(resources)!.add(name);
+    if (category === "XObject" || category === "Properties") used.get(resources)![category].add(name);
     const dictionary = doc.resolveDict(dictGet(resources, category));
     const target = dictionary ? doc.resolve(dictGet(dictionary, name)) : undefined;
     if (!target) return;
@@ -62,13 +62,14 @@ export function pruneUnusedXObjects(doc: ParsedCosDocument, pages: readonly PdfP
 
   while (pending.length > 0) {
     const { nodes, resources } = pending.pop()!;
-    if (!used.has(resources)) used.set(resources, new Set());
+    if (!used.has(resources)) used.set(resources, { XObject: new Set(), Properties: new Set() });
     const remaining = [...nodes];
     while (remaining.length > 0) {
       const node = remaining.pop()!;
       if (node.kind === "graphics-group") {
         for (const child of node.ops) remaining.push(child);
       } else if (node.kind === "marked-content") {
+        if (typeof node.properties === "string") useResource("Properties", node.properties, resources);
         for (const child of node.children) remaining.push(child);
       } else if (node.kind === "xobject") {
         useResource("XObject", node.name, resources);
@@ -92,10 +93,10 @@ export function pruneUnusedXObjects(doc: ParsedCosDocument, pages: readonly PdfP
   }
 
   for (const [resources, names] of used) {
-    const xobjects = doc.resolveDict(dictGet(resources, "XObject"));
-    if (xobjects) {
-      dictSet(resources, "XObject", {
-        kind: "dict", entries: xobjects.entries.filter(entry => names.has(entry.key.decoded)),
+    for (const category of ["XObject", "Properties"] as const) {
+      const dictionary = doc.resolveDict(dictGet(resources, category));
+      if (dictionary) dictSet(resources, category, {
+        kind: "dict", entries: dictionary.entries.filter(entry => names[category].has(entry.key.decoded)),
       });
     }
   }

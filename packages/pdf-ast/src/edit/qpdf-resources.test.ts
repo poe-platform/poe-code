@@ -7,14 +7,14 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { PdfDocument, dictGet } from "../index.js";
-import { pruneUnusedXObjects } from "./resources.js";
+import { pruneUnusedResources } from "./resources.js";
 
 it("preserves qpdf shared-image page selection while removing unused resource names", () => {
   const source = PdfDocument.load(readFileSync(new URL("../fixtures/qpdf-shared-images.pdf", import.meta.url)));
   const doc = PdfDocument.create();
   doc.copyPagesFrom(source, [0, 2]);
   doc.copyPagesFrom(source, [0, 1]);
-  pruneUnusedXObjects(doc.cos, doc.getPages());
+  pruneUnusedResources(doc.cos, doc.getPages());
   const saved = PdfDocument.load(doc.save());
   expect(saved.getPages().map(page => {
     const images = saved.cos.resolveDict(dictGet(page.getResourcesDict(), "XObject"));

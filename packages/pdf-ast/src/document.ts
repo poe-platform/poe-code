@@ -37,7 +37,7 @@ import { parseCosDocument, type ParseCosOptions, type ParsedCosDocument } from "
 import { type EncryptPdfOptions } from "./cos/security.js";
 import { appendIncrementalRevision, serializeCosDocument } from "./cos/writer.js";
 import { getDocumentFormFields, setDocumentFormField, type PdfFormFieldInfo } from "./edit/forms.js";
-import { pruneUnusedXObjects } from "./edit/resources.js";
+import { pruneUnusedResources } from "./edit/resources.js";
 import { PdfError } from "./errors.js";
 import { buildSemanticAstFromPages } from "./extract/semantic-ast.js";
 import { formatExtractedPageText, type ExtractTextOptions } from "./extract/text.js";
@@ -818,7 +818,7 @@ export class PdfDocument {
   private prepareSave(removeUnreferencedObjects = false): void {
     this.syncPageTree();
     if (this.cos.requiresFullRewrite) {
-      pruneUnusedXObjects(this.cos, this.pages);
+      pruneUnusedResources(this.cos, this.pages);
     }
     if (this.cos.requiresFullRewrite || removeUnreferencedObjects) discardUnreachableObjects(this.cos);
   }

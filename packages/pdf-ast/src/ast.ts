@@ -204,6 +204,8 @@ export type PdfContentNode =
   | { readonly kind: "graphics-group"; readonly resources?: PdfCosDict; readonly ops: PdfContentNode[] }
   | {
       readonly kind: "marked-content";
+      /** Identity shared by fragments of one parsed marked-content sequence. */
+      readonly scope?: object;
       readonly tag: string;
       readonly properties?: PdfCosDict | string | undefined;
       readonly actualText?: string | undefined;

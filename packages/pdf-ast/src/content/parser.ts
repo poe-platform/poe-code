@@ -431,9 +431,10 @@ export function parseContentStream(bytes: Uint8Array): PdfContentNode[] {
         graphics.push(event.group.ops);
         reopenTags();
       } else {
-        containers[containers.length - 1]!.push(event.group);
-        marked.push(event.group);
-        containers.push(event.group.children);
+        const group = { ...event.group, scope: {} };
+        containers[containers.length - 1]!.push(group);
+        marked.push(group);
+        containers.push(group.children);
       }
     } else containers[containers.length - 1]!.push(event);
   }

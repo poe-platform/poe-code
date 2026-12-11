@@ -931,8 +931,10 @@ Metadata and form strings use PDFDocEncoding where possible and UTF-16BE
 otherwise, preserving Unicode characters through editing and saving.
 
 After `page.redact()`, saving rewrites the file and removes unreachable objects,
-including obsolete content streams and discarded image/Form resources. This also
-applies when `incremental: true` is requested, since previous revisions would
+including obsolete content streams and discarded image/Form resources. Affected
+marked-content spans lose their `ActualText` replacement text, and unused named
+property dictionaries are removed. Untouched spans keep their accessibility text.
+This also applies when `incremental: true` is requested, since previous revisions would
 retain the removed content. Content still used on other pages remains intact;
 redact each occurrence that needs removal.
 

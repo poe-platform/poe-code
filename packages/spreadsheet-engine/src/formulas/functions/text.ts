@@ -435,6 +435,7 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return args[5] ?? error("#N/A");
   }) satisfies FunctionImplementation])),
   TEXTSPLIT: (args, host) => {
+    if (!args.slice(1, 3).some(value => value && collect(value, host).some(cell => rendered(cell).length > 0))) return error("#VALUE!");
     const source = textArg(args, 0, host), ignore = asBoolean(scalarArg(args, 3, host)), matches = delimiterMatches(source, args[1]!, args[2], Math.trunc(numberArg(args, 4, host)) === 1, host);
     const rows: CellValue[][] = [[]]; let current = rows[0]!, from = 0;
     for (const match of matches) {

@@ -40,6 +40,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "MUNIT": "_xlfn.MUNIT",
   "UNIQUE": "_xlfn.UNIQUE",
   "SEQUENCE": "_xlfn.SEQUENCE",
+  "TEXTSPLIT": "_xlfn.TEXTSPLIT",
   "FORMULATEXT": "_xlfn.FORMULATEXT",
   "SHEETS": "_xlfn.SHEETS",
   "LET": "_xlfn.LET",

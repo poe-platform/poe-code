@@ -375,6 +375,8 @@ function *extractRawJpegFromStreamSteps(doc: ParsedCosDocument, stream: PdfCosSt
 }
 
 export interface JpegDecodeOptions {
+  /** Map decoded JPEG components through the declared PDF tint color space. */
+  readonly color?: ResolvedColorSpace;
   /** Return CMYK samples instead of RGBA for four-component images. */
   readonly preserveCmyk?: boolean;
   readonly colorTransform?: number | undefined;
@@ -391,8 +393,9 @@ export function *decodeJpegToRgbaSteps(
 ): Generator<void, { width: number; height: number; components: number; data: Uint8Array }, void> {
   let work = 0;
   assertDecodedByteBudget(fallbackWidth * fallbackHeight * 4, maxDecodedBytes);
-  // PDF.js JpegStream applies PDF /Decode before JPEG color conversion.
-  const decodeTransform = options.decode
+  // Tint spaces keep JPEG components intact; the sample mapper applies /Decode
+  // before the tint function. Device spaces retain PDF.js JPEG conversion.
+  const decodeTransform = options.decode && !options.color
     ? Int32Array.from(options.decode.flatMap(([low, high]) => [(high - low) * 256, low * 255]))
     : undefined;
   const decoder = new JpegImage({
@@ -410,9 +413,15 @@ export function *decodeJpegToRgbaSteps(
   }
   if (![1, 3, 4].includes(components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG component count");
   assertDecodedByteBudget(width * height * 4, maxDecodedBytes);
-  const rgb = decoder.getData({ width, height, forceRGB: components !== 4, isSourcePDF: options.isSourcePdf ?? false });
-  const channels = components === 4 ? 4 : 3;
+  const rgb = decoder.getData({ width, height, forceRGB: !options.color && components !== 4, isSourcePDF: options.isSourcePdf ?? false });
+  const channels = options.color ? components : components === 4 ? 4 : 3;
   if (rgb.length !== width * height * channels) throw new PdfError("E_PARSE", "Invalid decoded JPEG sample count");
+  if (options.color) {
+    if (options.color.components !== components) throw new PdfError("E_PARSE", "JPEG color component mismatch");
+    const samples = new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength);
+    const data = yield* decodeSamplesToRgbaSteps(samples, width, height, 8, options.color, undefined, options.decode);
+    return { width, height, components, data };
+  }
   if (components === 4 && options.preserveCmyk) return { width, height, components, data: new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength) };
   const rgba = new Uint8Array(width * height * 4);
   for (let p = 0; p < width * height; p++) {
@@ -1034,6 +1043,7 @@ export function *decodeXObjectImageToRgbaSteps(
       const colorTransform = decodeParms ? doc.resolve(dictGet(decodeParms, "ColorTransform")) : undefined;
       const decoded = (yield* decodeJpegToRgbaSteps(rawEncBytes, width, height, doc.maxDecompressedBytes, {
         isSourcePdf: true,
+        ...(csInfo.isSeparation || csInfo.isDeviceN ? { color: csInfo } : {}),
         preserveCmyk,
         decode: bitmapDecode ?? (yield* parseDecodePairsSteps(doc, dict)),
         colorTransform: colorTransform?.kind === "number" ? colorTransform.value : undefined,

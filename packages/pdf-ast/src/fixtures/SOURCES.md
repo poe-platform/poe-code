@@ -710,3 +710,10 @@ The derived `overlapping-forms-kern100.pdf` and `overlapping-forms-kern300.pdf`
 remove the original phrase and use `[(P) 100 (otato)] TJ` / `[(P) 300 (otato)] TJ`.
 `overlapping-forms-kern300-single.pdf` also removes the rotated blue Form.
 `overlapping-forms-duplicate.pdf` paints the Potato Form twice to check suppression.
+
+### JPEG grayscale swatches
+
+`jpeg-gray-swatches.jpg` is a synthetic 320×64 grayscale JPEG generated with Pillow
+(quality 95, no subsampling). Its five 64-pixel-wide swatches have sample values
+0, 64, 128, 192, and 255. It covers PDF Separation/DeviceN tint transforms and
+Decode polarity independently of JPEG compression artifacts.

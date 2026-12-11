@@ -247,7 +247,7 @@ export class PdfRetainedDecodedImage {
           if (globalsValue?.stream && globalsValue.reference) globals = await stage(document.objects.decodeStream(globalsValue.reference.objectNumber, globalsValue.reference.generationNumber));
           codec = await PdfRetainedJbig2.open(samples, width, height, { ...codecOptions, bitmapStorage: storedOptions.coefficientStorage, maxWorkingBytes: workingLimit - budget.working, ...(globals ? { globals } : {}) });
         } else codec=encoding==="jpeg"
-          ?await PdfRetainedJpeg.open(samples,{...storedOptions,isSourcePdf:true,decode,colorTransform:colorTransform?.kind==="number"?colorTransform.value:undefined})
+          ?await PdfRetainedJpeg.open(samples,{...storedOptions,...(color.isSeparation||color.isDeviceN?{color}:{}),isSourcePdf:true,decode,colorTransform:colorTransform?.kind==="number"?colorTransform.value:undefined})
           :await PdfRetainedJpx.open(samples,{...storedOptions,...(colorNode?{color}:{})});
       }
       if (codec) { if (encoding !== "jpeg") { width = codec.width; height = codec.height; } bitsPerComponent = encoding === "jbig2" ? bitsPerComponent : 8;

@@ -3,7 +3,7 @@ import type {PdfPixelStorage} from "../ast.js";
 import { PdfError } from "../errors.js";
 import type { PdfFileSource } from "../source.js";
 import { JpegImage, type JpegReadRequest, type JpegReadResult } from "../vendor/pdfjs-image-decoders.mjs";
-import type { JpegDecodeOptions } from "./images.js";
+import { decodeSamplesToRgbaAsync, type JpegDecodeOptions } from "./images.js";
 
 export interface PdfRetainedJpegOptions extends JpegDecodeOptions {
   /** Caller-owned block backing, kept open until rows finish. */
@@ -60,7 +60,7 @@ export class PdfRetainedJpeg {
       return cache[position-cacheStart];
     }
     let decodeTransform: Int32Array | undefined;
-    if (options.decode) {
+    if (options.decode && !options.color) {
       charge(options.decode.length * 8); decodeTransform = new Int32Array(options.decode.length * 2);
       for (let i = 0; i < options.decode.length; i++) {
         const [low, high] = options.decode[i]!; decodeTransform[i * 2] = (high - low) * 256; decodeTransform[i * 2 + 1] = low * 255;
@@ -120,11 +120,17 @@ export class PdfRetainedJpeg {
     await drive(decoder.parseSteps({length}));
     const { width, height, numComponents: components } = decoder;
     if (![1, 3, 4].includes(components)) throw new PdfError("E_CAPABILITY", "Unsupported JPEG component count");
+    if (options.color && options.color.components !== components) throw new PdfError("E_PARSE", "JPEG color component mismatch");
     const base = allocated; parsing = false;
     async function readRow(y: number) {
       allocated = base;
-      const rgb = await drive(decoder.getDataSteps({ width, height, forceRGB: components !== 4, isSourcePDF: options.isSourcePdf ?? false, rowStart: y, rowCount: 1 }));
-      if (rgb.length !== width * (components === 4 ? 4 : 3)) throw new PdfError("E_PARSE", "Invalid JPEG row sample count");
+      const rgb = await drive(decoder.getDataSteps({ width, height, forceRGB: !options.color && components !== 4, isSourcePDF: options.isSourcePdf ?? false, rowStart: y, rowCount: 1 }));
+      if (rgb.length !== width * (options.color ? components : components === 4 ? 4 : 3)) throw new PdfError("E_PARSE", "Invalid JPEG row sample count");
+      if (options.color) {
+        charge(width * 4 + components * 8);
+        const samples = new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength);
+        return decodeSamplesToRgbaAsync([samples, width, 1, 8, options.color, undefined, options.decode], options.signal);
+      }
       if (components === 4 && options.preserveCmyk) return new Uint8Array(rgb.buffer, rgb.byteOffset, rgb.byteLength);
       charge(width * 4);
       const row = new Uint8Array(width * 4);

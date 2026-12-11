@@ -567,7 +567,7 @@
             "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
             "citeproc": "2.4.63",
             "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.2",
-            "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.2",
+            "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.3",
             "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.5",
             "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.5",
@@ -990,7 +990,7 @@
             "htmlparser2": "^10.0.0",
             "pdf-lib": "1.17.1",
             "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
-            "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.2",
+            "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.3",
             "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.5",
             "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.2",
             "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.2",
@@ -1112,7 +1112,7 @@
         "safe-bash-command-soffice": {
           "version": "0.0.2",
           "dependencies": {
-            "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.2",
+            "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.3",
             "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.2",
             "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.2",
             "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.5",

@@ -37,8 +37,16 @@ test("extracted command evaluators stay in their private owners", async () => {
   }
 });
 
-for (const name of ["dd", "shuf", "yes", "yq", "xml", "csvkit", "pandoc", "ssconvert", "htmlq"]) test(name + " has no leftover implementation modules", () => {
+for (const name of ["dd", "shuf", "yes", "yq", "xml", "csvkit", "pandoc", "htmlq"]) test(name + " has no leftover implementation modules", () => {
   assert.deepEqual(readdirSync(new URL("src/commands/" + name, root)).filter(file => file.endsWith(".ts")), ["index.ts"]);
+});
+
+test("ssconvert public subpaths remain thin package adapters", async () => {
+  const { default: ts } = await import("typescript");
+  for (const file of readdirSync(new URL("src/commands/ssconvert/", root), { recursive: true }).filter(file => file.endsWith(".ts"))) {
+    const source = ts.createSourceFile(file, readFileSync(new URL("src/commands/ssconvert/" + file, root), "utf8"), ts.ScriptTarget.Latest, true);
+    assert.ok(source.statements.every(statement => ts.isExportDeclaration(statement)), file);
+  }
 });
 
 for (const name of ["csvkit", "pandoc"]) test(name + " is registered for portable integration", () => {

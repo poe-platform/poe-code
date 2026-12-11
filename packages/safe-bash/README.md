@@ -119,8 +119,9 @@ entrypoints. Use `pythonExecutorCommands({ createExecutor })` from
 interpreter: these exports exclude the default artifact renderer and its PDF
 engines. `pythonCommands()` retains the default version probes and document
 rendering; its existing options overload remains compatible. Select spreadsheet
-formats through `ssconvert/commands` with
-`ssconvert/formats/csv` and `ssconvert/formats/xlsx`; the compatibility
+formats through `commands/ssconvert/core` and `commands/ssconvert/commands` with
+`commands/ssconvert/formats/csv` and `commands/ssconvert/formats/xlsx`; the neutral
+core installs only the formats you select. The compatibility
 `commands/ssconvert` entry retains its full format set. The aggregate root/core
 exports and the explicit `@poe-platform/safe-bash/full` aggregate remain available
 with the existing `agentCommands()` defaults;

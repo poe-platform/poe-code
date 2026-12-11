@@ -3059,6 +3059,60 @@
       "browser": "./dist/commands/ssconvert/index.browser.js",
       "import": "./dist/commands/ssconvert/index.js"
     },
+    "./commands/ssconvert/core": {
+      "types": "./dist/commands/ssconvert/core.d.ts",
+      "workerd": "./dist/commands/ssconvert/core.js",
+      "browser": "./dist/commands/ssconvert/core.js",
+      "import": "./dist/commands/ssconvert/core.js"
+    },
+    "./commands/ssconvert/commands": {
+      "types": "./dist/commands/ssconvert/commands.d.ts",
+      "workerd": "./dist/commands/ssconvert/commands.js",
+      "browser": "./dist/commands/ssconvert/commands.js",
+      "import": "./dist/commands/ssconvert/commands.js"
+    },
+    "./commands/ssconvert/formats/xlsx": {
+      "types": "./dist/commands/ssconvert/formats/xlsx.d.ts",
+      "workerd": "./dist/commands/ssconvert/formats/xlsx.js",
+      "browser": "./dist/commands/ssconvert/formats/xlsx.js",
+      "import": "./dist/commands/ssconvert/formats/xlsx.js"
+    },
+    "./commands/ssconvert/formats/csv": {
+      "types": "./dist/commands/ssconvert/formats/csv.d.ts",
+      "workerd": "./dist/commands/ssconvert/formats/csv.js",
+      "browser": "./dist/commands/ssconvert/formats/csv.js",
+      "import": "./dist/commands/ssconvert/formats/csv.js"
+    },
+    "./commands/ssconvert/formats/ods": {
+      "types": "./dist/commands/ssconvert/formats/ods.d.ts",
+      "workerd": "./dist/commands/ssconvert/formats/ods.js",
+      "browser": "./dist/commands/ssconvert/formats/ods.js",
+      "import": "./dist/commands/ssconvert/formats/ods.js"
+    },
+    "./commands/ssconvert/formats/xls": {
+      "types": "./dist/commands/ssconvert/formats/xls.d.ts",
+      "workerd": "./dist/commands/ssconvert/formats/xls.js",
+      "browser": "./dist/commands/ssconvert/formats/xls.js",
+      "import": "./dist/commands/ssconvert/formats/xls.js"
+    },
+    "./commands/ssconvert/formats/spreadsheetml": {
+      "types": "./dist/commands/ssconvert/formats/spreadsheetml.d.ts",
+      "workerd": "./dist/commands/ssconvert/formats/spreadsheetml.js",
+      "browser": "./dist/commands/ssconvert/formats/spreadsheetml.js",
+      "import": "./dist/commands/ssconvert/formats/spreadsheetml.js"
+    },
+    "./commands/ssconvert/formats/html": {
+      "types": "./dist/commands/ssconvert/formats/html.d.ts",
+      "workerd": "./dist/commands/ssconvert/formats/html.js",
+      "browser": "./dist/commands/ssconvert/formats/html.js",
+      "import": "./dist/commands/ssconvert/formats/html.js"
+    },
+    "./commands/ssconvert/formats/dbf": {
+      "types": "./dist/commands/ssconvert/formats/dbf.d.ts",
+      "workerd": "./dist/commands/ssconvert/formats/dbf.js",
+      "browser": "./dist/commands/ssconvert/formats/dbf.js",
+      "import": "./dist/commands/ssconvert/formats/dbf.js"
+    },
     "./commands/media": {
       "types": "./dist/commands/media/index.d.ts",
       "workerd": "./dist/commands/media/index.js",
@@ -4328,7 +4382,7 @@
     "lint": "eslint src scripts && node scripts/build.mjs --noEmit",
     "test:commands": "vitest run --config vitest.commands.config.ts"
   },
-  "version": "1.0.2",
+  "version": "1.0.3",
   "files": [
     "dist",
     "!dist/optional.js",

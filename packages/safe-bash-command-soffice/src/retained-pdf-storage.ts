@@ -132,15 +132,18 @@ export class RetainedPdf {
   async finishPage(): Promise<void> {
     await this.pageAnnotations.set(BigInt(this.pageCount), BigInt(this.annotations.first));
     this.annotations = new ByteChain(this.storage, this.signal);
-    await this.pageImages.set(BigInt(this.pageCount * 2), BigInt(this.pageImageFirst));
-    await this.pageImages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.imageCount - this.pageImageFirst)); this.pageImageFirst = this.imageCount;
+    await this.pageImages.set(BigInt(this.pageCount * 4), BigInt(this.pageImageFirst));
+    await this.pageImages.set(BigInt(this.pageCount * 4 + 1), BigInt(this.imageCount - this.pageImageFirst)); this.pageImageFirst = this.imageCount;
     await this.pages.set(BigInt(this.pageCount * 2), BigInt(this.page.first)); await this.pages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.page.size)); this.pageCount++;
     this.page = new ByteChain(this.storage, this.signal);
   }
   async decoratePages(draw: (page: number, total: number) => Promise<void>): Promise<void> {
     for (let index = 0; index < this.pageCount; index++) {
       this.signal.throwIfAborted();
+      const firstImage = this.imageCount;
       await draw(index + 1, this.pageCount);
+      await this.pageImages.set(BigInt(index * 4 + 2), BigInt(firstImage));
+      await this.pageImages.set(BigInt(index * 4 + 3), BigInt(this.imageCount - firstImage));
       if (this.page.size) {
         const link = new Uint8Array(8);
         new DataView(link.buffer).setFloat64(0, Number(await this.pages.get(BigInt(index * 2))));
@@ -215,10 +218,13 @@ export class RetainedPdf {
     yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(!copied ? { ...(title === undefined ? {} : {Title: cosString(title)}), Creator: cosString(creator) } : {}) }));
     for (const [index, name] of (["Helvetica", "Helvetica-Bold"] as const).entries()) yield object(4 + index, createStandard14FontDict(name));
     for (let index = 0; index < outputPages; index++) {
-      const first = Number(await pageImages.get(BigInt((selectedPages?.[index] ?? index) * 2))), count = Number(await pageImages.get(BigInt((selectedPages?.[index] ?? index) * 2 + 1)));
+      const page = selectedPages?.[index] ?? index;
       async function* pageBody() {
         yield encoder.encode(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /Font << /Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${fontResources}${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}>> /XObject << `);
-        for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);
+        for (const offset of [0, 2]) {
+          const first = Number(await pageImages.get(BigInt(page * 4 + offset))), count = Number(await pageImages.get(BigInt(page * 4 + offset + 1)));
+          for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);
+        }
         yield encoder.encode(`>> >> /Contents ${7 + index * 2} 0 R`);
         const annotations = Number(await pageAnnotations.get(BigInt(selectedPages?.[index] ?? index)));
         if (annotations) {

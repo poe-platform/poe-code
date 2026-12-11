@@ -11,7 +11,7 @@ export function footnoteLines(text: string, number: number, width: number, heigh
   try {
     const lines = new DocxStoryLines(width, height);
     lines.add(`[${number}] ${text.trim()}`); lines.endLine();
-    return lines.lines;
+    return lines.lines.map(line => line.runs.map(run => "text" in run ? run.text : "").join(""));
   } catch {
     throw new Error("Unsupported DOCX footnote: note does not fit on the page");
   }

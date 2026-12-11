@@ -6,7 +6,7 @@ import type { DocxMathBox } from "./docx-math.js";
 export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number }
 
 export interface RetainedTextBlocks {
-  readonly stories?: DocxStories | undefined;
+  readonly stories?: DocxStories<{position: number; size: number}> | undefined;
   readonly pageSize?: { readonly width: number; readonly height: number };
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;

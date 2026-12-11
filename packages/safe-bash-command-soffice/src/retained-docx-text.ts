@@ -14,7 +14,7 @@ import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { validateFootnoteElement } from "./docx-footnotes.js";
-import { DocxStoryContent, DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
+import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageCrop } from "./docx-image-crop.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
@@ -366,7 +366,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       if (hasStories || hasMargins || columnGap !== undefined) {
         if (sectionCount !== 1) throw new Error("Unsupported DOCX page margins/header/footer in multiple sections");
-        const stories: DocxStories = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
+        const stories: DocxStories<SofficeSnapshot> = {...(columnGap === undefined ? {} : {columnGap}), header: [], footer: [], margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         const settings = await names.get(await literal("word/settings.xml"));
         if (hasStories && settings) {
           const owner = await open(settings);
@@ -406,7 +406,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             } finally { await relationships.xml.close(); }
             const part = path ? await names.get(await literal(path)) : undefined;
             if (!part) throw new Error(`Missing referenced DOCX ${kind}`);
-            const story = await open(part, true), lines = new DocxStoryContent(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
+            const story = await open(part, true), lines = new DocxStoryContent<SofficeSnapshot>(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             const table = new DocxStoryTable(lines, documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
               let root = false;
@@ -426,7 +426,42 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (name !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
                   root = true;
                 }
-                if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
+                if (name === "drawing") {
+                  for await (const drawing of story.elements(index, story.count, ["drawing"], true)) {
+                    let inline = 0, blips = 0, id: string | undefined;
+                    let width = 432, height = 226.8;
+                    for await (const item of story.elements(drawing.open + 1, drawing.end, ["inline", "anchor", "blip", "extent", "xfrm", "srcRect", "fillRect", "tile"], true, true)) {
+                      const name = await story.name(item.name);
+                      if (name === "inline") inline++;
+                      if (name === "blip") { blips++; id = await value(story, item, "embed"); }
+                      if (name === "extent") {
+                        width = docxImageDimension(await value(story, item, "cx"), 432);
+                        height = docxImageDimension(await value(story, item, "cy"), 226.8);
+                      }
+                      const attributes: Record<string, string | undefined> = {};
+                      for (const key of name === "xfrm" ? ["rot", "flipH", "flipV"] : ["srcRect", "fillRect"].includes(name) ? ["l", "t", "r", "b"] : [])
+                        attributes[key] = await value(story, item, key);
+                      validateDocxStoryImageElement(name, key => attributes[key]);
+                    }
+                    if (inline !== 1 || blips !== 1) throw new Error("Unsupported DOCX header/footer image: expected one inline picture");
+                    const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";
+                    const relPart = await names.get(await literal(relPath));
+                    if (!id || !relPart) throw new Error(`Missing DOCX ${kind} image relationship`);
+                    const imageRels = await open(relPart);
+                    let target: string | undefined;
+                    try {
+                      for await (const rel of imageRels.elements(0, imageRels.count, ["Relationship"], true)) {
+                        if (await value(imageRels, rel, "Id") !== id) continue;
+                        if (target) throw new Error(`Invalid duplicate DOCX ${kind} image relationship`);
+                        target = docxStoryTarget("image", await value(imageRels, rel, "Type"), await value(imageRels, rel, "Target"), await value(imageRels, rel, "TargetMode"), path);
+                      }
+                    } finally { await imageRels.xml.close(); }
+                    const media = target ? await names.get(await literal(target)) : undefined;
+                    if (!media) throw new Error(`Missing referenced DOCX ${kind} image`);
+                    content.addImage(media, width, height);
+                    index = drawing.end; break;
+                  }
+                } else if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
                   for await (const element of story.elements(index, story.count, [name], true)) {
                     if (name === "fldSimple") content.simple(await value(story, element, "instr") ?? "");
                     if (name === "fldChar") content.marker(await value(story, element, "fldCharType"));
@@ -534,7 +569,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             signal.throwIfAborted();
             throw new Error("Unsupported DOCX footnote: note does not fit on page", {cause: error});
           }
-          segmentNotes.push(...lines.lines);
+          segmentNotes.push(...lines.lines.map(line => line.runs.map(run => "text" in run ? run.text : "").join("")));
           if (segmentNotes.length * 15 > documentBlocks.pageSize.height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
           return literal(marker);
         };

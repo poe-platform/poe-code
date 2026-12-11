@@ -9,7 +9,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
-  stories?: DocxStories | undefined;
+  stories?: DocxStories<{position: number; size: number}> | undefined;
   pageSize = { width: 612, height: 792 };
   private readonly blocks: IntegerTable;
   private readonly notes: IntegerTable;

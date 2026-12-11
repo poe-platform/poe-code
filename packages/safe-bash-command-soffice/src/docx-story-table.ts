@@ -1,14 +1,14 @@
 import { DocxStoryContent, docxStoryMargin, type DocxStoryCell } from "./docx-stories.js";
 
 /** Both XML readers feed the same bounded grid; nested and merged cells fail. */
-export class DocxStoryTable {
-  cell: DocxStoryContent | undefined;
+export class DocxStoryTable<Image = never> {
+  cell: DocxStoryContent<Image> | undefined;
   private widths: number[] | undefined;
-  private row: DocxStoryCell[] | undefined;
+  private row: DocxStoryCell<Image>[] | undefined;
   private tableWidth = 0;
   private grid = false;
   private rows = 0;
-  constructor(private readonly story: DocxStoryContent, private readonly width: number, private readonly height: number) {}
+  constructor(private readonly story: DocxStoryContent<Image>, private readonly width: number, private readonly height: number) {}
 
   open(name: string, width?: string, type?: string): boolean {
     if (name === "tbl") {
@@ -35,7 +35,7 @@ export class DocxStoryTable {
       this.row = [];
     } else if (name === "tc") {
       if (!this.row || this.cell || this.row.length >= this.widths.length) throw new Error("Invalid DOCX header/footer table cell");
-      this.cell = new DocxStoryContent(this.widths[this.row.length]!, this.height);
+      this.cell = new DocxStoryContent<Image>(this.widths[this.row.length]!, this.height);
     } else if (name === "tcW") {
       if (!this.cell || !this.row || type !== "dxa" || Math.abs(docxStoryMargin(width, 0) - this.widths[this.row.length]!) > 0.01)
         throw new Error("Unsupported DOCX header/footer table cell width");

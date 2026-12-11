@@ -623,6 +623,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
 
   let layout = docxStoryLayout(width, height, stories, 1, storyPageCount);
+  const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
   const addPage = () => {
     layout = docxStoryLayout(width, height, stories, doc.pageCount + 1, storyPageCount);
     return doc.addPage([width, height]);
@@ -902,9 +903,28 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   if (stories) for (let index = 0; index < doc.pageCount; index++) {
     yield;
     const finalLayout = docxStoryLayout(width, height, stories, index + 1, doc.pageCount);
+    const page = doc.getPage(index);
     for (const kind of ["header", "footer"] as const) {
-      for (const [line, fragments] of finalLayout[kind].entries()) for (const fragment of fragments)
-        doc.getPage(index).drawText(fragment.text, {x: finalLayout.left + fragment.x, y: (kind === "header" ? finalLayout.headerY : finalLayout.footerY) - line * 15, size: 11, font: "Helvetica"});
+      let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
+      for (const line of finalLayout[kind]) {
+        const baseline = top - line.height + 4;
+        for (const run of line.runs) {
+          if ("text" in run) page.drawText(run.text, {x: finalLayout.left + run.x, y: baseline, size: 11, font: "Helvetica"});
+          else {
+            const bytes = run.image;
+            const png = bytes.length > 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71;
+            const jpeg = bytes.length > 3 && bytes[0] === 255 && bytes[1] === 216;
+            if (!png && !jpeg) throw new Error("Unsupported DOCX header/footer image");
+            let image = storyImages.get(bytes);
+            if (!image) {
+              if (jpeg) decodeJpegImage(bytes);
+              image = png ? doc.embedPng(bytes) : doc.embedJpg(bytes); storyImages.set(bytes, image);
+            }
+            page.drawImage(image, {x: finalLayout.left + run.x, y: baseline, width: run.width, height: run.height});
+          }
+        }
+        top -= line.height;
+      }
     }
   }
   return doc.save();

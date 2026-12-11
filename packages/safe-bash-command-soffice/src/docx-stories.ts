@@ -1,33 +1,45 @@
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+import { docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
 
-export interface DocxStories {
+export interface DocxStoryLine<Image> {
+  height: number;
+  runs: ({text: string; x: number} | {image: Image; x: number; width: number; height: number})[];
+}
+
+export interface DocxStories<Image = Uint8Array> {
   columnGap?: number;
-  first?: { header: DocxStoryPart[]; footer: DocxStoryPart[] };
-  even?: { header: DocxStoryPart[]; footer: DocxStoryPart[] };
-  header: DocxStoryPart[];
-  footer: DocxStoryPart[];
+  first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[] };
+  even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[] };
+  header: DocxStoryPart<Image>[];
+  footer: DocxStoryPart<Image>[];
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-type DocxStoryPart = string | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell[] };
-export interface DocxStoryCell { width: number; parts: DocxStoryPart[] }
-type DocxStoryLine = {text: string; x: number}[];
+type DocxStoryPart<Image> = string | { field: "PAGE" | "NUMPAGES" } | { row: DocxStoryCell<Image>[] } | {image: Image; width: number; height: number};
+export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 /** Only pagination fields are interpreted; cached results never enter the story. */
-export class DocxStoryContent {
-  readonly parts: DocxStoryPart[] = [];
+export class DocxStoryContent<Image = never> {
+  readonly parts: DocxStoryPart<Image>[] = [];
   private field: { instruction: string; result: boolean } | undefined;
-  private readonly bounds: DocxStoryLines;
-  constructor(width: number, private readonly height: number) { this.bounds = new DocxStoryLines(width, height); }
-  addRow(cells: DocxStoryCell[]): void {
+  private readonly bounds: DocxStoryLines<Image>;
+  constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height); }
+  addRow(cells: DocxStoryCell<Image>[]): void {
     this.finish();
-    const count = Math.max(1, ...cells.map(cell => renderDocxStory(cell.parts, cell.width, this.height, 1, 1).length));
-    for (let index = 0; index < count; index++) this.bounds.endLine();
+    for (const line of renderDocxStory([{row: cells}], this.width, this.height, 1, 1)) this.bounds.endLine(line.height);
     this.parts.push({row: cells});
+  }
+  addImage(image: Image, width: number, height: number): void {
+    if (this.field) {
+      if (!this.field.result) throw new Error("Invalid DOCX header/footer field instruction content");
+      return;
+    }
+    this.bounds.addImage(image, width, height);
+    this.parts.push({image, width, height});
   }
   add(text: string): void {
     if (this.field) {
@@ -81,27 +93,33 @@ export class DocxStoryContent {
   }
 }
 
-export function renderDocxStory(parts: readonly DocxStoryPart[], width: number, height: number, page: number, total: number): DocxStoryLine[] {
-  const result: DocxStoryLine[] = [];
-  let lines = new DocxStoryLines(width, height);
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number): DocxStoryLine<Image>[] {
+  const result: DocxStoryLine<Image>[] = [];
+  let lines = new DocxStoryLines<Image>(width, height), usedHeight = 0;
   for (const part of parts) {
     if (typeof part === "string") lines.add(part);
     else if ("field" in part) lines.add(String(part.field === "PAGE" ? page : total));
+    else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
-      result.push(...lines.lines.map(text => [{text, x: 0}]));
-      const row: DocxStoryLine[] = [[]];
+      result.push(...lines.lines);
+      usedHeight += lines.lines.reduce((sum, line) => sum + line.height, 0);
+      const row: DocxStoryLine<Image>[] = [{height: 15, runs: []}];
       let x = 0;
       for (const cell of part.row) {
-        for (const [index, fragments] of renderDocxStory(cell.parts, cell.width, height - result.length * 15, page, total).entries())
-          (row[index] ??= []).push(...fragments.map(fragment => ({text: fragment.text, x: x + fragment.x})));
+        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total).entries()) {
+          const target = row[index] ??= {height: 15, runs: []};
+          target.height = Math.max(target.height, line.height);
+          target.runs.push(...line.runs.map(run => ({...run, x: x + run.x})));
+        }
         x += cell.width;
       }
       result.push(...row);
-      if (result.length * 15 > height) throw new Error("DOCX header/footer does not fit on the page");
-      lines = new DocxStoryLines(width, height - result.length * 15);
+      usedHeight += row.reduce((sum, line) => sum + line.height, 0);
+      if (usedHeight > height) throw new Error("DOCX header/footer does not fit on the page");
+      lines = new DocxStoryLines<Image>(width, height - usedHeight);
     }
   }
-  result.push(...lines.lines.map(text => [{text, x: 0}]));
+  result.push(...lines.lines);
   return result;
 }
 
@@ -114,18 +132,22 @@ export function docxStoryMargin(value: string | undefined, fallback: number): nu
   return points;
 }
 
-export function docxStoryTarget(kind: string, type: string | undefined, target: string | undefined, mode: string | undefined): string {
+export function docxStoryTarget(kind: string, type: string | undefined, target: string | undefined, mode: string | undefined, owner = "word/document.xml"): string {
   if (!target || target.includes(":") || target.includes("\\") || mode && mode !== "Internal" ||
       !["http://schemas.openxmlformats.org/officeDocument/2006/relationships/", "http://purl.oclc.org/ooxml/officeDocument/relationships/"].some(prefix => type === prefix + kind))
     throw new Error(`Invalid DOCX ${kind} relationship`);
-  return resolvePath("/word", decodeURIComponent(target)).slice(1);
+  return resolvePath("/" + owner.slice(0, owner.lastIndexOf("/")), decodeURIComponent(target)).slice(1);
 }
 
 /** Lines are bounded by the physical page, even when XML text arrives in chunks. */
-export class DocxStoryLines {
-  readonly lines: string[] = [];
+export class DocxStoryLines<Image = never> {
+  readonly lines: DocxStoryLine<Image>[] = [];
+  private runs: DocxStoryLine<Image>["runs"] = [];
   private line = "";
+  private textX = 0;
   private width = 0;
+  private lineHeight = 15;
+  private usedHeight = 0;
   private readonly font = PdfDocument.create().embedStandardFont("Helvetica");
   constructor(private readonly maximum: number, private readonly height: number) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
@@ -135,7 +157,7 @@ export class DocxStoryLines {
       if (character === "\n") { this.endLine(); continue; }
       const char = character === "\t" ? " " : character;
       const width = this.font.widthOfTextAtSize(char, 11);
-      if (this.width + width > this.maximum && this.line) {
+      if (this.width + width > this.maximum && (this.line || this.runs.length)) {
         const space = this.line.lastIndexOf(" ");
         if (space > 0) {
           const tail = this.line.slice(space + 1);
@@ -146,13 +168,28 @@ export class DocxStoryLines {
       this.line += char; this.width += width;
     }
   }
-  endLine(): void {
-    if ((this.lines.length + 1) * 15 > this.height) throw new Error("DOCX header/footer does not fit on the page");
-    this.lines.push(this.line); this.line = ""; this.width = 0;
+  private flushText(): void {
+    if (this.line) this.runs.push({text: this.line, x: this.textX});
+    this.line = "";
+  }
+  addImage(image: Image, width: number, height: number): void {
+    if (width > this.maximum) { height *= this.maximum / width; width = this.maximum; }
+    if (this.width + width > this.maximum && (this.line || this.runs.length)) this.endLine();
+    this.flushText();
+    this.runs.push({image, x: this.width, width, height});
+    this.width += width; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, height + 4);
+    if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
+  }
+  endLine(height = this.lineHeight): void {
+    if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
+    this.flushText();
+    this.lines.push({height, runs: this.runs});
+    this.usedHeight += height;
+    this.runs = []; this.width = 0; this.textX = 0; this.lineHeight = 15;
   }
 }
 
-export function docxStoryLayout(width: number, height: number, stories?: DocxStories, page = 1, total = 1) {
+export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1) {
   if (!stories) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const {margins} = stories;
   const selected = page === 1 && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
@@ -163,13 +200,13 @@ export function docxStoryLayout(width: number, height: number, stories?: DocxSto
   const header = renderDocxStory(selected.header, storyWidth, height, page, total);
   const footer = renderDocxStory(selected.footer, storyWidth, height, page, total);
   // Reserve the widest page number before placing body content.
-  const headerLines = renderDocxStory(selected.header, storyWidth, height, Math.max(page, total), total).length;
-  const footerLines = renderDocxStory(selected.footer, storyWidth, height, Math.max(page, total), total).length;
-  const headerY = height - margins.header - 11;
-  const footerY = margins.footer + 3 + Math.max(0, footer.length - 1) * 15;
-  const top = Math.min(height - margins.top - 11, headerLines ? headerY - (headerLines - 1) * 15 - 20 : height - 11);
-  const bottom = Math.max(margins.bottom, footerLines ? margins.footer + 3 + (footerLines - 1) * 15 + 20 : 3);
-  if (top - bottom < 26 || header.length && headerY > height - 11 || footer.length && footerY > height - 11)
+  const headerHeight = renderDocxStory(selected.header, storyWidth, height, Math.max(page, total), total).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, Math.max(page, total), total).reduce((sum, line) => sum + line.height, 0);
+  const headerY = height - margins.header;
+  const footerY = margins.footer - 1 + footer.reduce((sum, line) => sum + line.height, 0);
+  const top = Math.min(height - margins.top - 11, headerHeight ? headerY - headerHeight - 16 : height - 11);
+  const bottom = Math.max(margins.bottom, footerHeight ? margins.footer + footerHeight + 8 : 3);
+  if (top - bottom < 26 || header.length && headerY > height || footer.length && footerY > height)
     throw new Error("DOCX header/footer leaves no usable body area");
   return {left: margins.left, contentWidth, top, bottom, headerY, footerY, header, footer};
 }
@@ -228,11 +265,29 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     if (!bytes) throw new Error(`Missing referenced DOCX ${kind}`);
     const story = parseXml(new TextDecoder().decode(bytes));
     if (story.localName !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
-    const lines = new DocxStoryContent(width - stories.margins.left - stories.margins.right, height);
+    const lines = new DocxStoryContent<Uint8Array>(width - stories.margins.left - stories.margins.right, height);
     const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
     const visit = (element: XmlElement) => {
       const content = table.cell ?? lines;
       if (element.localName === "pPr" || element.localName === "rPr") return;
+      if (element.localName === "drawing") {
+        const drawing = [...elements(element)];
+        if (drawing.filter(item => item.localName === "inline").length !== 1 || drawing.filter(item => item.localName === "blip").length !== 1)
+          throw new Error("Unsupported DOCX header/footer image: expected one inline picture");
+        for (const item of drawing) validateDocxStoryImageElement(item.localName, name => attribute(item, name));
+        const blip = drawing.find(item => item.localName === "blip"), id = blip && attribute(blip, "embed");
+        const extent = drawing.find(item => item.localName === "extent");
+        const relPath = path.slice(0, path.lastIndexOf("/") + 1) + "_rels/" + path.slice(path.lastIndexOf("/") + 1) + ".rels";
+        const relBytes = entries.get(relPath);
+        const matches = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(item => item.localName === "Relationship" && id && attribute(item, "Id") === id) : [];
+        if (matches.length !== 1) throw new Error(`Missing or invalid DOCX ${kind} image relationship`);
+        const rel = matches[0]!;
+        const target = docxStoryTarget("image", attribute(rel, "Type"), attribute(rel, "Target"), attribute(rel, "TargetMode"), path);
+        const image = entries.get(target);
+        if (!image) throw new Error(`Missing referenced DOCX ${kind} image`);
+        content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8));
+        return;
+      }
       if (element.localName === "t") { content.add(element.text); return; }
       if (element.localName === "fldSimple") { content.simple(attribute(element, "instr") ?? ""); return; }
       if (element.localName === "fldChar") { content.marker(attribute(element, "fldCharType")); return; }
@@ -252,4 +307,12 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   }
   for (const page of [1, 2, 3]) docxStoryLayout(width, height, stories, page);
   return stories;
+}
+
+/** Story pictures share the text baseline; floating placement and effects need their own layout. */
+export function validateDocxStoryImageElement(name: string, value: (name: string) => string | undefined): void {
+  if (["anchor", "tile"].includes(name) ||
+      name === "xfrm" && ["rot", "flipH", "flipV"].some(name => ![undefined, "0", "false", "off"].includes(value(name))) ||
+      ["srcRect", "fillRect"].includes(name) && ["l", "t", "r", "b"].some(name => ![undefined, "0"].includes(value(name))))
+    throw new Error("Unsupported DOCX header/footer image placement or effect");
 }

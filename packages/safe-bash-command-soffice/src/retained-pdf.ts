@@ -19,6 +19,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const {contentWidth, left} = layout;
   let y = layout.top, column = 0, previousAfter = 0, pageNotes: string[] = [];
   const columnLeft = () => left + column * (contentWidth + (text.stories?.columnGap ?? 0));
+  const storyImages = new Map<number, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? pageNotes.length * 15 + 10 : 0);
   const finishPage = async () => {
     for (const [index, line] of pageNotes.entries()) {
@@ -303,9 +304,26 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   if (text.stories) await pdf.decoratePages(async (page, total) => {
     const finalLayout = docxStoryLayout(width, height, text.stories, page, total);
     for (const kind of ["header", "footer"] as const) {
-      for (const [index, fragments] of finalLayout[kind].entries()) for (const fragment of fragments) {
-        await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left + fragment.x} ${(kind === "header" ? finalLayout.headerY : finalLayout.footerY) - index * 15} Tm\n`);
-        await pdf.text(fragment.text, false, 11); await pdf.append("ET\nQ\n");
+      let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
+      for (const line of finalLayout[kind]) {
+        const baseline = top - line.height + 4;
+        for (const run of line.runs) {
+          signal.throwIfAborted();
+          if ("text" in run) {
+            await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${left + run.x} ${baseline} Tm\n`);
+            await pdf.text(run.text, false, 11); await pdf.append("ET\nQ\n");
+          } else {
+            let image = storyImages.get(run.image.position);
+            if (!image) {
+              const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height}, signal);
+              if (!retained) throw new Error("Invalid referenced DOCX header/footer image");
+              if (retained.jpeg) await decodeJpegToStorage({size: run.image.size, read: (offset, length) => storage.read(run.image.position + offset, length)}, storage, signal);
+              image = retained; storyImages.set(run.image.position, image);
+            }
+            await pdf.image(image, {x: left + run.x, y: baseline, width: run.width, height: run.height});
+          }
+        }
+        top -= line.height;
       }
     }
     await yieldTurn(signal);

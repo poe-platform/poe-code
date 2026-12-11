@@ -8,7 +8,7 @@ import { isPathWithin, normalizePath, dirname } from "../../contracts/virtual-pa
 import { scopeFuseFileSystem } from "../fuse-scoped.js";
 import { removeFuseEntry } from "../fuse-path-mutations.js";
 import { resolveFusePath, resolveOwningLayerOperand } from "../fuse-runtime.js";
-import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensuses, registerFuseCensus } from "../fuse-atomic.js";
+import { fuseAtomicInspections, fuseCommitGuard, fuseQuotaCensus, fuseQuotaCensuses, registerFuseCensus } from "../fuse-atomic.js";
 import { copyFuseStat } from "../fuse-stat.js";
 import { budgetKey } from "../../platform/transport-budget.js";
 import { appendRelocation, movedPath, type PathRelocation } from "./path-relocation.js";
@@ -275,14 +275,16 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   const visibleLinkCount = async (entry: Node, side: Side, stat: FuseStat, options: FsOptions): Promise<bigint | undefined> => {
     if (!side.identity || stat.nlink === undefined || stat.nlink === 0n || !whiteouts.size) return stat.nlink;
+    // Hidden-name accounting uses the same metadata-only traversal as quota
+    // accounting; it must not impose directory read/search permissions on stat.
+    const controls = { ...metadataOptions(options), [fuseQuotaCensus]: true };
     // Proving the sole link is still visible avoids scanning unrelated whiteouts.
     // Retained inodes whose name was removed or rebound still need reconciliation.
     if (stat.nlink === 1n && entry.parent && lowerChildrenVisible(entry.parent) && !whiteouts.has(entry.path)
-      && await matchesLowerBinding(side, entry.path, options)) return 1n;
+      && await matchesLowerBinding(side, entry.path, controls)) return 1n;
     let hidden = 0n;
     // Directory whiteouts replace descendant markers. Count their current
     // subtrees too, including bindings added or rebound by external mutations.
-    const controls = metadataOptions(options);
     for (const path of whiteouts) {
       let binding: ResolvedFusePath;
       try { binding = await resolveFusePath(lower, path, { ...controls, root: lower.root, followFinal: false }); }

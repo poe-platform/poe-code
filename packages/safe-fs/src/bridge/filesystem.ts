@@ -1,5 +1,5 @@
 import type { FsOptions, MkdirOptions } from "../contracts/filesystem.js";
-import type { FuseFileSystem, FuseStat, ResolvedFusePath } from "../contracts/fuse.js";
+import type { FuseCreatedEntry, FuseFileSystem, FuseStat, ResolvedFusePath } from "../contracts/fuse.js";
 import { finishCleanup } from "../contracts/cleanup.js";
 import { composeAbortSignals } from "../contracts/abort.js";
 import { FsError, toFsError } from "../contracts/errors.js";
@@ -383,9 +383,13 @@ export class FileSystemBridge<Binary extends Uint8Array> {
 
   async copyFile(source: unknown, destination: unknown, mode = 0): Promise<void> {
     if (mode !== 0 && mode !== 1) unsupported("copyFile mode");
+    await this.#copyFile(source, destination, mode);
+  }
+
+  async #copyFile(source: unknown, destination: unknown, mode: number, cp?: { force: boolean; errorOnExist: boolean }): Promise<void> {
     await this.#call([source, destination], async (signal, resolved, fs) => {
       if (!fs.write || !fs.setattr) unsupported('copyFile');
-      if (mode === 0) {
+      if (cp === undefined && mode === 0) {
         const sourceEntry = await resolveFusePath(fs, resolved[0]!, signal);
         let target: Awaited<ReturnType<typeof resolveFusePublicationTarget>> | undefined;
         let failed = false;
@@ -415,7 +419,8 @@ export class FileSystemBridge<Binary extends Uint8Array> {
         if (!(error instanceof FsError && error.code === 'EISDIR')
           || (await statFusePath(fs, resolved[0]!, signal)).type !== 'directory') throw error;
       });
-      let output: Awaited<ReturnType<typeof openFuseFile>> | undefined;
+      let output: Awaited<ReturnType<typeof openFuseFile>> | FuseCreatedEntry | undefined;
+      let target: Awaited<ReturnType<typeof resolveFusePublicationTarget>> | undefined;
       let failed = false;
       try {
         if (input !== undefined && input.attr.type !== 'file' && input.attr.type !== 'directory') throw new FsError('EINVAL');
@@ -428,11 +433,32 @@ export class FileSystemBridge<Binary extends Uint8Array> {
           try { throw new FsError(mode === 1 && target.entry ? 'EEXIST' : 'EISDIR'); }
           finally { await finishCleanup(target.forget, true); }
         }
-        output = await openFuseFile(fs, resolved[1]!, { ...signal, flag: mode === 1 ? 'wx' : 'a', writeOperation: 'write',
-          ...(input.attr.permissions === false || input.attr.mode === undefined ? {} : { mode: input.attr.mode & 0o7777 }) });
-        if (output.creation !== 'created') {
-          const same = await compareFuseInodes(fs, input.ino, fs, output.ino, signal);
-          if (same !== false) throw new FsError(same ? 'EINVAL' : 'ENOTSUP');
+        const modeOptions = input.attr.permissions === false || input.attr.mode === undefined ? {} : { mode: input.attr.mode & 0o7777 };
+        if (cp !== undefined) {
+          if (!fs.create) unsupported('cp');
+          target = await resolveFusePublicationTarget(fs, resolved[1]!, { ...signal, followFinal: false });
+          if (target.entry?.attr.type === 'symlink') unsupported('cp destination symlink');
+          if (target.entry?.attr.type === 'directory') throw new FsError('EISDIR');
+          if (target.entry !== undefined) {
+            const same = await compareFuseInodes(fs, input.ino, fs, target.entry.ino, signal);
+            if (same !== false) throw new FsError(same ? 'EINVAL' : 'ENOTSUP');
+            if (!cp.force) {
+              if (cp.errorOnExist) throw new FsError('EEXIST');
+              return;
+            }
+            if (!fs.unlink) unsupported('cp');
+            // Replace the entry in its retained parent, guarding the observed
+            // revision where available. Never reopen and truncate an alias.
+            await fs.unlink(target.parent, target.name, { ...signal,
+              ...(target.entry.attr.revision === undefined ? {} : { expected: target.entry.attr.revision }) });
+          }
+          output = await fs.create(target.parent, target.name, { ...signal, ...modeOptions, flag: 'wx', access: 'write', writeOperation: 'write' });
+        } else {
+          output = await openFuseFile(fs, resolved[1]!, { ...signal, ...modeOptions, flag: mode === 1 ? 'wx' : 'a', writeOperation: 'write' });
+          if (output.creation !== 'created') {
+            const same = await compareFuseInodes(fs, input.ino, fs, output.ino, signal);
+            if (same !== false) throw new FsError(same ? 'EINVAL' : 'ENOTSUP');
+          }
         }
         await fs.setattr(output.ino, { size: 0n }, output.fh, signal);
         let offset = 0n;
@@ -456,14 +482,18 @@ export class FileSystemBridge<Binary extends Uint8Array> {
       } catch (error) { failed = true; throw error; }
       finally {
         await finishCleanup(async () => {
-          const results = await Promise.allSettled([input?.release(), output?.release(failed ? { discard: true } : undefined)]);
+          const releaseOptions = failed ? { discard: true } : undefined;
+          const results = await Promise.allSettled([input?.release(), target?.forget(),
+            ...(output === undefined ? [] : 'release' in output ? [output.release(releaseOptions)]
+              : [fs.release(output.ino, output.fh, releaseOptions), fs.forget(output.ino, 1)]),
+          ]);
           const failure = results.find(result => result.status === 'rejected');
           if (failure?.status === 'rejected') throw failure.reason;
         }, failed);
       }
     }).catch(error => {
       if (error instanceof FsError && !(this.#signal?.aborted && error === this.#signal.reason))
-        throw toFsError(error, { syscall: "copyFile", path: typeof source === "string" ? source : this.#path(source), dest: typeof destination === "string" ? destination : this.#path(destination) });
+        throw toFsError(error, { syscall: cp === undefined ? "copyFile" : "cp", path: typeof source === "string" ? source : this.#path(source), dest: typeof destination === "string" ? destination : this.#path(destination) });
       throw error;
     });
   }
@@ -510,12 +540,8 @@ export class FileSystemBridge<Binary extends Uint8Array> {
         for (const entry of await this.readdir(current)) await copy(childPath(current, entry), childPath(target, entry));
       } else {
         if (destinationStat?.isDirectory()) throw fsError("EISDIR", "cp", target);
-        if (destinationStat !== undefined && !force) {
-          if (errorOnExist) throw fsError("EEXIST", "cp", target);
-          return;
-        }
         await this.mkdir(this.#primitives.paths.dirname(target), { recursive: true });
-        await this.copyFile(current, target, options.mode === 1 || !force ? 1 : 0);
+        await this.#copyFile(current, target, options.mode === 1 ? 1 : 0, { force, errorOnExist });
       }
     };
     await copy(from, to);

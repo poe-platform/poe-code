@@ -7,6 +7,7 @@ import { readBytes, toByteSource, type ByteSource } from "../contracts/io.js";
 import { BytePath } from "../contracts/object.js";
 import { budgetKey, traversalScopeKey, type TraversalOptions } from "../platform/transport-budget.js";
 import { copyFuseStat } from "./fuse-stat.js";
+import { fuseQuotaCensus } from "./fuse-atomic.js";
 const arrayType = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), Symbol.toStringTag)!.get!;
 const byteLength = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "byteLength")!.get!;
 
@@ -195,7 +196,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
   }
   if (bytes.includes(0)) fail("EINVAL", "resolve");
   const deadlines: NonNullable<TraversalOptions[typeof traversalScopeKey]> = new Map();
-  const controls = { ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), [traversalScopeKey]: deadlines, ...(signal === undefined ? {} : { signal }) };
+  const controls = { ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }), ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), [fuseQuotaCensus]: Reflect.get(options, fuseQuotaCensus), [traversalScopeKey]: deadlines, ...(signal === undefined ? {} : { signal }) };
   let pending = components(bytes);
   let pendingIndex = 0;
   let pathUnits = bytes.length, pathComponents = pending.length;

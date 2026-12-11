@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
-    "auth-store": "npm:@poe-platform/auth-store@0.0.1"
+    "auth-store": "npm:@poe-platform/auth-store@0.0.2"
   },
   "files": [
     "dist"

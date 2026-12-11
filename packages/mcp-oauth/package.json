@@ -23,7 +23,7 @@
     "test:unit": "cd ../.. && vitest run packages/mcp-oauth/src"
   },
   "dependencies": {
-    "auth-store": "npm:@poe-platform/auth-store@0.0.1",
+    "auth-store": "npm:@poe-platform/auth-store@0.0.2",
     "jose": "^6.1.2",
     "@noble/hashes": "2.4.0"
   },

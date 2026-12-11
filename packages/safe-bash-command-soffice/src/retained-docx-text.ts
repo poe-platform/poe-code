@@ -100,7 +100,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       await names.set(await literal(entry.name), span);
     }
   });
-  if (!document && !markup && !documentBlocks) return { position: 0, size: 0 };
+  if (!document) throw new Error("Invalid Word package: missing word/document.xml");
   if (rels && document) {
     const xml = await open(rels);
     let failed = true;
@@ -134,7 +134,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   }
   const output = new RetainedSpans(storage, signal);
   const gap = await literal(separator), newline = await literal("\n"), tab = await literal("\t");
-  const xml = await open(document ?? { position: 0, size: 0 });
+  const xml = await open(document);
   let blocks = 0;
   const html = markup?.format === "html";
   const escaped = async (span: SofficeSnapshot): Promise<SofficeSnapshot> => {

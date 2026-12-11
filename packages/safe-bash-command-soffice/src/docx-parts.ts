@@ -5,3 +5,8 @@ export const docxMetadata = {
 } as const;
 export const docxDocumentPrefix = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>";
 export const docxDocumentSuffix = "</w:body></w:document>";
+
+export function isWordPackage(input: string): boolean {
+  const lower = input.toLowerCase();
+  return lower.endsWith(".docx") || lower.endsWith(".dotx");
+}

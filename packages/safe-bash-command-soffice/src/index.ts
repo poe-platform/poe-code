@@ -39,7 +39,7 @@ import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { xlsxSheets, xlsxHtmlIndex, xlsxHtmlRows } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
-import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
+import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix, isWordPackage } from "./docx-parts.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { rtfTextSteps } from "./rtf-text.js";
 import { catRetainedText } from "./retained-text.js";
@@ -105,7 +105,7 @@ function unescapeXml(str: string): string {
 function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories | undefined; pageBorders?: DocxPageBorders | undefined } {
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
-  if (!docXmlBytes) return { blocks: [], width: 612, height: 792 };
+  if (!docXmlBytes) throw new Error("Invalid Word package: missing word/document.xml");
   const relTargets = new Map<string, string>(), hyperlinks = new Map<string, string>();
   let fontTheme: Uint8Array | undefined;
   const relBytes = entries.get("word/_rels/document.xml.rels");
@@ -1573,8 +1573,8 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
         : [`${format}_Export`];
       if ((!filter || filters.includes(filter)) &&
           (["pdf", "docx", "html", "txt", "md"].includes(format) ||
-          (format === "rtf" && lower.endsWith(".docx")) ||
-          (["csv", "xlsx"].includes(format) && ![".docx", ".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
+          (format === "rtf" && isWordPackage(lower)) ||
+          (["csv", "xlsx"].includes(format) && ![".docx", ".dotx", ".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
           (format === "png" && lower.endsWith(".pdf")))) continue;
       const basename = input.split("/").at(-1) ?? "document", dot = basename.lastIndexOf(".");
       const stem = dot >= 0 && dot < basename.length - 1 ? basename.slice(0, dot) : basename;
@@ -1614,7 +1614,7 @@ function* runSofficeSteps(
         }
         if (lower.endsWith(".pdf")) {
           chunks.push(PdfDocument.load(bytes).extractText());
-        } else if (lower.endsWith(".docx")) {
+        } else if (isWordPackage(lower)) {
           chunks.push("\uFEFF" + parseDocxBlocks(bytes, false).blocks.map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
         } else if ([".odt", ".ods", ".odp"].some(ext => lower.endsWith(ext))) {
           chunks.push(parseOdtBlocks(bytes).map((b) => b.text ?? (b.rows?.map((r) => r.join("\t")).join("\n") ?? "")).join("\n"));
@@ -1711,8 +1711,8 @@ function* runSofficeSteps(
       }
       if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
-      } else if ([".docx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
-        const docx = lowerIn.endsWith(".docx") ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;
+      } else if ([".docx", ".dotx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
+        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;
         const blocks = docx
           ? docx.blocks
           : [".odt", ".ods", ".odp"].some(ext => lowerIn.endsWith(ext))
@@ -1725,8 +1725,8 @@ function* runSofficeSteps(
         } else if (targetExt === "docx") {
           outBytes = buildDocxFromBlocks(blocks);
         } else {
-          outBytes = renderBlocksToText(blocks, lowerIn.endsWith(".docx") && targetExt === "txt" ? "\n" : "\n\n");
-          if (lowerIn.endsWith(".docx") && targetExt === "txt") {
+          outBytes = renderBlocksToText(blocks, isWordPackage(lowerIn) && targetExt === "txt" ? "\n" : "\n\n");
+          if (isWordPackage(lowerIn) && targetExt === "txt") {
             const encoded = new Uint8Array(outBytes.length + 3);
             encoded.set([0xef, 0xbb, 0xbf]);
             encoded.set(outBytes, 3);
@@ -1899,9 +1899,9 @@ export async function runSofficeCli(
   const signal = options.signal ?? new AbortController().signal;
   signal.throwIfAborted();
   const parsed = parseSofficeArguments(argv, cwd);
-  if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(input => input.toLowerCase().endsWith(".docx")) &&
+  if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(isWordPackage) &&
       !(parsed.convertSpec?.startsWith("csv:") && starCalcCsvOptions(parsed.convertSpec.split(":").slice(2).join(":")).sheet !== 0) &&
-      (parsed.convertSpec || parsed.inputs.every(input => input.toLowerCase().endsWith(".docx")))) {
+      (parsed.convertSpec || parsed.inputs.every(isWordPackage))) {
     const fs = createMemoryFuseFileSystem();
     for (const [path, bytes] of files) {
       const absolute = resolvePath(cwd, path);

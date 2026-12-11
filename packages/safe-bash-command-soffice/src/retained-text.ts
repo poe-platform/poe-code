@@ -1,3 +1,4 @@
+import { isWordPackage } from "./docx-parts.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import { retainPptxText } from "./retained-pptx.js";
 import { retainDocxText } from "./retained-docx-text.js";
@@ -27,8 +28,8 @@ export async function catRetainedText(inputs: readonly string[], context: Retain
         return { exitCode: 1, stdout: "", stderr: "Error: Unsupported binary Word input; save as DOCX or RTF before converting\n" };
       if (input.toLowerCase().endsWith(".rtf") && !richText.has(path)) {
         richText.set(path, await rtf.retain(source.position, source.size));
-      } else if ([".odt", ".ods", ".odp", ".xlsx", ".docx", ".pptx"].some(extension => input.toLowerCase().endsWith(extension)) && !documents.has(path)) {
-        try { documents.set(path, await (input.toLowerCase().endsWith(".pptx") ? retainPptxText : input.toLowerCase().endsWith(".docx") ? retainDocxText : input.toLowerCase().endsWith(".xlsx") ? retainXlsxText : retainOdtText)(storage, source, context)); }
+      } else if ([".odt", ".ods", ".odp", ".xlsx", ".docx", ".dotx", ".pptx"].some(extension => input.toLowerCase().endsWith(extension)) && !documents.has(path)) {
+        try { documents.set(path, await (input.toLowerCase().endsWith(".pptx") ? retainPptxText : isWordPackage(input) ? retainDocxText : input.toLowerCase().endsWith(".xlsx") ? retainXlsxText : retainOdtText)(storage, source, context)); }
         catch (error) {
           signal.throwIfAborted();
           return { exitCode: 1, stdout: "", stderr: `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n` };
@@ -42,7 +43,7 @@ export async function catRetainedText(inputs: readonly string[], context: Retain
         if (retained) { yield* rtf.stream(retained); yield Uint8Array.of(10); continue; }
         const document = documents.get(resolvePath(cwd, input));
         if (document) {
-          if (input.toLowerCase().endsWith(".docx")) yield Uint8Array.of(0xef, 0xbb, 0xbf);
+          if (isWordPackage(input)) yield Uint8Array.of(0xef, 0xbb, 0xbf);
           for (let offset = 0; offset < document.size; offset += 16384) {
             await checkpoint();
             yield new Uint8Array(await storage.read(document.position + offset, Math.min(16384, document.size - offset)));

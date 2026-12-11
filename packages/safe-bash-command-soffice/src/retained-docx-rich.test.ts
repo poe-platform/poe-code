@@ -23,14 +23,14 @@ for (const format of ["html", "docx"]) for (const styleId of ["Custom", "ΟΣ", 
   else assert.deepEqual(actual, wanted);
 });
 
-for (const format of ["html", "docx"]) for (const body of [undefined, "", '<w:p><w:t> </w:t></w:p>',
+for (const format of ["html", "docx"]) for (const body of ["", '<w:p><w:t> </w:t></w:p>',
   '<w:p><w:pStyle w:val="normal"/><w:t>Normal</w:t></w:p><w:p><w:pStyle w:val="Title"/><w:t>Title</w:t></w:p><w:p><w:pStyle w:val="SUBTITLE"/><w:t>Subtitle</w:t></w:p>',
   '<w:p><w:sz w:val="bad"/><w:sz w:val="28"/><w:t>Large</w:t></w:p><w:p><w:pStyle w:val=""/><w:PSTYLE w:VAL="Heading9"/><w:t>Named</w:t></w:p>',
   '<w:p><w:pStyle w:val="Bold"/><w:t>Bold</w:t></w:p><w:p><w:pStyle w:val="Large"/><w:t>Large</w:t></w:p><w:p><w:pStyle w:val="Duplicate"/><w:t>Duplicate</w:t></w:p>',
   '<w:tbl/><w:tbl><w:tr/></w:tbl><w:tbl><w:tr><w:tc></w:tc></w:tr></w:tbl>'
-]) it(`preserves DOCX ${format} empty/style rules (${body?.slice(0, 28) ?? "missing"})`, async () => {
+]) it(`preserves DOCX ${format} empty/style rules (${body.slice(0, 28)})`, async () => {
   const fs = createMemoryFuseFileSystem(), encode = (text: string) => new TextEncoder().encode(text);
-  const bytes = createStoredZipArchive({ ...(body === undefined ? {} : {"word/document.xml": encode(body)}),
+  const bytes = createStoredZipArchive({ "word/document.xml": encode(body),
     "word/styles.xml": encode('<w:styles><w:style w:styleId="normal"><w:name w:val="Heading 1"/></w:style><w:style w:styleId="Bold"><w:b/><w:sz w:val="24"/></w:style><w:style w:styleId="Large"><w:sz w:val="bad"/><w:sz w:val="26"/></w:style><w:style w:styleId="Duplicate"><w:name w:val="Heading 1"/></w:style><w:style w:styleId="Duplicate"><w:name w:val="Normal"/></w:style></w:styles>') });
   await writeFuseFile(fs, '/input.docx', bytes);
   const files = new Map([['/input.docx', bytes]]), args = ['--convert-to', format, '/input.docx'], expected = await runSofficeCli(args, files);

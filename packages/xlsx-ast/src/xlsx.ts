@@ -690,9 +690,10 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
             }
             metadata = { ...metadata, hidden: true };
           }
-          const outline = attr(row, "outlineLevel");
+          const outline = attr(row, "outlineLevel"), collapsed = attr(row, "collapsed");
           if (outline !== undefined && integer(outline) >= 0) metadata = { ...metadata,
-            outlineLevel: integer(outline), collapsed: boolean(attr(row, "collapsed")) };
+            outlineLevel: integer(outline), collapsed: boolean(collapsed) };
+          else if (collapsed !== undefined) metadata = { ...metadata, collapsed: boolean(collapsed) };
           await rowState.set(rowIndex, metadata);
           let nextColumn = 0;
           for (const node of children(row, "c")) {

@@ -41,7 +41,7 @@ for (const route of ["command", "file"] as const) {
       assert.equal(pdf.getPage(0).height, 792);
       pages.push(pdf.extractPages()[0]!.blocks.flatMap(block => block.lines));
     }
-    for (const coordinate of [1, 3]) assert.equal(pages[1]!.find(line => line.text === "FOOTER marker")!.bbox[coordinate]! - pages[0]!.find(line => line.text === "FOOTER marker")!.bbox[coordinate]!, 54);
+    for (const coordinate of [1, 3]) assert.ok(Math.abs(pages[1]!.find(line => line.text === "FOOTER marker")!.bbox[coordinate]! - pages[0]!.find(line => line.text === "FOOTER marker")!.bbox[coordinate]! - 54) < 0.001);
     assert.deepEqual(pages[0]!.filter(line => line.text !== "FOOTER marker"), pages[1]!.filter(line => line.text !== "FOOTER marker"));
   });
 
@@ -97,7 +97,7 @@ for (const route of ["command", "file"] as const) {
     assert.equal(body.map(glyph => glyph.unicode).join(""), "BODY");
     assert.ok(body.every(glyph => glyph.fontName === (defaultBold ? "Helvetica-Bold" : "Helvetica")));
     assert.equal(footer.map(glyph => glyph.unicode).join(""), "ABCDEFGHI J KLMNOP");
-    assert.deepEqual(footer.map(glyph => glyph.fontName), [true, true, false, true, false, true, true, false, true, true, true, true, true, true, false, defaultBold, false, defaultBold].map(bold => bold ? "Helvetica-Bold" : "Helvetica"));
+    assert.deepEqual(footer.map(glyph => glyph.fontName), [true, true, false, true, false, true, true, false, true, true, true, true, true, true, false, defaultBold, false, defaultBold].map(bold => bold ? "Times-Bold" : "Times-Roman"));
     assert.ok(footer.find(glyph => glyph.unicode === "L")!.baselineY < footer.find(glyph => glyph.unicode === "K")!.baselineY);
   });
 

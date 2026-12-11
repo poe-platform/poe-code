@@ -103,7 +103,8 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       let scope = -1;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
-        const style = {size, bold, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1]};
+        // Writer uses a Latin serif default when no family is authored or inherited.
+        const style = {size, bold, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
         if (token.kind === "text" || token.kind === "cdata") {
           const decoder = new TextDecoder();
           for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), style);

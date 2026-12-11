@@ -33,6 +33,32 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 }
 
 for (const route of ["command", "file"] as const) {
+  for (const [name, font, width] of [["size-only", "Times-Roman", 125.37], ["default-arial", "Helvetica", 135.9], ["default-times", "Times-Roman", 125.37]] as const) {
+    it(`resolves the supplied ${name} footer at 18pt (${route})`, async () => {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-font-family/odt-footer-${name}.odt`, import.meta.url)));
+      const {footer, body} = await convert(input, route);
+      assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
+      assert.ok(footer.every(g => g.fontName === font && g.fontSize === 18));
+      assert.ok(footer.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 558));
+      // Advances from the attached LibreOffice WASM PDFs; baseline parity is separate.
+      const last = footer.at(-1)!;
+      assert.ok(Math.abs(last.matrix[4] + measureStandard14TextWidth(last.unicode, font, 18) - footer[0]!.matrix[4] - width) < 0.15);
+      assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
+      assert.ok(body.every(g => g.fontName === "Helvetica" && g.fontSize === 11));
+    });
+  }
+
+  for (const paragraph of ['<text:p>', '<text:p text:style-name="Child">']) {
+    it(`uses the Writer serif default for ${paragraph} without an authored family (${route})`, async () => {
+      const input = document(`${paragraph}FOOTER marker</text:p>`,
+        '<style:default-style style:family="paragraph"><style:text-properties fo:font-size="18pt"/></style:default-style>' +
+        style("Parent", "paragraph", 'fo:font-size="18pt"') + style("Child", "paragraph", "", "Parent"));
+      const {footer} = await convert(input, route);
+      assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
+      assert.ok(footer.every(g => g.fontName === "Times-Roman" && g.fontSize === 18));
+    });
+  }
+
   for (const [name, font, width] of [["arial", "Helvetica", 83.05], ["times", "Times-Roman", 76.615]] as const) {
     it(`preserves the supplied ${name} footer family and 11pt size (${route})`, async () => {
       const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-font-family/odt-footer-${name}11.odt`, import.meta.url)));
@@ -52,7 +78,7 @@ for (const route of ["command", "file"] as const) {
       style("Parent", "paragraph", 'style:font-name="Serif" fo:font-size="11pt"') + style("Parent", "text", 'fo:font-family="Arial"') + style("Mono", "text", 'fo:font-family="Courier New"'),
       style("Child", "paragraph", "", "Parent") + style("MonoChild", "text", "", "Mono") + style("Sans", "text", 'fo:font-family="Arial"'));
     const {footer, body} = await convert(input, route);
-    const expected = [["Ré&", "Times-Roman"], ["Mono", "Courier"], ["Sans", "Helvetica"], ["Nested Space Tab", "Courier"], ["Serif", "Times-Roman"], ["Default", "Helvetica"]];
+    const expected = [["Ré&", "Times-Roman"], ["Mono", "Courier"], ["Sans", "Helvetica"], ["Nested Space Tab", "Courier"], ["Serif", "Times-Roman"], ["Default", "Times-Roman"]];
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
     assert.ok(footer.every(g => g.fontSize === 11));
     assert.equal(body.map(g => g.unicode).join(""), "BODY marker");

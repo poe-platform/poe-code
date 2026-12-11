@@ -63,6 +63,8 @@ function convert(value: CellValue, places: CellValue | undefined, config: Conver
   if (x === undefined || x < config.minimum || x > config.maximum) return error("#NUM!");
   if (config.source !== 10 && x >= config.source ** 10 / 2) x -= config.source ** 10;
   if (config.numeric) return numericResult(x);
+  const destinationLimit = config.destination ** 10 / 2;
+  if (x < -destinationLimit || x >= destinationLimit) return error("#NUM!");
   const negative = x < 0;
   if (negative) x += config.destination ** 10;
   // The captured ARM64 native profile saturates negative float-to-guint64 casts.

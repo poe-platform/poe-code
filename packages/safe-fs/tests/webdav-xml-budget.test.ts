@@ -7,6 +7,7 @@ import { multistatus, resource, xmlResponse } from "./migration/fs/webdav/mock.j
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it.each([
@@ -28,7 +29,10 @@ it.each([
   }));
 });
 
-it.each(["cancel", "timeout"])("honors %s while parsing XML", async mode => {
+it.each([
+  ["cancel", true], ["timeout", true], ["cancel", false], ["timeout", false],
+])("honors %s while parsing XML with setImmediate available: %s", async (mode, immediate) => {
+  if (!immediate) vi.stubGlobal("setImmediate", undefined);
   const caller = new AbortController();
   const decode = TextDecoder.prototype.decode;
   vi.spyOn(TextDecoder.prototype, "decode").mockImplementation(function (this: TextDecoder, ...args) {
@@ -82,4 +86,26 @@ it("accepts metadata bytes above the former default ceiling", async () => {
   const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/",
     fetch: async () => xmlResponse(multistatus(resource("/dav/", true), "<x>" + "a".repeat(1024 * 1024) + "</x>")) });
   await expect(statFusePath(fs, "/")).resolves.toMatchObject({ type: "directory" });
+});
+
+it.each([true, false])("yields while preserving directory entries with setImmediate available: %s", async immediate => {
+  if (!immediate) vi.stubGlobal("setImmediate", undefined);
+  const nextTurn = immediate ? vi.spyOn(globalThis, "setImmediate") : undefined;
+  const timer = vi.spyOn(globalThis, "setTimeout");
+  const names = Array.from({ length: 64 }, (_, index) => `file-${String(index).padStart(2, "0")}.txt`);
+  const body = multistatus(resource("/dav/", true), ...names.map(name => resource(`/dav/${name}`)));
+  const fs = createWebDavFuseFileSystem({ baseUrl: "https://example.invalid/dav/",
+    fetch: async (_url, init) => xmlResponse(new Headers(init?.headers).get("Depth") === "1"
+      ? body : multistatus(resource("/dav/", true))) });
+  try {
+    const entries = await readFuseDirectory(fs, "/");
+    expect(entries.map(entry => new TextDecoder().decode(entry.name))).toEqual(names);
+    const timerYields = timer.mock.calls.filter(([, delay]) => delay === 0);
+    if (immediate) {
+      expect(nextTurn!.mock.calls.length).toBeGreaterThan(1);
+      expect(timerYields).toHaveLength(0);
+    } else {
+      expect(timerYields.length).toBeGreaterThan(1);
+    }
+  } finally { await fs.destroy(); }
 });

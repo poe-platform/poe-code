@@ -999,8 +999,15 @@ class WebDavTransport {
         work += step.value;
         if (work >= 4096) {
           work = 0;
-          // Yield to the host task queue so request deadlines and caller aborts can fire.
-          await new Promise<void>(resolve => setTimeout(resolve, 0));
+          // Give deadlines and aborts a host turn without the Node/Bun timer minimum delay.
+          await new Promise<void>(resolve => {
+            const host = globalThis;
+            if ("setImmediate" in host && typeof host.setImmediate === "function") {
+              host.setImmediate(resolve);
+            } else {
+              setTimeout(resolve, 0);
+            }
+          });
         }
       }
     } catch (error) {

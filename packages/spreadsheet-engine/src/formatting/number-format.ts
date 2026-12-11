@@ -280,8 +280,11 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
     }
   }
   const use1904 = host.book.dateSystem === "1904", serial = Math.floor(seconds / 86400);
-  if (!Number.isSafeInteger(roundedUnits) || hasDate && !use1904 && (value < 0 || serial === 60)) return error("#VALUE!");
-  const date = new Date(Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31) + (serial - (!use1904 && serial > 60 ? 1 : 0)) * 86400000);
+  if (!Number.isSafeInteger(roundedUnits) || hasDate && !use1904 && value < 0) return error("#VALUE!");
+  // Excel's fictional leap day shares February 28's month, year and weekday.
+  // Select it after rounding so a midnight carry can enter or leave serial 60.
+  const leapDay = !use1904 && serial === 60;
+  const date = new Date(Date.UTC(use1904 ? 1904 : 1899, use1904 ? 0 : 11, use1904 ? 1 : 31) + (serial - (!use1904 && serial >= 60 ? 1 : 0)) * 86400000);
   if ((hasDate || !unit) && (date.getUTCFullYear() < 1 || date.getUTCFullYear() > 9999 || !Number.isFinite(date.getTime()))) return error("#VALUE!");
   const profile = host.locale ?? formattingLocale(host.context.environment.locale);
   const needsDateNames = tokens.some(token => !token.literal && token.text.length > 2 && "md".includes(token.text[0]!));
@@ -317,7 +320,7 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
     if (c === "y") number = count <= 2 ? date.getUTCFullYear() % 100 : date.getUTCFullYear();
     else if (c === "d") {
       if (count > 2) { result += count === 3 ? calendar.shortWeekdays[date.getUTCDay()]! : weekdays[date.getUTCDay()]!; continue; }
-      number = date.getUTCDate();
+      number = leapDay ? 29 : date.getUTCDate();
     } else if (c === "h") { number = ampm ? hour % 12 || 12 : hour; minutes = true; }
     else if (c === "s") { number = second; if (secondsTriggerMinutes) { minutes = true; secondsTriggerMinutes = false; } }
     else {

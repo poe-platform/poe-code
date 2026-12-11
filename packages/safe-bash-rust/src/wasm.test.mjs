@@ -8627,6 +8627,7 @@ test("zip -b uses staging even without -T and leaves a read-only temporary direc
 
 test("split zip tests the complete candidate beside the destination and stages each volume under -b",async t=>{
   const {Shell, archiveCommands}=await import("@poe-platform/safe-bash");
+  const {FsError}=await import("@poe-code/safe-fs/contracts");
   const ref=createMemoryFuseFileSystem();let baseline;
   for(const [sh,supplied] of [[new Shell({fs:ref,cwd:"/"}).use(archiveCommands()),ref],[new RustWasmBash({cwd:"/"})],[new RustWasmBash({cwd:"/"}),createMemoryFuseFileSystem()]]){
     const fs=supplied??sh.fs,spools=[],volumes=new Set();let checked;
@@ -8655,7 +8656,19 @@ test("split zip tests the complete candidate beside the destination and stages e
         return release(ino,fh,options);
       };
     }
-    sh.register({name:"checkzip",async execute(ctx){checked=ctx.args[0];return {exitCode:0};}});
+    sh.register({name:"checkzip",async execute(ctx){
+      checked=ctx.args[0];
+      if(supplied&&sh instanceof RustWasmBash){
+        const lookup=fs.lookup,reason=new FsError("EACCES");
+        fs.lookup=async(parent,name,...args)=>{
+          if(Buffer.from(name).toString()==="blocked")throw reason;
+          return lookup.call(fs,parent,name,...args);
+        };
+        try{await assert.rejects(ctx.fs.lookup(ctx.fs.root,Buffer.from("blocked"),{signal:ctx.signal}),error=>error===reason);}
+        finally{fs.lookup=lookup;}
+      }
+      return {exitCode:0};
+    }});
     try{
       await t.test(sh instanceof RustWasmBash ? (supplied ? "Rust external" : "Rust built-in") : "TypeScript", {skip: sh instanceof RustWasmBash && !hasJspi ? "Rust JavaScript checkers require WebAssembly Promise Integration" : false}, async()=>{
         if(supplied)await assert.rejects(statFusePath(fs,"/dev",{followFinal:false}),{code:"ENOENT"});

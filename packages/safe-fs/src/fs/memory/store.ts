@@ -108,6 +108,7 @@ const EMPTY_DIR_KEYS: string[] = [];
 const EMPTY_DIR_VALS: MemoryNode[] = [];
 
 class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
+  cache: MemoryCache | undefined;
   _generation = 0;
   // Use the runtime's string index; ordered slots remain the directory cookies.
   private readonly _index = new Map<string, number>();
@@ -155,6 +156,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   }
 
   set(k: string, v: MemoryNode): this {
+    if (this.cache) this.cache.census = undefined;
     const idx = this._index.get(k);
     if (idx !== undefined) {
       if (this._vals[idx] !== v) {
@@ -179,6 +181,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   }
 
   delete(k: string): boolean {
+    if (this.cache) this.cache.census = undefined;
     const idx = this._index.get(k);
     if (idx === undefined) return false;
     if (this.size === 1) {
@@ -197,6 +200,7 @@ class FastDirectoryEntriesMap implements Map<string, MemoryNode> {
   }
 
   clear(): void {
+    if (this.cache) this.cache.census = undefined;
     if (this._next > 0) {
       this._index.clear();
       for (let i = 0; i < this._next; i++) {
@@ -346,6 +350,21 @@ interface Location {
 }
 
 class MemoryCache {
+  // Only namespace accounting is cached. Retained handles and snapshots are
+  // accounted by the quota wrapper on every admission.
+  census: {
+    total: bigint;
+    counts: Map<MemoryNode, bigint>;
+    files: number;
+    aliases: number;
+    directories: number;
+    directoryNames: FuseCensusDirectories;
+    names: number;
+    operations: number;
+    pages: number;
+    overlayPages: number;
+    depth: number;
+  } | undefined;
   readonly files: FileNode[] = [];
   readonly directories: DirectoryNode[] = [];
   readonly removedScratch: MemoryNode[] = [];
@@ -1399,71 +1418,92 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
     registerFuseIdentity(core, ino => ({ domain: this.ledger, node: inode(ino, "sameInode").node, isolated: true }));
     registerFuseCensus(core, (queried, limits, options, admission) => {
       options.signal?.throwIfAborted();
-      const nodes = new Map<MemoryNode, { size: bigint; count: bigint }>();
-      const entries = new Map<FuseInode, { size: bigint; count: bigint }>();
       const size = (node: MemoryNode) => BigInt(node.type === "file" ? node.byteLength : node.type === "symlink" ? encoder.encode(node.target).length : 0);
-      for (const ino of queried) {
-        const node = inode(ino, "getattr").node;
-        let entry = nodes.get(node);
-        if (!entry) { entry = { size: size(node), count: 0n }; nodes.set(node, entry); }
-        entries.set(ino, entry);
-      }
-      let total = 0n, remaining = limits.maxEntries;
-      let names = 0, operations = 0, pages = 0, overlayPages = 0, fileNames = 0;
-      const files = new Set<MemoryNode>(), directoryNodes = new Set<MemoryNode>();
-      const censusDirectories = new Map<string, FuseCensusDirectories>();
+      let census = this._cache.census;
       const stack: Array<{ node: DirectoryNode; entries: MapIterator<[string, MemoryNode]>; directories: Map<string, FuseCensusDirectories> }> = [];
-      const ancestors = new Set<MemoryNode>();
-      const enter = (node: DirectoryNode, directories: Map<string, FuseCensusDirectories>) => {
-        if (ancestors.has(node)) return fail("ELOOP", "opendir");
-        if (stack.length > limits.maxDepth) return fail("EFBIG", "opendir");
-        if (!Number.isSafeInteger(node.entries._generation)) return fail("ENOSPC", "opendir");
-        this.ledger.reserve(0, 1, "opendir", "");
-        const children = node.entries as FastDirectoryEntriesMap;
-        // A full final page followed by deleted slots needs an empty EOF page.
-        let last = children._next - 1;
-        while (last >= 0 && children._vals[last] === DUMMY_POOL_FILE_NODE) last--;
-        const count = Math.max(1, Math.ceil(children.size / 256))
-          + (children.size > 0 && children.size % 256 === 0 && last + 1 < children._next ? 1 : 0);
-        pages += count; overlayPages += Math.floor(children.size / 256) + 1;
-        operations += 1 + count; directoryNodes.add(node);
-        stack.push({ node, entries: node.entries.entries(), directories });
-        ancestors.add(node);
-        const entry = nodes.get(node); if (entry) entry.count++;
-      };
       try {
-        enter(this.root, censusDirectories);
-        while (stack.length) {
-          options.signal?.throwIfAborted();
-          const directory = stack[stack.length - 1]!, next = directory.entries.next();
-          if (next.done) {
-            stack.pop(); ancestors.delete(directory.node); this.ledger.release(0, 1);
-            continue;
+        if (!census) {
+          const counts = new Map<MemoryNode, bigint>();
+          const directoryNames = new Map<string, FuseCensusDirectories>();
+          let total = 0n, remaining = limits.maxEntries;
+          let names = 0, operations = 0, pages = 0, overlayPages = 0, depth = 0, fileNames = 0;
+          const files = new Set<MemoryNode>(), directoryNodes = new Set<MemoryNode>();
+          const ancestors = new Set<MemoryNode>();
+          const enter = (node: DirectoryNode, directories: Map<string, FuseCensusDirectories>) => {
+            if (ancestors.has(node)) return fail("ELOOP", "opendir");
+            if (stack.length > limits.maxDepth) return fail("EFBIG", "opendir");
+            if (!Number.isSafeInteger(node.entries._generation)) return fail("ENOSPC", "opendir");
+            this.ledger.reserve(0, 1, "opendir", "");
+            const children = node.entries;
+            // A full final page followed by deleted slots needs an empty EOF page.
+            let last = children._next - 1;
+            while (last >= 0 && children._vals[last] === DUMMY_POOL_FILE_NODE) last--;
+            const count = Math.max(1, Math.ceil(children.size / 256))
+              + (children.size > 0 && children.size % 256 === 0 && last + 1 < children._next ? 1 : 0);
+            pages += count; overlayPages += Math.floor(children.size / 256) + 1;
+            operations += 1 + count; directoryNodes.add(node);
+            depth = Math.max(depth, stack.length);
+            stack.push({ node, entries: node.entries.entries(), directories });
+            ancestors.add(node);
+            counts.set(node, (counts.get(node) ?? 0n) + 1n);
+          };
+          enter(this.root, directoryNames);
+          while (stack.length) {
+            options.signal?.throwIfAborted();
+            const directory = stack[stack.length - 1]!, next = directory.entries.next();
+            if (next.done) {
+              stack.pop(); ancestors.delete(directory.node); this.ledger.release(0, 1);
+              continue;
+            }
+            if (--remaining < 0) return fail("EFBIG", "readdir");
+            names++; operations++;
+            const [name, node] = next.value;
+            if (node.type === "directory") {
+              const children = new Map<string, FuseCensusDirectories>();
+              directory.directories.set(name, children);
+              enter(node, children);
+            }
+            else {
+              fileNames++; files.add(node);
+              total += size(node);
+              counts.set(node, (counts.get(node) ?? 0n) + 1n);
+            }
           }
-          if (--remaining < 0) return fail("EFBIG", "readdir");
-          names++; operations++;
-          const [name, node] = next.value;
-          if (node.type === "directory") {
-            const children = new Map<string, FuseCensusDirectories>();
-            directory.directories.set(name, children);
-            enter(node, children);
-          }
-          else {
-            fileNames++; files.add(node);
-            total += size(node);
-            const entry = nodes.get(node); if (entry) entry.count++;
-          }
+          census = { total, counts, files: files.size, aliases: fileNames - files.size, directories: directoryNodes.size,
+            names, operations, pages, overlayPages, depth, directoryNames };
+          this._cache.census = census;
+        } else {
+          if (census.names > limits.maxEntries || census.depth > limits.maxDepth) return undefined;
+          // Replay the peak simultaneous directory reservation against today's
+          // ledger: opening retained handles can exhaust it without a tree change.
+          this.ledger.check(0, census.depth + 1, "opendir", "");
         }
-        for (const entry of nodes.values()) if (!entry.count) total += entry.size;
-        const aliases = fileNames - files.size;
+        const nodes = new Map<MemoryNode, { size: bigint; count: bigint }>();
+        const entries = new Map<FuseInode, { size: bigint; count: bigint }>();
+        let total = census.total, operations = census.operations;
+        for (const ino of queried) {
+          const node = inode(ino, "getattr").node;
+          let entry = nodes.get(node);
+          if (!entry) {
+            entry = { size: size(node), count: census.counts.get(node) ?? 0n };
+            nodes.set(node, entry);
+            if (!entry.count) total += entry.size;
+          }
+          entries.set(ino, entry);
+        }
+        const extraFiles = new Set<MemoryNode>();
         for (const [ino, count] of admission?.metadata ?? []) {
           operations += count;
           const node = inode(ino, "getattr").node;
-          if (node.type !== "directory") files.add(node);
+          if (node.type !== "directory" && !census.counts.has(node)) extraFiles.add(node);
         }
-        if (admission) operations += admission.directory ? directoryNodes.size
-          : files.size - (files.has(inode(admission.target, "getattr").node) ? 1 : 0);
-        return { total, entries, operations, names, aliases, pages, overlayPages, directories: censusDirectories };
+        if (admission) {
+          const target = inode(admission.target, "getattr").node;
+          const targetFile = target.type !== "directory" && (census.counts.has(target) || extraFiles.has(target));
+          operations += admission.directory ? census.directories : census.files + extraFiles.size - (targetFile ? 1 : 0);
+        }
+        const { names, aliases, pages, overlayPages } = census;
+        return { total, entries, operations, names, aliases, pages, overlayPages, directories: census.directoryNames };
       } catch (error) {
         // Let the ordinary scan charge caller scopes up to a resource refusal.
         // Decorated traversal errors occur outside this trusted observation.
@@ -1528,6 +1568,7 @@ private releaseNode(node: MemoryNode): void {
       }
       if (node.entries.size === 0) {
         node.entries.clear();
+        node.entries.cache = undefined;
         if (sharedDirectoryNodePoolLen < SHARED_DIR_POOL_CAPACITY) {
           sharedDirectoryNodePool[sharedDirectoryNodePoolLen++] = node;
         } else if (cache.directories.length < 32) {
@@ -1713,6 +1754,9 @@ private allocate(length: number, syscall: string, path: string): MemoryAllocatio
 private replaceData(node: FileNode, allocation: MemoryAllocation, length = allocation.data.byteLength): void {
     const previous = node.allocation;
     node.sourceRef = undefined;
+    if (length !== node.byteLength && this._cache.census) {
+      this._cache.census.total += (BigInt(length) - BigInt(node.byteLength)) * (this._cache.census.counts.get(node) ?? 0n);
+    }
     this.totalBytes += length - node.byteLength;
     node.byteLength = length;
     node.view = length === allocation.data.byteLength ? allocation.data : undefined;
@@ -1745,9 +1789,12 @@ private directory(mode: number, now = BigInt(Date.now()) * 1000000n): DirectoryN
       pooled.mtimeNs = now;
       pooled.ctimeNs = now;
       pooled.birthtimeNs = now;
+      pooled.entries.cache = this._cache;
       return pooled;
     }
-    return new MemoryDirectoryNode(fullMode, ino, now);
+    const node = new MemoryDirectoryNode(fullMode, ino, now);
+    node.entries.cache = this._cache;
+    return node;
   }
 private fail(code: ErrnoCode, syscall: string, path: string, dest?: string): never {
     throw new FsError(code, { syscall, ...(path ? { path } : {}), ...(dest === undefined ? {} : { dest }) });

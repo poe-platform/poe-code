@@ -87,7 +87,13 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-
       - name: Build, lint, and test this package
-        run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
+        run: |-
+          if [ "$PACKAGE" = safe-bash ]; then
+            npx --no-install turbo run build lint --filter="./packages/$PACKAGE"
+            npm run test:release --workspace=@poe-platform/safe-bash
+          else
+            npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
+          fi
       - name: Pack the public npm package
         if: steps.version.outputs.publish == 'true'
         run: |-

@@ -310,11 +310,6 @@ export const statisticsFunctionDescriptors: Readonly<Record<string, { readonly s
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-stat"
   },
-  "NORM.S.DIST": {
-    "signature": "fb",
-    "flags": "GNM_FUNC_SIMPLE",
-    "group": "fn-stat"
-  },
   "NORMSINV": {
     "signature": "f",
     "flags": "GNM_FUNC_SIMPLE",

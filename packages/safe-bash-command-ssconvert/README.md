@@ -251,6 +251,8 @@ for staging. Configure `workingFiles: { directory, cacheBytes }` on the command
 factory to select a staging directory and a cache size in 16 KiB multiples
 (default 1 MiB). Other built-in importers and workbook models still buffer; an external
 safe-fs backend is needed for staging without retaining its contents in RAM.
+XLSX inputs with embedded OLE/package attachments or XML mappings fail explicitly
+before output is created or replaced, including saves with recalculation or cell edits.
 XLSX exporters use working storage to stage ZIP member payloads and central
 records. XML encoding, member compression and archive output use bounded chunks;
 worksheet rows use caller-backed staging, and row, worksheet and shared-string

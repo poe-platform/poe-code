@@ -31,7 +31,7 @@
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.19",
     "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.8",
     "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.3",
-    "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.10",
+    "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.11",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
     "parse5": "7.3.0",
     "@poe-code/office-xml": "npm:@poe-platform/office-xml@0.0.2",

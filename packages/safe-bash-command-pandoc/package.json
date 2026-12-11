@@ -81,7 +81,7 @@
     "citeproc": "2.4.63",
     "safe-bash-presentation-engine": "npm:@poe-platform/safe-bash-presentation-engine@0.0.2",
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.19",
-    "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.10",
+    "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.11",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
     "@poe-code/json-ast": "npm:@poe-platform/json-ast@0.0.1",

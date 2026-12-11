@@ -107,6 +107,20 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       const top = box.ascent + size * 0.025;
       box.bars.push({x: 0, y: top, width: box.width});
       box.ascent = top + size * 0.025;
+    } else if (node.localName === "acc") {
+      const [properties, operand] = node.children;
+      const accent = properties?.children[0];
+      if (node.children.length !== 2 || properties?.localName !== "accPr" || properties.children.length !== 1 ||
+          accent?.localName !== "chr" || accent.children.length ||
+          accent.attributes.find(attribute => attribute.localName === "val")?.value !== "\u0302" ||
+          operand?.localName !== "e") unsupported("acc properties or operand");
+      const base = visit(operand, size, normal);
+      const hat = visit({localName: "t", text: "^", children: [], attributes: []}, size * 0.8, true);
+      hat.runs[0]!.actualText = "\u0302";
+      const width = Math.max(base.width, hat.width);
+      place(base, (width - base.width) / 2, 0);
+      // The spacing circumflex has ink above its baseline; leave a small gap above the operand.
+      place(hat, (width - hat.width) / 2, base.ascent - size * 0.5);
     } else if (node.localName === "rad") {
       const [properties, degree, operand] = node.children;
       const hidden = properties?.children[0];

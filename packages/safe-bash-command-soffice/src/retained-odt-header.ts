@@ -109,9 +109,9 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           story.add(decoder.decode(), style);
         } else if (token.kind === "start-name") {
           const name = await styles.name(token.range), first = index;
-          if (name === "page-number") {
+          if (name === "page-number" || kind === "footer" && name === "page-count") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
-              story.simple("PAGE");
+              story.simple(name === "page-count" ? "NUMPAGES" : "PAGE");
               index = field.end;
               break;
             }

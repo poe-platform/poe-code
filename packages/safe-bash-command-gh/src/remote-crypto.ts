@@ -1,5 +1,6 @@
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { readFuseFile } from "safe-bash-contracts/filesystem";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { sha256 } from "safe-bash-checksum-engine/sha256";
 import { getBoolFlag, getStringFlag, parseCommandArgs, type FlagSchema } from "./args.js";
 import { base64ToBytes, bytesToHex, decodeUtf8, encodeUtf8 } from "./crypto-ssh.js";
@@ -19,6 +20,57 @@ function requiredString(value: unknown): string {
 function parseJson(text: string): unknown {
   try { return JSON.parse(text); }
   catch { throw new Error("invalid attestation or crypto API JSON"); }
+}
+
+// GitHub's bundle blobs use the raw Snappy block format (not framed streams).
+async function decompressBundle(input: Uint8Array, limit: number, signal: AbortSignal): Promise<Uint8Array> {
+  let offset = 0;
+  const byte = () => {
+    const value = input[offset++];
+    if (value === undefined) throw new Error("truncated Snappy attestation bundle");
+    return value;
+  };
+  let size = 0;
+  for (let shift = 0; ; shift += 7) {
+    const value = byte();
+    if (shift === 28 && value > 15) throw new Error("invalid Snappy bundle length");
+    size += (value & 127) * 2 ** shift;
+    if (value < 128) break;
+  }
+  if (size > limit) throw new Error("gh attestation bundle byte limit exceeded");
+  const output = new Uint8Array(size);
+  let written = 0;
+  let turnBytes = 0;
+  while (offset < input.length) {
+    signal.throwIfAborted();
+    const tag = byte();
+    const kind = tag & 3;
+    let length: number;
+    if (kind === 0) {
+      length = tag >>> 2;
+      if (length >= 60) {
+        const count = length - 59;
+        length = 0;
+        for (let i = 0; i < count; i++) length += byte() * 2 ** (8 * i);
+      }
+      length++;
+      if (length > size - written || length > input.length - offset) throw new Error("invalid Snappy bundle literal");
+      output.set(input.subarray(offset, offset + length), written);
+      offset += length;
+      written += length;
+    } else {
+      length = kind === 1 ? 4 + ((tag >>> 2) & 7) : 1 + (tag >>> 2);
+      let distance = kind === 1 ? (tag & 224) * 8 + byte() : 0;
+      if (kind !== 1) for (let i = 0; i < (kind === 2 ? 2 : 4); i++) distance += byte() * 2 ** (8 * i);
+      if (!distance || distance > written || length > size - written) throw new Error("invalid Snappy bundle back-reference");
+      // Copy bytewise because Snappy permits overlapping back-references.
+      for (let i = 0; i < length; i++) { output[written] = output[written - distance]!; written++; }
+    }
+    turnBytes += length;
+    if (turnBytes >= 16384) { await yieldTurn(signal); turnBytes = 0; }
+  }
+  if (written !== size) throw new Error("truncated Snappy attestation bundle");
+  return output;
 }
 
 export async function handleRemoteCryptoCommand(
@@ -157,6 +209,20 @@ export async function handleRemoteCryptoCommand(
   } else throw new Error("artifact path required for attestation verify");
 
   const bundles: unknown[] = [];
+  let bundleBytes = bytes.length;
+  const getBundle = async (path: string): Promise<unknown> => {
+    const response = await request(path);
+    let decoded = response.body;
+    let bundle: unknown;
+    try { bundle = JSON.parse(decodeUtf8(decoded)); }
+    catch {
+      decoded = await decompressBundle(decoded, Math.min(limits.maxInputBytes, limits.maxHttpBytes) - bundleBytes, context.signal);
+      bundle = parseJson(decodeUtf8(decoded));
+    }
+    bundleBytes += decoded.length;
+    if (bundleBytes > Math.min(limits.maxInputBytes, limits.maxHttpBytes)) throw new Error("gh attestation bundle byte limit exceeded");
+    return object(bundle);
+  };
   const bundleFile = flag("bundle");
   if (bundleFile) {
     const text = decodeUtf8(await readFile(bundleFile)).trim();
@@ -180,7 +246,7 @@ export async function handleRemoteCryptoCommand(
         if (bundles.length >= limits.maxItems) throw new Error("gh item limit exceeded");
         const item = object(entry);
         // The API's inline bundle is complete; no blob request is needed when present.
-        bundles.push(item.bundle ?? await get(requiredString(item.bundle_url)));
+        bundles.push(item.bundle ?? await getBundle(requiredString(item.bundle_url)));
       }
       next = nextHttpPage(response.headers, next);
     }

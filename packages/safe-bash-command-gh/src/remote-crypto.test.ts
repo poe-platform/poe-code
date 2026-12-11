@@ -244,3 +244,36 @@ test("release provider rejection is enforced after structurally valid bundle ret
     assert.ok(!result.stderr.includes("PRIVATE KEY"));
   }
 });
+
+test("GitHub Snappy bundle URLs deliver real decoded bundles to the explicit verifier", async () => {
+  // Produced by system libsnappy, including literal and back-reference records.
+  const compressed = Buffer.from("pgGQeyJkc3NlRW52ZWxvcGUiOnsicGF5bG9hZCI6InNlbnRpbmVsIBETPCwic2lnbmF0dXJlcyI6W3sBDy4oABUeZCJ9XX0sInZlcmlmaWNhdGlvbk1hdGVyaWFsAWIMY2VydAkZBXEUcmF3Qnl0AVIZcjhjZXJ0aWZpY2F0ZSJ9fX0=", "base64");
+  const decoded = { dsseEnvelope: { payload: "sentinel payload", signatures: [{ sig: "sentinel signature" }] }, verificationMaterial: { certificate: { rawBytes: "sentinel certificate" } } };
+  for (const limits of [undefined, { maxInputBytes: 100 }]) {
+    let calls = 0;
+    const h = harness({ verifyAttestationSignature: async input => { calls++; assert.deepEqual(input, decoded); return verified; } }, request => request.url.startsWith("https://bundles.example/") ? { status: 200, headers: {}, body: compressed } : json({ attestations: [{ bundle_url: "https://bundles.example/bundle" }] }), limits);
+    await writeFuseFile(h.fs, "/artifact", artifact);
+    const result = await h.run(["attestation", "verify", "artifact"]);
+    assert.equal(result.exitCode, limits ? 1 : 0, result.stderr);
+    assert.equal(calls, limits ? 0 : 1);
+  }
+});
+
+test("malformed compressed bundles cannot invoke the verifier or allocate past limits", async () => {
+  for (const body of [Uint8Array.of(255, 255, 255, 255, 127), Uint8Array.of(10, 1, 0), Uint8Array.of(10, 0, 123), Uint8Array.of(1, 3, 255, 255, 255, 255)]) {
+    let calls = 0;
+    const h = harness({ verifyAttestationSignature: async () => { calls++; return verified; } }, request => request.url.startsWith("https://bundles.example/") ? { status: 200, headers: {}, body } : json({ attestations: [{ bundle_url: "https://bundles.example/bundle" }] }), { maxInputBytes: 200 });
+    await writeFuseFile(h.fs, "/artifact", artifact);
+    assert.equal((await h.run(["attestation", "verify", "artifact"])).exitCode, 1);
+    assert.equal(calls, 0);
+  }
+});
+
+
+test("release policy validation also applies to native compressed bundle responses", async () => {
+  // libsnappy-compressed version of the release fixture above.
+  const compressed = Buffer.from("zwPw7XsiZHNzZUVudmVsb3BlIjp7InBheWxvYWQiOiJleUp3Y21Wa2FXTmhkR1ZVZVhCbElqb2lhSFIwY0hNNkx5OXBiaTEwYjNSdkxtbHZMMkYwZEdWemRHRjBhVzl1TDNKbGJHVmhjMlV2ZGpBdU1TSXNJbkJ5WldScFkyRjBaU0k2ZXlKMFlXY2lPaUoyTVNJc0luSmxjRzl6YVhSdmNua2lPaUp2TDNJaWZTd2ljM1ZpYW1WamRDSTZXM3NpWkdsblpYTjBJanA3SW5Ob1lURWlPaUl4TVRFeE1URXhNVEV4TVRFeE1URXhNVEV4TVRmCACASW4xOUxIc2libUZ0WlNJNkltRnlkR2xtWVdOMElpd2laQmwA8JRJMU5pSTZJamhpWVRRd1pEVTVZbU14TkRaa1l6RXpZVEJtWmpBNE5EVmtPR0V5T1RnNFpHVXdOMkprWVRFMlpUUTNaRFUyTWpaaE5UUmpOR0pqTldNeE1qbG1aVE1pZlgxZGZRPT0iLCJzaWduYXR1cmVzIjpbeyJzaWciOiJzZW50aW5lbCBzaWduYXR1cmUifV19fQ==", "base64");
+  const h = harness({ verifyAttestationSignature: async input => { assert.deepEqual(input, bundle); return { ...verified, subjectDigest: ref }; } }, request => request.url.includes("/git/ref/") ? json({ object: { sha: ref } }) : request.url.startsWith("https://bundles.example/") ? { status: 200, headers: {}, body: compressed } : json({ attestations: [{ bundle_url: "https://bundles.example/release" }] }));
+  const result = await h.run(["release", "verify", "v1"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+});

@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { readPdfDictionaryValue } from "../content/stored-dictionary.js";
 import { PdfReferenceSet, type PdfReferencePath } from "./reference-set.js";
 import type { ValueArrayStorage } from "./value-parser.js";
@@ -30,7 +31,9 @@ export interface PdfObjectReaderOptions extends Omit<ParseCosRangeOptions, "reso
   readonly maxTraversalStagingBytes?: number;
 }
 interface ObjectStream {
-  readonly data: PdfFileSource;
+  readonly data: PdfFileSource | Uint8Array;
+  readonly size: number;
+  readonly chunkBytes: number;
   readonly header: PdfFileSource | Uint8Array;
   readonly count: number;
   readonly first: number;
@@ -179,9 +182,9 @@ export class PdfObjectReader {
         if (!Number.isSafeInteger(ordinal) || ordinal < 0 || ordinal >= stream.count) throw new PdfError("E_PARSE", "Invalid object stream ordinal");
         const row = await this.headerRow(stream.header, ordinal);
         if (row.number !== objectNumber) throw new PdfError("E_PARSE", "Compressed object identity does not match xref");
-        const end = ordinal + 1 === stream.count ? stream.data.size : stream.first + (await this.headerRow(stream.header, ordinal + 1)).offset;
+        const end = ordinal + 1 === stream.count ? stream.size : stream.first + (await this.headerRow(stream.header, ordinal + 1)).offset;
         const start = stream.first + row.offset;
-        const parsed = await parseCosRangeValue({ size: stream.data.size, chunkBytes: stream.data.chunkBytes,
+        const parsed = await parseCosRangeValue({ size: stream.size, chunkBytes: stream.chunkBytes,
           read: (position, length, signal) => this.readObjectStream(stream.data, position, length, signal),
         }, start, { ...this.options, ...arrays, end, onBackingError });
         if (!parsed.value) throw new PdfError("E_PARSE", "Empty compressed object");
@@ -244,9 +247,10 @@ export class PdfObjectReader {
     }
   }
 
-  private async readObjectStream(source: PdfFileSource, position: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
+  private async readObjectStream(source: PdfFileSource | Uint8Array, position: number, length: number, signal?: AbortSignal): Promise<Uint8Array> {
     this.options.signal?.throwIfAborted();
     signal?.throwIfAborted();
+    if (source instanceof Uint8Array) return source.slice(position, position + length);
     length = Math.min(length, source.size - position);
     let window = this.windows.get(source);
     if (!window || position < window.start || position + length > window.start + window.bytes.length) {
@@ -266,9 +270,9 @@ export class PdfObjectReader {
 
   private async release(stream: ObjectStream): Promise<void> {
     if (stream.header instanceof PdfFileSource) this.windows.delete(stream.header);
-    this.windows.delete(stream.data);
-    const results = await Promise.allSettled([stream.header instanceof Uint8Array ? undefined : stream.header.close(), stream.data.close()]);
-    this.stagedBytes -= (stream.header instanceof Uint8Array ? stream.header.length : stream.header.size) + stream.data.size;
+    if (stream.data instanceof PdfFileSource) this.windows.delete(stream.data);
+    const results = await Promise.allSettled([stream.header instanceof Uint8Array ? undefined : stream.header.close(), stream.data instanceof Uint8Array ? undefined : stream.data.close()]);
+    this.stagedBytes -= (stream.header instanceof Uint8Array ? stream.header.length : stream.header.size) + stream.size;
     for (const result of results) if (result.status === "rejected") throw result.reason;
   }
 
@@ -294,7 +298,7 @@ export class PdfObjectReader {
     // or header construction can run through the serialized public entry point.
     const available = this.stagingLimit - this.stagedBytes - reservedHeader;
     const maxDecodedBytes = Math.min(available, maximum(this.options.maxDecodedBytes, "maxDecodedBytes"));
-    let data: PdfFileSource | undefined;
+    let data: PdfFileSource | Uint8Array | undefined;
     let header: PdfFileSource | Uint8Array | undefined;
     try {
       const span = object.stream;
@@ -303,10 +307,37 @@ export class PdfObjectReader {
       const decoded = this.options.encryption
         ? decodePdfEncryptedStreamChunks(this.options.encryption, number, generation, dict, input, decodeOptions)
         : decodePdfStreamChunks(dict, input, decodeOptions);
-      data = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, decoded,
-        { ...this.options, maxInputBytes: maxDecodedBytes });
-      if (first > data.size || (count && first === data.size)) throw new PdfError("E_PARSE", "Invalid object stream /First");
-      const source = data;
+      const chunkBytes = this.options.chunkBytes ?? 65536;
+      if (chunkBytes > (this.options.cacheBytes ?? defaultStorageCacheBytes)) throw new RangeError("cacheBytes must hold at least one nonempty chunk");
+      // Reuse the existing one-window allowance for small decoded bodies. Once
+      // it fills, transfer it and the remaining decoder output to caller storage.
+      const window = new Uint8Array(chunkBytes);
+      let buffered = 0;
+      const chunks = decoded[Symbol.asyncIterator]();
+      try {
+        while (true) {
+          this.options.signal?.throwIfAborted();
+          const step = await chunks.next();
+          if (step.done) { data = window.subarray(0, buffered); break; }
+          if (step.value.length > maxDecodedBytes - buffered) throw new PdfError("E_LIMIT", "PDF input byte limit exceeded");
+          if (step.value.length <= window.length - buffered) {
+            window.set(step.value, buffered); buffered += step.value.length;
+          } else {
+            async function* spill() {
+              if (buffered) yield window.subarray(0, buffered);
+              yield step.value;
+              yield* { [Symbol.asyncIterator]: () => chunks };
+            }
+            data = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, spill(),
+              { ...this.options, maxInputBytes: maxDecodedBytes });
+            break;
+          }
+        }
+      } finally { await chunks.return(undefined); }
+      const size = data instanceof Uint8Array ? data.length : data.size;
+      if (first > size || (count && first === size)) throw new PdfError("E_PARSE", "Invalid object stream /First");
+      const body = data;
+      const source = { size, chunkBytes, read: (position: number, length: number, signal?: AbortSignal) => this.readObjectStream(body, position, length, signal) };
       const options = this.options;
       async function* rows(): AsyncGenerator<Uint8Array> {
         const lexer = new CosRangeLexer(source, { start: 0, end: first, maxTokenBytes: 32, ...(options.signal ? { signal: options.signal } : {}) });
@@ -334,8 +365,8 @@ export class PdfObjectReader {
         let offset = 0;
         for await (const bytes of rows()) { header.set(bytes, offset); offset += bytes.length; }
       } else header = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, rows(), { ...this.options, maxInputBytes: reservedHeader });
-      const result = { data, header, count, first };
-      this.stagedBytes += data.size + reservedHeader;
+      const result = { data, header, count, first, size, chunkBytes };
+      this.stagedBytes += size + reservedHeader;
       this.streams.set(number, result);
       return result;
     } catch (error) {

@@ -99,25 +99,25 @@ test('default Python propagates a shell output failure and terminates its worker
   await assert.rejects(f.run(), error => error === failure);
 });
 
-test('default Python rejects oversized input snapshots explicitly', async () => {
-  const f = await fixture(['-c', 'print("must not execute")']);
+test('default Python ignores unrelated large files without enumerating the filesystem', async () => {
+  const f = await fixture(['-c', 'print(42)']);
   await writeFuseFile(f.fs, '/work/large.bin', new Uint8Array(32 * 1024 * 1024 + 1));
+  f.fs.readdir = async () => { assert.fail('unrequested directory listing'); };
+  f.fs.read = async () => { assert.fail('unrequested file read'); };
   const result = await f.run();
-  assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, '');
-  assert.match(result.stderr, /snapshot.*limit/i);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, '42\n');
 });
 
-test('default Python rejects unsupported symlinks and unreadable snapshots instead of omitting them', async () => {
-  const f = await fixture(['-c', 'print("must not execute")']);
+test('default Python resolves symlinks only when accessed', async () => {
+  const f = await fixture(['-c', 'import os\nassert os.readlink("link") == "/etc/passwd"\nassert not os.path.exists("link")\nprint(open("alias").read())']);
   await symlinkFusePath(f.fs, '/etc/passwd', '/work/link');
+  await writeFuseFile(f.fs, '/work/input', encoder.encode('virtual'));
+  await symlinkFusePath(f.fs, 'input', '/work/alias');
+  f.fs.readdir = async () => { assert.fail('unrequested directory listing'); };
   const result = await f.run();
-  assert.equal(result.exitCode, 1);
-  assert.equal(result.stdout, '');
-  assert.match(result.stderr, /snapshot does not support symlink/);
-  const failed = await fixture(['-c', 'pass']);
-  failed.fs.readdir = async () => { throw new Error('listing denied'); };
-  assert.match((await failed.run()).stderr, /listing denied/);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'virtual\n');
 });
 
 test('shell character devices do not prevent ordinary Python execution', async () => {
@@ -134,14 +134,13 @@ test('shell character devices do not prevent ordinary Python execution', async (
   assert.equal(result.stdout, '42\n');
 });
 
-test('default Python bounds stdin and snapshot entry count', async () => {
+test('default Python bounds stdin without bounding untouched filesystem entries', async () => {
   const input = await fixture(['-c', 'pass'], { stdinIsDefault: false, stdin: toByteSource(new Uint8Array(32 * 1024 * 1024 + 1)) });
   assert.equal((await input.run()).exitCode, 1);
   const tree = await fixture(['-c', 'pass']);
   for (let index = 0; index < 4096; index++) await writeFuseFile(tree.fs, '/work/' + index, new Uint8Array());
   const result = await tree.run();
-  assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /snapshot entry limit/);
+  assert.equal(result.exitCode, 0, result.stderr);
 });
 
 test('default Python synchronizes creates, changes and removals without rewriting unchanged inputs', async () => {

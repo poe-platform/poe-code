@@ -2,7 +2,7 @@
 
 Run Python commands against your shell's virtual filesystem. `pythonCommands()`
 includes CPython 3.12.0 as WebAssembly, its embedded standard library, and the WASI
-shim. It needs Node.js, but no host Python, pip, shell, credentials, or runtime
+shim. It needs Node.js or Bun, but no host Python, pip, shell, credentials, or runtime
 download. AST extraction, JSON, ordinary virtual-file imports, and synchronous
 `unittest` tests run in the embedded interpreter.
 
@@ -14,17 +14,20 @@ native extension packages, and host networking are unavailable too. Third-party
 libraries are not included; use an explicitly configured runtime for scripts
 that need them.
 
-Each default invocation runs in a terminable Node worker without a guest JavaScript
-bridge. Cancellation stops CPU loops. Output streams use backpressure and share a
-1 MiB limit; WebAssembly memory is capped at 256 MiB. Stdin and the virtual filesystem
-snapshot each have a 32 MiB limit. Existing regular-file hardlinks share one snapshot
-file, and their bytes count once against that limit. Snapshots include at most 4,096
-files/directories; symlinks and unreadable entries fail explicitly. File growth is capped before
-allocation. Character devices are not included in snapshots; use Python's standard
-input/output streams for shell I/O. Each invocation permits at most 252 file opens
-beyond its four initial descriptors. These limits are conservative: deleted entries
-and truncated file space do not replenish the invocation budget. Completed runs synchronize file
-changes and deletions; cancellation or runtime limit failures discard the snapshot.
+Each default invocation runs in a terminable worker on Node.js or Bun without a
+guest JavaScript bridge. A 30-second active execution limit and external cancellation
+stop CPU loops, including when Python tracing is disabled. Trusted filesystem waits
+pause the active limit; output waits and guest sleeps remain charged. Output streams
+use backpressure and share a 1 MiB limit; WebAssembly memory is capped at 256 MiB.
+Stdin is limited to 32 MiB. Filesystem operations use the canonical SafeFS bridge on
+demand, with transfers of at most 64 KiB: starting Python does not copy or scan
+mounted repositories. Reads, imports, symlinks, and hardlinks follow the mounted
+filesystem's behavior. Read-only writes fail immediately with `EROFS`; scratch
+mutations take effect as they execute and survive later cancellation. Each invocation
+allows 252 simultaneous file descriptors, 4,096 entries per directory scan, and
+4,096 translated inode identities. File writes and allocated growth each have a
+32 MiB invocation budget; truncation and deletion do not replenish these budgets.
+Use Python's standard input/output streams for shell I/O.
 Scripts execute their actual source regardless of filename, including rendering
 and inspection scripts. Rendering requires the libraries and capabilities used by
 the script; no filename triggers a substitute implementation.

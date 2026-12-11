@@ -46,7 +46,7 @@ for (const backend of ['memory', 'overlay'] as const) {
         assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/nested/b')), alias);
         assert.equal(new TextDecoder().decode(await readFuseFile(fs, '/work/independent')), 'old-content');
         assert.equal((await statFusePath(fs, '/work/nested/b')).nlink, operation === 'replace' ? 1n : 2n);
-        assert.equal(written, expected.length, 'each changed inode is charged once');
+        assert.equal(written, 3, 'only bytes written through the shared inode are charged');
       } finally {
         for (const cleanup of cleanups) await cleanup();
         for (const instance of new Set([fs, lower, upper])) await instance.destroy();
@@ -55,7 +55,7 @@ for (const backend of ['memory', 'overlay'] as const) {
   }
 }
 
-test('default Python counts shared hardlink bytes once when importing, growing and exporting snapshots', async () => {
+test('default Python reads and grows large shared hardlinks without snapshotting aliases', async () => {
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, '/a', new Uint8Array(20 * 1024 * 1024));

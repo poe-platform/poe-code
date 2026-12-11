@@ -106,9 +106,12 @@ jobs:
           console.log(JSON.stringify(records, null, 2));
           NODE
       - name: Verify an npm-only consumer before publication
+        env:
+          SOURCE: ${{ steps.artifacts.outputs.source }}
         run: |
-          mkdir -p out/npm-release/consumer
-          cp scripts/fixtures/safe-packages-* out/npm-release/consumer/
+          mkdir -p out/npm-release/consumer out/npm-release/source
+          git archive "$SOURCE" scripts/fixtures | tar -x -C out/npm-release/source
+          cp out/npm-release/source/scripts/fixtures/safe-packages-* out/npm-release/consumer/
           cd out/npm-release/consumer
           printf '{"private":true,"type":"module"}\n' > package.json
           printf 'registry=https://registry.npmjs.org/\n@poe-platform:registry=https://registry.npmjs.org/\n' > .npmrc
@@ -136,7 +139,7 @@ jobs:
       - name: Verify standalone SafeFS from npm dependencies
         run: |
           mkdir -p out/npm-release/fs-only
-          cp scripts/fixtures/safe-packages-fs-only.mjs out/npm-release/fs-only/
+          cp out/npm-release/source/scripts/fixtures/safe-packages-fs-only.mjs out/npm-release/fs-only/
           cp out/npm-release/consumer/.npmrc out/npm-release/fs-only/
           cd out/npm-release/fs-only
           printf '{"private":true,"type":"module"}\n' > package.json

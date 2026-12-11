@@ -1546,7 +1546,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           const directory = (await attr(entry, options)).type === "directory";
           const sourceWhiteout = needsWhiteout(origin, sourceName, before, guards);
           const targetWhiteout = needsWhiteout(target, bytes, after, guards);
-          const commitWhiteouts = prepareWhiteouts([...(sourceWhiteout ? [before] : []), ...(targetWhiteout || directory && entry.lower ? [after] : [])], [before, after], directory);
+          // The materialized tree must stay opaque even when only retained
+          // descendants have lower bindings and their markers are reclaimed.
+          const commitWhiteouts = prepareWhiteouts([...(sourceWhiteout ? [before] : []), ...(targetWhiteout || directory ? [after] : [])], [before, after], directory);
           await materialize(entry, options, guards, retained, copies);
           const movedOrigins: Array<{ origin: LinkOrigin; moves: LinkOrigin["moves"] }> = [];
           // Copied links retain their ancestors through dependents. Inspect only

@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { ZipRanges } from "./zip/ranges.js";
+
+for (const chunkSize of [1, 7, 512, 65536]) test(`ZIP numeric windows handle short reads and boundaries, chunkSize=${chunkSize}`, async () => {
+  const bytes = Uint8Array.from({ length: 20000 }, (_, index) => index % 251);
+  const ranges = new ZipRanges({ size: bytes.length, async read(offset, length) {
+    assert.ok(length <= chunkSize);
+    return bytes.slice(offset, offset + Math.min(length, 3));
+  } }, new AbortController().signal, chunkSize);
+  const view = new DataView(bytes.buffer);
+  for (const offset of [4093, 16384, 8191, 4093, 0, bytes.length - 8])
+    assert.equal(await ranges.getBigUint64(offset, true), view.getBigUint64(offset, true));
+});
+
+test("ZIP windows evict older headers and payload reads leave both windows resident", async () => {
+  const bytes = new Uint8Array(65536);
+  const reads: number[] = [];
+  const ranges = new ZipRanges({ size: bytes.length, async read(offset, length) {
+    reads.push(offset);
+    return bytes.slice(offset, offset + length);
+  } }, new AbortController().signal, 65536);
+  for (const offset of [0, 8192, 0, 16384, 0]) await ranges.getUint32(offset, true);
+  assert.deepEqual(reads, [0, 8192, 16384]);
+  for await (const chunk of ranges.stream(32768, 4096)) assert.equal(chunk.length, 4096);
+  await ranges.getUint32(0, true);
+  await ranges.getUint32(16384, true);
+  assert.deepEqual(reads, [0, 8192, 16384, 32768]);
+  await ranges.getUint32(8192, true);
+  assert.deepEqual(reads, [0, 8192, 16384, 32768, 8192]);
+});
+
+test("ZIP cached numeric reads still reject cancellation", async () => {
+  const controller = new AbortController();
+  const ranges = new ZipRanges({ size: 16, async read(_offset, length) { return new Uint8Array(length); } }, controller.signal, 512);
+  await ranges.getUint32(0, true);
+  controller.abort(false);
+  await assert.rejects(ranges.getUint32(0, true), reason => reason === false);
+});

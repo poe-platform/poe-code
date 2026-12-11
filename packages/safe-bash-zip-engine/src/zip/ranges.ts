@@ -7,11 +7,10 @@ export interface ZipReadSource {
   read(offset: number, length: number): Promise<Uint8Array>;
 }
 
-/** One bounded metadata window; payload streams never populate the cache. */
+/** Two bounded metadata windows keep alternating central/local headers resident. */
 export class ZipRanges {
   readonly length: number;
-  private start = 0;
-  private cache: Uint8Array = new Uint8Array();
+  private readonly windows: { start: number; bytes: Uint8Array }[] = [];
   constructor(readonly source: ZipReadSource, readonly signal: AbortSignal, readonly chunkSize: number) {
     this.length = source.size;
   }
@@ -34,15 +33,20 @@ export class ZipRanges {
     return result;
   }
   async view(offset: number, width: number): Promise<DataView> {
-    if (offset < this.start || offset + width > this.start + this.cache.length) {
+    this.signal.throwIfAborted();
+    const index = this.windows.findIndex(window => offset >= window.start && offset + width <= window.start + window.bytes.length);
+    let cached = this.windows[index];
+    if (!cached) {
       const window = Math.min(this.chunkSize, 4096);
       const start = Math.floor(offset / window) * window;
-      const cache = await this.subarray(start, Math.min(this.length, start + window + 8));
-      this.start = start;
-      this.cache = cache;
+      cached = { start, bytes: await this.subarray(start, Math.min(this.length, start + window + 8)) };
+      this.windows.push(cached);
+      if (this.windows.length > 2) this.windows.shift();
+    } else if (index === 0 && this.windows.length === 2) {
+      this.windows.reverse();
     }
     if (offset < 0 || offset + width > this.length) fail("ZIP truncated numeric field");
-    return new DataView(this.cache.buffer, this.cache.byteOffset + offset - this.start, width);
+    return new DataView(cached.bytes.buffer, cached.bytes.byteOffset + offset - cached.start, width);
   }
   async getUint16(offset: number, little: boolean): Promise<number> { return (await this.view(offset, 2)).getUint16(0, little); }
   async getUint32(offset: number, little: boolean): Promise<number> { return (await this.view(offset, 4)).getUint32(0, little); }

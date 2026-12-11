@@ -35,6 +35,10 @@ impl WorkspaceIgnore {
         }
     }
     #[napi]
+    pub fn excludes_directory(&self, path: Utf16String) -> bool {
+        self.rules.excludes_directory(&path)
+    }
+    #[napi]
     pub fn ignores(&self, path: Utf16String) -> bool {
         self.rules.ignores(&path)
     }

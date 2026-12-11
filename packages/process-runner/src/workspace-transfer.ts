@@ -68,14 +68,16 @@ export async function uploadWorkspace(
   const workspaceDir = env.workspaceDir ?? "/workspace";
   const maxBytes = resolveUploadMaxBytes(opts);
   const warn = opts.warn ?? console.warn;
-  const allFiles = await listFiles(localFs, env.cwd);
   const state = new Map<string, UploadedFileState>();
-  const gitignore = await readGitignoreRules(localFs, env.cwd, allFiles);
   const poeCodeIgnore = await readIgnoreFile(localFs, env.cwd, ".poe-code-ignore", false);
   const workspaceExclude = parseIgnoreLines(
     [".git/", ...(opts.runner?.workspace?.exclude ?? []), ...(opts.workspaceExclude ?? [])],
     false
   );
+  const allFiles = await listFiles(localFs, env.cwd, {
+    excludedDirectories: [...poeCodeIgnore, ...workspaceExclude]
+  });
+  const gitignore = await readGitignoreRules(localFs, env.cwd, allFiles);
   const entries: FileEntry[] = [];
   const skipped: UploadResult["skipped"] = [];
 
@@ -246,7 +248,7 @@ async function listFilesIfExists(
 async function listFiles(
   fs: FuseFileSystem,
   root: string,
-  options: { rejectSymlinks?: boolean } = {}
+  options: { rejectSymlinks?: boolean; excludedDirectories?: IgnoreRule[] } = {}
 ): Promise<Omit<FileEntry, "content">[]> {
   const result: Omit<FileEntry, "content">[] = [];
 
@@ -258,6 +260,14 @@ async function listFiles(
         throw new Error("Workspace download must not follow symbolic links.");
       }
       if (dirent.type === "directory") {
+        const relativePath = toRelativePath(root, absolutePath);
+        // Only prune rules that exclude every descendant; anchored file patterns
+        // can match a directory's name without matching its contents.
+        if (options.excludedDirectories?.some(rule => rule.directoryOnly
+          ? matchesGitRule(relativePath, rule, "directory")
+          : !rule.anchored && !rule.pattern.includes("/") && matchesRule(relativePath, rule))) {
+          continue;
+        }
         await visit(absolutePath);
         continue;
       }

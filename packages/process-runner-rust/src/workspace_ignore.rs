@@ -185,6 +185,18 @@ impl Rules {
         }
         ignored
     }
+    /// Only unconditional rules that exclude every descendant may prune traversal.
+    pub fn excludes_directory(&self, path: &[u16]) -> bool {
+        self.additive.iter().any(|rule| {
+            if rule.directory {
+                rule_match(path, rule, true, true)
+            } else {
+                !rule.anchored
+                    && !rule.pattern.contains(&47)
+                    && rule_match(path, rule, false, false)
+            }
+        })
+    }
     pub fn ignores(&self, path: &[u16]) -> bool {
         if self.git_ignored(path, false) {
             return true;

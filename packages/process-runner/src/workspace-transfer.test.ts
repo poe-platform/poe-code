@@ -38,6 +38,48 @@ function createMemFs() {
 }
 
 describe("uploadWorkspace", () => {
+  it.each([
+    { directory: ".git/objects", options: {} },
+    { directory: "nested/.git/objects", options: {} },
+    { directory: "cache/objects", options: { workspaceExclude: ["/cache/"] } },
+    { directory: "nested/cache/objects", options: { runner: { workspace: { exclude: ["cache"] } } } },
+    { directory: "nested/cache-build/objects", options: {}, ignore: "cache-*/\n" }
+  ])("prunes excluded descendants before provider calls: $directory", async ({ directory, options, ignore }) => {
+    const { fs } = createMemFs();
+    const { fs: remoteFs } = createMemFs();
+    await mkdirFusePath(fs, `/repo/${directory}`, { recursive: true });
+    await writeFuseFile(fs, "/repo/app.txt", new TextEncoder().encode("x"));
+    if (ignore) await writeFuseFile(fs, "/repo/.poe-code-ignore", new TextEncoder().encode(ignore));
+    const lookup = vi.spyOn(fs, "lookup");
+    const getattr = vi.spyOn(fs, "getattr");
+    const forget = vi.spyOn(fs, "forget");
+    const env = { cwd: "/repo", uploadDir: "/upload", fs, remoteFs };
+    const baseline = await uploadWorkspace(env, options);
+    const calls = [lookup.mock.calls.length, getattr.mock.calls.length, forget.mock.calls.length];
+    const archive = await readFuseFile(remoteFs, "/upload/workspace.tar");
+    for (let index = 0; index < 1000; index++) {
+      await writeFuseFile(fs, `/repo/${directory}/${index}`, new Uint8Array([120]));
+    }
+    // Nested Git rules cannot override unconditional exclusions.
+    await writeFuseFile(fs, `/repo/${directory}/.gitignore`, new TextEncoder().encode("!*\n"));
+    lookup.mockClear();
+    getattr.mockClear();
+    forget.mockClear();
+    expect(await uploadWorkspace(env, options)).toEqual(baseline);
+    expect(await readFuseFile(remoteFs, "/upload/workspace.tar")).toEqual(archive);
+    expect([lookup.mock.calls.length, getattr.mock.calls.length, forget.mock.calls.length]).toEqual(calls);
+  });
+
+  it("preserves descendants when an anchored exclusion matches only the directory path", async () => {
+    const { fs } = createMemFs();
+    const { fs: remoteFs } = createMemFs();
+    await mkdirFusePath(fs, "/repo/cache", { recursive: true });
+    await writeFuseFile(fs, "/repo/cache/keep.txt", new Uint8Array([120]));
+    expect(await uploadWorkspace({ cwd: "/repo", uploadDir: "/upload", fs, remoteFs }, {
+      workspaceExclude: ["/cache"]
+    })).toEqual({ files: 1, bytes: 1, skipped: [] });
+  });
+
   it("rejects non-positive and non-finite upload size limits before reading workspace files", async () => {
     for (const uploadMaxFileMb of [-1, 0, Number.POSITIVE_INFINITY]) {
       const { fs } = createMemFs();

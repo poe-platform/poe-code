@@ -236,6 +236,7 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
   COMBIN: (args, host) => numericResult(binomial(numberArg(args, 0, host), numberArg(args, 1, host), host)),
   COMBINA: (args, host) => {
     const n = Math.floor(numberArg(args, 0, host)), k = Math.floor(numberArg(args, 1, host));
+    if (n === 0 && k === 0) return numericResult(1);
     return n < 0 || k < 0 ? error("#NUM!") : numericResult(binomial(n + k - 1, k, host));
   },
   FIB: (args, host) => {

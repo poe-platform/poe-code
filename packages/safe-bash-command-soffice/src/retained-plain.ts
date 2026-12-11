@@ -2,6 +2,13 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
+import type { DocxStories } from "./docx-stories.js";
+
+/** Writer standard page margins are 2cm, rounded to integer twips. */
+export const plainTextStories: DocxStories<never> = {
+  header: [], footer: [],
+  margins: {left: 1134 / 20, right: 1134 / 20, top: 1134 / 20, bottom: 1134 / 20, header: 0, footer: 0}
+};
 
 /** Decoded text and line spans use caller backing; no line length affects memory. */
 export class RetainedPlainText {
@@ -9,7 +16,7 @@ export class RetainedPlainText {
   private readonly blocks: IntegerTable;
   private page = 0;
   private count = 0;
-  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal, readonly stories?: DocxStories<never>) {
     this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage);
   }
   async retain(position: number, size: number, plainText: boolean, markdown: boolean): Promise<RetainedTextSnapshot> {

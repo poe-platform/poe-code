@@ -15,7 +15,7 @@ import { retainTextOdt } from "./retained-odt-writer.js";
 import { convertCsvSheets } from "./csv-sheets.js";
 import { convertSpreadsheetStream, starCalcCsvOptions } from "./spreadsheet.js";
 import { retainTextPdf } from "./retained-pdf.js";
-import { RetainedPlainText } from "./retained-plain.js";
+import { RetainedPlainText, plainTextStories } from "./retained-plain.js";
 import { retainTextDocx, retainOfficeXml } from "./retained-docx.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { FsError } from "@poe-code/safe-fs/contracts";
@@ -50,6 +50,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
   return withSofficeInputs(inputs, context, limits, async (storage, sources) => {
     const original = new Map(sources), pending = new Map<string, SofficeSnapshot>(), messages: string[] = [];
     const rtf = new RetainedRtfText(storage, signal), plain = new RetainedPlainText(storage, signal);
+    const txt = new RetainedPlainText(storage, signal, plainTextStories);
     const parsedRtf = new WeakMap<SofficeSnapshot, RetainedTextSnapshot>(), parsedPlain = new WeakMap<SofficeSnapshot, RetainedTextSnapshot>();
     const encoder = new TextEncoder();
     let stderr = "";
@@ -234,10 +235,11 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           break;
         }
       } else if (input.toLowerCase().endsWith(".rtf") || input.toLowerCase().endsWith(".md") || format === "html" || format === "docx" || format === "pdf") {
-        const rich = input.toLowerCase().endsWith(".rtf"), text = rich ? rtf : plain, parsed = rich ? parsedRtf : parsedPlain;
+        const rich = input.toLowerCase().endsWith(".rtf"), writerText = format === "pdf" && input.toLowerCase().endsWith(".txt");
+        const text = rich ? rtf : writerText ? txt : plain, parsed = rich ? parsedRtf : parsedPlain;
         let retained = parsed.get(source);
         try {
-          if (!retained) { retained = await text.retain(source.position, source.size, format === "pdf" && input.toLowerCase().endsWith(".txt"), input.toLowerCase().endsWith(".md")); parsed.set(source, retained); }
+          if (!retained) { retained = await text.retain(source.position, source.size, writerText, input.toLowerCase().endsWith(".md")); parsed.set(source, retained); }
         } catch (error) {
           signal.throwIfAborted();
           stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;

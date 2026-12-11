@@ -54,7 +54,8 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.deepEqual(pages, [...firstControl, ...secondControl], "later margins must not change preceding pages; overflow uses the incoming section");
     for (const page of pages.slice(1)) {
       assert.equal(page.glyphs[0]!.matrix[4], 144);
-      assert.equal(page.glyphs[0]!.baselineY, page.height - 108 - 11);
+      // The selected 11pt sans face has a 10.3pt paragraph ascent.
+      assert.equal(page.glyphs[0]!.baselineY, page.height - 108 - 10.3);
       assert.ok(page.text.includes("\n"));
       for (const glyph of page.glyphs) assert.ok(glyph.bbox[0] >= 144 && glyph.bbox[2] <= page.width - 108 && glyph.bbox[1] >= 144 && glyph.bbox[3] <= page.height - 108);
     }

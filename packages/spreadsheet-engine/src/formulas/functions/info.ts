@@ -109,8 +109,10 @@ export const infoFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return index < 0 ? error("#N/A") : numericResult(index + 1);
   },
   NA: () => error("#N/A"),
-  ISEVEN: (args, host) => bool(Math.abs(numberArg(args, 0, host)) % 2 < 1),
-  ISODD: (args, host) => bool(Math.abs(numberArg(args, 0, host)) % 2 >= 1),
+  ISEVEN: (args, host) => scalarArg(args, 0, host).kind === "boolean"
+    ? error("#VALUE!") : bool(Math.abs(numberArg(args, 0, host)) % 2 < 1),
+  ISODD: (args, host) => scalarArg(args, 0, host).kind === "boolean"
+    ? error("#VALUE!") : bool(Math.abs(numberArg(args, 0, host)) % 2 >= 1),
   N: (args, host) => {
     const value = scalarArg(args, 0, host);
     if (value.kind === "number" || value.kind === "error") return value;

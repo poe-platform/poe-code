@@ -4,6 +4,7 @@ import type { RetainedXml, XmlRange, XmlLexicalToken } from "@poe-code/office-xm
 import type { SofficeSnapshot } from "./retained-input.js";
 
 export type OfficeElement = { name: XmlRange; first: number; open: number; end: number; body: XmlRange };
+const tokenBytes = 24, tokensPerBlock = 256;
 const kinds = ["text", "start-name", "attribute-name", "attribute-value", "start-end", "end-name", "comment", "cdata", "instruction"];
 
 /** A replayable lexical index preserves the permissive legacy element selection. */
@@ -11,17 +12,29 @@ export class OfficeXml {
   private readonly index: IntegerTable;
   count = 0;
   private work = 0;
-  constructor(readonly xml: RetainedXml, storage: PagedStorage, private readonly signal: AbortSignal) { this.index = new IntegerTable(storage); }
+  constructor(readonly xml: RetainedXml, private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.index = new IntegerTable(storage); }
   async retain(tokens: AsyncIterable<XmlLexicalToken> = this.xml.tokens()): Promise<void> {
+    const bytes = new Uint8Array(tokenBytes), view = new DataView(bytes.buffer);
     for await (const token of tokens) {
-      for (const [field, value] of [kinds.indexOf(token.kind), token.range.start, token.range.length, token.empty ? 1 : 0].entries())
-        await this.index.set(BigInt(this.count * 4 + field), BigInt(value));
+      this.signal.throwIfAborted();
+      const block = BigInt(Math.floor(this.count / tokensPerBlock));
+      if (this.count % tokensPerBlock === 0)
+        await this.index.set(block, BigInt(this.storage.allocate(tokenBytes * tokensPerBlock)));
+      const position = Number(await this.index.get(block)) + this.count % tokensPerBlock * tokenBytes;
+      bytes[0] = kinds.indexOf(token.kind); bytes[1] = token.empty ? 1 : 0;
+      view.setFloat64(8, token.range.start); view.setFloat64(16, token.range.length);
+      await this.storage.write(position, bytes);
       this.count++; if (this.count % 256 === 0) await yieldTurn(this.signal);
     }
   }
   async token(index: number) {
     this.signal.throwIfAborted(); if (++this.work % 256 === 0) await yieldTurn(this.signal);
-    return { kind: kinds[Number(await this.index.get(BigInt(index * 4)))], range: { start: Number(await this.index.get(BigInt(index * 4 + 1))), length: Number(await this.index.get(BigInt(index * 4 + 2))) }, empty: await this.index.get(BigInt(index * 4 + 3)) === 1n };
+    // Dense token records need one block lookup instead of four sparse scalar
+    // lookups. The records remain in the caller's bounded paged storage.
+    const block = Number(await this.index.get(BigInt(Math.floor(index / tokensPerBlock))));
+    const bytes = await this.storage.read(block + index % tokensPerBlock * tokenBytes, tokenBytes);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return {kind: kinds[bytes[0]!], range: {start: view.getFloat64(8), length: view.getFloat64(16)}, empty: bytes[1] === 1};
   }
   async name(range: XmlRange): Promise<string> {
     let local = "", colon = false;

@@ -450,6 +450,9 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
       if (result !== undefined) {
         // Native function results retain explicit empty values; cell references become zero.
         if (result.kind === "blank") {
+          // Error handlers pass blanks through internally, but their cell caches
+          // use zero like a direct reference. Preserve explicit empty strings.
+          if (node.name === "IFERROR" || node.name === "IFNA") return blank;
           const owned: CellValue = { kind: "blank" };
           functionEmptyValues.add(owned);
           return owned;

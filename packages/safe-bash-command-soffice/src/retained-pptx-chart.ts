@@ -378,8 +378,11 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   const onTicks = area && await property(valueAxis ?? plot, "crossBetween") !== "between" && categories > 1;
   const categorySlot = onTicks ? width / (categories - 1) : slot;
   const categoryX = (id: number) => left + (id + (onTicks ? 0 : 0.5)) * categorySlot;
-  const accents = area ? await themeAccents() : [];
-  const color = (fill: number, row: number) => fill < 0 ? palette[row % palette.length]! : [16, 8, 0].map(shift => n((fill >> shift & 255) / 255)).join(" ");
+  const accents = area || (bars && !horizontal) ? await themeAccents() : [];
+  const color = (fill: number, row: number) => {
+    if (fill < 0) fill = accents[row % accents.length] ?? -1;
+    return fill < 0 ? palette[row % palette.length]! : [16, 8, 0].map(shift => n((fill >> shift & 255) / 255)).join(" ");
+  };
   if (line || area) for (let row = 0; row < categoryLabels.count; row++) {
     const [id, position, size] = await categoryLabels.get(row);
     await label({ position: position!, size: size! }, categoryX(id!), bottom - fontSize * 1.3, fontSize, true);
@@ -390,7 +393,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     const row = area ? series.count - entry - 1 : entry;
     let previous: { id: number; x: number; y: number } | undefined;
     const [first, count, position, size, seriesFill] = await series.get(row),
-      seriesColor = line ? palette[row % palette.length]! : color(seriesFill! < 0 ? accents[row % accents.length] ?? -1 : seriesFill!, row);
+      seriesColor = line ? palette[row % palette.length]! : color(seriesFill!, row);
     const base = axis.baseline();
     if (area) await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${seriesColor} rg\n${n(categoryX(0))} ${n(base)} m\n`);
     for (let point = first!; point < first! + count!; point++) {

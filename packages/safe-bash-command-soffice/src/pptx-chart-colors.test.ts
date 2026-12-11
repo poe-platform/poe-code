@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+import { escapeXlsx } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-support";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
@@ -42,7 +44,44 @@ function columns(pdf: PdfDocument) {
   });
 }
 const red = { r: 1, g: 0, b: 0 }, green = { r: 0, g: 1, b: 0 }, black = { r: 0, g: 0, b: 0 };
-const blue = { r: 0.267, g: 0.447, b: 0.769 };
+// The original deck authors accent1=4F81BD.
+const blue = { r: 0.309804, g: 0.505882, b: 0.741176 };
+
+const themed = new Uint8Array(readFileSync(new URL("./fixtures/chart-columns-theme.pptx", import.meta.url)));
+const explicit = new Uint8Array(readFileSync(new URL("./fixtures/chart-columns-explicit-control.pptx", import.meta.url)));
+function changeTheme(input: Uint8Array, stacked: boolean) {
+  const entries = readZipArchiveEntries(input);
+  function write(node: XmlElement, parent = ""): string {
+    const value = parent === "accent1" ? "FF0000" : parent === "accent2" ? "00FFFF" : stacked && node.localName === "grouping" ? "stacked" : undefined;
+    return `<${node.name}${node.attributes.map(a => ` ${a.name}="${escapeXlsx(a.name === "val" && value !== undefined ? value : a.value)}"`).join("")}>${escapeXlsx(node.text)}${node.children.map(child => write(child, node.localName)).join("")}</${node.name}>`;
+  }
+  for (const path of ["ppt/theme/theme1.xml", "ppt/charts/chart1.xml"]) {
+    entries.set(path, new TextEncoder().encode(write(parseXml(new TextDecoder().decode(entries.get(path))))));
+  }
+  return createStoredZipArchive(Object.fromEntries(entries));
+}
+
+it("uses the source theme for columns and legend keys with the same geometry as explicit fills", async () => {
+  const inherited = await convert(themed), control = await convert(explicit);
+  const expected = [{ r: 0, g: 0.666667, b: 0 }, { r: 0.666667, g: 0, b: 0.666667 }];
+  const paths = columns(inherited), controls = columns(control);
+  assert.equal(paths.length, 6);
+  assert.deepEqual(controls.map(path => path.color), expected.flatMap(color => [color, color, color]));
+  assert.deepEqual(paths, controls);
+  assert.equal(inherited.extractText(), control.extractText());
+});
+
+for (const stacked of [false, true]) {
+  it(`resolves a second theme for ${stacked ? "stacked" : "clustered"} columns while preserving explicit fills`, async () => {
+    const paths = columns(await convert(changeTheme(themed, stacked)));
+    const controls = columns(await convert(changeTheme(explicit, stacked)));
+    assert.deepEqual(paths.map(path => path.color), [red, red, red, ...Array(3).fill({ r: 0, g: 1, b: 1 })]);
+    assert.deepEqual(controls.map(path => path.color), [
+      ...Array(3).fill({ r: 0, g: 0.666667, b: 0 }), ...Array(3).fill({ r: 0.666667, g: 0, b: 0.666667 })
+    ]);
+    assert.deepEqual(paths.map(({ color: _color, ...rect }) => rect), controls.map(({ color: _color, ...rect }) => rect));
+  });
+}
 
 it("paints both columns red for the original explicit series fill", async () => {
   const pdf = await convert(original), bars = columns(pdf);
@@ -56,7 +95,7 @@ it("paints both columns red for the original explicit series fill", async () => 
 for (const [name, styles, expected] of [
   ["unstyled and two explicit series", ["", solid("FF0000"), solid("00FF00")], [blue, blue, blue, red, red, red, green, green, green]],
   ["point override with series fallback", [solid("FF0000") + point(1, "00FF00")], [red, green, red]],
-  ["point override with palette fallback", [point(1, "000000")], [blue, black, blue]],
+  ["point override with theme fallback", [point(1, "000000")], [blue, black, blue]],
   ["out-of-order point overrides", [solid("FF0000") + point(1, "000000") + point(0, "00FF00")], [green, black, red]],
   ["line color without a series fill", ['<c:spPr><a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr>'], [blue, blue, blue]]
 ] as const) {

@@ -1,5 +1,5 @@
-import { error, numericResult } from "../values.js";
-import { boundedText, numberArg, textArg } from "./common.js";
+import { error, numeric, numericResult } from "../values.js";
+import { boundedText, numberArg, scalarArg, textArg } from "./common.js";
 import type { FunctionImplementation } from "./types.js";
 
 const values: Readonly<Record<string, number>> = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
@@ -24,7 +24,9 @@ export const romanFunctions: Readonly<Record<string, FunctionImplementation>> = 
     return numericResult(result);
   },
   ROMAN: (args, host) => {
-    let n = Math.floor(numberArg(args, 0, host)); const mode = Math.floor(numberArg(args, 1, host));
+    let n = Math.floor(numberArg(args, 0, host));
+    const form = scalarArg(args, 1, host);
+    const mode = form.kind === "boolean" ? form.value ? 0 : 4 : Math.floor(numeric(form) ?? NaN);
     if (n < 0 || n > 3999 || mode < 0 || mode > 4) return error("#VALUE!");
     let result = "";
     for (const [value, letters] of classic) while (n >= value) { host.tick(); result += letters; n -= value; }

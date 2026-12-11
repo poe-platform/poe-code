@@ -22,7 +22,7 @@ import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
-import { validateFootnoteElement } from "./docx-footnotes.js";
+import { validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
@@ -32,7 +32,7 @@ import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { docxPageDimension } from "./docx-page-size.js";
-import { DocxNumbering } from "./retained-docx-numbering.js";
+import { DocxNumbering, formatCounter } from "./retained-docx-numbering.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainLower } from "./retained-lower.js";
@@ -217,8 +217,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let pageBreaks: Awaited<ReturnType<typeof retainDocxPageBreaks>> | undefined;
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
-  let segmentNotes: string[] = [], referenceCount = 0, resolvedNotes = 0;
-  let resolveNote: ((reference: OfficeElement) => Promise<SofficeSnapshot>) | undefined;
+  let segmentNotes: string[] = [], remainingNotes = 0, endnoteCount = 0;
+  const endnotes = new SpanMap(storage, signal);
+  const resolveNotes = new Map<string, (reference: OfficeElement) => Promise<SofficeSnapshot>>();
   const text = async (element: OfficeElement, preserveStyles = false, trim = true, linkScope = element): Promise<SofficeSnapshot & { trim?: number; styles?: SofficeSnapshot }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
@@ -231,7 +232,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
     let propertiesEnd = -1;
-    for await (const run of xml.elements(element.open + 1, element.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(resolveNote ? ["footnoteReference"] : [])], true)) {
+    for await (const run of xml.elements(element.open + 1, element.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...resolveNotes.keys()], true)) {
       const name = await xml.name(run.name);
       if (name === "pPr") { propertiesEnd = run.end; continue; }
       if (run.first <= propertiesEnd) continue;
@@ -240,7 +241,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let span: SofficeSnapshot | undefined;
       if (math) span = await literal("\ufffc");
       else if (name === "noBreakHyphen") span = await literal("\u2011");
-      else if (name === "footnoteReference") span = await resolveNote!(run);
+      else if (resolveNotes.has(name)) span = await resolveNotes.get(name)!(run);
       else if (name === "t" && run.end !== run.open) span = await retainXmlText(storage, xml.xml.read(run.body), signal, false);
       else if (name !== "t" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
@@ -539,38 +540,41 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page);
         documentBlocks.stories = stories;
       }
-      for await (const ignored of xml.elements(0, xml.count, ["footnoteReference"], true)) referenceCount++;
-      if (referenceCount) {
-        if (sectionCount > 1) throw new Error("Unsupported DOCX footnotes in multiple sections");
+      for (const kind of ["footnote", "endnote"] as const) {
+        let referenceCount = 0, resolvedNotes = 0;
+        for await (const ignored of xml.elements(0, xml.count, [`${kind}Reference`], true)) referenceCount++;
+        if (!referenceCount) continue;
+        remainingNotes += referenceCount;
+        if (sectionCount > 1) throw new Error(`Unsupported DOCX ${kind}s in multiple sections`);
         for await (const columns of xml.elements(0, xml.count, ["cols"], true))
-          if (![undefined, "1"].includes(await value(xml, columns, "num"))) throw new Error("Unsupported DOCX footnotes in multiple columns");
+          if (![undefined, "1"].includes(await value(xml, columns, "num"))) throw new Error(`Unsupported DOCX ${kind}s in multiple columns`);
         const rejectSettings = async (owner: OfficeXml) => {
-          for await (const ignored of owner.elements(0, owner.count, ["footnotePr"], true)) throw new Error("Unsupported DOCX footnote settings");
+          for await (const ignored of owner.elements(0, owner.count, [`${kind}Pr`], true)) throw new Error(`Unsupported DOCX ${kind} settings`);
         };
         await rejectSettings(xml);
         const settings = await names.get(await literal("word/settings.xml"));
         if (settings) { const owner = await open(settings); try { await rejectSettings(owner); } finally { await owner.xml.close(); } }
-        if (!rels) throw new Error("Missing DOCX footnotes relationship");
+        if (!rels) throw new Error(`Missing DOCX ${kind}s relationship`);
         const owner = await open(rels); let path: string | undefined;
         try {
           for await (const rel of owner.elements(0, owner.count, ["Relationship"], true)) {
             const type = await value(owner, rel, "Type");
-            if (!type?.endsWith("/footnotes")) continue;
-            if (path) throw new Error("Invalid duplicate DOCX footnotes relationship");
-            path = docxStoryTarget("footnotes", type, await value(owner, rel, "Target"), await value(owner, rel, "TargetMode"));
+            if (!type?.endsWith(`/${kind}s`)) continue;
+            if (path) throw new Error(`Invalid duplicate DOCX ${kind}s relationship`);
+            path = docxStoryTarget(`${kind}s`, type, await value(owner, rel, "Target"), await value(owner, rel, "TargetMode"));
           }
         } finally { await owner.xml.close(); }
         const part = path ? await names.get(await literal(path)) : undefined;
-        if (!part) throw new Error("Missing referenced DOCX footnotes part");
+        if (!part) throw new Error(`Missing referenced DOCX ${kind}s part`);
         const notes = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, true);
         try {
           let root = false;
-          for await (const ignored of noteXml.elements(0, noteXml.count, ["footnotes"], true)) { root = true; break; }
-          if (!root) throw new Error("Invalid DOCX footnotes part");
-          for await (const note of noteXml.elements(0, noteXml.count, ["footnote"], true)) {
+          for await (const ignored of noteXml.elements(0, noteXml.count, [`${kind}s`], true)) { root = true; break; }
+          if (!root) throw new Error(`Invalid DOCX ${kind}s part`);
+          for await (const note of noteXml.elements(0, noteXml.count, [kind], true)) {
             if (["separator", "continuationSeparator", "continuationNotice"].includes(await value(noteXml, note, "type") ?? "")) continue;
             const id = await value(noteXml, note, "id"), key = await literal(id ?? "");
-            if (!id || await notes.get(key)) throw new Error("Invalid duplicate DOCX footnote id");
+            if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal); let markers = 0;
             for (let index = note.open + 1; index < note.end; index++) {
               const token = await noteXml.token(index);
@@ -578,23 +582,32 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
               for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t")) {
-                validateFootnoteElement(name, await value(noteXml, element, "val"));
-                if (name === "footnoteRef") markers++;
+                validateNoteElement(name, await value(noteXml, element, "val"), kind);
+                if (name === `${kind}Ref`) markers++;
                 if (name === "t") await content.add(await retainXmlText(storage, noteXml.xml.read(element.body), signal, false));
                 index = element.end; break;
               }
             }
-            if (markers !== 1) throw new Error("Invalid DOCX footnote marker");
+            if (markers !== 1) throw new Error(`Invalid DOCX ${kind} marker`);
             await notes.set(key, await content.finish());
           }
         } finally { await noteXml.xml.close(); }
         const layout = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories);
-        resolveNote = async reference => {
+        resolveNotes.set(`${kind}Reference`, async reference => {
           const id = await value(xml, reference, "id"), key = await literal(id ?? ""), note = await notes.get(key);
-          if (!id || !note) throw new Error("Missing referenced DOCX footnote");
-          if (await used.get(key) || await value(xml, reference, "customMarkFollows")) throw new Error("Unsupported DOCX footnote reference");
-          await used.set(key, note);
-          const marker = `[${++resolvedNotes}]`, lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
+          if (!id || !note) throw new Error(`Missing referenced DOCX ${kind}`);
+          const previous = await used.get(key);
+          if (kind === "footnote" && previous || await value(xml, reference, "customMarkFollows")) throw new Error(`Unsupported DOCX ${kind} reference`);
+          remainingNotes--;
+          if (previous) return previous;
+          const marker = `[${formatCounter(++resolvedNotes, kind === "endnote" ? "lowerRoman" : "decimal")}]`, markerSpan = await literal(marker);
+          await used.set(key, markerSpan);
+          if (kind === "endnote") {
+            const content = await retain((async function* () { yield encoder.encode(marker + " "); yield* read(note); })());
+            await endnotes.set(await literal(String(endnoteCount++)), content);
+            return markerSpan;
+          }
+          const lines = new DocxStoryLines(layout.contentWidth, documentBlocks.pageSize.height);
           try {
             lines.add(marker + " ");
             const decoder = new TextDecoder();
@@ -604,14 +617,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (!lines.lines.length) lines.endLine();
           } catch (error) {
             signal.throwIfAborted();
-            throw new Error("Unsupported DOCX footnote: note does not fit on page", {cause: error});
+            throw new Error(`Unsupported DOCX ${kind}: note does not fit on page`, {cause: error});
           }
           segmentNotes.push(...lines.lines.map(line => line.runs.map(run => "text" in run ? run.text : "").join("")));
-          if (segmentNotes.length * 15 > documentBlocks.pageSize.height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
-          return literal(marker);
-        };
+          if (segmentNotes.length * 15 > documentBlocks.pageSize.height) throw new Error(`Unsupported DOCX ${kind}s: notes do not fit on page`);
+          return markerSpan;
+        });
         for await (const table of xml.elements(0, xml.count, ["tbl"]))
-          for await (const ignored of xml.elements(table.open + 1, table.end, ["footnoteReference"], true)) throw new Error("Unsupported DOCX footnote in table");
+          for await (const ignored of xml.elements(table.open + 1, table.end, [`${kind}Reference`], true)) throw new Error(`Unsupported DOCX ${kind} in table`);
       }
     }
     numberingXml = numbering ? await open(numbering) : undefined;
@@ -1043,7 +1056,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks && bottomBorder) await documentBlocks.setBottomBorder(documentBlocks.snapshot().count - 1, bottomBorder);
       }
     }
-    if (resolvedNotes !== referenceCount) throw new Error("Unsupported DOCX footnote reference location");
+    if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
+    if (endnoteCount) {
+      await documentBlocks!.addPageBreak();
+      for (let index = 0; index < endnoteCount; index++)
+        await documentBlocks!.paragraph((await endnotes.get(await literal(String(index))))!, false);
+    }
     await closeLists();
     if (markup) await output.add(await literal(html ? "</body></html>\n" : docxDocumentSuffix));
     const result = await output.finish(); failed = false; return result;

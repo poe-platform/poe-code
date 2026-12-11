@@ -1,10 +1,11 @@
 import { DocxStoryLines } from "./docx-stories.js";
 
 /** Plain notes only: reject structures whose visible content we cannot lay out. */
-export function validateFootnoteElement(name: string, value?: string): void {
-  if (["footnote", "p", "r", "t", "footnoteRef", "pPr", "rPr"].includes(name)) return;
-  if (name === "pStyle" && value === "FootnoteText" || name === "rStyle" && value === "FootnoteReference") return;
-  throw new Error(`Unsupported DOCX footnote content: ${name}`);
+export function validateNoteElement(name: string, value: string | undefined, kind: "footnote" | "endnote"): void {
+  if ([kind, "p", "r", "t", `${kind}Ref`, "pPr", "rPr"].includes(name)) return;
+  const style = kind === "footnote" ? "Footnote" : "Endnote";
+  if (name === "pStyle" && value === `${style}Text` || name === "rStyle" && value === `${style}Reference`) return;
+  throw new Error(`Unsupported DOCX ${kind} content: ${name}`);
 }
 
 export function footnoteLines(text: string, number: number, width: number, height: number): string[] {

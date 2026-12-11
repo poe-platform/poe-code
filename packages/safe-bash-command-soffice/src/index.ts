@@ -1,3 +1,4 @@
+import { formatCounter } from "./retained-docx-numbering.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTableBorder, docxTableEdges, docxTableBorderLines, type DocxTableBorders } from "./docx-table-borders.js";
@@ -30,7 +31,7 @@ import { docxImageFlip } from "./docx-image-flip.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
-import { footnoteLines, validateFootnoteElement } from "./docx-footnotes.js";
+import { footnoteLines, validateNoteElement } from "./docx-footnotes.js";
 import { parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { docxPageDimension } from "./docx-page-size.js";
@@ -188,50 +189,60 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     }
   }
   const contentWidth = docxStoryLayout(width, height, stories).contentWidth;
-  const notes = new Map<string, XmlElement>(), usedNotes = new Set<string>();
-  let noteNumber = 0;
-  const references = pdf ? [...pptxElements(root, "footnoteReference")] : [];
-  if (references.length) {
+  const endnotes: DocBlock[] = [];
+  const resolveNotes = new Map<string, (reference: XmlElement) => string>();
+  let remainingNotes = 0, pendingFootnotes: string[] = [];
+  for (const kind of ["footnote", "endnote"] as const) {
+    const references = pdf ? [...pptxElements(root, `${kind}Reference`)] : [];
+    if (!references.length) continue;
+    remainingNotes += references.length;
+    const notes = new Map<string, XmlElement>(), usedNotes = new Map<string, string>();
     if ([...pptxElements(root, "sectPr")].length > 1 || [...pptxElements(root, "cols")].some(cols => ![undefined, "1"].includes(attribute(cols, "num"))))
-      throw new Error("Unsupported DOCX footnotes in multiple sections or columns");
+      throw new Error(`Unsupported DOCX ${kind}s in multiple sections or columns`);
     for (const table of pptxElements(root, "tbl"))
-      if ([...pptxElements(table, "footnoteReference")].length) throw new Error("Unsupported DOCX footnote in table");
+      if ([...pptxElements(table, `${kind}Reference`)].length) throw new Error(`Unsupported DOCX ${kind} in table`);
     const settings = entries.get("word/settings.xml");
-    if ([...pptxElements(root, "footnotePr"), ...(settings ? pptxElements(parseXml(new TextDecoder().decode(settings)), "footnotePr") : [])].length)
-      throw new Error("Unsupported DOCX footnote settings");
-    const relationships = relBytes ? [...pptxElements(parseXml(new TextDecoder().decode(relBytes)), "Relationship")].filter(rel => (attribute(rel, "Type") ?? "").endsWith("/footnotes")) : [];
-    if (relationships.length !== 1) throw new Error("Missing or invalid DOCX footnotes relationship");
+    if ([...pptxElements(root, `${kind}Pr`), ...(settings ? pptxElements(parseXml(new TextDecoder().decode(settings)), `${kind}Pr`) : [])].length)
+      throw new Error(`Unsupported DOCX ${kind} settings`);
+    const relationships = relBytes ? [...pptxElements(parseXml(new TextDecoder().decode(relBytes)), "Relationship")].filter(rel => (attribute(rel, "Type") ?? "").endsWith(`/${kind}s`)) : [];
+    if (relationships.length !== 1) throw new Error(`Missing or invalid DOCX ${kind}s relationship`);
     const rel = relationships[0]!;
-    const path = docxStoryTarget("footnotes", attribute(rel, "Type"), attribute(rel, "Target"), attribute(rel, "TargetMode"));
+    const path = docxStoryTarget(`${kind}s`, attribute(rel, "Type"), attribute(rel, "Target"), attribute(rel, "TargetMode"));
     const bytes = entries.get(path);
-    if (!bytes) throw new Error("Missing referenced DOCX footnotes part");
+    if (!bytes) throw new Error(`Missing referenced DOCX ${kind}s part`);
     const part = parseXml(new TextDecoder().decode(bytes));
-    if (part.localName !== "footnotes") throw new Error("Invalid DOCX footnotes part");
+    if (part.localName !== `${kind}s`) throw new Error(`Invalid DOCX ${kind}s part`);
     for (const note of part.children) {
-      if (note.localName !== "footnote") throw new Error("Invalid DOCX footnotes entry");
+      if (note.localName !== kind) throw new Error(`Invalid DOCX ${kind}s entry`);
       if (["separator", "continuationSeparator", "continuationNotice"].includes(attribute(note, "type") ?? "")) continue;
       const id = attribute(note, "id");
-      if (!id || notes.has(id)) throw new Error("Invalid duplicate DOCX footnote id");
+      if (!id || notes.has(id)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
       notes.set(id, note);
     }
+    resolveNotes.set(`${kind}Reference`, reference => {
+      const id = attribute(reference, "id"), note = id ? notes.get(id) : undefined;
+      if (!id || !note) throw new Error(`Missing referenced DOCX ${kind}`);
+      const previous = usedNotes.get(id);
+      if (kind === "footnote" && previous || attribute(reference, "customMarkFollows")) throw new Error(`Unsupported DOCX ${kind} reference`);
+      remainingNotes--;
+      if (previous) return previous;
+      let text = "", markers = 0;
+      const visit = (element: XmlElement) => {
+        validateNoteElement(element.localName, attribute(element, "val"), kind);
+        if (element.localName === `${kind}Ref`) markers++;
+        if (element.localName === "t") text += element.text;
+        for (const child of element.children) visit(child);
+        if (element.localName === "p") text += "\n";
+      };
+      visit(note);
+      if (markers !== 1) throw new Error(`Invalid DOCX ${kind} marker`);
+      const number = usedNotes.size + 1, marker = `[${formatCounter(number, kind === "endnote" ? "lowerRoman" : "decimal")}]`;
+      usedNotes.set(id, marker);
+      if (kind === "endnote") endnotes.push({kind: "paragraph", text: `${marker} ${text.trim()}`});
+      else pendingFootnotes.push(...footnoteLines(text, number, contentWidth, height));
+      return marker;
+    });
   }
-  const resolveNote = (reference: XmlElement): string[] => {
-    const id = attribute(reference, "id"), note = id ? notes.get(id) : undefined;
-    if (!id || !note) throw new Error("Missing referenced DOCX footnote");
-    if (usedNotes.has(id) || attribute(reference, "customMarkFollows")) throw new Error("Unsupported DOCX footnote reference");
-    usedNotes.add(id);
-    let text = "", markers = 0;
-    const visit = (element: XmlElement) => {
-      validateFootnoteElement(element.localName, attribute(element, "val"));
-      if (element.localName === "footnoteRef") markers++;
-      if (element.localName === "t") text += element.text;
-      for (const child of element.children) visit(child);
-      if (element.localName === "p") text += "\n";
-    };
-    visit(note);
-    if (markers !== 1) throw new Error("Invalid DOCX footnote marker");
-    return footnoteLines(text, ++noteNumber, contentWidth, height);
-  };
   const blocks: DocBlock[] = [];
   const pending = [...root.children].reverse();
   while (pending.length) {
@@ -343,15 +354,15 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (tab.localName === "tab") addDocxTabStop(tabStops, attribute(tab, "val"), attribute(tab, "pos"), attribute(tab, "leader"));
       const keepNext = pdf && element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepNext");
       const firstBlock = blocks.length;
-      let text = "", footnotes: string[] = [];
+      let text = ""; pendingFootnotes = [];
       let styles: NonNullable<DocBlock["styles"]> = [];
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {
-          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, indent, tabStops, paragraphFill, ...(footnotes.length ? {footnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, indent, tabStops, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; footnotes = [];
+        text = ""; styles = []; pendingFootnotes = [];
       };
       const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, smallCaps: false, fontFamily: undefined as DocxFontFamily | undefined, strike: false, underline: false, color: undefined as string | undefined, highlight: false, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
@@ -392,9 +403,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           if (pdf && (smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, bold, italic, smallCaps, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri});
           text += value;
         }
-        else if (pdf && run.localName === "footnoteReference") {
-          footnotes.push(...resolveNote(run)); text += `[${noteNumber}]`;
-          if (footnotes.length * 15 > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
+        else if (pdf && resolveNotes.has(run.localName)) {
+          text += resolveNotes.get(run.localName)!(run);
+          if (pendingFootnotes.length * 15 > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
         }
         else if (run.localName === "br" && attribute(run, "type") === "page") { flush(); blocks.push({kind: "pageBreak"}); }
         else if (run.localName === "br" || run.localName === "cr") text += "\n";
@@ -442,7 +453,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       }
     } else pending.push(...[...element.children].reverse());
   }
-  if (pdf && noteNumber !== references.length) throw new Error("Unsupported DOCX footnote reference location");
+  if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
+  if (endnotes.length) blocks.push({kind: "pageBreak"}, ...endnotes);
   return { blocks, width, height, pageBackground, stories, pageBorders };
 }
 

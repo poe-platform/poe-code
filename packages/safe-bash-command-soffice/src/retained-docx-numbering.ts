@@ -4,7 +4,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { XmlRange } from "@poe-code/office-xml";
 
-function formatCounter(number: number, format: string): string {
+export function formatCounter(number: number, format: string): string {
   if (!Number.isSafeInteger(number) || number <= 0) return String(number);
   let marker = "";
   if (format === "upperLetter" || format === "lowerLetter") {

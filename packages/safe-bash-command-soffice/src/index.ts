@@ -212,7 +212,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (value) blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), ...(footnotes.length ? {footnotes} : {})});
         text = ""; styles = []; footnotes = [];
       };
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, color: undefined as string | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, underline: false, color: undefined as string | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         const {run} = current;

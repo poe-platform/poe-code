@@ -548,15 +548,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const content = table.cell ?? lines;
                 const token = await story.token(index);
                 if (token.kind === "end-name") {
-                  if (name === "r") style = {};
                   const name = await story.name(token.range);
+                  if (name === "r") style = {};
                   if (name === "p") content.endLine();
                   table.close(name);
                   continue;
                 }
                 if (token.kind !== "start-name") continue;
-                if (name === "r") style = {};
                 const name = await story.name(token.range);
+                if (name === "r") style = {};
                 if (!root) {
                   if (name !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
                   root = true;
@@ -597,6 +597,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
+                  for await (const element of story.elements(index, story.count, [name], true)) {
                     if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "color", "rPrChange"], true, true)) {
                       const propertyName = await story.name(property.name);
                       // Revision history follows the current run properties.
@@ -608,7 +609,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         style.color = docxRunColor(await value(story, property, "val"), themed);
                       }
                     }
-                  for await (const element of story.elements(index, story.count, [name], true)) {
                     if (name === "fldSimple") content.simple(await value(story, element, "instr") ?? "");
                     if (name === "fldChar") content.marker(await value(story, element, "fldCharType"));
                     if (name === "t" || name === "instrText") {

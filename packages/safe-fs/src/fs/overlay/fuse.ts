@@ -1431,7 +1431,16 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
             const destination = after + link.path.slice(before.length);
             // Renaming a link cannot move a resolved target. Keep directory
             // moves even when only a suffix of the followed operand needs them.
-            const moves = !directory || origin.target.startsWith("/") ? origin.moves : [...origin.moves, { source: before, destination: after }];
+            let moves = origin.moves;
+            if (directory && !origin.target.startsWith("/")) {
+              const previous = moves.at(-1);
+              // For disjoint A and B, A -> B -> A equals B -> A for every
+              // operand, including suffixes resolving outside the link target.
+              // Keep the return mapping: dropping both would change B operands.
+              if (previous?.source === after && previous.destination === before
+                && !isPathWithin(before, after) && !isPathWithin(after, before)) moves = moves.slice(0, -1);
+              moves = [...moves, { source: before, destination: after }];
+            }
             if (normalizePath(origin.target, dirname(destination)) !== movedPath(origin.canonical, moves)) fail("ENOTSUP");
             movedOrigins.push({ origin, moves });
           }

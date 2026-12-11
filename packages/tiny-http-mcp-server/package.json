@@ -32,10 +32,10 @@
   },
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
-    "prepack": "node ../../scripts/set-bin-executable.mjs && node ../../scripts/manage-bundled-workspace-deps.mjs prepare-local . mcp-oauth auth-store tiny-mcp-client jose @poe-code/safe-fs @poe-code/xml-ast @noble/hashes saxes",
-    "postpack": "node ../../scripts/manage-bundled-workspace-deps.mjs cleanup-after-pack . mcp-oauth auth-store tiny-mcp-client jose @poe-code/safe-fs @poe-code/xml-ast @noble/hashes saxes",
+    "prepack": "node ../../scripts/set-bin-executable.mjs && node ../../scripts/manage-bundled-workspace-deps.mjs prepare-local . mcp-oauth auth-store tiny-mcp-client jose @poe-code/safe-fs @poe-code/xml-ast @noble/hashes saxes tiny-oauth-test-server",
+    "postpack": "node ../../scripts/manage-bundled-workspace-deps.mjs cleanup-after-pack . mcp-oauth auth-store tiny-mcp-client jose @poe-code/safe-fs @poe-code/xml-ast @noble/hashes saxes tiny-oauth-test-server",
     "prepublishOnly": "tsc",
-    "postpublish": "node ../../scripts/manage-bundled-workspace-deps.mjs cleanup . mcp-oauth auth-store tiny-mcp-client jose @poe-code/safe-fs @poe-code/xml-ast @noble/hashes saxes",
+    "postpublish": "node ../../scripts/manage-bundled-workspace-deps.mjs cleanup . mcp-oauth auth-store tiny-mcp-client jose @poe-code/safe-fs @poe-code/xml-ast @noble/hashes saxes tiny-oauth-test-server",
     "test:unit": "cd ../.. && vitest run packages/tiny-http-mcp-server/src"
   },
   "files": [
@@ -56,7 +56,7 @@
     "tiny-stdio-mcp-server": "^0.1.29",
     "@noble/hashes": "2.4.0",
     "saxes": "6.0.0",
-    "tiny-oauth-test-server": "*"
+    "tiny-oauth-test-server": "0.1.0"
   },
   "bundleDependencies": [
     "mcp-oauth",
@@ -66,7 +66,8 @@
     "@poe-code/safe-fs",
     "@poe-code/xml-ast",
     "@noble/hashes",
-    "saxes"
+    "saxes",
+    "tiny-oauth-test-server"
   ],
   "optionalDependencies": {
     "auth-store": "*",

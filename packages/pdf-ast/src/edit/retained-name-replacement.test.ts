@@ -1,7 +1,7 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { anonymousFileSystem } from "../../testing/fuse.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { replaceRetainedPdfName } from "./retained-name-replacement.js";
 
@@ -125,4 +125,12 @@ for (const failure of ["write", "read", "cancel"] as const) it(`releases prefix 
   const output = replaceRetainedPdfName([Buffer.from("/ab")], "a".repeat(40000), "b", { fs:guarded, directory: "/scratch" }, { signal: controller.signal });
   await expect(async () => { for await (const ignoredBytes of output) { /* drain */ } }).rejects.toBe(reason);
   expect(opened).toBe(1); expect(closed).toBe(opened); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Force spill and cleanup with a small explicit cache rather than a large input.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

@@ -11,7 +11,7 @@ import { serializeRetainedCosDocumentChunks, type PdfSerializedOutputObject, typ
 export async function* serializeRetainedObjectStreams(store: PdfMutableObjectStore, storage: PdfIndexStorage,
   options: Omit<SerializeRetainedCosOptions, "objects">, objects: () => AsyncIterable<PdfSerializedOutputObject>, fallback: () => AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
   const signal = options.signal ?? new AbortController().signal;
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), packed = new IntegerTable(backing);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), packed = new IntegerTable(backing);
   let count = 0, highest = 0, failed = false, compressed: Awaited<ReturnType<typeof stageDeflatedPdf>> | undefined;
   try {
     for await (const identity of store.identities()) {

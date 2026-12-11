@@ -54,7 +54,7 @@ export async function pruneRetainedResources(document: PdfRetainedDocument, stor
       return { ...found, value: same(page.reference) ? page.dict : same(resources?.reference) ? resources!.value : found.value };
     }
     const names = new PdfNameIndex(storage, Infinity, signal), visitedNames = new PdfNameIndex(storage, Infinity, signal);
-    const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), found = new IntegerTable(backing);
+    const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), found = new IntegerTable(backing);
     let failed = false;
     try {
       const referenced = async (name: string) => await found.get(BigInt((await names.intern(name)).index)) !== undefined;

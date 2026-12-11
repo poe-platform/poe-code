@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -23,7 +24,7 @@ it("preserves exact collision chains after the duplicate spill table grows", asy
     for (const text of [...strings, ...[...strings].reverse()]) yield glyph(text);
   }
   const index = await PdfRawTextIndex.create(input(),
-    { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 524288 });
+    { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 5 * defaultStorageCacheBytes + 147456 });
   try {
     let text = "";
     for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;
@@ -40,7 +41,7 @@ for (const mode of ["logical", "layout", "raw"] as const) it(`keeps distinct geo
   const buffered = extractPageFromDisplayList(display, { mode }).blocks.flatMap(b => b.lines.flatMap(l => l.words.flatMap(w => w.glyphs)));
   expect(buffered).toHaveLength(unique.length * (mode === "raw" ? 2 : 1));
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
-  const index = await PdfRawTextIndex.create(glyphs, { fs: fs, directory: "/scratch" }, { mode, maxWorkingBytes: mode === "logical" ? 606208 : mode === "layout" ? 524288 : 81920 });
+  const index = await PdfRawTextIndex.create(glyphs, { fs: fs, directory: "/scratch" }, { mode, maxWorkingBytes: mode === "logical" ? 4 * defaultStorageCacheBytes + 344064 : mode === "layout" ? 5 * defaultStorageCacheBytes + 147456 : defaultStorageCacheBytes + 16384 });
   try {
     let text = "";
     for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;
@@ -74,7 +75,7 @@ it("keeps normalized combining sequences in backing instead of the decoded prefi
   const marks = "\u0301".repeat(5000);
   try {
     const index = await PdfRawTextIndex.create([glyph("a"), { ...glyph(marks, 12), advanceWidth: 0 }],
-      { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 524288 });
+      { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 5 * defaultStorageCacheBytes + 147456 });
     try {
       let text = "";
       for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) for await (const part of word.text()) text += part;

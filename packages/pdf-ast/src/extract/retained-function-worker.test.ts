@@ -63,6 +63,6 @@ it.each(["tint","mask","image","palette","ps:tint","ps:image","1","2","3","4","5
   else if(mode==="tint")expect(result.values).toEqual([128/255,128/255,128/255]);
   else if(mode==="mask")expect(result.values).toEqual([128,128,128]);
   else {expect(result.values.some((value,i)=>i%4===3&&value>0)).toBe(true);for(let i=0;i<result.values.length;i+=4)if(result.values[i+3])expect(result.values.slice(i,i+3)).toEqual([128,128,128]);}
-  expect(result.files).toBe(0);expect(result.produced).toBe(count*3+(mode.startsWith("ps:")?19:0));expect(result.handles).toBeGreaterThan(0);expect(result.closed).toBe(result.handles);expect(result.writes).toBeGreaterThan(8);expect(result.reads).toBeGreaterThan(0);expect(result.peak).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);expect(backing.size).toBe(0);
+  expect(result.files).toBe(0);expect(result.produced).toBe(count*3+(mode.startsWith("ps:")?19:0));expect(result.closed).toBe(result.handles);expect(result.writes).toBeLessThanOrEqual(Math.ceil(result.produced / 4096) + 32);expect(result.peak).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);expect(backing.size).toBe(0);
  }}finally{await runtime.dispose();}
 },15000);

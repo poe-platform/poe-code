@@ -39,8 +39,7 @@ export class PdfNameIndex {
     const limit = typeof this.maximum === "function" ? this.maximum() : this.maximum;
     const remaining = Math.min(limit, Number.MAX_SAFE_INTEGER) - this.stagedBytes;
     if (remaining < 0) throw new PdfError("E_LIMIT", "PDF name staging byte limit exceeded");
-    const combined = await PdfObjectIndex.build(rows(), this.storage, {
-      runEntries: 64, chunkBytes: 2048, cacheBytes: 2048, maxStagingBytes: remaining, ...(signal ? { signal } : {}),
+    const combined = await PdfObjectIndex.build(rows(), this.storage, { maxStagingBytes: remaining, ...(signal ? { signal } : {}),
     });
     try {
       for (let i = 0; i < level; i++) { await this.levels[i]!.close(); this.levels[i] = undefined; }

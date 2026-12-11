@@ -10,21 +10,23 @@ it("keeps encoding maps bounded in Workerd with external declaration storage", a
       resolveDir: fileURLToPath(new URL("../../../../", import.meta.url)),
       sourcefile: "encoding-worker.ts",
       contents: `
+ import {IntegerTable} from '@poe-code/safe-fs/storage';
  import {parseCosRangeValue} from './packages/pdf-ast/src/cos/range-parser.ts';
  import {readStoredItems} from './packages/pdf-ast/src/content/stored-record.ts';
  import {StoredFontEncoding} from './packages/pdf-ast/src/fonts/stored-encoding.ts';
  export default {async fetch(request,env){
- const count=Number(new URL(request.url).searchParams.get('count'));let end=0,reads=0,writes=0,admission=0,peakMap=0;
- const original=Map.prototype.set;Map.prototype.set=function(key,value){const result=original.call(this,key,value);peakMap=Math.max(peakMap,this.size);if(this.size>256)throw Error('resident declaration map');return result;};
+ const count=Number(new URL(request.url).searchParams.get('count'));let end=0,reads=0,writes=0,admission=0,peakMap=0,capacity=0;
+ const original=Map.prototype.set;Map.prototype.set=function(key,value){const result=original.call(this,key,value);peakMap=Math.max(peakMap,this.size);if(capacity&&this.size>capacity)throw Error('resident declaration map');return result;};
  try{
  const storage={allocate(n){const at=end;end+=n;return at;},async read(at,n){if(n>4096)throw Error('large read');reads++;return new Uint8Array(await(await env.BACKING.fetch('https://backing/?at='+at+'&length='+n)).arrayBuffer());},async write(at,bytes){if(bytes.length>4096)throw Error('large write');writes++;await env.BACKING.fetch('https://backing/?at='+at,{method:'PUT',body:bytes});}};
+ capacity=Reflect.get(new IntegerTable(storage),'maxEntries');
  const prefix='[0 ',pattern='/A ',suffix=']';
  const source={size:prefix.length+count*pattern.length+suffix.length,chunkBytes:128,async read(at,n){const bytes=new Uint8Array(n);for(let i=0;i<n;i++){const p=at+i-prefix.length;bytes[i]=p<0?prefix.charCodeAt(at+i):p<count*pattern.length?pattern.charCodeAt(p%pattern.length):suffix.charCodeAt(p-count*pattern.length);}return bytes;}};
  const {value}=await parseCosRangeValue(source,0,{arrayStorage:storage,storeRootArray:true});if(value.items.length)throw Error('resident declarations');
  const encoding=await StoredFontEncoding.create(()=>readStoredItems(value.storedItems),storage,{onAllocation(n){admission+=n;}});
  for(const code of [0,count-1])if(await encoding.unicode(code)!=='A'||await encoding.glyphName(code)!=='A')throw Error('wrong label');
  if(await encoding.unicode(count)!==undefined)throw Error('unexpected label');
- return Response.json({admission,peakMap,reads,writes,node:typeof process!=='undefined'||typeof Buffer!=='undefined'});
+ return Response.json({admission,peakMap,capacity,reads,writes,node:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{Map.prototype.set=original;}
  }};`
     },
@@ -69,12 +71,13 @@ it("keeps encoding maps bounded in Workerd with external declaration storage", a
       const result = (await response.json()) as {
         admission: number;
         peakMap: number;
+        capacity: number;
         reads: number;
         writes: number;
         node: boolean;
       };
       expect(result.admission).toBe(65536);
-      expect(result.peakMap).toBeLessThanOrEqual(129);
+      expect(result.peakMap).toBeLessThanOrEqual(result.capacity);
       expect(result.node).toBe(false);
       expect(result.reads).toBeGreaterThan(reads);
       expect(result.writes).toBeGreaterThan(writes);

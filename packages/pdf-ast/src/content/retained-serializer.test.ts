@@ -1,5 +1,5 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { parseContentStream, type PdfContentEvent } from "./parser.js";
@@ -69,4 +69,12 @@ it.each(["cancel", "limit", "stop", "source-error"])("cleans serialized group st
   if (mode === "stop") await stream.return(undefined);
   else { if (mode === "cancel") controller.abort(reason); await expect(stream.next()).rejects.toThrow(mode === "limit" ? "limit" : reason.message); }
   expect(closed).toBe(true); expect(closes).toBe(opens); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Force spill and cleanup with a small explicit cache rather than a large input.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

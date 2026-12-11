@@ -30,7 +30,7 @@ export async function* walkRetainedDestinations(document: PdfRetainedDocument, s
         async function* references(): AsyncGenerator<PdfXRefEntry> {
           for await (const page of document.pages()) if (page.reference) yield { objectNumber: page.reference.objectNumber, generationNumber: page.reference.generationNumber, type: "uncompressed", offset: page.index + 1 };
         }
-        pages = await PdfObjectIndex.build(references(), storage, { runEntries: 64, chunkBytes: 2048, cacheBytes: 2048, maxStagingBytes: maximum - seen.stagedBytes, ...(options.signal ? { signal: options.signal } : {}) });
+        pages = await PdfObjectIndex.build(references(), storage, { maxStagingBytes: maximum - seen.stagedBytes, ...(options.signal ? { signal: options.signal } : {}) });
       }
       const found = await pages.get(target.objectNumber, options.signal);
       if (found && (found.generationNumber ?? 0) === target.generationNumber) pageNumber = found.offset ?? 1;

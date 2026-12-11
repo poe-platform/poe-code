@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -29,7 +30,7 @@ for (const control of ["padded-clipped", "unpadded-clipped", "padded-unclipped",
       } else {
         const fs = createMemoryFuseFileSystem();
         await mkdirFusePath(fs, "/scratch");
-        const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: "/scratch" }, { ...options, maxWorkingBytes: 606208 });
+        const index = await PdfRawTextIndex.create(display.glyphs, { fs, directory: "/scratch" }, { ...options, maxWorkingBytes: 5 * defaultStorageCacheBytes + 344064 });
         try {
           const words: string[] = [];
           for await (const block of index.blocks()) for await (const line of block.lines()) for await (const word of line.words()) {

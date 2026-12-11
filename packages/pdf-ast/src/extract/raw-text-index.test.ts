@@ -1,7 +1,8 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {anonymousFileSystem} from "../../testing/fuse.js";
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
 import { extractPageFromDisplayList } from "./text.js";
@@ -178,7 +179,7 @@ it.each(["failure", "cancel", "budget"])("cleans up stored ActualText on %s", as
     reads++; if (mode === "cancel") controller.abort(reason); throw reason;
   } };
   async function* input() { try { yield { ...glyph("x", 0, 80), storedActualText: { storage, position: 0, byteLength: 100000 } }; yield glyph("z", 5, 80); } finally { closed = true; } }
-  const work = PdfRawTextIndex.create(input(), { fs: fs, directory: "/scratch" }, { signal: controller.signal, ...(mode === "budget" ? { maxWorkingBytes: 81920 } : {}) });
+  const work = PdfRawTextIndex.create(input(), { fs: fs, directory: "/scratch" }, { signal: controller.signal, ...(mode === "budget" ? { maxWorkingBytes: defaultStorageCacheBytes + 16384 } : {}) });
   if (mode === "budget") { await expect(work).rejects.toThrow("working byte limit"); expect(reads).toBe(0); }
   else { await expect(work).rejects.toBe(reason); expect(reads).toBe(1); }
   expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
@@ -244,7 +245,7 @@ it("reads a shared stored replacement once for a long glyph run", async () => {
   } finally { await table.close(); }
 });
 
-it.each([['bbox',524288],['layout',524288],['logical',606208]] as const)("charges %s text order caches before consuming the producer", async (mode, maxWorkingBytes) => {
+it.each([['bbox',3 * defaultStorageCacheBytes + 327680],['layout',3 * defaultStorageCacheBytes + 327680],['logical',4 * defaultStorageCacheBytes + 344064]] as const)("charges %s text order caches before consuming the producer", async (mode, maxWorkingBytes) => {
   const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/scratch');let consumed=false;
   function* source(){consumed=true;yield glyph('a',0,80);}
   await expect(PdfRawTextIndex.create(source(),{fs:fs,directory:'/scratch'},{mode,maxWorkingBytes:maxWorkingBytes-1})).rejects.toMatchObject({code:'E_LIMIT'});
@@ -305,4 +306,12 @@ it.each([-1, 0.5, Number.MAX_SAFE_INTEGER])("rejects an invalid retained font ra
   } };
   await expect(PdfRawTextIndex.create([{ ...glyph("word", 0, 80), storedFontName }], { fs: fs, directory: "/scratch" }, { retainFontNames: true })).rejects.toThrow("Invalid stored glyph text range");
   expect(read).toBe(false); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Keep spill/failure coverage small even when the production default grows.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

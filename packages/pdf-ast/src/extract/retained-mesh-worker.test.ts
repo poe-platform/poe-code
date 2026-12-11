@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { workerdBundle } from "../../../../scripts/workerd-bundle.fixture.js";
 import {expect,it} from "vitest";
 import {build} from "esbuild";
@@ -6,6 +7,7 @@ import {fileURLToPath} from "node:url";
 
 it("bounds Worker mesh allocations and keeps lattice/patch backing outside the isolate",async()=>{
  const bundle=await build({stdin:{resolveDir:fileURLToPath(new URL("../../../../",import.meta.url)),sourcefile:"mesh-worker.ts",contents:`
+ import {defaultStorageCacheBytes} from '@poe-code/safe-fs/storage';
  import {anonymousFileSystem,rangeFileSystem} from './packages/pdf-ast/testing/fuse.ts';
  import {renderRetainedMesh} from './packages/pdf-ast/src/extract/retained-mesh.ts';
  import {renderShadingDictToImage} from './packages/pdf-ast/src/content/evaluator.ts';
@@ -29,7 +31,7 @@ const fs=anonymousFileSystem({
  const context=PdfDocument.create().cos,settings={matrix:[1,0,0,1,0,0],bounds:[0,0,10,10],alpha:1,name:'mesh'};
  const expected=renderShadingDictToImage(context,dict,settings.matrix,settings.bounds,1,'mesh',undefined,cosStream(dict,payload));
  const input=async function*(){for(let i=0;i<repeats;i++)yield payload;};
- let admitted=0;const result=await renderRetainedMesh(context,dict,type,input(),settings,{fs,directory:'/'},{chunkBytes:1024},bytes=>{admitted+=bytes;if(admitted>262144)throw Error('mesh working admission');});
+ let admitted=0;const result=await renderRetainedMesh(context,dict,type,input(),settings,{fs,directory:'/'},{chunkBytes:1024},bytes=>{admitted+=bytes;if(admitted>defaultStorageCacheBytes+262144)throw Error('mesh working admission');});
  if(type!==5&&JSON.stringify(Array.from(result.decodedRgba))!==JSON.stringify(Array.from(expected.decodedRgba)))throw Error('mesh pixel mismatch');
  return Response.json({opened,closed,removed,files:files.size,reads,maxAllocation,admitted,nodeGlobals:typeof process!=='undefined'||typeof Buffer!=='undefined'});
  }finally{for(const [name,Native]of originals)globalThis[name]=Native;}
@@ -46,7 +48,7 @@ const fs=anonymousFileSystem({
   for(const type of [4,5,6,7])for(const repeats of [8,256]){
    const response=await runtime.dispatchFetch("https://mesh/",{method:"POST",body:JSON.stringify({type,repeats})});if(response.status!==200)throw Error(await response.text());
    const result=await response.json() as {opened:number;closed:number;removed:number;files:number;reads:number;maxAllocation:number;admitted:number;nodeGlobals:boolean};
-   expect(result.closed).toBe(result.opened);expect(result.files).toBe(0);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.admitted).toBeLessThanOrEqual(262144);expect(result.nodeGlobals).toBe(false);expect(backing.size).toBe(0);
+   expect(result.closed).toBe(result.opened);expect(result.files).toBe(0);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.admitted).toBeLessThanOrEqual(defaultStorageCacheBytes+262144);expect(result.nodeGlobals).toBe(false);expect(backing.size).toBe(0);
    if(type!==4){expect(result.opened).toBeGreaterThan(0);expect(result.removed).toBeGreaterThan(0);expect(result.reads).toBeGreaterThan(0);}
   }
   expect(maximumWrite).toBeLessThanOrEqual(1024);expect(maximumRead).toBeLessThanOrEqual(1024);

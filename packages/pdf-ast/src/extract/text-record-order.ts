@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {PagedStorage} from '@poe-code/safe-fs/storage';
 import type {PdfIndexStorage} from '../cos/object-index.js';
 import {PdfError} from '../errors.js';
@@ -26,10 +27,10 @@ export class PdfTextRecordOrder {
   private temporary=0;
   private closed=false;
   private closing:Promise<void>|undefined;
-  private constructor(storage:PdfIndexStorage,private readonly options:PdfTextRecordOrderOptions){this.signal=options.signal??new AbortController().signal;this.backing=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:this.signal},4);}
+  private constructor(storage:PdfIndexStorage,private readonly options:PdfTextRecordOrderOptions){this.signal=options.signal??new AbortController().signal;this.backing=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:this.signal});}
   static async create(input:Iterable<number>|AsyncIterable<number>,compare:(left:number,right:number)=>Promise<number>|number,storage:PdfIndexStorage,options:PdfTextRecordOrderOptions={}):Promise<PdfTextRecordOrder>{
     for(const n of [options.maxEntries,options.maxStorageBytes,options.maxWorkingBytes])limit(n);
-    options.signal?.throwIfAborted();if(limit(options.maxWorkingBytes)<81920)throw new PdfError('E_LIMIT','PDF text order working byte limit exceeded');
+    options.signal?.throwIfAborted();if(limit(options.maxWorkingBytes)<defaultStorageCacheBytes+16384)throw new PdfError('E_LIMIT','PDF text order working byte limit exceeded');
     const result=new PdfTextRecordOrder(storage,options);
     try{
       for await(const value of input){result.assertOpen();if(!Number.isSafeInteger(value)||value<0)throw new RangeError('Invalid PDF text record identity');if(result.count>=limit(options.maxEntries))throw new PdfError('E_LIMIT','PDF text record count limit exceeded');

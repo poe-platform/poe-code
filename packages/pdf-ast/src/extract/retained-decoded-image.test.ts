@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { anonymousFileSystem } from "../../testing/fuse.js";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
@@ -45,6 +46,20 @@ it("applies retained resampled soft and explicit masks with matte correction", a
 it("recovers unsupported sample filters using raw bytes", async () => {
   const f = await open(new Uint8Array(12).fill(37), cosDict({ Filter: cosName("Unsupported") }));
   const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage); expect(await collect(image.rows())).toEqual(f.expected.rgba); await image.close(); await f.close();
+});
+it.each([false, true])("reclaims image stage cache budgets between filters (recovery=%s)", async recovery => {
+  const { encodeAsciiHex } = await import("../cos/filters.js");
+  const filters = ["ASCIIHexDecode", "ASCIIHexDecode", "ASCIIHexDecode"];
+  if (recovery) filters.push("Unsupported");
+  const f = await open(encodeAsciiHex(encodeAsciiHex(encodeAsciiHex(new Uint8Array(12).fill(37)))),
+    cosDict({ Filter: cosArray(filters.map(name => cosName(name))) }));
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, {
+      maxWorkingBytes: 3 * defaultStorageCacheBytes + 1024 * 1024,
+    });
+    try { expect(await collect(image.rows())).toEqual(f.expected.rgba); }
+    finally { await image.close(); }
+  } finally { await f.close(); }
 });
 it("retains successful native transport stages when a later wrapper is unsupported", async () => {
   const { encodeAsciiHex } = await import("../cos/filters.js");
@@ -145,7 +160,7 @@ it.each([32, 4096])("decodes %i rows through external storage with fixed admissi
   });
   dictSet(f.image.dict, "Width", cosNumber(width)); dictSet(f.image.dict, "Height", cosNumber(height));
   async function* contents() { const chunk = new Uint8Array(chunkBytes).fill(37); for (let at = 0; at < width * height * 3; at += chunkBytes) { expect(pending).toBe(0); yield chunk.subarray(0, Math.min(chunkBytes, width * height * 3 - at)); } }
-  const image = await PdfRetainedDecodedImage.open(f.document, { ...f.image, contents }, { fs, directory: "/external" }, { chunkBytes, maxWorkingBytes: 1024 });
+  const image = await PdfRetainedDecodedImage.open(f.document, { ...f.image, contents }, { fs, directory: "/external" }, { chunkBytes, maxWorkingBytes: defaultStorageCacheBytes + 1024 });
   let count = 0;
   for await (const row of image.rows()) { expect(row.buffer.byteLength).toBe(width * 4); expect(row.every((n, i) => n === (i % 4 === 3 ? 255 : 37))).toBe(true); const before = reads; await Promise.resolve(); expect(reads).toBe(before); count++; }
   expect(count).toBe(height); expect(live).toBe(false); await image.close(); await f.close();

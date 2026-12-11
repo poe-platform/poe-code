@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {anonymousFileSystem} from '../../testing/fuse.js';
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosNumber, dictGet } from "../ast.js";
 import { PdfMutableObjectStore } from "./mutable-object-store.js";
@@ -161,4 +161,12 @@ it("borrows raw streams without parsing wide dictionaries and retains deleted sn
     expect(await store.getStream(2)).toBeUndefined(); expect(await store.getStream(999)).toBeUndefined();
   }finally{await store.close();}
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});
+
+// Force spill and cleanup with a small explicit cache rather than a large input.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

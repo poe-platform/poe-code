@@ -49,7 +49,7 @@ class FormText {
  * Individual field names/values and lexical tokens remain resident. */
 export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfIndexStorage,options:{readonly signal?:AbortSignal}={}):AsyncGenerator<RetainedFormUpdate>{
   const signal=options.signal??new AbortController().signal,context={fs:storage.fs,cwd:storage.directory,env:{},signal};
-  const textBacking=new PagedStorage(context,2),state=new PagedStorage(context,4),names=new PdfNameIndex(storage,Infinity,signal),values=new IntegerTable(state);
+  const textBacking=new PagedStorage(context),state=new PagedStorage(context),names=new PdfNameIndex(storage,Infinity,signal),values=new IntegerTable(state);
   const text=new FormText(textBacking,signal);let count=0,failed=false,work=0;
   async function checkpoint(){signal.throwIfAborted();if(++work%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}}
   async function set(name:string,value:string|boolean,append=false){

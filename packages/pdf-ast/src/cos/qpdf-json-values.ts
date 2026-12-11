@@ -15,8 +15,8 @@ export class QpdfJsonValues {
   private closed = false;
   private work = 0;
   private constructor(private readonly tree: BackedJson, storage: PdfIndexStorage, private readonly signal: AbortSignal) {
-    this.scratch = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
-    this.first = new IntegerTable(this.scratch, 64); this.next = new IntegerTable(this.scratch, 64);
+    this.scratch = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+    this.first = new IntegerTable(this.scratch); this.next = new IntegerTable(this.scratch);
   }
   private async cooperate(units = 1): Promise<void> {
     this.signal.throwIfAborted(); if (this.closed) throw new Error("QPDF JSON view is closed");
@@ -64,7 +64,7 @@ export class QpdfJsonValues {
     for (let position = this.tree.rootPosition; position < end;) {
       await this.cooperate(); const header = await this.tree.describe(position);
       if (header.kind === "object") {
-        const hashes = new IntegerTable(this.scratch, 64); let head = 0, tail = 0;
+        const hashes = new IntegerTable(this.scratch); let head = 0, tail = 0;
         for await (const { key } of order.entries(position)) {
           let hash = 0;
           for await (const text of this.name(key)) for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0;

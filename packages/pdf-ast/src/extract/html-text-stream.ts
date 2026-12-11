@@ -129,12 +129,12 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
     for await (const part of family(word)) for (let i = 0; i < part.length; i++) yield part.charCodeAt(i);
     for (const char of `:${size}${color(word)}${!xml && !options.flowing ? word?.htmlTransform?.join(",") ?? "" : ""}`) yield char.charCodeAt(0);
   }
-  // Store each resolved link once in annotation order. Two storage pages bound
+  // Store each resolved link once in annotation order. The shared storage cache bounds
   // resident geometry/URI data; membership scans skip nonmatching URI bytes.
   let links: PagedStorage | undefined, linksEnd = 0;
   async function link(word: PdfStoredTextWord) {
     if (!links) {
-      links = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: signal ?? new AbortController().signal }, 2);
+      links = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: signal ?? new AbortController().signal });
       const bytes = new Uint8Array(4096), view = new DataView(bytes.buffer);
       for await (const annotation of page.annotations()) {
         signal?.throwIfAborted();

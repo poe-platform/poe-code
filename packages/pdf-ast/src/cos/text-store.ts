@@ -23,13 +23,13 @@ export class PdfTextStore {
     const maximum = options.maxStagingBytes ?? Infinity;
     if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid PDF text staging limit");
     this.signal = options.signal ? AbortSignal.any([options.signal, this.controller.signal]) : this.controller.signal;
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal }, 4);
+    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal });
     let allocated = 0;
     this.retained = { allocate: length => {
       if (!Number.isSafeInteger(length) || length < 0 || length > Math.min(maximum, Number.MAX_SAFE_INTEGER) - allocated) throw new PdfError("E_LIMIT", "PDF text staging byte limit exceeded");
       const position = this.backing.allocate(length); allocated += length; return position;
     }, read: this.backing.read.bind(this.backing), write: this.backing.write.bind(this.backing) };
-    this.index = new IntegerTable(this.retained, 64); this.chunkIndex = new IntegerTable(this.retained, 64);
+    this.index = new IntegerTable(this.retained); this.chunkIndex = new IntegerTable(this.retained);
   }
   private async checkpoint() {
     this.signal.throwIfAborted();

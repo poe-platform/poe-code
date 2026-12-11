@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { streamBidiText } from "./bidi-text-stream.js";
 import { textDirectionBalance } from "./bidi-text.js";
 import { continuesTextFlow } from "./text-flow.js";
@@ -23,10 +24,10 @@ export interface PdfRawTextIndexOptions extends Pick<ExtractTextOptions, "discar
   readonly pageWidth?: number;
   /** Retain font names, colours and glyph boundaries within each word for styled extraction. */
   readonly retainFontNames?:boolean;
-  /** Fixed scratch: 81920 bytes for string inputs, 131072 when decoding stored
-   * replacements, 524288 for geometric order, 606208 for logical column order
-   * (page caches, normalization, a 64 KiB duplicate cache/filter and 64 decoded glyphs).
-   * Caller-owned glyph strings are not included. */
+  /** Shared cache budgets plus fixed scratch: one cache + 16 KiB for raw input
+   * (64 KiB for stored replacements), three + 320 KiB for geometric order,
+   * four + 336 KiB for logical order, five + 144 KiB for layout emission.
+   * Caller-owned glyph strings and JS table metadata are not included. */
   readonly maxWorkingBytes?: number;
   readonly maxWords?: number;
   readonly maxLines?: number;
@@ -79,12 +80,12 @@ export class PdfRawTextIndex {
   private closing: Promise<void> | undefined;
   private constructor(private readonly storage: PdfIndexStorage, private readonly options: PdfRawTextIndexOptions) {
     this.signal = options.signal ?? new AbortController().signal;
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal }, 4);
+    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal });
   }
   static async create(glyphs: AsyncIterable<PdfRawTextGlyph> | Iterable<PdfRawTextGlyph>, storage: PdfIndexStorage,
     options: PdfRawTextIndexOptions = {}): Promise<PdfRawTextIndex> {
     for (const value of [options.maxStorageBytes, options.maxWorkingBytes, options.maxWords, options.maxLines, options.maxBlocks]) maximum(value);
-    if (maximum(options.maxWorkingBytes) < (options.mode !== undefined && options.mode !== "raw" ? (options.mode === "logical" ? 606208 : 524288) : 81920)) throw new PdfError("E_LIMIT", "PDF text index working byte limit exceeded");
+    if (maximum(options.maxWorkingBytes) < (options.mode !== undefined && options.mode !== "raw" ? (options.mode === "logical" ? 4 * defaultStorageCacheBytes + 344064 : 3 * defaultStorageCacheBytes + 327680) : defaultStorageCacheBytes + 16384)) throw new PdfError("E_LIMIT", "PDF text index working byte limit exceeded");
     options.signal?.throwIfAborted();
     const table = new PdfRawTextIndex(storage, options);
     try { await table.build(glyphs); return table; }
@@ -257,7 +258,7 @@ export class PdfRawTextIndex {
         const next = await iterator.next(); if (next.done) { complete = true; break; }
         const glyph = next.value;
         if(ordered){await accept(glyph);continue;}
-        if (glyph.actualText === undefined && glyph.storedActualText && maximum(this.options.maxWorkingBytes) < 131072) throw new PdfError("E_LIMIT", "PDF text index working byte limit exceeded");
+        if (glyph.actualText === undefined && glyph.storedActualText && maximum(this.options.maxWorkingBytes) < defaultStorageCacheBytes + 65536) throw new PdfError("E_LIMIT", "PDF text index working byte limit exceeded");
         // Paint captures/outlines are irrelevant to text grouping. Do not retain
         // them with ActualText's one pending normalized glyph.
         const projected: PdfRawTextGlyph = { charCode: glyph.charCode, unicode: glyph.unicode, renderMode: glyph.renderMode, bbox: [...glyph.bbox], baselineY: glyph.baselineY,
@@ -347,7 +348,7 @@ export class PdfRawTextIndex {
    * retaining it, while preserving all interior whitespace and fixed spacing. */
   async *layoutText(options: Pick<ExtractTextOptions,"fixedPitch"|"lineSpacing"> & {readonly crop?:PdfRect} = {}): AsyncGenerator<string,void,void> {
     this.assertOpen();
-    if(maximum(this.options.maxWorkingBytes)<409600)throw new PdfError("E_LIMIT","PDF layout working byte limit exceeded");
+    if(maximum(this.options.maxWorkingBytes)<5 * defaultStorageCacheBytes + 147456)throw new PdfError("E_LIMIT","PDF layout working byte limit exceeded");
     const crop=options.crop,{backing,storage,firstBlock,blockCount}=this;
     const assertOpen=this.assertOpen.bind(this),records=this.records.bind(this),allocate=this.allocate.bind(this),writeRecord=this.writeRecord.bind(this),wordText=this.wordText.bind(this);
     const selected=(box:PdfRect)=>!crop||((box[0]+box[2])/2>=crop[0]&&(box[0]+box[2])/2<=crop[2]&&(box[1]+box[3])/2>=crop[1]&&(box[1]+box[3])/2<=crop[3]);

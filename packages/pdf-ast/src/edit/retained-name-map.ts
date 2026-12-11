@@ -7,7 +7,7 @@ export async function* replaceRetainedPdfNames(input: AsyncIterable<Uint8Array> 
   options: { signal?: AbortSignal; chunkBytes?: number } = {}): AsyncGenerator<Uint8Array> {
   const signal = options.signal ?? new AbortController().signal, size = options.chunkBytes ?? 16384;
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError("Invalid name replacement chunk size");
-  const trie = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), pending = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const trie = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), pending = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const root = trie.allocate(40), prefixBase = pending.allocate(0); let output = new Uint8Array(size), used = 0, failed = false, work = 0;
   const body = (byte: number) => byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || [95, 46, 43, 45].includes(byte);
   async function checkpoint() { signal.throwIfAborted(); if (++work % 16384 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); }

@@ -93,7 +93,7 @@ export async function mergePdfResourceDictionaries(destination: PdfCosDict, sour
     }
   }
   try {
-    index = await PdfObjectIndex.build(rows(), indexStorage, {duplicate: "last", runEntries: 64, chunkBytes: 2048, cacheBytes: 2048, ...(signal ? {signal} : {})});
+    index = await PdfObjectIndex.build(rows(), indexStorage, {duplicate: "last", ...(signal ? {signal} : {})});
     let position = -1, previous = -1, length = 0;
     const link = new Uint8Array(8), view = new DataView(link.buffer);
     for await (const row of index.entries(signal)) {

@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { readStoredItems } from "../content/stored-record.js";
 import { readPdfDictionaryValue } from "../content/stored-dictionary.js";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
@@ -88,18 +89,18 @@ export class PdfRetainedDecodedImage {
     }
     async function release(source: PdfFileSource) {
       if (!sources.delete(source)) return;
-      budget.staged -= source.size; budget.working -= chunkBytes * 4; owned -= chunkBytes * 4; await source.close();
+      budget.staged -= source.size; budget.working -= defaultStorageCacheBytes + chunkBytes * 3; owned -= defaultStorageCacheBytes + chunkBytes * 3; await source.close();
     }
     async function cleanup() {
       codec?.close(); codec = undefined; const results = await Promise.allSettled([...sources].map(release).concat(colorOwner?[colorOwner.close()]:[],codecBacking?[codecBacking.close()]:[])); colorOwner=undefined;codecBacking=undefined;budget.staged-=codecStaged;codecStaged=0; budget.staged-=colorStaged; colorStaged=0; budget.working -= owned; owned = 0;
       for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
     }
     async function stage(input: AsyncIterable<Uint8Array>) {
-      charge(chunkBytes * 4); let written = 0;
+      charge(defaultStorageCacheBytes); charge(chunkBytes * 3); let written = 0;
       async function* admitted() { for await (const bytes of input) { if (bytes.length > stagingLimit - budget.staged) throw new PdfError("E_LIMIT", "PDF image staging byte limit exceeded"); budget.staged += bytes.length; written += bytes.length; yield bytes; } }
       try {
-        const source = await PdfFileSource.fromStream(storage.fs, storage.directory, admitted(), { chunkBytes, cacheBytes: chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) }); sources.add(source); return source;
-      } catch (error) { budget.staged -= written; budget.working -= chunkBytes * 4; owned -= chunkBytes * 4; throw error; }
+        const source = await PdfFileSource.fromStream(storage.fs, storage.directory, admitted(), { chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) }); sources.add(source); return source;
+      } catch (error) { budget.staged -= written; budget.working -= defaultStorageCacheBytes + chunkBytes * 3; owned -= defaultStorageCacheBytes + chunkBytes * 3; throw error; }
     }
     const valueStorage = image.dict.storedEntries?.storage;
     const backedValues = valueStorage ? {
@@ -239,8 +240,8 @@ export class PdfRetainedDecodedImage {
         return new PdfRetainedDecodedImage(metadata.width, metadata.height, metadata.bitsPerComponent, color, encoding, rows, cleanup, nativeSource, globals);
       }
       if (encoding === "jpeg" || encoding === "jpx" || encoding === "jbig2") {
-        charge(65536);
-        codecBacking=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:signal??new AbortController().signal},2);
+        charge(defaultStorageCacheBytes); charge(32768);
+        codecBacking=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:signal??new AbortController().signal});
         const backing=codecBacking;
         const storedOptions={...codecOptions,maxWorkingBytes:workingLimit-budget.working,
           coefficientStorage:{allocate(length:number){if(length>stagingLimit-budget.staged)throw new PdfError("E_LIMIT","PDF image staging byte limit exceeded");const position=backing.allocate(length);budget.staged+=length;codecStaged+=length;return position;},read:backing.read.bind(backing),write:backing.write.bind(backing)}};

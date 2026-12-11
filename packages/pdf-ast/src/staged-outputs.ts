@@ -109,7 +109,7 @@ export class PdfStagedOutputs {
       }
     }
     try {
-      data = await PdfFileSource.fromStream(storage.fs, storage.directory, records(), { chunkBytes, cacheBytes: chunkBytes, maxInputBytes: limit, ...(signal ? { signal } : {}) });
+      data = await PdfFileSource.fromStream(storage.fs, storage.directory, records(), { chunkBytes, maxInputBytes: limit, ...(signal ? { signal } : {}) });
       await names.close();
       const source = data;
       async function* rows() {
@@ -121,8 +121,8 @@ export class PdfStagedOutputs {
         }
       }
       const indexChunk = Math.floor(chunkBytes / 32) * 32;
-      index = await PdfObjectIndex.build(rows(), storage, { duplicate: "first", runEntries: 64,
-        chunkBytes: indexChunk, cacheBytes: indexChunk, maxStagingBytes: limit - data.size, ...(signal ? { signal } : {}),
+      index = await PdfObjectIndex.build(rows(), storage, { duplicate: "first",
+        chunkBytes: indexChunk, maxStagingBytes: limit - data.size, ...(signal ? { signal } : {}),
       });
       return new PdfStagedOutputs(data, index, signal, nameLimit);
     } catch (error) {

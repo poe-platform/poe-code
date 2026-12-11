@@ -57,14 +57,14 @@ function maximum(value: number | undefined, name: string): number {
 
 /** Ordinary PDF serialization without an object array or resident xref Map.
  * The caller owns object order, stream encoding/encryption and publication.
- * A 64 KiB cache holds xref slots; larger indexes spill only to supplied safe-fs. */
+ * Xref slots inherit the shared storage cache budget; larger indexes spill only to supplied safe-fs. */
 export async function* serializeRetainedCosDocumentChunks(options: SerializeRetainedCosOptions, storage: PdfIndexStorage): AsyncGenerator<Uint8Array, void, void> {
   const signal = options.signal ?? new AbortController().signal;
   signal.throwIfAborted();
   const chunkBytes = options.chunkBytes ?? 65536;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError("Invalid chunkBytes");
   const maxOutput = maximum(options.maxOutputBytes, "maxOutputBytes"), maxObjects = maximum(options.maxObjects, "maxObjects"), maxIndex = maximum(options.maxIndexBytes, "maxIndexBytes");
-  const offsets = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const offsets = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const base = offsets.allocate(0), encoder = new TextEncoder();
   let offset = 0, lastObject = 0, reserved = 0, failed = false, work = 0;
   function* emit(bytes: Uint8Array): Generator<Uint8Array, void, void> {

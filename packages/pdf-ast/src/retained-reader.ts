@@ -156,7 +156,7 @@ export class PdfRetainedReader {
       doc.assertOpen(); doc.walks.add(work);
       const signal = doc.options.signal!;
       const shared = new PdfStagingStorage(doc.storage, doc.options.maxTraversalStagingBytes);
-      const backing = new PagedStorage({ fs: shared.fs, cwd: shared.directory, env: {}, signal }, 2);
+      const backing = new PagedStorage({ fs: shared.fs, cwd: shared.directory, env: {}, signal });
       let allocated = 0;
       const retained = {
         allocate(length: number) {
@@ -251,8 +251,8 @@ export class PdfRetainedReader {
       async read(at:number,length:number) {await initialize();signal?.throwIfAborted();const bytes=await flags.read(at,length,signal?{signal}:undefined);signal?.throwIfAborted();return bytes.slice();},
       async write(at:number,bytes:Uint8Array) {await initialize();signal?.throwIfAborted();await flags.write(at,bytes,signal?{signal}:undefined);signal?.throwIfAborted();}
     } : undefined;
-    const references = indexStorage ? new IntegerTable(indexStorage,64) : undefined;
-    const unusualReferences = indexStorage ? new IntegerTable(indexStorage,64) : undefined;
+    const references = indexStorage ? new IntegerTable(indexStorage) : undefined;
+    const unusualReferences = indexStorage ? new IntegerTable(indexStorage) : undefined;
     const backing = this.options.valueArrays?.storedArrayKeys?.includes("Kids") ? flags : undefined;
     const frames = backing ? new StoredMetadataStack<PdfAnnotationFrame>(backing,this.options.signal) : [] as PdfAnnotationFrame[];
     const buffered = new Map<PdfCosNode|string,number>(), active = new Set<number>();
@@ -474,7 +474,7 @@ export class PdfRetainedPage {
    * evaluation so a staged line cannot exceed the enclosing scratch allowance. */
   async *streamRawText(storage: PdfIndexStorage, options: PdfRetainedPageEvaluationOptions & PdfRawTextOptions = {}): AsyncGenerator<Uint8Array, void, void> {
     const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
-    const owned = options.imageStorage || options.pathStorage ? undefined : new PagedStorage({ fs: shared.fs, cwd: shared.directory, env: {}, signal: options.signal ?? new AbortController().signal }, 4);
+    const owned = options.imageStorage || options.pathStorage ? undefined : new PagedStorage({ fs: shared.fs, cwd: shared.directory, env: {}, signal: options.signal ?? new AbortController().signal });
     const operations = this.evaluateSteps(shared, { ...options, ...(owned ? { pathStorage: owned } : {}), retainActualText: true, skipImages: true, skipGlyphOutlines: true });
     async function* glyphs() {
       for await (const event of operations) {
@@ -516,7 +516,7 @@ export class PdfRetainedPage {
    * closes the returned index after consuming its block/line/word iterators. */
   async indexText(storage: PdfIndexStorage, options: PdfRetainedPageEvaluationOptions & PdfRawTextIndexOptions = {}): Promise<PdfRawTextIndex> {
     const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
-    const owned = options.imageStorage || options.pathStorage ? undefined : new PagedStorage({ fs: shared.fs, cwd: shared.directory, env: {}, signal: options.signal ?? new AbortController().signal }, 4);
+    const owned = options.imageStorage || options.pathStorage ? undefined : new PagedStorage({ fs: shared.fs, cwd: shared.directory, env: {}, signal: options.signal ?? new AbortController().signal });
     const operations = this.evaluateSteps(shared, { ...options, ...(owned ? { pathStorage: owned } : {}), retainActualText: true, skipImages: true, skipGlyphOutlines: true });
     async function* glyphs() {
       for await (const event of operations) if (!event.insideSoftMask && event.operation.kind === "glyph") yield transformTextGlyph(event.operation.value, options.textTransform);

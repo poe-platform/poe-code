@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { createIccColorTransform } from "../content/icc-color.js";
 import { readStoredItems } from "../content/stored-record.js";
 import { readPdfDictionaryValue, type PdfResourceRequest } from "../content/stored-dictionary.js";
@@ -52,8 +53,8 @@ function createRetainedColorAccess(document: PdfRetainedReader, storage: PdfInde
   const functionSources=new WeakMap<PdfCosStream,PdfFunctionSource>();
   async function storeFunction(stream:PdfCosStream,dict:PdfCosDict):Promise<PdfCosStream>{
     if(!functionBacking){
-      charge(65536);charge(chunkBytes*2);
-      functionBacking=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:options.signal??new AbortController().signal},2);
+      charge(defaultStorageCacheBytes);charge(32768 + chunkBytes*2);
+      functionBacking=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:options.signal??new AbortController().signal});
     }
     const backing=functionBacking,position=backing.allocate(0);let size=0;
     for await(const chunk of readBytes(contents(stream),options.signal)){
@@ -122,7 +123,7 @@ function createRetainedColorAccess(document: PdfRetainedReader, storage: PdfInde
       }
     }
     const source = await PdfFileSource.fromStream(storage.fs, storage.directory, selected(), {
-      chunkBytes, cacheBytes: chunkBytes, maxInputBytes: Math.min(maxStaging, maximum - used), ...(options.signal ? { signal: options.signal } : {}),
+      chunkBytes, maxInputBytes: Math.min(maxStaging, maximum - used), ...(options.signal ? { signal: options.signal } : {}),
     });
     let failed = false;
     try {

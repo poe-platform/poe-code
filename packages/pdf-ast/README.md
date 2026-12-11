@@ -274,7 +274,8 @@ clipping/diagonal filters and hyphen joining, while staging one line at a time
 to determine its final geometry. Optional `crop: [x0, y0, x1, y1]` selects whole
 words by bounding-box center in page coordinates, staging one word in addition
 to the current line and preserving original paragraph boundaries. `chunkBytes` bounds output buffers;
-`maxWorkingBytes` admits formatter scratch before input is pulled. Page resource
+`maxWorkingBytes` admits formatter scratch before input is pulled: two shared
+cache budgets plus `8 * chunkBytes + 4096` bytes, doubled for cropping. Page resource
 and rendering allocations still belong to the evaluator described above.
 
 `page.streamLayoutText(storage, options)` streams physical rows with optional
@@ -336,10 +337,12 @@ Named-property evaluation preserves this selection through indirect string chain
 keep this caller-owned backing alive through evaluation and extraction.
 Traverse `blocks()`, `lines()`, `words()` and
 chunked `word.text()` without collecting arrays; close the index after all
-borrowed iterators finish. The index uses four 16 KiB cache pages and admits
-80 KiB of fixed byte buffers with `maxWorkingBytes` (128 KiB for stored
-replacement decoding). Geometric ordering admits 512 KiB and logical ordering
-592 KiB, including a fixed 64 KiB duplicate cache/filter and bounded decoded-glyph cache.
+borrowed iterators finish. `maxWorkingBytes` includes the shared storage cache
+budget plus 16 KiB of scratch (64 KiB for stored replacement decoding). Geometric
+ordering admits three cache budgets plus 320 KiB; logical ordering admits four
+plus 336 KiB. Layout emission admits five plus 144 KiB, including its bidi source.
+These allowances include the fixed 64 KiB duplicate cache/filter and bounded
+decoded-glyph buffers; JavaScript object/table metadata is additional.
 Duplicate heads spill to indexed storage when the packed cache fills; hash
 matches still compare complete text and geometry.
 For the five-page SSA SS-5 form, the packed cache reduced cumulative requested
@@ -656,7 +659,7 @@ Concurrent cursors and intrinsic path/operand memory require enclosing admission
 `serializeContentEventChunks(events, storage, { chunkBytes, maxOutputBytes, signal })`
 serializes those events with the same bytes as `serializeContentAst`. It consumes
 borrowed image ranges and stored strings, text arrays and paths before advancing the event cursor,
-uses four 16 KiB caller-backed cache pages for group state, and emits owned output
+uses the shared caller-backed storage cache budget for group state, and emits owned output
 chunks on demand. Early return, cancellation and errors close the event cursor
 and group backing. Input operand dictionaries/arrays retain their parser's memory
 requirements; use an external storage backend for large content.
@@ -724,7 +727,9 @@ includes merge inputs and output simultaneously. Lookups reuse checked, privatel
 staged index blocks, keeping at most `cacheBytes` of search windows in addition to
 the source cache instead of requesting metadata for each lookup. Both this index
 and `PdfFileSource` inherit `defaultStorageCacheBytes` from `safe-fs/storage`
-(currently 4 MiB) when `cacheBytes` is omitted. Each resident map gets that budget;
+when `cacheBytes` is omitted. Internal retained adapters inherit these budgets
+and the shared integer-table entry limit; explicit caller capacities pass through
+unchanged. Each resident map gets its own budget;
 it is not an aggregate process memory cap. Choose external injected storage
 for large indexes; a memory filesystem still stores those files in RAM.
 
@@ -1142,7 +1147,7 @@ objects in increasing object-number order. Supply `{ value: dictionary, stream:
 Already serialized bodies may instead supply `{ body: { length, chunks } }`;
 these exclude `obj`/`endobj`. Their producer owns COS syntax and stream encoding,
 while the writer checks exact length, output admission and cancellation.
-Cross-reference offsets use a 64 KiB cache backed by the supplied safe-fs; use an
+Cross-reference offsets use the shared storage cache budget backed by the supplied safe-fs; use an
 external backend for large indexes. The caller owns stream encoding/encryption
 and atomic publication. `maxIndexBytes`, `maxObjects` and `maxOutputBytes` admit
 backing slots and output before use. Object-stream generation and linearization
@@ -1172,8 +1177,8 @@ to the retained writer. Output bodies replay staged syntax in 16 KiB chunks
 without reconstructing arrays, dictionaries or strings. Stream dictionaries
 have a separate staged output form with the corrected length; `get()` preserves
 the accepted value. Use `objects()` only when parsed values are needed. A replacement becomes visible after all payload bytes arrive;
-older snapshots remain valid until `close()`. The 64 KiB byte cache and bounded
-index caches do not grow with object count. Backing is append-only until close,
+older snapshots remain valid until `close()`. The shared byte-cache budget and bounded
+integer-table caches do not grow with object count. Backing is append-only until close,
 so `maxStagingBytes` includes superseded values; parser limits govern individual
 COS values. Close the store on every outcome.
 Use `setSerializedValue({ objectNumber, generationNumber, body, stream })` when

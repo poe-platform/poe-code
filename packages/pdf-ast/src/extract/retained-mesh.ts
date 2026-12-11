@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import type { PdfCosDict } from "../ast.js";
 import { createMeshRaster, meshShadingParameters } from "../content/evaluator.js";
@@ -69,7 +70,7 @@ export async function renderRetainedMesh(context: ParsedCosDocument, dict: PdfCo
   if (type === 6 || type === 7) {
     // At most 20 x 20 cells per patch in the native tessellator. Admission
     // covers its control points, generated vertices, packed copies and caches.
-    charge(196608 + chunkBytes * 5);
+    charge(196608 + defaultStorageCacheBytes + chunkBytes * 4);
     const decoder = new MeshPatchDecoder();
     const bounds = [Infinity, Infinity, -Infinity, -Infinity];
     async function* patches() {
@@ -100,7 +101,7 @@ export async function renderRetainedMesh(context: ParsedCosDocument, dict: PdfCo
       } finally {await chunks.return?.(undefined);}
     }
     const source = await PdfFileSource.fromStream(storage.fs, storage.directory, patches(), {
-      chunkBytes, cacheBytes: chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
+      chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
       ...(options.signal ? {signal: options.signal} : {}),
     });
     let failed = false;
@@ -137,7 +138,7 @@ export async function renderRetainedMesh(context: ParsedCosDocument, dict: PdfCo
       if (--pending === 0) { raster.paint(positions, colors); count++; }
     }
   } else {
-    charge(chunkBytes * 8 + 64);
+    charge(defaultStorageCacheBytes + chunkBytes * 4 + 64);
     async function* records() {
       const bytes = new Uint8Array(Math.max(12, Math.floor(chunkBytes / 12) * 12));
       let written = 0;
@@ -149,7 +150,7 @@ export async function renderRetainedMesh(context: ParsedCosDocument, dict: PdfCo
       if (written) yield bytes.subarray(0, written);
     }
     const source = await PdfFileSource.fromStream(storage.fs, storage.directory, records(), {
-      chunkBytes, cacheBytes: chunkBytes * 4, maxInputBytes: options.maxStagingBytes ?? Infinity,
+      chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
       ...(options.signal ? {signal: options.signal} : {}),
     });
     let failed = false;

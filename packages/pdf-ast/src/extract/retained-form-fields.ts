@@ -37,7 +37,7 @@ export async function* walkRetainedFieldEntries(document: PdfRetainedDocument, s
   const signal = options.signal ?? new AbortController().signal, maxDepth = options.maxDepth ?? document.depthLimit;
   signal.throwIfAborted();
   const frames = new PdfMutableObjectStore(storage, { signal, ...(options.maxStagingBytes === undefined ? {} : { maxStagingBytes: options.maxStagingBytes }) });
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), active = new IntegerTable(backing, 64);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), active = new IntegerTable(backing);
   let pending = 0, work = 0, failed = false;
   async function checkpoint(depth = 0) {
     signal.throwIfAborted(); if (depth > maxDepth) throw new PdfError("E_LIMIT", "PDF form field depth limit exceeded");

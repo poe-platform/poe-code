@@ -52,11 +52,11 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
     }
   }
   try {
-    pixels = await PdfFileSource.fromStream(storage.fs, storage.directory, inspect(), { chunkBytes, cacheBytes: chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) });
+    pixels = await PdfFileSource.fromStream(storage.fs, storage.directory, inspect(), { chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) });
     opaque &&= inputBytes >= height * (width * 3 + 1);
     compressed = await PdfFileSource.fromStream(storage.fs, storage.directory,
       deflatePngPixels(width, height, pixels.stream(0, pixels.size, signal), opaque, chunkBytes, signal, options.colorMode),
-      { chunkBytes, cacheBytes: chunkBytes, maxInputBytes: Math.min(stagingLimit - pixels.size, outputLimit - framingBytes, 0xffffffff), ...(signal ? { signal } : {}) });
+      { chunkBytes, maxInputBytes: Math.min(stagingLimit - pixels.size, outputLimit - framingBytes, 0xffffffff), ...(signal ? { signal } : {}) });
     await pixels.close(); pixels = undefined;
     yield* framePngChunks(width, height, opaque, compressed.size, compressed.stream(0, compressed.size, signal), chunkBytes, signal, dpi, dpiY, options.colorMode);
   } catch (error) { failed = true; throw error; }

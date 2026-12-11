@@ -103,11 +103,11 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   if (maxPages !== Infinity && (!Number.isSafeInteger(maxPages) || maxPages < 0)) throw new RangeError("Invalid PDF copy page limit");
   const signal = options.signal ?? new AbortController().signal, maximumDepth = options.maxRecursionDepth ?? Infinity;
   if (maximumDepth !== Infinity && (!Number.isSafeInteger(maximumDepth) || maximumDepth < 1)) throw new RangeError("Invalid PDF copy depth");
-  const store = new PdfMutableObjectStore(storage, options), lists = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const store = new PdfMutableObjectStore(storage, options), lists = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const attachments = options.includeAttachments ? new PdfMergeAttachments(storage, signal) : undefined;
   const labels = options.includePageLabels || options.selectPageLabels ? new PdfMergeLabels(storage, signal, maximumDepth) : undefined;
   const outlines = options.includeOutlines ? new PdfMergeOutlines(storage, signal, maximumDepth) : undefined;
-  const pageReferences = new IntegerTable(lists, 64);
+  const pageReferences = new IntegerTable(lists);
   const trailer = cosDict({});
   let idArray: PdfCosArray | undefined;
   const catalog = cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) });
@@ -181,11 +181,11 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     }
   }
   async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"], pageDestination?: PdfRetainedPageSelection["pageDestination"], pageMap?: PdfRetainedPageSelection["pageMap"], copyCatalog = false) {
-    const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+    const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
     const sourcePages = new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal });
     const fieldNames = new PdfNameIndex(storage, Infinity, signal);
-    const sourcePageIndices = new IntegerTable(backing, 64);
-    const memo = new IntegerTable(backing, 64), wanted = new IntegerTable(backing, 64), sourceReferences = new IntegerTable(backing, 64);
+    const sourcePageIndices = new IntegerTable(backing);
+    const memo = new IntegerTable(backing), wanted = new IntegerTable(backing), sourceReferences = new IntegerTable(backing);
     let firstSelection = 0, lastSelection = 0, sourceFailed = false;
     async function* selections() {
       let position = firstSelection;
@@ -418,7 +418,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         try { return await visit(node, 0); } catch (error) { failed = true; throw error; } finally { await seen.close().catch(error => { if (!failed) throw error; }); }
       }
       if (fields?.kind === "array" && acro?.kind === "dict") {
-        let addedFields = false; const rootNumbers = new IntegerTable(backing, 64);
+        let addedFields = false; const rootNumbers = new IntegerTable(backing);
         for (const field of fields.items) {
           if (!await hasCloned(field)) continue; const cloned = await clone(field); if (cloned.kind !== "ref") continue;
           const dict = await targetDict(cloned), source = await sourceValue(field), sourceKids = source?.kind === "dict" ? await sourceValue(dictGet(source, "Kids")) : undefined;
@@ -448,7 +448,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       // Keep widget ownership local to each repeated page, without recopying
       // appearance resources, field values or the signature permission graph.
       if (formRef) {
-        const seenWidgets = new IntegerTable(backing, 64), fieldSuffixes = new IntegerTable(backing, 64);
+        const seenWidgets = new IntegerTable(backing), fieldSuffixes = new IntegerTable(backing);
         async function targetValue(node: PdfCosNode | undefined): Promise<PdfCosNode | undefined> {
           let depth = 0;
           while (node?.kind === "ref") { await checkpoint(++depth); node = (await store.get(node.objectNumber))?.value; }

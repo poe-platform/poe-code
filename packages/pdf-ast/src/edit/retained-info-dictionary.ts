@@ -18,8 +18,8 @@ export class RetainedInfoDictionary {
   private readonly values: PdfMutableObjectStore;
   private count = 0;
   constructor(storage: PdfIndexStorage, private readonly texts: PdfTextStore, private readonly signal: AbortSignal, private readonly maxDepth = Infinity) {
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
-    this.keys = new IntegerTable(this.backing, 64); this.last = new IntegerTable(this.backing, 64);
+    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+    this.keys = new IntegerTable(this.backing); this.last = new IntegerTable(this.backing);
     this.names = new PdfNameIndex(storage, Infinity, signal); this.values = new PdfMutableObjectStore(storage, { signal });
   }
   private async *units(id: number) {

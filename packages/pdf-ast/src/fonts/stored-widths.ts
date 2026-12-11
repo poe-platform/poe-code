@@ -52,8 +52,7 @@ export class StoredFontWidths {
           await storage.write(at, bytes, signal ? { signal } : undefined);
           signal?.throwIfAborted();
         }
-      },
-      64
+      }
     );
   }
   /** Immutable bundled metrics remain shared; document declarations override them. */

@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it } from "vitest";
 import { parseTrueTypeFont } from "./truetype.js";
@@ -296,7 +297,7 @@ it.each([
           for await (const event of retainedPage.evaluateSteps(resources, {
             imageStorage: storage,
             onAllocation(bytes) {
-              if (bytes > 65536 * 5) throw Error("whole font allocation " + bytes);
+              if (bytes !== defaultStorageCacheBytes && bytes > 65536 * 5) throw Error("whole font allocation " + bytes);
             }
           }))
             if (!event.captured) yield event.operation;

@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -71,4 +71,12 @@ it("stops cyclic label trees and preserves depth/lookup failures while cleaning 
     } finally { await labels.close(); }
     expect(lookups).toBeLessThan(30); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   }
+});
+
+// Exercise cleanup after spill with an explicit one-page cache.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

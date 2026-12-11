@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { materializeResourceValue, readPdfDictionaryValue } from "../content/stored-dictionary.js";
 import { StoredFontEncoding } from "./stored-encoding.js";
 import { readStoredItems, readStoredRecord } from "../content/stored-record.js";
@@ -77,7 +78,8 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
         const reference = identities.get(step.value.stream);
         if (!reference) throw new PdfError("E_CAPABILITY", "Font stream is not backed by the retained document");
         // Source cache, read result, backend response and detached staging write.
-        allocation.admit(chunkBytes * 5);
+        allocation.admit(defaultStorageCacheBytes);
+        allocation.admit(chunkBytes * 4);
         let staged: PdfFileSource | undefined; let failed = false;
         let malformed: PdfError | undefined;
         async function* decoded() {
@@ -87,7 +89,7 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
         try {
           staged = await PdfFileSource.fromStream(storage.fs, storage.directory,
             decoded(),
-            { chunkBytes, cacheBytes: chunkBytes, maxInputBytes: maxStagingBytes, ...(signal ? { signal } : {}) });
+            { chunkBytes, maxInputBytes: maxStagingBytes, ...(signal ? { signal } : {}) });
           if(step.value.purpose==="cid-map"&&options.resourceStorage){
             allocation.admit(64);
             const storage=options.resourceStorage,position=storage.allocate(staged.size);let offset=0;

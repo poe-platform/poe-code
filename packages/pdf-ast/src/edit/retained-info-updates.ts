@@ -19,7 +19,7 @@ export type RetainedInfoUpdate =
 /** Apply metadata immediately, then last-wins page properties in first-seen
  * order, labels and bookmarks. Record counts and hierarchy use caller storage. */
 export async function applyRetainedInfoUpdates(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage, count: number, getPage: (index: number) => Promise<PdfRetainedPage>, updates: Iterable<RetainedInfoUpdate> | AsyncIterable<RetainedInfoUpdate>, signal: AbortSignal, maxDepth?: number): Promise<{ infoRef: PdfCosRef | undefined; idArray: PdfCosArray | undefined }> {
-  const pages = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const pages = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const base = pages.allocate(count * 4 * 48), heads = [-1, -1, -1, -1], tails = [-1, -1, -1, -1];
   const texts = new PdfTextStore(storage, { signal });
   const values: ValueArrayStorage = { dictionaryStorage: pages, arrayStorage: pages, stringStorage: pages, containerStorage: pages, storeRootDictionary: true, deferDictionaryValues: true, deferArrayValues: true };

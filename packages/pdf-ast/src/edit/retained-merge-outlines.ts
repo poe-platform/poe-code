@@ -25,7 +25,7 @@ export class PdfMergeOutlines {
   private work = 0;
   private closed = false;
   constructor(private readonly storage: PdfIndexStorage, private readonly signal: AbortSignal, private readonly maxDepth = Infinity, maxStagingBytes = Infinity) {
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
     let allocated = 0;
     this.retained = { allocate: length => {
       if (!Number.isSafeInteger(length) || length < 0 || length > maxStagingBytes - allocated) throw new PdfError("E_LIMIT", "PDF outline staging byte limit exceeded");
@@ -128,7 +128,7 @@ export class PdfMergeOutlines {
         async function* entries(): AsyncGenerator<PdfXRefEntry> {
           for await (const page of document.pages()) { pageCount++; if (page.reference) yield { objectNumber: page.reference.objectNumber, type: "uncompressed", offset: page.index }; }
         }
-        pages = await PdfObjectIndex.build(entries(), this.storage, { duplicate: "first", runEntries: 64, cacheBytes: 2048, chunkBytes: 2048, signal: this.signal });
+        pages = await PdfObjectIndex.build(entries(), this.storage, { duplicate: "first", signal: this.signal });
       }
       const items = this.items(node); let first: PdfCosNode;
       try { first = (await items.next()).value!; } finally { await items.return(undefined); }

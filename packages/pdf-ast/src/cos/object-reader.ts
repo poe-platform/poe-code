@@ -72,13 +72,13 @@ export class PdfObjectReader {
 
   constructor(private readonly source: PdfFileSource, private readonly index: Pick<PdfObjectIndex, "get">,
     private readonly storage: PdfIndexStorage, options: PdfObjectReaderOptions = {}) {
-    const chunkBytes = integer(options.chunkBytes ?? 65536, "chunkBytes", 16);
-    const cacheBytes = integer(options.cacheBytes ?? 65536, "cacheBytes", chunkBytes);
+    if (options.chunkBytes !== undefined) integer(options.chunkBytes, "chunkBytes", 16);
+    if (options.cacheBytes !== undefined) integer(options.cacheBytes, "cacheBytes", options.chunkBytes ?? 1);
     this.capacity = integer(options.objectStreamCacheEntries ?? 8, "objectStreamCacheEntries", 1);
     this.stagingLimit = maximum(options.maxStagingBytes, "maxStagingBytes");
     maximum(options.maxObjectStreamMembers, "maxObjectStreamMembers");
     maximum(options.maxTraversalStagingBytes, "maxTraversalStagingBytes");
-    this.options = { ...options, chunkBytes, cacheBytes };
+    this.options = { ...options };
   }
 
   get(objectNumber: number, generationNumber = 0, arrays: ValueArrayStorage = this.options.valueArrays ?? {}): Promise<PdfRangeObject | undefined> {
@@ -310,7 +310,7 @@ export class PdfObjectReader {
       async function* rows(): AsyncGenerator<Uint8Array> {
         const lexer = new CosRangeLexer(source, { start: 0, end: first, maxTokenBytes: 32, ...(options.signal ? { signal: options.signal } : {}) });
         let previous = -1;
-        const chunkBytes = Math.floor(options.chunkBytes! / 16) * 16;
+        const chunkBytes = Math.floor(source.chunkBytes / 16) * 16;
         let bytes = new Uint8Array(chunkBytes);
         let written = 0;
         for (let i = 0; i < count; i++) {

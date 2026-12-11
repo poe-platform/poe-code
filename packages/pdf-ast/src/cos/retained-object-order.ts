@@ -11,7 +11,7 @@ import type { PdfRetainedDocument } from "../retained-document.js";
 /** Buffered parsing inserts physical objects before unpacking compressed ones.
  * Recover that observable object order with caller-backed identity membership. */
 export async function* retainedObjectOrder(document: PdfRetainedDocument, source: PdfFileSource, storage: PdfIndexStorage, signal: AbortSignal): AsyncGenerator<number> {
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const seen = new IntegerTable(backing), streams = new IntegerTable(backing);
   let failed = false, work = 0;
   async function candidate(number: number) {

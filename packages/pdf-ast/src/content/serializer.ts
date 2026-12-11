@@ -163,7 +163,7 @@ export async function* serializeContentEventChunks(events: AsyncIterable<PdfCont
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid content output limit");
   const signal = options.signal ?? new AbortController().signal;
   signal.throwIfAborted();
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const groups = {
     "graphics-group": new StoredMetadataStack<number>(backing, signal),
     "marked-content": new StoredMetadataStack<number>(backing, signal),

@@ -16,7 +16,7 @@ type Frame={location:Location;named:boolean;ft:string;depth:number}|{exit:number
  * caller storage, including direct dictionaries owned by shared indirect arrays. */
 export async function flattenRetainedForms(document:PdfRetainedDocument,store:PdfMutableObjectStore,storage:PdfIndexStorage,signal:AbortSignal):Promise<void>{
  if(!document.crossReference.rootRef)return;
- const backing=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal},4),names=new PdfNameIndex(storage,Infinity,signal),baked=new IntegerTable(backing),active=new IntegerTable(backing),fields=new IntegerTable(backing),pagesSeen=new IntegerTable(backing),walkMarks=new IntegerTable(backing);
+ const backing=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal}),names=new PdfNameIndex(storage,Infinity,signal),baked=new IntegerTable(backing),active=new IntegerTable(backing),fields=new IntegerTable(backing),pagesSeen=new IntegerTable(backing),walkMarks=new IntegerTable(backing);
  let head=-1,fieldCount=0,work=0,walk=0,failed=false;
  async function checkpoint(depth=0){signal.throwIfAborted();if(depth>document.depthLimit)throw new PdfError("E_LIMIT","PDF form field depth limit exceeded");if(++work%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}}
  const child=(location:Location,key:string|number):Location=>({reference:location.reference,path:[...location.path,key]});

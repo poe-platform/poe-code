@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
@@ -121,7 +122,7 @@ it.each([4, 5])("bounds working memory across large type %s meshes", async type 
     for (let i = 0; i < 4096; i++) { consumed++; yield payload; }
   });
   try {
-    const image = await renderRetainedShading(f.document, f.shading, settings, f.storage, {chunkBytes: 1024, maxWorkingBytes: 32768});
+    const image = await renderRetainedShading(f.document, f.shading, settings, f.storage, {chunkBytes: 1024, maxWorkingBytes: defaultStorageCacheBytes + 32768});
     expect(consumed).toBe(4096);
     expect(image?.width).toBe(10);
     expect(image?.decodedRgba?.some(value => value !== 0)).toBe(true);
@@ -159,7 +160,7 @@ it.each([6, 7])("bounds repeated type %s patches without changing tessellation",
   });
   try {
     if (f.expected.kind !== "image") throw new Error("Expected shading image");
-    expect(await renderRetainedShading(f.document, f.shading, settings, f.storage, {maxWorkingBytes: 262144})).toEqual(f.expected.value);
+    expect(await renderRetainedShading(f.document, f.shading, settings, f.storage, {maxWorkingBytes: defaultStorageCacheBytes + 262144})).toEqual(f.expected.value);
   } finally {await f.close();}
 });
 
@@ -198,7 +199,7 @@ it("spills a wide lattice row with fixed range requests and exact pixels", async
   } });
   try {
     if (f.expected.kind !== "image") throw new Error("Expected lattice image");
-    expect(await renderRetainedShading(f.document, f.shading, settings, {...f.storage, fs: guarded}, {chunkBytes: 1024, maxWorkingBytes: 32768})).toEqual(f.expected.value);
+    expect(await renderRetainedShading(f.document, f.shading, settings, {...f.storage, fs: guarded}, {chunkBytes: 1024, maxWorkingBytes: defaultStorageCacheBytes + 32768})).toEqual(f.expected.value);
     expect(reads).toBeGreaterThan(50); expect(reads).toBeLessThan(400);
   } finally {await f.close();}
 });

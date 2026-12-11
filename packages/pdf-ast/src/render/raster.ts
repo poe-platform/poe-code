@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {pngPasses, writePngPixels} from "safe-bash-byte-codec-engine";
 import {PagedStorage,IntegerTable} from "@poe-code/safe-fs/storage";
 import type {PdfRetainedPage} from "../retained-document.js";
@@ -2427,7 +2428,7 @@ export async function* encodeSvgSoftMaskChunks(mask:PdfSoftMask,page:Pick<PdfDis
   const scale=options.scale??1,tileSize=options.tileSize??128,chunkBytes=options.chunkBytes??65536,maximum=options.maxPixelWorkingBytes??Infinity;
   if(!Number.isFinite(scale)||scale<=0||!Number.isSafeInteger(tileSize)||tileSize<1||!Number.isSafeInteger(chunkBytes)||chunkBytes<1
     ||(maximum!==Infinity&&(!Number.isSafeInteger(maximum)||maximum<0)))throw new RangeError("Invalid SVG soft mask limits");
-  const width=Math.max(1,Math.ceil(page.width*scale)),height=Math.max(1,Math.ceil(page.height*scale)),scratch=tileSize*tileSize*4+chunkBytes*6;
+  const width=Math.max(1,Math.ceil(page.width*scale)),height=Math.max(1,Math.ceil(page.height*scale)),scratch=defaultStorageCacheBytes+tileSize*tileSize*4+chunkBytes*5;
   if(![width,height,width*height*4,scratch].every(Number.isSafeInteger)||scratch>maximum)throw new PdfError("E_LIMIT","SVG soft mask working byte limit exceeded");
   const shared=new PdfStagingStorage(storage,options.maxStagingBytes);let source:PdfFileSource|undefined,failed=false;
   if(width*height*4>shared.maxBytes)throw new PdfError("E_LIMIT","SVG soft mask staging byte limit exceeded");
@@ -2443,7 +2444,7 @@ export async function* encodeSvgSoftMaskChunks(mask:PdfSoftMask,page:Pick<PdfDis
     }
   }
   try{
-    source=await PdfFileSource.fromStream(shared.fs,shared.directory,tiles(),{chunkBytes,cacheBytes:chunkBytes,...(signal?{signal}:{})});
+    source=await PdfFileSource.fromStream(shared.fs,shared.directory,tiles(),{chunkBytes,...(signal?{signal}:{})});
     const pixels={allocate(){throw new Error("Read-only SVG mask pixels");},async write(){throw new Error("Read-only SVG mask pixels");},async read(position:number,length:number){
       signal?.throwIfAborted();const result=new Uint8Array(length);let used=0;
       while(used<length){
@@ -2475,7 +2476,7 @@ export async function* renderRetainedPageToSvg(page:PdfRetainedPage,storage:PdfI
     cropBox:[attributes.cropBox[0]-Math.min(x0,x1),attributes.cropBox[1]-Math.min(y0,y1),attributes.cropBox[2]-Math.min(x0,x1),attributes.cropBox[3]-Math.min(y0,y1)] as const};
   const frame=svgPageStart(geometry,options),scale=Math.max(frame.scaleX,frame.scaleY);
   if(!Number.isFinite(scale)||scale<=0)throw new RangeError("Invalid retained SVG scale");
-  let backing=new PagedStorage({fs:shared.fs,cwd:shared.directory,env:{},signal:signal??new AbortController().signal},4),ids=new IntegerTable(backing,128);
+  let backing=new PagedStorage({fs:shared.fs,cwd:shared.directory,env:{},signal:signal??new AbortController().signal}),ids=new IntegerTable(backing);
   const evaluation={...options,imageStorage:backing};let failed=false,emitted=0,operations=0,clipId=0;
   const encoder=new TextEncoder();
   function* emit(bytes:Uint8Array){if(bytes.length>maximum-emitted||!Number.isSafeInteger(emitted+bytes.length))throw new PdfError("E_LIMIT","SVG output byte limit exceeded");emitted+=bytes.length;for(let at=0;at<bytes.length;at+=chunkBytes){signal?.throwIfAborted();yield bytes.slice(at,at+chunkBytes);}}
@@ -2524,12 +2525,12 @@ export async function* renderRetainedPageToSvg(page:PdfRetainedPage,storage:PdfI
     let backdrop=false;
     let inspected=0;
     for await(const operation of paints()){if(++inspected>maxOperations)throw new PdfError("E_LIMIT","SVG paint operation limit exceeded");if(operationEffects(operation)&4){backdrop=true;break;}if(inspected%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal?.throwIfAborted();}}
-    await backing.close();backing=new PagedStorage({fs:shared.fs,cwd:shared.directory,env:{},signal:signal??new AbortController().signal},4);ids=new IntegerTable(backing,128);evaluation.imageStorage=backing;
+    await backing.close();backing=new PagedStorage({fs:shared.fs,cwd:shared.directory,env:{},signal:signal??new AbortController().signal});ids=new IntegerTable(backing);evaluation.imageStorage=backing;
     if(backdrop){
       const image=await renderRetainedPagePixels(page,shared,{...evaluation,scale:options.scale??(options.dpi?options.dpi/72:1)});
       let pixels:PdfFileSource|undefined,pixelFailed=false;
       try{
-        pixels=await PdfFileSource.fromStream(shared.fs,shared.directory,image.pixels,{chunkBytes,cacheBytes:chunkBytes,...(signal?{signal}:{})});
+        pixels=await PdfFileSource.fromStream(shared.fs,shared.directory,image.pixels,{chunkBytes,...(signal?{signal}:{})});
         yield* text(`<svg xmlns="http://www.w3.org/2000/svg" width="${options.dimensionUnit === "pt" ? `${frame.pointWidth}pt` : image.width}" height="${options.dimensionUnit === "pt" ? `${frame.pointHeight}pt` : image.height}" viewBox="0 0 ${image.width} ${image.height}">`);
         for await(const bytes of encodeSvgImageChunks({name:"PageComposite",width:image.width,height:image.height,storedRgba:{position:0,storage:{allocate(){throw Error("Read-only composite pixels");},async write(){throw Error("Read-only composite pixels");},read:(position,length)=>pixels!.read(position,length,signal)}},matrix:[image.width,0,0,image.height,0,0],colorSpace:"DeviceRGB",bitsPerComponent:8},image.height,shared,{...options,chunkBytes}))yield* emit(bytes);
         yield* text('</svg>\n');

@@ -52,7 +52,7 @@ export async function* encodeRetainedTiff(width: number, height: number, input: 
   try {
     strip = await PdfFileSource.fromStream(storage.fs, storage.directory,
       encodeTiffStripChunks(width, height, input, compression, chunkBytes, signal, grayscale, monochrome, cmyk),
-      { chunkBytes, cacheBytes: chunkBytes, maxInputBytes: Math.min(stagingLimit, outputLimit - headerLength, 0xffffffff - headerLength), ...(signal ? { signal } : {}) });
+      { chunkBytes, maxInputBytes: Math.min(stagingLimit, outputLimit - headerLength, 0xffffffff - headerLength), ...(signal ? { signal } : {}) });
     const header = createTiffHeader(width, height, dpi, tags[compression], strip.size, dpiY, grayscale, monochrome, cmyk);
     for (let at = 0; at < header.length; at += chunkBytes) { signal?.throwIfAborted(); yield header.slice(at, at + chunkBytes); }
     yield* strip.stream(0, strip.size, signal);

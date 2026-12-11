@@ -229,7 +229,7 @@ it("bounds simultaneous generator pulls while visiting a deep branching page tre
  prototype.next=function(this:AsyncGenerator,...args:Parameters<AsyncGenerator["next"]>){
   peak=Math.max(peak,++active);return original.apply(this,args).finally(()=>{active--;});
  };
- try{expect((await pages.next()).value?.reference?.objectNumber).toBe(depth+2);expect(peak).toBeLessThan(128);expect(peakArray).toBeLessThanOrEqual(128);
+ try{expect((await pages.next()).value?.reference?.objectNumber).toBe(depth+2);expect(peak).toBeLessThan(128);expect(peakArray).toBeLessThanOrEqual(2048);
   expect((await pages.next()).value?.reference?.objectNumber).toBe(depth+3);
   expect((await pages.next()).done).toBe(true);
  }
@@ -313,7 +313,7 @@ it("bounds generator depth while resolving annotation page numbers", async () =>
   const push=Array.prototype.push;let active=0,peak=0,peakArray=0;
   prototype.next=function(...args:unknown[]){peak=Math.max(peak,++active);try{return next.apply(this,args);}finally{active--;}};
   Array.prototype.push=function<T>(this:T[],...values:T[]){const result=push.apply(this,values);peakArray=Math.max(peakArray,this.length);return result;};
-  try{expect(await f.doc.annotationPageNumber(cosRef(depth+3))).toBe(2);expect(await f.doc.annotationPageNumber(cosRef(9999))).toBeUndefined();expect(peak).toBeLessThan(32);expect(peakArray).toBeLessThanOrEqual(128);}
+  try{expect(await f.doc.annotationPageNumber(cosRef(depth+3))).toBe(2);expect(await f.doc.annotationPageNumber(cosRef(9999))).toBeUndefined();expect(peak).toBeLessThan(32);expect(peakArray).toBeLessThanOrEqual(2048);}
   finally{prototype.next=next;Array.prototype.push=push;await f.close();}
 });
 

@@ -27,7 +27,7 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
   try {
     for await (const stamp of stamps) {
       const source = await editRetainedDocument(stamp.source, storage, { signal });
-      const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), memo = new IntegerTable(backing);
+      const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), memo = new IntegerTable(backing);
       let stampFailed = false;
       async function clone(node: PdfCosNode, depth = 0): Promise<PdfCosNode> {
         await checkpoint();

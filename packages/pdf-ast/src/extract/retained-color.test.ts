@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import {readFuseDirectory} from '@poe-code/safe-fs/runtime-core';
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -219,7 +220,7 @@ it.each(["tint","shading"])("samples large %s tables without admitting their ful
  vi.spyOn(f.doc.objects,"decodeStream").mockImplementation(async function*(){const chunk=new Uint8Array(4096).fill(128);for(let at=0;at<count*3;at+=chunk.length)yield chunk.subarray(0,Math.min(chunk.length,count*3-at));});
  let peak=0;
  try{
-  const options={onAllocation:(n:number)=>{peak=Math.max(peak,n);}};
+  const options={onAllocation:(n:number)=>{if(n!==defaultStorageCacheBytes)peak=Math.max(peak,n);}};
   if(mode==="tint")expect(await convertRetainedContentColor(f.doc,cosName("Sampled"),"Sampled",[0.5],f.resources,f.storage,options)).toEqual([128/255,128/255,128/255]);
   else {
     const shading=cosDict({ShadingType:cosNumber(2),ColorSpace:cosName("DeviceRGB"),Coords:cosArray([0,0,1,0].map(n=>cosNumber(n))),Function:f.sampled});
@@ -258,7 +259,7 @@ it.each([false,true])("decodes image tint tables through retained ranges (indexe
  const color=indexed?cosArray([cosName("Indexed"),tint,cosNumber(1),cosHexString(new Uint8Array([0,255]))]):tint;
  const input={dict:cosDict({Width:cosNumber(2),Height:cosNumber(1),BitsPerComponent:cosNumber(8),ColorSpace:color}),resources:f.resources,async *contents(){yield new Uint8Array([0,indexed?1:255]);}};
  try{
-  const owner=await PdfRetainedDecodedImage.open(f.doc,input,f.storage,{onAllocation(bytes){if(bytes>65536)throw Error("whole tint allocation "+bytes);}});
+  const owner=await PdfRetainedDecodedImage.open(f.doc,input,f.storage,{onAllocation(bytes){if(bytes!==defaultStorageCacheBytes&&bytes>65536)throw Error("whole tint allocation "+bytes);}});
   try{const rows=[];for await(const row of owner.rows())rows.push([...row]);expect(rows).toEqual([[128,128,128,255,128,128,128,255]]);}finally{await owner.close();}
  }finally{await f.close();}
 });
@@ -276,7 +277,15 @@ it("evaluates growing PostScript programs without materializing their source or 
  const {convertRetainedContentColor}=await import("./retained-color.js");const f=await fixture(),lookup=f.doc.lookup.bind(f.doc);
  vi.spyOn(f.doc,"lookup").mockImplementation(async node=>{const result=await lookup(node);if(node?.kind==="ref"&&node.objectNumber===f.sampled.objectNumber&&result?.value.kind==="dict")dictSet(result.value,"FunctionType",cosNumber(4));return result;});
  vi.spyOn(f.doc.objects,"decodeStream").mockImplementation(async function*(){const encode=new TextEncoder();yield encode.encode('{ pop ');const block=encode.encode('1 pop '.repeat(1024));for(let i=0;i<32;i++)yield block;yield encode.encode('0.5 dup dup }');});
- try{expect(await convertRetainedContentColor(f.doc,cosName("Sampled"),"Sampled",[0.5],f.resources,f.storage,{onAllocation(bytes){if(bytes>65536)throw Error("whole PostScript allocation "+bytes);}})).toEqual([0.5,0.5,0.5]);}finally{await f.close();}
+ try{expect(await convertRetainedContentColor(f.doc,cosName("Sampled"),"Sampled",[0.5],f.resources,f.storage,{onAllocation(bytes){if(bytes!==defaultStorageCacheBytes&&bytes>65536)throw Error("whole PostScript allocation "+bytes);}})).toEqual([0.5,0.5,0.5]);}finally{await f.close();}
 });
 
+});
+
+// Exercise cleanup after spill with an explicit one-page cache.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

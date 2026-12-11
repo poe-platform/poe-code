@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {expect,it} from 'vitest';
 import {createMemoryFuseFileSystem} from '@poe-code/safe-fs';
@@ -38,7 +39,7 @@ it('streams empty layout within the minimum storage budget',async()=>{
 });
 it('admits all layout caches and retires scratch after early output cancellation',async()=>{
  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, '/scratch');const storage={fs:fs,directory:'/scratch'};
- const limited=await PdfRawTextIndex.create([glyph('a',0,80)],storage,{maxWorkingBytes:81920});
+ const limited=await PdfRawTextIndex.create([glyph('a',0,80)],storage,{maxWorkingBytes:defaultStorageCacheBytes+16384});
  try{await expect(async()=>{for await(const ignored of limited.layoutText()){void ignored;}}).rejects.toMatchObject({code:'E_LIMIT'});}finally{await limited.close();}
  const index=await PdfRawTextIndex.create([glyph('a',0,80),glyph('b',150,80),glyph('c',0,60)],storage,{mode:'layout'});
  const stream=index.layoutText({fixedPitch:5});try{await stream.next();await stream.return();}finally{await index.close();}expect(await readFuseDirectory(fs, '/scratch')).toEqual([]);

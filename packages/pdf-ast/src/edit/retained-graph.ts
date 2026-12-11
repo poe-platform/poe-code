@@ -37,7 +37,7 @@ export async function editRetainedDocument(source: PdfRetainedDocument, storage:
   if (options.maxRecursionDepth !== undefined && options.maxRecursionDepth !== Infinity && (!Number.isSafeInteger(options.maxRecursionDepth) || options.maxRecursionDepth < 1)) throw new RangeError("Invalid edit depth");
   const signal = options.signal ?? new AbortController().signal;
   const store = new PdfMutableObjectStore(storage, { ...options, signal });
-  const pages = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const pages = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const base = pages.allocate(0); let count = 0, document: PdfRetainedDocument | undefined;
   let closing: Promise<void> | undefined;
   let infoRef = source.crossReference.infoRef, addedObjects = false;

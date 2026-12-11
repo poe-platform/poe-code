@@ -14,7 +14,7 @@ export class RetainedContentEditor {
   private readonly identities: PdfNameIndex;
   private work = 0;
   private constructor(private readonly store: PdfMutableObjectStore, private readonly storage: PdfIndexStorage, private readonly signal: AbortSignal) {
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
     this.counts = new IntegerTable(this.backing); this.identities = new PdfNameIndex(storage, Infinity, signal);
   }
   static async open(store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal) {

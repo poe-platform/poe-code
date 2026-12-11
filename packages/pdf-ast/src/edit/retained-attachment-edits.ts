@@ -34,7 +34,7 @@ export async function editRetainedAttachments(document: PdfRetainedDocument, tar
   remove: Iterable<string> | AsyncIterable<string>, additions: Iterable<RetainedAttachmentInput> | AsyncIterable<RetainedAttachmentInput>, signal: AbortSignal, preserveTree = false): Promise<void> {
   const pairs = new PdfMutableObjectStore(storage, { signal }), requested = new PdfMutableObjectStore(storage, { signal });
   const names = new PdfNameIndex(storage, Infinity, signal), removed = new PdfNameIndex(storage, Infinity, signal);
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), first = new IntegerTable(backing), removals = new IntegerTable(backing);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), first = new IntegerTable(backing), removals = new IntegerTable(backing);
   let failed = false, count = 0, work = 0;
   async function checkpoint() { signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted(); }
   async function resolve(node: PdfCosNode | undefined) { const result = await document.lookup(node); return result?.stream ? undefined : result; }

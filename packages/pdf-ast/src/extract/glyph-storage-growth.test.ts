@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
@@ -21,7 +22,7 @@ it.each([2048, 4096, 8192, 16384])("bounds glyph backing I/O for %i distinct gly
     }
   }
   try {
-    const index = await PdfRawTextIndex.create(glyphs(), { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 524288 });
+    const index = await PdfRawTextIndex.create(glyphs(), { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 5 * defaultStorageCacheBytes + 147456 });
     try {
       let output = "";
       for await (const part of index.layoutText()) output += part;

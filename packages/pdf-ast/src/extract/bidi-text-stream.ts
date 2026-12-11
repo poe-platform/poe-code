@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { bidiTextOrder, hasRightToLeft } from "./bidi-text.js";
 import { PdfFileSource } from "../source.js";
 import { PdfError } from "../errors.js";
@@ -48,7 +49,7 @@ export async function* streamBidiText(input: AsyncIterable<Uint8Array> | AsyncIt
           yield encoder.encode(part.value); part = await parts.next();
         }
         if (part.done) continue;
-        const scratch = 16384 + chunkBytes * 4;
+        const scratch = defaultStorageCacheBytes + 12288 + chunkBytes * 4;
         if (scratch > (options.maxWorkingBytes ?? Infinity)) throw new PdfError("E_LIMIT", "PDF bidi text working byte limit exceeded");
         async function* codepoints() {
           const bytes = new Uint8Array(4096), view = new DataView(bytes.buffer); let used = 0;
@@ -62,7 +63,7 @@ export async function* streamBidiText(input: AsyncIterable<Uint8Array> | AsyncIt
           }
           if (used) yield bytes.subarray(0, used);
         }
-        const source = await PdfFileSource.fromStream(storage.fs, storage.directory, codepoints(), { chunkBytes: 4096, cacheBytes: 4096, ...(signal ? { signal } : {}) });
+        const source = await PdfFileSource.fromStream(storage.fs, storage.directory, codepoints(), { chunkBytes: 4096, ...(signal ? { signal } : {}) });
         let sourceFailed = false;
         try {
           const order = bidiTextOrder(source.size / 4, primaryLR); let reply = "", work = 0;

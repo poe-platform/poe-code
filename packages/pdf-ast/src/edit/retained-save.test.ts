@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -141,4 +141,12 @@ it.each([false, true])("preserves sparse nonzero generations when generating obj
     expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected);
   } finally { await document.close(); await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Keep spill/failure coverage small even when the production default grows.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

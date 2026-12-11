@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
@@ -66,4 +66,12 @@ it("closes a suspended field iterator with its document", async () => {
   const fields = document.formFields(); expect((await fields.next()).value).toMatchObject({ name: "field" });
   await document.close(); expect((await fields.next()).done).toBe(true); await source.close();
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Exercise external spill with an explicit one-page budget.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

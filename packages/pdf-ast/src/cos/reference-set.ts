@@ -3,7 +3,7 @@ import { PdfError } from "../errors.js";
 import { PdfObjectIndex, type PdfIndexStorage } from "./object-index.js";
 
 /** Traversal membership backed by immutable caller-owned index runs. The
- * resident tail has 64 numbers; at most 53 binary levels each cache at most 64 records.
+ * resident tail has 64 numbers; at most 53 binary levels each inherit the shared index cache budgets.
  * Used by one traversal at a time, never a whole-document resident Set. */
 export class PdfReferenceSet {
   private readonly tail = new Set<number>();
@@ -38,8 +38,7 @@ export class PdfReferenceSet {
     const retained = this.levels.reduce((sum, index) => sum + (index?.size ?? 0) * 32, 0);
     const remaining = Math.min(this.maximum, Number.MAX_SAFE_INTEGER) - retained;
     if (remaining < 0) throw new PdfError("E_LIMIT", "PDF traversal staging byte limit exceeded");
-    const combined = await PdfObjectIndex.build(entries(), this.storage, {
-      runEntries: 64, chunkBytes: 2048, cacheBytes: 2048, maxStagingBytes: remaining,
+    const combined = await PdfObjectIndex.build(entries(), this.storage, { maxStagingBytes: remaining,
       ...(signal ? { signal } : {}),
     });
     try {

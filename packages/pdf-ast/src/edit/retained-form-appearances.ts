@@ -21,7 +21,7 @@ export interface RetainedFormUpdate { readonly name: string; readonly value: str
  * direct fields attached to their indirect owner without retaining the tree. */
 export async function generateRetainedFormAppearances(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal, update?: RetainedFormUpdate): Promise<void> {
   if (!document.crossReference.rootRef) return;
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4), active = new IntegerTable(backing);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), active = new IntegerTable(backing);
   let head = -1, failed = false, work = 0;
   let matched = false;
   async function checkpoint(depth = 0) {

@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {anonymousFileSystem} from "../../testing/fuse.js";
 import { expect, it } from "vitest";
@@ -70,7 +71,7 @@ it.each([8192, 131072].flatMap(length => [false, true].map(stored => ({ length, 
     const before = reads; await Promise.resolve(); expect(reads).toBe(before);
   }
   expect(total).toBe(length); expect(produced).toBe(length); expect(size).toBe(length);
-  expect(peak).toBeLessThanOrEqual(chunkBytes); expect(admitted).toBe(chunkBytes * 8 + 4096 + (stored ? 49152 : 0)); expect(live).toBe(false);
+  expect(peak).toBeLessThanOrEqual(chunkBytes); expect(admitted).toBe(2 * defaultStorageCacheBytes + chunkBytes * 8 + 4096 + (stored ? 49152 : 0)); expect(live).toBe(false);
 });
 
 it("does not share future output bytes with a previously yielded buffer", async () => {
@@ -179,7 +180,7 @@ it.each(["failure", "cancel", "budget"])("retires the producer and staging on st
   async function* input() { try { yield { ...glyph("x", 0, 80), storedActualText: { position: 0, byteLength: 65536, storage: {
     allocate() { throw reason; }, async write() { throw reason; }, async read() { reads++; if (mode === "cancel") controller.abort(reason); throw reason; }
   } } }; } finally { closed = true; } }
-  const work = (async () => { for await (const bytes of streamRawTextChunks(input(), { fs: fs, directory: "/scratch" }, { chunkBytes: 32, signal: controller.signal, ...(mode === "budget" ? { maxWorkingBytes: 4352 } : {}) })) void bytes; })();
+  const work = (async () => { for await (const bytes of streamRawTextChunks(input(), { fs: fs, directory: "/scratch" }, { chunkBytes: 32, signal: controller.signal, ...(mode === "budget" ? { maxWorkingBytes: 2 * defaultStorageCacheBytes + 4352 } : {}) })) void bytes; })();
   if (mode === "budget") { await expect(work).rejects.toThrow("working byte limit"); expect(reads).toBe(0); }
   else await expect(work).rejects.toBe(reason);
   expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);

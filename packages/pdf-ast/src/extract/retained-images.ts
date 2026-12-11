@@ -82,7 +82,7 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
       options.signal?.throwIfAborted();
       if (depth > options.maxDepth) throw new PdfError("E_LIMIT", "PDF image form depth limit exceeded");
       const source = await PdfFileSource.fromStream(storage.fs, storage.directory, input, {
-        ...decodeOptions, cacheBytes: chunkBytes, maxInputBytes: Math.max(0, maximum - stagedBytes),
+        ...decodeOptions, maxInputBytes: Math.max(0, maximum - stagedBytes),
       });
       stagedBytes += source.size;
       const stack = new PdfOperandStack(storage, { chunkBytes, maxStagingBytes: maximum,

@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import type {FuseFileSystem} from "@poe-code/safe-fs/core";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { replaceRetainedPdfNames } from "./retained-name-map.js";
 
@@ -21,4 +21,12 @@ it.each(["success", "cancel", "producer", "return"])("bounds pending long-name s
   if (mode === "cancel" || mode === "producer") await expect((async () => { for await (const ignored of output) void ignored; })()).rejects.toBe(reason);
   else { const chunks = []; for await (const bytes of output) { expect(bytes.buffer.byteLength).toBeLessThanOrEqual(1024); chunks.push(bytes); if (mode === "return") break; } if (mode === "success") expect(new TextDecoder().decode(Buffer.concat(chunks))).toBe("/short!"); }
   expect(closed).toBe(true); expect(writes).toBeGreaterThan(0); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Force spill and cleanup with a small explicit cache rather than a large input.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

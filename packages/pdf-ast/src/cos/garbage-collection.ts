@@ -43,9 +43,9 @@ export async function discardUnreachableRetainedObjects(
 ): Promise<void> {
   // The sweep revisits the whole graph in arbitrary order. A mutable radix
   // table avoids rebuilding sorted runs and searching every run for each edge.
-  const membership = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
-  const reachable = new IntegerTable(membership, 64);
-  const queue = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const membership = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+  const reachable = new IntegerTable(membership);
+  const queue = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const base = queue.allocate(0);
   let count = 0, failed = false;
   async function enqueue(value: PdfCosNode) {

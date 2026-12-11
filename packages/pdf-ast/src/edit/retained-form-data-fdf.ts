@@ -14,7 +14,7 @@ type Child = { start: number; end: number; refs: number; previous: number };
 /** Preserve the permissive FDF token grammar with caller-backed token, object,
  * visited-reference and continuation tables instead of resident arrays/recursion. */
 export async function parseRetainedFdf(source: PdfFileSource, storage: PdfIndexStorage, set: (name: string, value: Value) => Promise<void>, signal: AbortSignal): Promise<void> {
-  const backing = new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal},4), tokens = new IntegerTable(backing), starts = new IntegerTable(backing), children = new IntegerTable(backing), visited = new IntegerTable(backing), names = new PdfNameIndex(storage,Infinity,signal);
+  const backing = new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal}), tokens = new IntegerTable(backing), starts = new IntegerTable(backing), children = new IntegerTable(backing), visited = new IntegerTable(backing), names = new PdfNameIndex(storage,Infinity,signal);
   let count=0, cursor=0, head=-1, work=0, failed=false;
   const cache = new Map<number,CosToken>();
   async function checkpoint(){signal.throwIfAborted();if(++work%128===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}}

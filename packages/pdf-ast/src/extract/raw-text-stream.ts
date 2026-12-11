@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { streamBidiText } from "./bidi-text-stream.js";
 import { glyphText, sameReplacement } from "./stored-text-glyphs.js";
 import type { PdfPlacedGlyph } from "../ast.js";
@@ -33,7 +34,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
   const chunkBytes = options.chunkBytes ?? 4096, maximum = options.maxWorkingBytes ?? Infinity;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 8) throw new RangeError("chunkBytes must be at least 8");
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid maxWorkingBytes");
-  const scratch = (chunkBytes * 8 + 4096) * (options.crop ? 2 : 1);
+  const scratch = (2 * defaultStorageCacheBytes + chunkBytes * 8 + 4096) * (options.crop ? 2 : 1);
   if (!Number.isSafeInteger(scratch) || scratch > maximum) throw new PdfError("E_LIMIT", "PDF raw text working byte limit exceeded");
   options.signal?.throwIfAborted(); options.onAllocation?.(scratch);
   const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
@@ -185,7 +186,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
             if (high) yield* tokens(high);
           }
           const source = await PdfFileSource.fromStream(shared.fs, shared.directory, streamBidiText(word(), shared, true, true, options), {
-            chunkBytes, cacheBytes: chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
+            chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
             ...(options.signal ? { signal: options.signal } : {}),
           });
           let wordFailed = false;
@@ -200,7 +201,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
         }
       }
       const source = await PdfFileSource.fromStream(shared.fs, shared.directory, options.crop ? croppedChunks() : streamBidiText(chunks(), shared, true, true, options), {
-        chunkBytes, cacheBytes: chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
+        chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
         ...(options.signal ? { signal: options.signal } : {}),
       });
       let lineFailed = false;

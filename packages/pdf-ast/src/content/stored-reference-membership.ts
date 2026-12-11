@@ -29,7 +29,7 @@ export class StoredReferenceMembership {
           if (node.kind === "ref" && Number.isSafeInteger(node.objectNumber) && node.objectNumber >= 0)
             yield { objectNumber: node.objectNumber, type: "uncompressed", offset: 0 };
       }
-      index = await PdfObjectIndex.build(references(), this.storage, { runEntries: 64, chunkBytes: 2048, cacheBytes: 2048, ...(signal ? { signal } : {}) });
+      index = await PdfObjectIndex.build(references(), this.storage, { ...(signal ? { signal } : {}) });
     }
     this.cache.delete(items); this.cache.set(items, index);
     return (await index.get(objectNumber, this.signal)) !== undefined;

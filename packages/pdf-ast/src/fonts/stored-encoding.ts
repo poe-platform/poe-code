@@ -46,8 +46,7 @@ export class StoredFontEncoding {
           await storage.write(at, bytes, signal ? { signal } : undefined);
           signal?.throwIfAborted();
         }
-      },
-      64
+      }
     );
   }
   static async create(

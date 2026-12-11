@@ -49,8 +49,8 @@ export class PdfMutableObjectStore {
   constructor(storage: PdfIndexStorage, private readonly options: PdfMutableObjectStoreOptions = {}) {
     this.maxObjects = maximum(options.maxObjects); this.maxBytes = maximum(options.maxStagingBytes);
     this.signal = options.signal ? AbortSignal.any([options.signal, this.controller.signal]) : this.controller.signal;
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal }, 4);
-    this.index = new IntegerTable({ allocate: length => this.reserve(length), read: this.backing.read.bind(this.backing), write: this.backing.write.bind(this.backing) }, 64);
+    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal });
+    this.index = new IntegerTable({ allocate: length => this.reserve(length), read: this.backing.read.bind(this.backing), write: this.backing.write.bind(this.backing) });
   }
   private reserve(length: number): number {
     this.signal.throwIfAborted();

@@ -60,7 +60,7 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
   const signal = options.signal ?? new AbortController().signal, depthLimit = options.maxRecursionDepth ?? Infinity, maxPages = options.maxPages ?? Infinity;
   if (maxPages !== Infinity && (!Number.isSafeInteger(maxPages) || maxPages < 0)) throw new RangeError("Invalid page limit");
   if (depthLimit !== Infinity && (!Number.isSafeInteger(depthLimit) || depthLimit < 1)) throw new RangeError("Invalid save depth");
-  const objects = new PdfMutableObjectStore(storage, { ...options, signal }), pages = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const objects = new PdfMutableObjectStore(storage, { ...options, signal }), pages = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   let infoRef = document.crossReference.infoRef;
   const pageBase = pages.allocate(0); let pageCount = 0, work = 0, failed = false, mayLinearize = options.linearize === true;
   const resolve = async (node: PdfCosNode | undefined) => {

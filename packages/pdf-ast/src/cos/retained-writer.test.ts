@@ -1,6 +1,6 @@
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import {anonymousFileSystem} from '../../testing/fuse.js';
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { cosDict, cosName, cosNumber, cosRef, cosStream, cosString } from "../ast.js";
 import { serializeCosDocument } from "./writer.js";
@@ -130,4 +130,12 @@ it.each(["duplicate", "index", "objects", "identity"])("cleans compressed xref b
     compressedObjects: { xrefObjectNumber: 3, entries: entries() }, ...(mode === "index" ? { maxIndexBytes: 48 } : mode === "objects" ? { maxObjects: 2 } : {}) }, { fs: fs, directory: "/scratch" });
   await expect((async () => { for await (const ignored of output) void ignored; })()).rejects.toThrow(mode === "duplicate" ? "Duplicate" : mode === "identity" ? "Invalid" : "limit");
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+// Keep spill/failure coverage small even when the production default grows.
+vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
+  const storage = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+  return { ...storage, PagedStorage: class extends storage.PagedStorage {
+    constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
+  } };
 });

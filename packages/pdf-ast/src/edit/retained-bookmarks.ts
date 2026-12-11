@@ -20,7 +20,7 @@ export async function setRetainedBookmarks(store: PdfMutableObjectStore, storage
   if (!pageCount) return;
   const catalog = await store.get(root.objectNumber);
   if (catalog?.value.kind !== "dict") return;
-  const frames = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const frames = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const titles = new PdfTextStore(storage, { signal }), records = new PdfMutableObjectStore(storage, { signal });
   const base = frames.allocate(0); let depth = 0, capacity = 0, failed = false, work = 0;
   type Frame = { number: number; last: number; count: number };

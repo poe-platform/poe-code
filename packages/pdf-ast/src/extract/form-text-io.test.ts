@@ -1,3 +1,4 @@
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
@@ -29,7 +30,7 @@ it("bounds duplicate-index traffic across form pages without changing layout", a
         lines.push(line);
       }
       // A later paint pass repeats text long after the small index cache fills.
-      const index = await PdfRawTextIndex.create([...glyphs, ...glyphs], { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 524288 });
+      const index = await PdfRawTextIndex.create([...glyphs, ...glyphs], { fs, directory: "/scratch" }, { mode: "layout", maxWorkingBytes: 5 * defaultStorageCacheBytes + 147456 });
       try {
         let output = "";
         for await (const chunk of index.layoutText()) output += chunk;

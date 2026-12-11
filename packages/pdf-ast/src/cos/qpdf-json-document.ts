@@ -43,12 +43,11 @@ export class QpdfJsonDocument {
       : this.controller.signal;
     this.store = new PdfMutableObjectStore(storage, { signal: this.signal });
     this.backing = new PagedStorage(
-      { fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal },
-      4
+      { fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal }
     );
-    this.positions = new IntegerTable(this.backing, 64);
-    this.order = new IntegerTable(this.backing, 64);
-    this.catalogs = new IntegerTable(this.backing, 64);
+    this.positions = new IntegerTable(this.backing);
+    this.order = new IntegerTable(this.backing);
+    this.catalogs = new IntegerTable(this.backing);
   }
   private async remember(number: number): Promise<void> {
     if (!(await this.positions.get(BigInt(number)))) {
@@ -114,8 +113,8 @@ export class QpdfJsonDocument {
       env: {},
       signal: this.signal
     };
-    const tape = new PagedStorage(context, 4),
-      scratch = new PagedStorage(context, 4);
+    const tape = new PagedStorage(context),
+      scratch = new PagedStorage(context);
     let values: QpdfJsonValues | undefined,
       failed = false,
       work = 0;

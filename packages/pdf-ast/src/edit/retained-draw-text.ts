@@ -13,7 +13,7 @@ import type { RetainedContentEditor } from "./retained-content-edit.js";
 export async function drawRetainedAnnotationText(page: PdfRetainedPage, editor: RetainedContentEditor, storage: PdfIndexStorage,
   text: string, x: number, y: number, isolated: boolean, font: () => Promise<string>, signal: AbortSignal): Promise<void> {
   const source = await PdfFileSource.fromStream(storage.fs, storage.directory, page.streamContents(), { signal });
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }, 4);
+  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   let failed = false;
   try {
     const name = await font(), position = backing.allocate(text.length);

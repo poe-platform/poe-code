@@ -247,7 +247,9 @@ export class ResourceSession {
       if (destinationType !== undefined && destinationType !== "directory") ctx.fail("E_IO", "Extraction destination is not a directory");
     }
     for (const [key, bytes] of embedded) {
-      const entry = this.allocate(this.destination === undefined ? "resource" : mediaKeyBasename(key, ctx), {bytes});
+      const dot = key.lastIndexOf(".");
+      const extension = dot > key.lastIndexOf("/") ? key.slice(dot) : "";
+      const entry = this.allocate(this.destination === undefined ? `resource${extension}` : mediaKeyBasename(key, ctx), {bytes});
       embeddedEntries.set(key, entry);
       if (embedImages) {
         const id = encodeResourcePath(entry.path);

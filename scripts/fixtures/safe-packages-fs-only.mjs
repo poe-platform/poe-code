@@ -29,29 +29,82 @@ try {
 console.log("Standalone SafeFS: memory, Node adapter, typed errors and no CLI/interpreter dependency passed");
 
 // Lightweight installed-package smoke: the provider and mount are public exports.
-const { openGithubFuseFileSystem } = await import('@poe-platform/safe-fs/fs/github');
+const { openGithubFuseFileSystem, openGithubNamespaceFuseFileSystem } = await import('@poe-platform/safe-fs/fs/github');
 const { createMountFuseFileSystem } = await import('@poe-platform/safe-fs/core');
+const { readFuseDirectory } = await import('@poe-platform/safe-fs/runtime-core');
 const sha = 'a'.repeat(40);
-let githubBlobRequests = 0;
-const github = await openGithubFuseFileSystem({ owner: 'example', repo: 'source', fetch: async (url, init) => {
+const tree = 'b'.repeat(40), nested = 'c'.repeat(40), blob = 'd'.repeat(40);
+const githubRequests = [];
+const fetchGithub = async (url, init) => {
+  githubRequests.push(url);
   assert.equal(init.method, 'GET');
-  if (url.endsWith('/commits/HEAD')) return new Headers(init.headers).get('accept') === 'application/vnd.github.sha'
-    ? new Response(sha) : Response.json({ sha, commit: { tree: { sha } } });
-  if (url.endsWith('/git/commits/' + sha)) return Response.json({ sha, tree: { sha } });
-  if (url.endsWith('/git/trees/' + sha)) return Response.json({ sha, truncated: false, tree: [
-    { path: 'README.md', mode: '100644', type: 'blob', sha, size: 2 },
+  assert.equal(new URL(url).search, '');
+  if (url.endsWith('/commits/HEAD')) {
+    assert.equal(new Headers(init.headers).get('accept'), 'application/vnd.github.sha');
+    return new Response(sha);
+  }
+  if (url.endsWith('/git/commits/' + sha)) return Response.json({ sha, tree: { sha: tree } });
+  if (url.endsWith('/git/trees/' + tree)) return Response.json({ sha: tree, truncated: false, tree: [
+    { path: 'README.md', mode: '100644', type: 'blob', sha: blob, size: 2 },
+    { path: 'src', mode: '040000', type: 'tree', sha: nested },
+    { path: 'unrelated', mode: '040000', type: 'tree', sha: 'e'.repeat(40) },
   ] });
-  assert.ok(url.endsWith('/git/blobs/' + sha));
-  githubBlobRequests++;
-  return Response.json({ sha, size: 2, encoding: 'base64', content: 'b2s=' });
-} });
+  if (url.endsWith('/git/trees/' + nested)) return Response.json({ sha: nested, truncated: false, tree: [
+    { path: 'file.txt', mode: '100644', type: 'blob', sha: blob, size: 2 },
+  ] });
+  assert.ok(url.endsWith('/git/blobs/' + blob), 'Unexpected GitHub request: ' + url);
+  return Response.json({ sha: blob, size: 2, encoding: 'base64', content: 'b2s=' });
+};
+const github = await openGithubFuseFileSystem({ owner: 'example', repo: 'source', fetch: fetchGithub });
 const scratch = createMemoryFuseFileSystem();
 const mounted = createMountFuseFileSystem([{ path: '/', core: scratch, readOnly: false }, { path: '/repo', core: github, readOnly: true }]);
 try {
-  assert.equal(githubBlobRequests, 0);
+  const opening = ['commits/HEAD', 'git/commits/' + sha].map(path => 'https://api.github.com/repos/example/source/' + path);
+  assert.deepEqual(githubRequests, opening);
   assert.equal(github.commit.sha, sha);
+  assert.equal(github.commit.tree, tree);
   assert.equal(new TextDecoder().decode(await readFuseFile(mounted, '/repo/README.md')), 'ok');
-  assert.equal(githubBlobRequests, 1);
+  const expected = [...opening, ...['git/trees/' + tree, 'git/blobs/' + blob].map(path => 'https://api.github.com/repos/example/source/' + path)];
+  assert.deepEqual(githubRequests, expected);
+  assert.equal(new TextDecoder().decode(await readFuseFile(mounted, '/repo/README.md')), 'ok');
   await assert.rejects(writeFuseFile(mounted, '/repo/README.md', new Uint8Array()), { code: 'EROFS' });
+  assert.deepEqual(githubRequests, expected);
 } finally { await mounted.destroy(); await github.destroy(); await scratch.destroy(); }
 console.log('Standalone SafeFS: lazy pinned GitHub mount passed');
+
+githubRequests.length = 0;
+const resolutions = [];
+const catalog = await openGithubNamespaceFuseFileSystem({
+  repositories: [{ owner: 'example', repo: 'source', description: 'Application source.', instructions: 'Start in `src/`.' }],
+  fetch: fetchGithub,
+  resolveCommit: async ({ owner, repo }) => { resolutions.push({ owner, repo }); return sha; },
+});
+try {
+  assert.deepEqual((await readFuseDirectory(catalog, '/')).map(entry => new TextDecoder().decode(entry.name)), ['AGENTS.md', 'example--source']);
+  const guide = await readFuseFile(catalog, '/AGENTS.md');
+  assert.equal(new TextDecoder().decode(guide), '# Repositories\n\n## [example/source](./example--source/)\n\nApplication source.\n\nStart in `src/`.\n');
+  await assert.rejects(writeFuseFile(catalog, '/AGENTS.md', new Uint8Array()), { code: 'EROFS' });
+  assert.deepEqual(githubRequests, []);
+  assert.deepEqual(resolutions, []);
+
+  const expectedRequests = [], expectedResolutions = [];
+  for (const { owner, repo } of [{ owner: 'example', repo: 'source' }, { owner: 'other', repo: 'tools--extra' }]) {
+    const filename = `/${owner}--${repo}/src/file.txt`;
+    assert.equal(new TextDecoder().decode(await readFuseFile(catalog, filename)), 'ok');
+    expectedRequests.push(...['git/commits/' + sha, 'git/trees/' + tree, 'git/trees/' + nested, 'git/blobs/' + blob]
+      .map(path => `https://api.github.com/repos/${owner}/${repo}/` + path));
+    expectedResolutions.push({ owner, repo });
+    assert.deepEqual(githubRequests, expectedRequests);
+    assert.deepEqual(resolutions, expectedResolutions);
+    assert.equal(new TextDecoder().decode(await readFuseFile(catalog, filename)), 'ok');
+    await assert.rejects(writeFuseFile(catalog, filename, new Uint8Array()), { code: 'EROFS' });
+    assert.deepEqual(githubRequests, expectedRequests);
+    assert.deepEqual(resolutions, expectedResolutions);
+  }
+  assert.equal(new TextDecoder().decode(await readFuseFile(catalog, '/example--source/src/file.txt')), 'ok');
+  assert.deepEqual((await readFuseDirectory(catalog, '/')).map(entry => new TextDecoder().decode(entry.name)), ['AGENTS.md', 'example--source', 'other--tools--extra']);
+  assert.deepEqual(await readFuseFile(catalog, '/AGENTS.md'), guide);
+  assert.deepEqual(githubRequests, expectedRequests);
+  assert.deepEqual(resolutions, expectedResolutions);
+} finally { await catalog.destroy(); }
+console.log('Standalone SafeFS: local guide, flat GitHub catalog, targeted reads and cache passed');

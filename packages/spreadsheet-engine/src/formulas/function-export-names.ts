@@ -96,6 +96,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "SHEETS": "_xlfn.SHEETS",
   "LET": "_xlfn.LET",
   "LAMBDA": "_xlfn.LAMBDA",
+  "BYROW": "_xlfn.BYROW",
+  "BYCOL": "_xlfn.BYCOL",
   "ISOMITTED": "_xlfn.ISOMITTED",
   "IMFACT": "_xlfngnumeric.IMFACT",
   "IMGAMMA": "_xlfngnumeric.IMGAMMA",

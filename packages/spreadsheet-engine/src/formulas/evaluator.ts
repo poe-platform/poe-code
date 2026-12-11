@@ -361,6 +361,32 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         if (node.args.length !== 1) return error("#VALUE!");
         return { kind: "boolean", value: evaluate(node.args[0]!, position, array, names, true, false, locals) === omittedArgument };
       }
+      if (node.name === "BYROW" || node.name === "BYCOL") {
+        if (node.args.length !== 2) return error("#VALUE!");
+        let callback = node.args[1]!;
+        while (callback.kind === "parentheses") { tick(); callback = callback.child; }
+        if (callback.kind !== "call" || callback.name !== "LAMBDA" || callback.args.length !== 2) return error("#VALUE!");
+        const parameter = callback.args[0]!;
+        if (parameter.kind !== "name" || parameter.sheet !== undefined || parameter.workbook !== undefined) return error("#VALUE!");
+        const input = evaluate(node.args[0]!, position, true, names, true, false, locals);
+        if (input.kind === "error") return input;
+        const source = matrix(input).rows, byRow = node.name === "BYROW";
+        const count = byRow ? source.length : source[0]?.length ?? 0;
+        if (!count) return error("#CALC!");
+        const results: CellValue[] = [];
+        for (let index = 0; index < count; index++) {
+          tick();
+          const rows = byRow ? [source[index]!] : source.map(row => { tick(); return [row[index]!]; });
+          const scope = new Map(locals);
+          scope.set(parameter.name.toUpperCase(), { kind: "matrix", rows });
+          const value = evaluate(callback.args[1]!, position, true, names, true, false, scope);
+          if (value.kind === "set") return error("#CALC!");
+          const output = matrix(value).rows;
+          if (output.length !== 1 || output[0]!.length !== 1) return error("#CALC!");
+          results.push(output[0]![0]!);
+        }
+        return { kind: "matrix", rows: byRow ? results.map(value => [value]) : [results] };
+      }
       if (node.name === "LET") {
         if (node.args.length < 3 || node.args.length % 2 !== 1) return error("#VALUE!");
         const scope = new Map(locals);

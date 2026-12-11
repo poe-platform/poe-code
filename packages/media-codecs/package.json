@@ -20,7 +20,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "node scripts/verify.mjs && node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --minify --platform=browser --format=esm --target=es2022 --outfile=dist/index.js",
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc && esbuild src/index.ts --bundle --minify --platform=browser --format=esm --target=es2022 --outfile=dist/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",

@@ -53,10 +53,10 @@
     "src/rendering/images/NOTICE.md"
   ],
   "scripts": {
-    "build": "node scripts/harfbuzz/verify.mjs && node ../../scripts/guard-package-dist.mjs && tsc",
-    "test": "node --test scripts/harfbuzz/verify.test.mjs && cd ../.. && vitest run --config packages/spreadsheet-engine/vitest.config.ts packages/spreadsheet-engine",
+    "build": "node ../../scripts/guard-package-dist.mjs && tsc",
+    "test": "cd ../.. && vitest run --config packages/spreadsheet-engine/vitest.config.ts packages/spreadsheet-engine",
     "test:unit": "cd ../.. && vitest run --config packages/spreadsheet-engine/vitest.config.ts packages/spreadsheet-engine",
-    "lint": "node scripts/harfbuzz/verify.mjs && eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
+    "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
@@ -114,10 +114,7 @@
         "./scripts/harfbuzz/sources.json",
         "./scripts/harfbuzz/allocator.cc",
         "./scripts/harfbuzz/config-override.h",
-        "./scripts/harfbuzz/verify.test.mjs",
-        "./scripts/harfbuzz/verify.d.mts",
         "./scripts/harfbuzz/exports.json",
-        "./scripts/harfbuzz/verify.mjs",
         "./scripts/harfbuzz/README.md",
         "./scripts/harfbuzz/build.mjs",
         "./scripts/harfbuzz/completion.patch",

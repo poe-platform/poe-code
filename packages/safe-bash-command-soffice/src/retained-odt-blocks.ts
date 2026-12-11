@@ -12,6 +12,7 @@ import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFamilies } from "./retained-odt-families.js";
 import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
+import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { retainOdtLists, type OdtListElement } from "./retained-odt-lists.js";
 import { odtLength } from "./odt-length.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
@@ -26,6 +27,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const colors = await retainOdtColors(index, definitions, storage, signal);
   const families = await retainOdtFamilies(index, definitions, storage, signal);
   const paragraphProperties = await retainOdtParagraphProperties(index, definitions, storage, signal);
+  const spacing = await retainOdtSpacing(index, definitions, storage, signal);
   const lists = await retainOdtLists(index, definitions, storage, signal);
   const tabs = await retainOdtTabs(index, definitions, storage, signal);
   const attribute = async (element: OfficeElement, name: string, maximum = 64, source = index) => {
@@ -82,6 +84,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
   })(), signal);
   let textFrame: {x: number; y: number; width: number; height: number; first: boolean} | undefined;
+  let firstParagraph: number | undefined, lastParagraph: number | undefined;
   const paragraph = async (first: number, end: number, heading: boolean, element: OdtListElement, alignment: "center" | "right" | undefined) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
     let {size, bold, italic} = await font(element, "paragraph");
@@ -187,6 +190,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       stops.sort((a, b) => a.position - b.position);
       if (textFrame) await blocks.setTextFrame(textFrame);
+      firstParagraph ??= blocks.snapshot().count;
+      lastParagraph = blocks.snapshot().count;
       await blocks.paragraph({position: joined.position + trim, size: last - trim}, heading, await formats.finish(), -trim, alignment, list?.indent, stops);
       if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};
       if (textFrame) textFrame.first = false;
@@ -259,6 +264,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     const properties = await paragraphProperties(element);
     if (!presentation && properties.breakBefore) await blocks.addPageBreak(true);
+    firstParagraph = lastParagraph = undefined;
     let first = element.open + 1;
     const images = index.elements(first, element.end, ["frame"], true)[Symbol.asyncIterator]();
     let current = await images.next();
@@ -277,6 +283,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       first = image.end + 1; current = next;
     }
     await paragraph(first, element.end, tag === "h", element, properties.alignment);
+    if (!presentation && firstParagraph !== undefined && lastParagraph !== undefined) {
+      const {before, after} = await spacing(element);
+      await blocks.setParagraphSpacing(firstParagraph, lastParagraph, before, after);
+    }
   }
   if (!blocks.snapshot().count && !presentation) await blocks.paragraph(await text(0, index.count), false);
 }

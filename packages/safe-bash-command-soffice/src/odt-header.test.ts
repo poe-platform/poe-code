@@ -42,7 +42,7 @@ for (const route of ["command", "file"] as const) {
   });
 
   for (const selection of ["default", "explicit", "inherited"]) it(`repeats only the ${selection} master-page header above every page (${route})`, async () => {
-    const {result, diagnostic, output} = await convert(document(selection, "HEADER &amp; <text:span>preserved</text:span>", 85), route);
+    const {result, diagnostic, output} = await convert(document(selection, "HEADER &amp; <text:span>preserved</text:span>", 120), route);
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output), body: string[] = [];
     assert.ok(pdf.pageCount >= 3);
@@ -55,7 +55,7 @@ for (const route of ["command", "file"] as const) {
         body.push(line.text);
       }
     }
-    assert.deepEqual(body, Array.from({length: 85}, (_, i) => `ROUNDTRIP marker ${i}`));
+    assert.deepEqual(body, Array.from({length: 120}, (_, i) => `ROUNDTRIP marker ${i}`));
   });
 
   it(`does not borrow an unselected master page's header (${route})`, async () => {
@@ -84,7 +84,7 @@ for (const route of ["command", "file"] as const) {
   });
 
   it(`reserves multiline ODT header space on continuation pages (${route})`, async () => {
-    const {result, diagnostic, output} = await convert(document("default", "HEADER<text:line-break/>Second<text:line-break/>Third<text:line-break/>Fourth", 85), route);
+    const {result, diagnostic, output} = await convert(document("default", "HEADER<text:line-break/>Second<text:line-break/>Third<text:line-break/>Fourth", 120), route);
     assert.equal(result.exitCode, 0, diagnostic);
     const pdf = PdfDocument.load(output);
     for (const page of pdf.extractPages()) {
@@ -98,7 +98,7 @@ for (const route of ["command", "file"] as const) {
 
 for (const mode of ["cancel", "output-limit"] as const) it(`cleans up retained ODT header conversion on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancel header conversion");
-  const source = document("inherited", "HEADER preserved", 85), previous = Uint8Array.of(1, 2, 3);
+  const source = document("inherited", "HEADER preserved", 120), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.odt", source);
   await writeFuseFile(fs, "/input.pdf", previous);
   const operation = runSofficeFileCli(["--convert-to", "pdf", "/input.odt"], {

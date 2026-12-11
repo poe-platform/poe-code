@@ -237,6 +237,20 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           for (const arc of [[1,k,k,1,0,1],[-k,1,-1,k,-1,0],[-1,-k,-k,-1,0,-1],[k,-1,1,-k,1,0]])
             await pdf.append(`${arc.map(formatPdfNumber).join(' ')} c\n`);
           await pdf.append('h f\n');
+        } else if (geometryKind === 3) {
+          // DrawingML's default roundRect radius is one sixth of the shorter side.
+          const radius = Math.min(width!, height!) / 6, k = radius * 4 * (Math.sqrt(2) - 1) / 3;
+          const l = x!, r = x! + width!, t = topY!, b = topY! - height!;
+          await pdf.append(`${[l + radius,b].map(formatPdfNumber).join(' ')} m\n`);
+          for (const [line, arc] of [
+            [[r-radius,b], [r-radius+k,b,r,b+radius-k,r,b+radius]],
+            [[r,t-radius], [r,t-radius+k,r-radius+k,t,r-radius,t]],
+            [[l+radius,t], [l+radius-k,t,l,t-radius+k,l,t-radius]],
+            [[l,b+radius], [l,b+radius-k,l+radius-k,b,l+radius,b]]
+          ]) {
+            await pdf.append(`${line!.map(formatPdfNumber).join(' ')} l\n${arc!.map(formatPdfNumber).join(' ')} c\n`);
+          }
+          await pdf.append('h f\n');
         } else if (geometryKind === 2) {
           await pdf.append(`${[x!,topY!-height!].map(formatPdfNumber).join(' ')} m\n${[cx,topY!].map(formatPdfNumber).join(' ')} l\n${[x!+width!,topY!-height!].map(formatPdfNumber).join(' ')} l\nh f\n`);
         } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re f\n`);

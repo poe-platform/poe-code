@@ -198,3 +198,37 @@ it("rotates a translucent triangle about its center and retains shape/text sourc
   for (let i = 0; i < fills.length; i++)
     assert.ok(kinds.slice(fills[i]! + 1, fills[i + 1]).includes("glyph"), "each fill precedes its own text and the next fill");
 });
+
+it("paints the attached rounded rectangle with 12pt curved corners and authored bounds", async () => {
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/presentation-filled-roundrect.pptx", import.meta.url)));
+  const page = (await convert(input)).getPage(0), paths = page.evaluateDisplayList().paths;
+  assert.equal(paths.length, 1, "rounded rectangle must be painted");
+  const raster = decodePngImage(page.renderToPng({scale: 1}));
+  for (const [x, y] of [[84, 72], [72, 84], [215, 84], [84, 143], [74, 80], [144, 108]])
+    assert.deepEqual(pixel(raster, x!, y!), [255, 0, 0, 255]);
+  for (const [x, y] of [[72, 72], [215, 72], [72, 143], [215, 143], [71, 108], [216, 108], [144, 71], [144, 144]])
+    assert.deepEqual(pixel(raster, x!, y!), [255, 255, 255, 255]);
+  let red = 0;
+  for (let i = 0; i < raster.data.length; i += 4)
+    if (raster.data[i] === 255 && raster.data[i + 1] === 0 && raster.data[i + 2] === 0) red++;
+  assert.ok(Math.abs(red - (144 * 72 - (4 - Math.PI) * 12 * 12)) < 60, `rounded area: ${red}`);
+});
+
+it("rotates translucent rounded rectangles and preserves shape and text source order", async () => {
+  const page = (await convert(deck(shape(solid("0000FF"), "COVERED", 72, 72, 144, 72)
+    + shape(solid("FF0000", 50000), "TOP", 72, 72, 144, 72, "roundRect", 90)
+    + shape(solid("00FF00"), "", 300, 72, 72, 72)))).getPage(0);
+  const raster = decodePngImage(page.renderToPng({scale: 1}));
+  assert.deepEqual(pixel(raster, 144, 120), [128, 0, 128, 255]);
+  assert.deepEqual(pixel(raster, 144, 40), [255, 128, 128, 255]);
+  assert.deepEqual(pixel(raster, 108, 36), [255, 255, 255, 255]);
+  assert.deepEqual(pixel(raster, 90, 120), [0, 0, 255, 255]);
+  assert.deepEqual(pixel(raster, 330, 110), [0, 255, 0, 255]);
+  const display = page.evaluateDisplayList();
+  assert.ok(display.glyphs.some(glyph => glyph.color.r === 0 && glyph.color.g === 0 && glyph.color.b === 0));
+  const kinds = display.operations!.map(operation => operation.kind);
+  const fills = kinds.flatMap((kind, index) => kind === "path" ? [index] : []);
+  assert.equal(fills.length, 3);
+  for (let i = 0; i < 2; i++)
+    assert.ok(kinds.slice(fills[i]! + 1, fills[i + 1]).includes("glyph"), "each fill precedes its text and the next shape");
+});

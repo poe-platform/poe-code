@@ -5,7 +5,7 @@ import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
 import { createDocxInspectionCommandEngine, getDocxDiscovery, parseDocxArguments } from "../../src/sdk.js";
 import { textContext, textFixture, paragraph } from "../engine-fixtures/fixtures/text.js";
-import { readPackage, assertPackageLinks } from "../engine-fixtures/assertions.js";
+import { readPackage, assertPackageLinks, snapshotParts } from "../engine-fixtures/assertions.js";
 
 const context = { ...textContext, limits: { ...textContext.limits, maxExtraBytes: 1024 } };
 
@@ -26,12 +26,17 @@ async function run(args: string[], template?: Uint8Array) {
   return { result, volume, fs };
 }
 it("creates binary stdout from inline, file and stdin content", async () => {
+  let expected: ReturnType<typeof snapshotParts> | undefined;
   for (const flags of [["--content-json", '{"version":1,"blocks":[{"kind":"paragraph","text":"港湾 🌊"}]}'], ["--content-file", "/content"], ["--content-file", "-"]]) {
     const { result, volume } = await run(["create", "--kind", "dotx", "--dialect", "strict", ...flags, "-o", "-"]);
     expect(result.exitCode).toBe(0);
     const parts = readPackage(new Uint8Array(volume.readFileSync("/stdout") as Buffer));
     assertPackageLinks(parts);
-    expect(new TextDecoder().decode(parts.get("word/document.xml"))).toContain("港湾 🌊");
+    const snapshot = snapshotParts(parts);
+    if (expected === undefined) {
+      expect(snapshot).toMatchSnapshot();
+      expected = snapshot;
+    } else expect(snapshot).toEqual(expected);
     expect(volume.readFileSync("/stderr", "utf8")).toBe("");
   }
 });

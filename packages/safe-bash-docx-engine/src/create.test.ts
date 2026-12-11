@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import * as sdk from "./index.js";
 import { textContext as context, textFixture, paragraph } from "../tests/fixtures/text.js";
-import { readPackage, assertPackageLinks, assertWordReferences, xmlStructure } from "../tests/assertions.js";
+import { readPackage, assertPackageLinks, assertWordReferences, xmlStructure, snapshotParts } from "../tests/assertions.js";
 
 async function bytes(options: Parameters<typeof sdk.createDocumentArchive>[0]) {
   const archive = await sdk.createDocumentArchive(options, context);
@@ -39,9 +39,7 @@ it.each(["docx", "dotx"] as const)("creates deterministic independently reopened
 it("keeps the empty default original, minimal and independent of time", async () => {
   const parts = readPackage(await bytes({ content: { version: 1, blocks: [] } }));
   assertPackageLinks(parts); assertWordReferences(parts);
-  expect([...parts.keys()]).toHaveLength(5);
-  expect(new TextDecoder().decode(parts.get("word/document.xml"))).toContain("<w:body><w:p/><w:sectPr>");
-  expect(parts.has("docProps/core.xml")).toBe(false);
+  expect(snapshotParts(parts)).toMatchSnapshot();
 });
 
 it("writes only explicit identity and UTC whole-second metadata", async () => {
@@ -60,10 +58,7 @@ it("exposes page, named style and theme settings as typed content", async () => 
     theme: { name: "Coast", majorFont: "Noto Serif", minorFont: "Noto Sans", colors: { accent1: "1a6080" } }
   } }));
   assertPackageLinks(parts); assertWordReferences(parts);
-  expect(new TextDecoder().decode(parts.get("word/document.xml"))).toContain('w:w="14400" w:h="10080" w:orient="landscape"');
-  expect(new TextDecoder().decode(parts.get("word/document.xml"))).toContain('w:left="720"');
-  expect(new TextDecoder().decode(parts.get("word/styles.xml"))).toContain('w:ascii="Noto Serif"');
-  expect(new TextDecoder().decode(parts.get("word/theme/theme1.xml"))).toContain('val="1A6080"');
+  expect(snapshotParts(parts)).toMatchSnapshot();
 });
 
 it("appends to a supplied template without rewriting unrelated payloads or converting its dialect", async () => {

@@ -113,6 +113,14 @@ export function assertHashes(parts: Parts, expected: Readonly<Record<string, str
     assert.equal(createHash("sha256").update(bytes).digest("hex"), expected[name], name);
 }
 
+export function snapshotParts(parts: Parts): Record<string, string | { bytes: number; sha256: string }> {
+  const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  return Object.fromEntries([...parts].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    .map(([name, bytes]) => [name, name.endsWith(".xml") || name.endsWith(".rels")
+      ? text.decode(bytes)
+      : { bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }]));
+}
+
 type XmlNode = { name: string; attributes: Record<string, string>; children: (XmlNode | string)[] };
 const expanded = (uri: string, local: string) => `{${uri}}${local}`;
 export function xmlStructure(bytes: Uint8Array, maxBytes = 262144): XmlNode {

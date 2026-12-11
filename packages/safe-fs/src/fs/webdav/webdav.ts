@@ -357,14 +357,49 @@ class WebDavTransport {
       const held: Handle = { node, access, stat: describe(node), etag: node.etag, position: range?.start ?? 0n, eof: false, queue: Promise.resolve(), staged: options.writeOperation === "append" || options.writeOperation === "write", dirty: false, ...(range ? { range } : {}) };
       if (initial) held.data = initial;
       else {
-        const headers = { "Accept-Encoding": "identity", ...(node.etag ? { "If-Match": node.etag } : {}) };
+        const requestRange = access === "read" && range && range.end !== range.start && range.start < held.stat.size ? range : undefined;
+        const headers = { "Accept-Encoding": "identity", ...(held.etag ? { "If-Match": held.etag } : {}),
+          ...(requestRange ? { Range: `bytes=${requestRange.start}-${requestRange.end === undefined ? "" : requestRange.end - 1n}` } : {}),
+        };
         if (access === "read") {
           const controller = new AbortController(), abort = (): void => controller.abort(options.signal?.reason);
           options.signal?.throwIfAborted(); options.signal?.addEventListener("abort", abort, { once: true });
           const stream = host.requestStream<Uint8Array | FuseStat>("GET", node.path, { signal: controller.signal }, { headers }, async function* (response, signal) {
-            if (response.status !== 200) host.httpError(response.status, "GET", node.path);
-            if (node.etag && validator(response.headers.get("ETag")) !== node.etag) error("EAGAIN");
+            if (response.status !== 200 && response.status !== 206) host.httpError(response.status, "GET", node.path);
+            if (held.etag && validator(response.headers.get("ETag")) !== held.etag) error("EAGAIN");
             const length = host.responseLength(response, host.maxResponseBytes);
+            if (response.status === 206) {
+              if (!requestRange) return error("EIO");
+              const encoding = response.headers.get("Content-Encoding");
+              if (encoding && encoding.toLowerCase() !== "identity"
+                || response.headers.get("Content-Type")?.split(";", 1)[0]?.trim().toLowerCase() === "multipart/byteranges") return error("EIO");
+              const fields = response.headers.get("Content-Range")?.split(" ");
+              const span = fields?.[1]?.split("/");
+              const bounds = span?.[0]?.split("-");
+              if (fields?.length !== 2 || fields[0]?.toLowerCase() !== "bytes" || span?.length !== 2 || bounds?.length !== 2) return error("EIO");
+              const values = [bounds[0]!, bounds[1]!, span[1]!];
+              if (values.some(value => !value.length || [...value].some(char => char < "0" || char > "9") || !Number.isSafeInteger(Number(value)))) return error("EIO");
+              const start = BigInt(bounds[0]!), last = BigInt(bounds[1]!), total = BigInt(span[1]!);
+              const end = requestRange.end === undefined || requestRange.end > total ? total : requestRange.end;
+              if (start !== requestRange.start || last < start || last >= total || last + 1n !== end) return error("EIO");
+              if (held.etag && total !== held.stat.size) return error("EAGAIN");
+              const expected = Number(last - start + 1n);
+              if (length !== undefined && length !== expected) return error("EIO");
+              if (expected > host.maxResponseBytes) return error("EFBIG");
+              yield { ...held.stat, size: total };
+              let received = 0, finalChunk: Uint8Array | undefined;
+              for await (const chunk of host.bodyChunks(response, host.maxResponseBytes, signal)) {
+                received += chunk.length;
+                if (received > expected) return error("EIO");
+                // Validate EOF before exposing the final bytes: range callers stop
+                // at endExclusive and need not resume this generator afterward.
+                if (received === expected) { if (chunk.length) finalChunk = chunk; }
+                else yield chunk;
+              }
+              if (received !== expected) return error("EIO");
+              if (finalChunk) yield finalChunk;
+              return;
+            }
             yield { ...held.stat, ...(length === undefined ? {} : { size: BigInt(length) }) };
             if (!range) { yield* host.bodyChunks(response, host.maxResponseBytes, signal); return; }
             if (range.end === range.start) return;

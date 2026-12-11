@@ -32,6 +32,10 @@ export function mergedTableGrid(table: XmlElement, budget: DocumentBudget, proje
   const owners: LogicalCell[] = [], physical: PhysicalCell[][] = [], slots: (LogicalCell | undefined)[][] = [];
   let above = new Map<number, LogicalCell>();
   for (const [r, row] of rows.entries()) {
+    const content = projected(row);
+    budget.charge("work", content.length);
+    if (content.some(node => node.namespace === table.namespace && ["sdt", "customXml"].includes(node.localName)))
+      throw new UnsupportedEditError("Wrapped table cells are preserved but unsupported by the editable table grid.");
     const props = oneNative(row, "trPr");
     let cursor = tableGridCount(props && oneNative(props, "gridBefore"), 0);
     const after = tableGridCount(props && oneNative(props, "gridAfter"), 0), next = new Map<number, LogicalCell>();

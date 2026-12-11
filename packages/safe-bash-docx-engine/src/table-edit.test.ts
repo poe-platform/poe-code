@@ -124,8 +124,8 @@ it("returns the selected cell after adding missing row properties", async () => 
   expect(result.data.changes[0]!.after.value.path).toEqual(locations.cell(locations.at("table", 1).token, "B1").value.path);
 });
 it("rejects structural edits when rows contain wrapped cells", async () => {
-  const source = table('<w:tr>' + cell("A") + cell("B") + '<w:sdt><w:sdtContent>' + cell("extra") + '</w:sdtContent></w:sdt></w:tr>');
-  await expect(edit(source, "tables.columns.add", { width: { value: 20, unit: "pt" } })).rejects.toThrow("rectangular");
+  const source = table('<w:tr>' + cell("A") + '<w:sdt><w:sdtContent>' + cell("B") + '</w:sdtContent></w:sdt></w:tr>');
+  await expect(edit(source, "tables.columns.add", { width: { value: 20, unit: "pt" } })).rejects.toMatchObject({ code: "unsupported-edit" });
 });
 it("reports unchanged when a selected direct width already matches", async () => {
   const result = await edit(table(), "tables.set", { cell: "A1", width: { value: 50, unit: "pt" } });

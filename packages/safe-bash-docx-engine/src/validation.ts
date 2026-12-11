@@ -186,6 +186,47 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
     return undefined;
   };
   const issue = (node: Node, code: string, message: string) => add(code, node.part, node.location, message);
+  // Validation can read cell wrappers without admitting them for structural edits.
+  function* rowCells(row: Node): Generator<Node> {
+    const pending = [{ node: row, index: 0 }];
+    while (pending.length) {
+      const frame = pending.at(-1)!;
+      if (frame.index >= frame.node.element.content.length) { pending.pop(); continue; }
+      budget.charge("work", 1);
+      const index = frame.index++, element = frame.node.element.content[index]!;
+      if (!("source" in element)) {
+        if (element.kind === "text" && trimXmlWhitespace(element.text))
+          issue(frame.node, "table-grid", "Cell wrappers cannot contain text outside cells.");
+        continue;
+      }
+      if (element.disposition !== "understood" || element.source.namespace !== w) continue;
+      const name = element.source.localName;
+      const node = { ...frame.node, element, location: `${frame.node.location}/${name}[${index + 1}]` };
+      if (name === "tc") { yield node; continue; }
+      if (name === "sdt") {
+        const contents = children(node, "sdtContent");
+        if (contents.length !== 1 || children(node, "sdtPr").length > 1 || children(node, "sdtEndPr").length > 1) {
+          issue(node, "table-grid", "A cell content control requires one content owner and unambiguous properties.");
+          continue;
+        }
+        for (const child of element.content) {
+          budget.charge("work", 1);
+          if ("source" in child ? child.disposition === "understood" && child.source.namespace === w &&
+            !["sdtPr", "sdtEndPr", "sdtContent"].includes(child.source.localName) : child.kind === "text" && trimXmlWhitespace(child.text))
+            issue(node, "table-grid", "A cell content control contains misplaced content.");
+        }
+        pending.push({ node: contents[0]!, index: 0 });
+      } else if (name === "customXml") {
+        pending.push({ node, index: 0 });
+      } else if (frame.node !== row && !(name === "customXmlPr" && frame.node.element.source.localName === "customXml") &&
+        !["bookmarkStart", "bookmarkEnd", "commentRangeStart", "commentRangeEnd", "permStart", "permEnd", "proofErr",
+          "moveFromRangeStart", "moveFromRangeEnd", "moveToRangeStart", "moveToRangeEnd",
+          "customXmlInsRangeStart", "customXmlInsRangeEnd", "customXmlDelRangeStart", "customXmlDelRangeEnd",
+          "customXmlMoveFromRangeStart", "customXmlMoveFromRangeEnd", "customXmlMoveToRangeStart", "customXmlMoveToRangeEnd"].includes(name)) {
+        issue(node, "table-grid", "A cell wrapper contains content outside the row cell structure.");
+      }
+    }
+  }
   const semanticParts = new Set([main.partname]);
   for (const edge of graph.relationships(main.partname)) {
     if (!edge.is_external && ["styles", "numbering", "header", "footer", "footnotes", "endnotes", "comments"].some(name => edge.reltype === `${r}/${name}`))
@@ -460,7 +501,7 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
         };
         let column = count(properties, "gridBefore", 0);
         const next = new Map<number, number>();
-        for (const cell of children(row, "tc")) {
+        for (const cell of rowCells(row)) {
           const props = children(cell, "tcPr")[0];
           const span = count(props, "gridSpan", 1);
           const merge = props && children(props, "vMerge")[0];

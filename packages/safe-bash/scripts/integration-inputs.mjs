@@ -184,10 +184,9 @@ export function discoverTests(root, boundaries, fileSystem = fs) {
   const directories = [nativeData, "tests/fs", ...boundaries.heldEvidenceDirectories, ...boundaries.fixtureDirectories.map(fixture => fixture.path)];
   const files = fileSystem.globSync(["tests/**/*.test.ts", "src/commands/op/op.test.ts"], {
     cwd: root,
-    // This audit reads historical Git snapshots, not the current implementation.
-    exclude: path => path === "tests/commands/structured-stress/jq-42-independent-review/evidence.test.ts"
-      || directories.some(directory => path === directory || path.startsWith(`${directory}/`)),
-  }).sort();
+    exclude: path => directories.some(directory => path === directory || path.startsWith(`${directory}/`)),
+  // glob exclusion prunes directories; filter the historical Git audit after discovery.
+  }).filter(path => path !== "tests/commands/structured-stress/jq-42-independent-review/evidence.test.ts").sort();
   assert.ok(files.length > 0, "No test files found");
   return files;
 }

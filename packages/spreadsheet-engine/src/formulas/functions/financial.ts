@@ -144,7 +144,10 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const r = numberArg(a, 0, h), n = numberArg(a, 1, h), p = numberArg(a, 2, h), f = numberArg(a, 3, h), t = numberArg(a, 4, h) === 0 ? 0 : 1;
     if (name === "NPER" && r === 0) return n === 0 ? error("#DIV/0!") : numericResult(-(f + p) / n);
     if (name === "PMT") return r <= -1 ? error("#NUM!") : numericResult(payment(r, n, p, f, t));
-    if (name === "FV") return numericResult(-f * growth(r, n) - (1 + r * t) * p * annuity(r, n));
+    if (name === "FV") {
+      if (r === -1 && n < 0) return error("#DIV/0!");
+      return numericResult(-f * growth(r, n) - (1 + r * t) * p * annuity(r, n));
+    }
     if (name === "PV") { const factor = growth(r, n); return factor === 0 ? error("#DIV/0!") : numericResult((-f - p * (1 + r * t) * annuity(r, n)) / factor); }
     if (r <= -1) return error("#NUM!");
     const tmp = (n * (1 + r * t) - f * r) / (p * r + n * (1 + r * t));

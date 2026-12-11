@@ -300,6 +300,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     return y === 0 ? error("#NUM!") : numericResult(basis === 1 ? (y - x) / y / yearFraction(from, to, basis) : (y - x) / y * year / days);
   }) satisfies FunctionImplementation])),
   ...Object.fromEntries(["TBILLEQ", "TBILLPRICE", "TBILLYIELD"].map(name => [name, ((a, h) => {
+    if (a.some(value => value !== undefined && h.scalar(value).kind === "boolean")) return error("#VALUE!");
     const settlement = Math.floor(numberArg(a, 0, h)), maturity = Math.floor(numberArg(a, 1, h)), x = numberArg(a, 2, h), days = maturity - settlement;
     if (days < 0 || x < 0 || name === "TBILLYIELD" && (days === 0 || x === 0)) return error("#NUM!");
     if (days > 365) {

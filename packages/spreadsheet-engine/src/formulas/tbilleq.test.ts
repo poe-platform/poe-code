@@ -1,12 +1,36 @@
 import { expect, it } from "vitest";
 import { recalculateWorkbook } from "./evaluator.js";
 import type { CapabilityContext } from "../contracts.js";
+import type { CellValue } from "@poe-code/spreadsheet-ast";
 
 const context: CapabilityContext = {
   own() {}, signal: new AbortController().signal,
   environment: { env: {}, locale: "C", timezone: "UTC" },
   limits: { inputBytes: 10000, outputBytes: 10000, cells: 100, sheets: 1, operations: 10000 }
 };
+
+for (const name of ["TBILLEQ", "TBILLPRICE", "TBILLYIELD"]) {
+  it.each([
+    { kind: "boolean", value: true },
+    { kind: "boolean", value: false },
+    { kind: "error", value: "#DIV/0!" },
+    { kind: "error", value: "#N/A" }
+  ] satisfies CellValue[])(`${name} validates $kind $value in every argument`, value => {
+    for (const operand of ["A1", value.kind === "boolean" ? String(value.value).toUpperCase() : value.value]) {
+      for (let index = 0; index < 3; index++) {
+        const args = ["45000", "45030", name === "TBILLYIELD" ? "95" : ".05"];
+        args[index] = operand;
+        const formula = `=${name}(${args.join(",")})`;
+        const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Bills", cells: [
+          { row: 0, column: 0, value },
+          { row: 0, column: 1, formula, value: { kind: "blank" } }
+        ] }] }, context, true);
+        expect(book.sheets[0]!.cells[1]!.value, formula).toEqual(value.kind === "error"
+          ? value : { kind: "error", value: "#VALUE!" });
+      }
+    }
+  });
+}
 
 it.each([
   ["TBILLEQ(20000,20182,.5)", 0.67843866171003719],
@@ -19,6 +43,7 @@ it.each([
   ["TBILLEQ(1,184,2)", "#NUM!"],
   ["TBILLEQ(1,368,.08)", "#NUM!"],
   ["TBILLPRICE(1,361,.8)", 20],
+  ["TBILLPRICE(45000,45030,.05)", 99.58333333333333],
   ["TBILLYIELD(1,361,20)", 4]
 ] as const)("calculates %s", (formula, expected) => {
   const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Bills", cells: [

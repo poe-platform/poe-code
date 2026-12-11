@@ -29,7 +29,7 @@ function fixture(mode: "automatic" | "manual" = "automatic") {
     async run(args: string[]) { return runCommand([...args, "-T", "fixture", "/input.fixture", "/output.fixture"], engine, operation); } };
 }
 
-describe("native ordered cell updates and calculation", () => {
+describe("ordered cell updates and calculation", () => {
   it.each(["automatic", "manual"] as const)("shares scoped-name dependent updates through CLI and SDK in %s mode", async mode => {
     const f = fixture(mode);
     const original: Workbook = { calculationMode: mode, activeSheet: "second", names: [
@@ -85,11 +85,11 @@ describe("native ordered cell updates and calculation", () => {
     const f = fixture();
     expect((await f.run(["--set", "Second!B1:C2=TRUE", "--set", "D1='123", "--set", "E1=", "--set", "F1=2024-01-02"])).exitCode).toBe(0);
     const cells = f.saved()!.sheets[0]!.cells;
-    expect(cells.filter(c => c.column === 1 || c.column === 2).map(c => c.value)).toEqual(Array(4).fill({ kind: "boolean", value: true }));
+    expect(f.saved()!.sheets[1]!.cells.map(c => c.value)).toEqual(Array(4).fill({ kind: "boolean", value: true }));
+    expect(cells.filter(c => c.column === 1 || c.column === 2)).toEqual([]);
     expect(cells.find(c => c.column === 3)!.value).toEqual({ kind: "string", value: "123" });
     expect(cells.find(c => c.column === 4)!.value).toEqual({ kind: "blank" });
     expect(cells.find(c => c.column === 5)!.value).toEqual(number(45293));
-    expect(f.saved()!.sheets[1]!.cells).toEqual([]);
   });
   it("reports the first malformed reference without saving", async () => {
     const f = fixture();

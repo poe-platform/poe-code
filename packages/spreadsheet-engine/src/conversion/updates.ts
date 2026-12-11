@@ -19,8 +19,8 @@ export async function applyConversionUpdates(book: Workbook, request: Conversion
       const parsed = parseRangePrefix(expression, book, sourceUri, true);
       equal = parsed.end;
       if (expression[equal] !== "=") throw new SsconvertError("invalid-request", "Invalid range specified.");
-      // apply_updates normalizes the coordinates, then writes through the active view.
-      range = { sheet: book.activeSheet ?? book.sheets[0]!.id,
+      // Keep the resolved target; sheet spans still apply one normalized rectangle.
+      range = { sheet: parsed.range.sheet,
         startRow: parsed.range.startRow, endRow: parsed.range.endRow,
         startColumn: parsed.range.startColumn, endColumn: parsed.range.endColumn };
     } catch (error) {

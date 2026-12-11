@@ -53,14 +53,14 @@ it("parses the set delimiter after a quoted sheet name containing equals", async
     cellText: { async setText(value, range, text) { updates.push({ range, text }); return value; } }
   });
   const errors: string[] = [];
-  const result = await runCommand(["-T", "fixture", "--set='A= B'!$B$2:C3=hello=there", "--set=First!A1=active", "/input", "/output"], engine,
+  const result = await runCommand(["-T", "fixture", "--set='A= B'!$B$2:C3=hello=there", "--set=First!A1=qualified", "/input", "/output"], engine,
     { signal: new AbortController().signal, stdout: { async write() {} },
       stderr: { async write(bytes) { errors.push(new TextDecoder().decode(bytes)); } } });
   expect(result.exitCode).toBe(0);
   expect(errors).toEqual([]);
   expect(updates).toEqual([
     { range: { sheet: "b", startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 }, text: "hello=there" },
-    { range: { sheet: "b", startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }, text: "active" }
+    { range: { sheet: "a", startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 }, text: "qualified" }
   ]);
   expect(volume.toJSON()).toEqual({ "/input": "original", "/output": "A" });
 });

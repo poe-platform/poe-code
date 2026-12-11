@@ -4,7 +4,7 @@ import { runInNewContext } from "node:vm";
 import { createEngine, createResourceIO, runCommand, type CellRange, type Codec, type Workbook } from "../index.js";
 
 // Independent expectations from 1.12.61 parse-util.c rangeref_parse,
-// position.c gnm_rangeref_normalize_pp, and ssconvert.c apply_updates.
+// position.c gnm_rangeref_normalize_pp. Updates intentionally honor the named sheet.
 const book: Workbook = { activeSheet: "view", sheets: [
   { id: "large", name: "Big", cells: [], size: { rows: 256, columns: 256 } },
   { id: "small", name: "Tiny sheet", cells: [], size: { rows: 128, columns: 128 } },
@@ -75,11 +75,11 @@ it.each(cases)("independently resolves unequal-dimension span via SDK and CLI: %
   }
 });
 
-it.each(cases)("uses the normalized span coordinates through the active view for --set: %s", async (expression, expected) => {
+it.each(cases)("uses the normalized span coordinates on the first named sheet for --set: %s", async (expression, expected) => {
   const f = fixture();
   expect(await f.cli([`--set=${expression}=value=with=equals`])).toMatchObject({ result: { exitCode: 0 }, stdout: [], stderr: [] });
   const { endSheet: ignoredEndSheet, ...range } = expected;
-  expect(f.updates).toEqual([{ range: { ...range, sheet: "view" }, text: "value=with=equals" }]);
+  expect(f.updates).toEqual([{ range, text: "value=with=equals" }]);
   expect(f.selections).toEqual([{ sheets: ["view"] }]);
   await f.engine.dispose();
 });

@@ -54,7 +54,7 @@ it("wraps only unqualified relative set coordinates to the smaller active sheet"
   expect(ranges).toEqual([
     { sheet: "active", startRow: 0, endRow: 0, startColumn: 0, endColumn: 0 },
     { sheet: "active", startRow: 128, endRow: 128, startColumn: 128, endColumn: 128 },
-    { sheet: "active", startRow: 128, endRow: 128, startColumn: 128, endColumn: 128 },
+    { sheet: "first", startRow: 128, endRow: 128, startColumn: 128, endColumn: 128 },
     { sheet: "active", startRow: 1, endRow: 128, startColumn: 0, endColumn: 128 }
   ]);
 });

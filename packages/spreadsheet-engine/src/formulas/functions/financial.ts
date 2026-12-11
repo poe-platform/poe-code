@@ -288,7 +288,8 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), x = numberArg(a, 2, h), y = numberArg(a, 3, h, name === "ACCRINTM" ? 1000 : 0), basis = basisArg(a, 4, h);
     if (!from || !to || basis < 0 || basis > 5) return error("#NUM!");
     if (name === "YIELDDISC") return x <= 0 || y <= 0 || from >= to ? error("#NUM!") : numericResult((y / x - 1) / yearFraction(from, to, basis));
-    const days = monthlyDays(from, to, basis, h), year = basis === 1 ? leapYear(from.getUTCFullYear()) ? 366 : 365 : basis === 3 ? 365 : 360;
+    // DISC uses European clipping; other financial functions retain their released monthly-day contracts.
+    const days = name === "DISC" && basis === 4 ? dayCount(from, to, basis) : monthlyDays(from, to, basis, h), year = basis === 1 ? leapYear(from.getUTCFullYear()) ? 366 : 365 : basis === 3 ? 365 : 360;
     if (days < 0 || days === 0 && name !== "ACCRINTM") return error("#NUM!");
     if (name === "ACCRINTM") return x <= 0 || y <= 0 ? error("#NUM!") : numericResult(x * y * days / year);
     if (name === "INTRATE") return x === 0 ? error("#NUM!") : numericResult((y - x) / x * year / days);

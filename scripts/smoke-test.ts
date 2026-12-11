@@ -1,12 +1,11 @@
 import { execSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { parse } from "shell-quote";
 import ts from "typescript";
-import { packageSafeLibraries } from "./package-safe.mjs";
 
 // ── Smoke test commands ──────────────────────────────────────
 // Each entry is a command that must exit 0.
@@ -62,10 +61,6 @@ async function install(): Promise<InstallContext> {
         stdio: "pipe"
       }
     );
-    const version = JSON.parse(readFileSync(path.join(rootDir, "packages/safe-bash/package.json"), "utf8")).version;
-    for (const peer of await packageSafeLibraries({ rootDir, outDir: path.join(tmpDir, "safe"), version })) {
-      execSync(`npm pack "${peer.directory}" --pack-destination "${tmpDir}" --silent --ignore-scripts`, { stdio: "pipe" });
-    }
     const tarballs = readdirSync(tmpDir).filter((f) => f.endsWith(".tgz"));
     if (!tarballs.length) {
       throw new Error("Failed to locate packed tarball.");

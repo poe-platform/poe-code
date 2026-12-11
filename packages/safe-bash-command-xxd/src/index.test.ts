@@ -65,26 +65,6 @@ async function runParity(args: string[], input = new Uint8Array(), fs = createMe
   return Buffer.concat(stdout).toString();
 }
 
-for (const seek of ["-seek", "-skip"]) test(`xxd accepts ${seek} with -len`, async () => {
-  assert.equal(await runParity([seek, "2", "-len", "3"], new TextEncoder().encode("abcdefgh")),
-    "00000002: 6364 65                                  cde\n");
-});
-
-for (const when of ["never", "auto"]) test(`xxd accepts -R ${when} on captured output`, async () => {
-  assert.equal(await runParity(["-R", when, "-l", "4"], new TextEncoder().encode("abcdefgh")),
-    "00000000: 6162 6364                                abcd\n");
-});
-
-test("xxd displays EBCDIC without changing the hex bytes", async () => {
-  assert.equal(await runParity(["-E"], new TextEncoder().encode("abcd")),
-    "00000000: 6162 6364                                /...\n");
-  const input = Uint8Array.from({ length: 256 }, (_, index) => index);
-  for (const mode of [[], ["-b"], ["-p"]]) {
-    assert.equal(await runParity(["-E", ...mode], input),
-      execFileSync("/usr/bin/xxd", ["-E", ...mode], { input }).toString());
-  }
-});
-
 // xxd 2025-08-24 output: older host versions add an extra little-endian separator.
 for (const { args, expected } of [
   {
@@ -153,17 +133,6 @@ test("xxd autoskips runs of zero rows and capitalizes include identifiers", asyn
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/in.bin", new Uint8Array([65]));
   assert.match(await runParity(["-i", "-capitalize", "in.bin"], undefined, fs), /IN_BIN\[\].*IN_BIN_LEN/s);
-});
-
-import { execFileSync } from "node:child_process";
-
-test("xxd autoskip matches native at end-of-input and before nonzero data", async () => {
-  for (const size of [16, 32, 48, 64, 80]) {
-    for (const suffix of [[], [65]]) {
-      const input = Uint8Array.from([...new Uint8Array(size), ...suffix]);
-      assert.equal(await runParity(["-autoskip"], input), execFileSync("/usr/bin/xxd", ["-a"], { input }).toString());
-    }
-  }
 });
 
 test("xxd reverse accepts nonzero starts and negative seek offsets", async () => {

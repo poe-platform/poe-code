@@ -34,6 +34,6 @@
     "jsonc-parser": "^3.3.1",
     "smol-toml": "^1.7.1",
     "yaml": "^2.8.1",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   }
 }

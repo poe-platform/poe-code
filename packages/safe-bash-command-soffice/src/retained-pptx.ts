@@ -10,6 +10,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import { formatCounter } from "./retained-docx-numbering.js";
 import { escapeHtmlText } from "./html.js";
 import { docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
@@ -359,10 +360,59 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       for await(const shape of presentation ? shapes(index) : index.elements(0,index.count,['sp'])){
         if (presentation && !await visibleShape(index,shape,false)) continue;
         const first=paragraphs;
+        // DrawingML has nine list levels; counters are local to this text body.
+        const counters: {type: string; value: number}[] = [];
+        const listStyles: (OfficeElement | undefined)[] = [];
+        if(presentation)for await(const style of index.elements(shape.open+1,shape.end,['lstStyle'])){
+          for(let level=0;level<9;level++)for await(const properties of index.elements(style.open+1,style.end,[`lvl${level+1}pPr`]))listStyles[level]=properties;
+        }
         for await(const para of index.elements(shape.open+1,shape.end,['p'])){
-          const firstRun=presentation?.runs.count ?? 0;
-          const value=await text(index,para);if(!value.size)continue;
-          await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun);
+          let firstRun=presentation?.runs.count ?? 0;
+          let value=await text(index,para);
+          if(presentation&&value.size){
+            let level=0,properties:OfficeElement|undefined,bullet:OfficeElement|undefined;
+            for await(const candidate of index.elements(para.open+1,para.end,['pPr'],true)){
+              properties=candidate;
+              const range=await index.attribute(candidate,'lvl');
+              level=range?(await numeric(index,range)??0):0;
+              break;
+            }
+            if(!Number.isInteger(level)||level<0||level>8)throw new Error('Invalid PPTX list level');
+            for(const source of [properties,listStyles[level]]){
+              if(!source)continue;
+              for await(const candidate of index.elements(source.open+1,source.end,['buNone','buChar','buAutoNum'],true)){bullet=candidate;break;}
+              if(bullet)break;
+            }
+            let marker='';
+            const kind=bullet?await index.name(bullet.name):'';
+            if(bullet&&kind==='buChar'){
+              const range=await index.attribute(bullet,'char');
+              if(range&&range.length>64)throw new Error('Invalid PPTX bullet character');
+              marker=await attributeText(index,bullet,'char')??'';
+            }else if(bullet&&kind==='buAutoNum'){
+              const typeRange=await index.attribute(bullet,'type');
+              if(typeRange&&typeRange.length>64)throw new Error('Invalid PPTX numbering type');
+              const type=await attributeText(index,bullet,'type')??'arabicPeriod';
+              const startRange=await index.attribute(bullet,'startAt'),start=startRange?await numeric(index,startRange):undefined;
+              if(startRange&&(start===undefined||!Number.isInteger(start)||start<1||start>32767))throw new Error('Invalid PPTX numbering start');
+              const previous=counters[level],number=start??(previous?.type===type?previous.value+1:1);
+              counters[level]={type,value:number};counters.length=level+1;
+              const format=type.startsWith('alphaLc')?'lowerLetter':type.startsWith('alphaUc')?'upperLetter':type.startsWith('romanLc')?'lowerRoman':type.startsWith('romanUc')?'upperRoman':'decimal';
+              marker=formatCounter(number,format);
+              if(type.endsWith('ParenBoth'))marker=`(${marker})`;
+              else if(type.endsWith('ParenR'))marker+=')';
+              else if(!type.endsWith('Plain'))marker+='.';
+            }else counters.length=level;
+            if(marker){
+              const marked=new RetainedSpans(storage,signal);
+              const prefix=await literal(marker+' '),end=presentation.runs.count,original=firstRun;
+              firstRun=end;
+              await presentation.runs.add([prefix.position,prefix.size,0]);
+              for(let run=original;run<end;run++)await presentation.runs.add(await presentation.runs.get(run));
+              await marked.add(prefix);await marked.add(value);value=await marked.finish();
+            }
+          }
+          if(value.size)await paragraph(value,firstRun,(presentation?.runs.count ?? 0)-firstRun);
         }
         if(presentation){
           let fill = -1, opacity = 1;

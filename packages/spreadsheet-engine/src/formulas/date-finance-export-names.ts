@@ -2,6 +2,10 @@
 export const excelDateFinanceNames = {
   "EXCEL.YEARFRAC": "YEARFRAC",
   "YEARFRAC": "_xlfngnumeric.YEARFRAC",
+  "EXCEL.EDATE": "EDATE",
+  "EDATE": "_xlfngnumeric.EDATE",
+  "EXCEL.EOMONTH": "EOMONTH",
+  "EOMONTH": "_xlfngnumeric.EOMONTH",
   "EXCEL.WORKDAY": "WORKDAY",
   "WORKDAY": "_xlfngnumeric.WORKDAY",
   "EXCEL.ACCRINTM": "ACCRINTM",

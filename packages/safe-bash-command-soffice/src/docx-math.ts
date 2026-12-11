@@ -77,6 +77,25 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         }
       }
       sequence(node.children.filter(child => child.localName === "t"));
+    } else if (node.localName === "d") {
+      const children = [...node.children];
+      const properties = children[0]?.localName === "dPr" ? children.shift() : undefined;
+      for (const property of properties?.children ?? []) {
+        const value = property.attributes.find(attribute => attribute.localName === "val")?.value;
+        if (property.children.length || !(property.localName === "begChr" && value === "(" ||
+            property.localName === "endChr" && value === ")" ||
+            property.localName === "grow" && [undefined, "1", "true", "on"].includes(value))) unsupported("d properties");
+      }
+      if (children.length !== 1 || children[0]?.localName !== "e") unsupported("d operands");
+      const operand = visit(children[0], size);
+      // Times-Roman parentheses have ink bounds -0.177..0.676 em. Scale their
+      // actual outline to enclose the operand, including stacked fractions.
+      const bracketSize = Math.max(size, (operand.ascent + operand.descent + size * 0.2) / 0.853);
+      const y = (operand.ascent - operand.descent) / 2 - bracketSize * 0.2495;
+      const bracket = (text: string) => visit({localName: "t", text, children: [], attributes: []}, bracketSize, true);
+      place(bracket("("), 0, y);
+      place(operand, box.width + size * 0.1, 0);
+      place(bracket(")"), box.width + size * 0.1, y);
     } else if (node.localName === "rad") {
       const [properties, degree, operand] = node.children;
       const hidden = properties?.children[0];

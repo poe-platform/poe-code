@@ -221,7 +221,14 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const limit = dateSerial(gregorian(10000, 1, 1), h);
     if (start < 0 || end < 0 || start >= limit || end >= limit) return error("#NUM!");
     const from = serialDate(start, h), to = serialDate(end, h);
-    return from && to ? numericResult(dayCount(from, to, method === 0 ? 0 : method === 2 ? 6 : 4)) : error("#VALUE!");
+    if (!from || !to) return error("#VALUE!");
+    if (method !== 0) return numericResult(dayCount(from, to, method === 2 ? 6 : 4));
+    // Excel US DAYS360 preserves argument order and adjusts only the starting February end.
+    // Financial day-count bases have different February and reversed-range rules.
+    let d1 = from.getUTCDate(), d2 = to.getUTCDate();
+    if (d1 === 31 || from.getUTCMonth() === 1 && d1 === gregorian(from.getUTCFullYear(), 3, 0).getUTCDate()) d1 = 30;
+    if (d2 === 31 && d1 === 30) d2 = 30;
+    return numericResult((to.getUTCFullYear() - from.getUTCFullYear()) * 360 + (to.getUTCMonth() - from.getUTCMonth()) * 30 + d2 - d1);
   },
   YEARFRAC: (a, h) => {
     const from = serialDate(numberArg(a, 0, h), h), to = serialDate(numberArg(a, 1, h), h), rawBasis = numberArg(a, 2, h), basis = Math.trunc(rawBasis);

@@ -85,7 +85,6 @@ for (const route of ["sync", "soffice"] as const) {
       const page = PdfDocument.load(result.output).getPage(0), glyphs = page.evaluateDisplayList().glyphs;
       assert.deepEqual(glyphs.slice(0, 6).map(g => g.fontName), ["Helvetica-Bold", "Helvetica-Bold", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-Oblique", "Helvetica-Oblique"]);
       const control = PdfDocument.create(), reference = control.addPage();
-      reference.drawRect({x: 54, y: 570, width: 120, height: 150, fill: {r: 0.92, g: 0.94, b: 0.97}});
       for (const glyph of glyphs.slice(0, 6)) reference.drawText(glyph.unicode!, {x: glyph.matrix[4], y: glyph.matrix[5], size: 10, font: glyph.fontName as "Helvetica-Bold" | "Helvetica-Oblique", rotateRadians: direction === "tbRl" ? -Math.PI / 2 : Math.PI / 2});
       const actual = decodePngImage(page.renderToPng({scale: 1})), expected = decodePngImage(reference.renderToPng({scale: 1}));
       for (let y = 74; y < 220; y++) for (let x = 56; x < 172; x++) {

@@ -3,14 +3,14 @@ import { collect, numberArg, str, textArg } from "./common.js";
 import { conversionUnits } from "./conversion-units.js";
 import type { FunctionImplementation, SpecialForm } from "./types.js";
 
-type Units = readonly (readonly [string, number])[];
+type Units = readonly (readonly [name: string, factor: number, allowPrefixes?: false])[];
 function unit(name: string, units: Units, prefixes: Units): readonly [number, number] | undefined {
   const direct = units.find(([key]) => name === key);
   if (direct) return [direct[1], 1];
   if (exactUnits.has(name)) return undefined;
   const prefix = prefixes.find(([key]) => name.startsWith(key));
   const found = units.find(([key]) => key === (prefix ? name.slice(prefix[0].length) : name));
-  if (!found) return undefined;
+  if (!found || found[2] === false) return undefined;
   const power = found[0].endsWith("2") ? 2 : found[0].endsWith("3") ? 3 : 1;
   return [found[1], (prefix?.[1] ?? 1) ** power];
 }
@@ -45,7 +45,8 @@ export const engineeringExtraFunctions: Readonly<Record<string, FunctionImplemen
       host.tick(); const source = unit(from, units, prefixes);
       if (!source) continue;
       const destination = unit(to, units, prefixes);
-      if (!destination || source[0] === 0 || destination[1] === 0) return error("#NUM!");
+      if (!destination) return error("#N/A");
+      if (source[0] === 0 || destination[1] === 0) return error("#NUM!");
       return numericResult(((n * source[1]) / source[0]) * destination[0] / destination[1]);
     }
     return error("#N/A");

@@ -64,7 +64,7 @@ it.each<[string, CellValue]>([
   ["=TRANSPOSE({1,2;3,4})", n(1)], ["=TRANSPOSE()", e("#N/A")],
   ["=UNIQUE({1;1;2},FALSE,TRUE)", n(2)], ["=UNIQUE({1;1},FALSE,TRUE)", e("#VALUE!")],
   ["=VLOOKUP(2,{1,7;2,8},2,FALSE)", n(8)], ["=VLOOKUP(2,{1,7;2,8},0)", e("#VALUE!")],
-  ["=XLOOKUP(2,{1;2},{7;8})", n(8)], ["=XLOOKUP(2,{1;2},{7})", e("#REF!")],
+  ["=XLOOKUP(2,{1;2},{7;8})", n(8)], ["=XLOOKUP(2,{1;2},{7})", e("#VALUE!")],
   ['=XLOOKUP("Missing",{"A";"B"},{7;8},,0,1)', e("#N/A")],
   ['=IFERROR(XLOOKUP("Missing",{"A";"B"},{7;8},,0,1),"REVIEW")', s("REVIEW")],
   ['=XLOOKUP("Missing",{"A";"B"},{7;8},"REVIEW",0,1)', s("REVIEW")],

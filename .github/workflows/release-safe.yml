@@ -81,6 +81,12 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.nvmrc
+            /packages/safe-bash/package.json
+            /packages/safe-fs/package.json
+            /packages/safe-js/package.json
       - uses: actions/setup-node@v7.0.0
         with:
           node-version-file: .nvmrc

@@ -42,7 +42,7 @@
     "memfs": "4.56.10",
     "tsx": ">=4.21.0",
     "typescript": "^5.9.3",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.4",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   }
 }

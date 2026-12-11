@@ -2,6 +2,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
 import { OfficeXml, type OfficeElement, SpanMap } from "./retained-office-xml.js";
+import type { SofficeSnapshot } from "./retained-input.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import { RetainedSpans } from "./retained-spans.js";
@@ -86,6 +87,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let {size, bold, italic} = await font(element, "paragraph");
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
+    let uri: SofficeSnapshot | undefined;
     const list = element.list;
     if (list?.label) {
       const bytes = new TextEncoder().encode(list.label);
@@ -95,7 +97,24 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     for (let at = first; at < end; at++) {
       const token = await index.token(at);
       const lineBreak = token.kind === "start-name" && await index.name(token.range) === "line-break";
-      if (token.kind === "start-name" && await index.name(token.range) === "span") {
+      if (token.kind === "start-name" && await index.name(token.range) === "a") {
+        uri = undefined;
+        for await (const link of index.elements(at, end, ["a"], true, true)) {
+          const href = await index.attribute(link, "href");
+          if (href && !(await index.token(link.open)).empty) {
+            const position = storage.allocate(0); let size = 0;
+            // Decode the XML attribute exactly once and keep the destination in caller storage.
+            for await (const bytes of xml.value(href, true)) {
+              signal.throwIfAborted();
+              await storage.append(bytes); size += bytes.length;
+            }
+            if (size && (await storage.read(position, 1))[0] !== 35) uri = {position, size};
+          }
+          at = link.open; break;
+        }
+      } else if (token.kind === "end-name" && await index.name(token.range) === "a") {
+        uri = undefined;
+      } else if (token.kind === "start-name" && await index.name(token.range) === "span") {
         for await (const span of index.elements(at, end, ["span"], true, true)) {
           if (!(await index.token(span.open)).empty) {
             const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
@@ -145,9 +164,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         inspect(decoder.decode());
         const color = await colors.get(BigInt(at));
         const family = await families.get(BigInt(at));
-        if (counted || size !== undefined || bold !== undefined || italic || color || family) {
+        if (counted || size !== undefined || bold !== undefined || italic || color || family || uri) {
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : 11) : 0));
+          if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
           bytes[90] = counted ? 2 : 0;
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           bytes[89] = Number(family ?? 0n);

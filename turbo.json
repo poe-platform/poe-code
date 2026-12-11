@@ -1290,6 +1290,13 @@
       "dependsOn": [
         "@poe-code/superintendent#build"
       ]
+    },
+    "@poe-code/plan-browser#test:unit": {
+      "dependsOn": [
+        "@poe-code/safe-fs#build",
+        "@poe-code/agent-skill-config#build",
+        "@poe-code/superintendent#build"
+      ]
     }
   }
 }

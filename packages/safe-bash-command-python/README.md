@@ -17,8 +17,9 @@ that need them.
 Each default invocation runs in a terminable Node worker without a guest JavaScript
 bridge. Cancellation stops CPU loops. Output streams use backpressure and share a
 1 MiB limit; WebAssembly memory is capped at 256 MiB. Stdin and the virtual filesystem
-snapshot each have a 32 MiB limit. Snapshots include at most 4,096 files/directories;
-symlinks and unreadable entries fail explicitly. File growth is capped before
+snapshot each have a 32 MiB limit. Existing regular-file hardlinks share one snapshot
+file, and their bytes count once against that limit. Snapshots include at most 4,096
+files/directories; symlinks and unreadable entries fail explicitly. File growth is capped before
 allocation. Character devices are not included in snapshots; use Python's standard
 input/output streams for shell I/O. Each invocation permits at most 252 file opens
 beyond its four initial descriptors. These limits are conservative: deleted entries

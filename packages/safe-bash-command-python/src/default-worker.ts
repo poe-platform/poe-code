@@ -20,14 +20,27 @@ const { pathToFileURL } = require('node:url');
   }
 
   const root = new Map();
-  for (const [path, bytes] of start.files) {
+  const inodes = new Map(), ids = new Map();
+  let nextId = start.files.size, fileBytes = 0;
+  for (const [path, file] of start.files) {
     const parts = path.split('/').filter(Boolean);
     const name = parts.pop();
     let directory = root;
     for (const part of parts) directory = directory.get(part).contents;
-    directory.set(name, bytes === null ? new Directory(new Map()) : new File(bytes));
+    if (file === null) {
+      directory.set(name, new Directory(new Map()));
+    } else {
+      let inode = inodes.get(file.id);
+      if (!inode) {
+        inode = new File(file.data);
+        inodes.set(file.id, inode);
+        ids.set(inode, file.id);
+        fileBytes += file.data.byteLength;
+      }
+      directory.set(name, inode);
+    }
   }
-  let fileBytes = [...start.files.values()].reduce((sum, bytes) => sum + (bytes?.byteLength ?? 0), 0);
+  inodes.clear();
   let entries = start.files.size;
   start.files.clear();
   function admitGrowth(file, end) {
@@ -163,6 +176,7 @@ const { pathToFileURL } = require('node:url');
   const files = new Map();
   const directories = [['', root]];
   let finalBytes = 0;
+  const finalFiles = new Map();
   for (const [prefix, directory] of directories) {
     for (const [name, inode] of directory) {
       const path = prefix + '/' + name;
@@ -171,9 +185,14 @@ const { pathToFileURL } = require('node:url');
         files.set(path, null);
         directories.push([path, inode.contents]);
       } else {
-        finalBytes += inode.data.length;
-        if (finalBytes > start.maxSnapshotBytes) throw new Error('Python snapshot byte limit exceeded');
-        files.set(path, inode.data);
+        let file = finalFiles.get(inode);
+        if (!file) {
+          finalBytes += inode.data.length;
+          if (finalBytes > start.maxSnapshotBytes) throw new Error('Python snapshot byte limit exceeded');
+          file = { id: ids.get(inode) ?? nextId++, data: inode.data };
+          finalFiles.set(inode, file);
+        }
+        files.set(path, file);
       }
     }
   }

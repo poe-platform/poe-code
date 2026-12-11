@@ -1,4 +1,4 @@
-import { iterateFuseDirectory, readFuseFile, writeFuseFile, mkdirFusePath, removeFusePath, rmdirFusePath } from '@poe-code/safe-fs/runtime-core';
+import { iterateFuseDirectory, statFusePath, linkFusePath, readFuseFile, writeFuseFile, mkdirFusePath, removeFusePath, rmdirFusePath } from '@poe-code/safe-fs/runtime-core';
 import type { CommandContext, CommandDefinition, CommandResult } from 'safe-bash-contracts/command';
 import { collectBytes, writeBytes } from 'safe-bash-contracts/io';
 import { writeFileOutputCounted } from 'safe-bash-contracts/filesystem-output-budget';
@@ -7,11 +7,13 @@ import { defaultPythonWorkerSource } from './default-worker.js';
 const encoder = new TextEncoder();
 const maxSnapshotBytes = 32 * 1024 * 1024;
 const maxEntries = 4096;
-type Snapshot = Map<string, Uint8Array | null>;
+interface SnapshotFile { id: number; data: Uint8Array }
+type Snapshot = Map<string, SnapshotFile | null>;
 
 async function snapshot(context: CommandContext): Promise<Snapshot> {
   const files: Snapshot = new Map();
   const directories = ['/'];
+  const identities = new Map<object, Map<bigint, Map<bigint, SnapshotFile>>>();
   let bytes = 0;
   for (const directory of directories) {
     for await (const entry of iterateFuseDirectory(context.fs, directory, { signal: context.signal, maxEntries })) {
@@ -26,6 +28,16 @@ async function snapshot(context: CommandContext): Promise<Snapshot> {
         files.set(path, null);
         directories.push(path);
       } else if (entry.type === 'file') {
+        const { identityDomain, dev, ino } = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
+        let inodes: Map<bigint, SnapshotFile> | undefined;
+        if (identityDomain !== undefined && dev !== undefined && ino !== undefined && dev >= 0n && ino >= 0n) {
+          let devices = identities.get(identityDomain);
+          if (!devices) { devices = new Map(); identities.set(identityDomain, devices); }
+          inodes = devices.get(dev);
+          if (!inodes) { inodes = new Map(); devices.set(dev, inodes); }
+          const existing = inodes.get(ino);
+          if (existing) { files.set(path, existing); continue; }
+        }
         let data: Uint8Array;
         try {
           data = await readFuseFile(context.fs, path, { signal: context.signal, maxBytes: maxSnapshotBytes - bytes, noFollow: true });
@@ -34,7 +46,9 @@ async function snapshot(context: CommandContext): Promise<Snapshot> {
           throw error;
         }
         bytes += data.byteLength;
-        files.set(path, data);
+        const file = { id: files.size, data };
+        files.set(path, file);
+        if (inodes && ino !== undefined) inodes.set(ino, file);
       } else {
         throw new Error(`Python WASI snapshot does not support ${entry.type}: ${path}`);
       }
@@ -92,23 +106,39 @@ async function executeDefaultPython(context: CommandContext): Promise<CommandRes
       });
     });
     context.signal.throwIfAborted();
-    // Compare snapshots so read-only inputs are never rewritten or charged as output.
+    // Keep surviving aliases, detach replacements, and write each changed inode once.
+    const retained = new Map<number, string>();
     for (const [path, before] of [...initial].reverse()) {
       const after = result.files.get(path);
-      if (after === undefined || (before === null) !== (after === null)) {
+      if (after === undefined || (before === null) !== (after === null) || (before && after && before.id !== after.id)) {
         if (before === null) await rmdirFusePath(context.fs, path, { signal: context.signal });
         else await removeFusePath(context.fs, path, { signal: context.signal });
+      } else if (before) {
+        retained.set(before.id, path);
       }
     }
-    for (const [path, data] of result.files) {
-      const before = initial.get(path);
-      if (data === null) {
-        if (before !== null) await mkdirFusePath(context.fs, path, { signal: context.signal });
-      } else if (!before || data.byteLength !== before.byteLength || data.some((byte, index) => byte !== before[index])) {
-        await writeFileOutputCounted(context, data, async () => {
-          await writeFuseFile(context.fs, path, data, { signal: context.signal });
-          return data.byteLength;
-        });
+    const synchronized = new Set<number>();
+    for (const [path, file] of result.files) {
+      if (file === null) {
+        if (initial.get(path) !== null) await mkdirFusePath(context.fs, path, { signal: context.signal });
+        continue;
+      }
+      const existing = retained.get(file.id);
+      const target = existing ?? path;
+      if (!synchronized.has(file.id)) {
+        const before = existing === undefined ? undefined : initial.get(existing)?.data;
+        const { data } = file;
+        if (!before || data.byteLength !== before.byteLength || data.some((byte, index) => byte !== before[index])) {
+          await writeFileOutputCounted(context, data, async () => {
+            await writeFuseFile(context.fs, target, data, { signal: context.signal });
+            return data.byteLength;
+          });
+        }
+        retained.set(file.id, target);
+        synchronized.add(file.id);
+      }
+      if (path !== target && initial.get(path)?.id !== file.id) {
+        await linkFusePath(context.fs, target, path, { signal: context.signal });
       }
     }
     return { exitCode: result.exitCode };

@@ -31,6 +31,7 @@ export interface RetainedTextBlocks {
   styles?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{ start: number; length: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean; underline?: boolean | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: {position: number; size: number} | undefined; math?: DocxMathBox | undefined }>;
   image?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedImage | undefined>;
   table?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTable | undefined>;
+  outline?(snapshot: RetainedTextSnapshot, index: number): Promise<{level: number; title: AsyncIterable<Uint8Array>} | undefined>;
   isHeading(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   streamBlock(snapshot: RetainedTextSnapshot, index: number, range?: { readonly start: number; readonly length: number }): AsyncIterable<Uint8Array>;
 }

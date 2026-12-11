@@ -11,6 +11,7 @@ import type { DocxMathBox } from "./docx-math.js";
 type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
+  outline?: {level: number; title: string};
   indent?: DocxIndent | undefined;
   tabStops?: DocxTabStop[] | undefined;
   paragraphFill?: string | undefined;

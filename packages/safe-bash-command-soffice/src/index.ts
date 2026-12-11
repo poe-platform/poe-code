@@ -1,4 +1,6 @@
 import { formatCounter } from "./retained-docx-numbering.js";
+import { docxOutline } from "./docx-outline.js";
+import { PdfOutline } from "./pdf-outline.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderLines, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxTableBorder, docxTableEdges, docxTableBorderLines, type DocxTableBorders } from "./docx-table-borders.js";
@@ -160,6 +162,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
     }
   }
   const styleRoot = stylesBytes ? parseXml(new TextDecoder().decode(stylesBytes)) : undefined;
+  const outlineLevel = docxOutline(styleRoot);
   const fonts = pdf ? new DocxRunFonts(styleRoot, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
@@ -444,6 +447,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       }
       flush();
       if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
+      const level = pdf ? outlineLevel(element) : undefined;
+      if (level) {
+        const paragraphs = blocks.slice(firstBlock).filter(block => block.kind === "heading" || block.kind === "paragraph");
+        const first = paragraphs.find(block => block.text);
+        if (first) first.outline = {level, title: paragraphs.map(block => block.text ?? "").join(" ")};
+      }
       if (keepNext && [undefined, "1", "true", "on"].includes(attribute(keepNext, "val")))
         for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.keepNext = true;
       if (blocks.length > firstBlock) {
@@ -736,6 +745,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
 
 function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories, pageBorders}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories | undefined; pageBorders?: DocxPageBorders | undefined} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
+  const outline = new PdfOutline(doc.cos);
   doc.setTitle(title);
   doc.setCreator("LibreOffice 24.8 (@poe-code/pdf-ast)");
 
@@ -904,6 +914,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           continue;
         }
         ensureSpace(lineNeeded);
+        if (lineIndex === 0 && block.outline) outline.add(block.outline.level, block.outline.title, page.ref, y);
         if (block.paragraphFill) {
           // Fill only this line's paragraph area, before painting any text.
           const x = Math.max(0, left() + (block.indent?.left ?? 0));

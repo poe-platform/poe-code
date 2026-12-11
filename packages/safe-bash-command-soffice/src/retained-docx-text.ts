@@ -4,6 +4,7 @@ import { docxPageEdges, docxPageBorder, validateDocxPageBorders } from "./docx-p
 import { docxTableBorder, docxTableEdges, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
+import { retainDocxOutline } from "./retained-docx-outline.js";
 import { retainDocxPageBreaks } from "./retained-docx-page-breaks.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
@@ -214,6 +215,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {bold, italic, strike, underline, color, highlight, verticalAlign, size};
   };
+  let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
   let pageBreaks: Awaited<ReturnType<typeof retainDocxPageBreaks>> | undefined;
   let fonts: Awaited<ReturnType<typeof retainDocxFonts>>;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
@@ -647,6 +649,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     try {
       if (documentBlocks && !styles) {
         pageBreaks = await retainDocxPageBreaks(xml, undefined, storage, context);
+        outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
         fonts = await retainDocxFonts(xml, undefined, storage, context, theme);
       }
@@ -655,6 +658,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         try {
           if (documentBlocks) {
             pageBreaks = await retainDocxPageBreaks(xml, owner, storage, context);
+            outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme);
           }
@@ -1054,6 +1058,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
+        if (documentBlocks) await documentBlocks.setOutline(firstBlock!, documentBlocks.snapshot().count, Number(await outlineLevels?.get(BigInt(block.first)) ?? 0n));
         if (documentBlocks && keepNext) await documentBlocks.setKeepNext(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && keepLines) await documentBlocks.setKeepLines(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks) await documentBlocks.setLineSpacing(firstBlock!, documentBlocks.snapshot().count, lineSpacing);

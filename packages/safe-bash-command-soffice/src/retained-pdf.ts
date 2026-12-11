@@ -345,6 +345,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         continue;
       }
       if (y - lineNeeded < bodyBottom()) await nextColumn();
+      if (firstLine) {
+        const outline = await text.outline?.(snapshot, block);
+        if (outline) await pdf.outline(outline.level, outline.title, y);
+      }
       if (paragraphFill) {
         const x = Math.max(0, columnLeft() + (indent?.left ?? 0));
         const top = Math.min(height, y + size), bottom = Math.max(layout.bottom, y + size - advance);

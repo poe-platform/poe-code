@@ -19,6 +19,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   pageBackground?: string | undefined;
   pageSize = { width: 612, height: 792 };
   private readonly blocks: IntegerTable;
+  private readonly outlines: IntegerTable;
   private readonly notes: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly keptLines: IntegerTable;
@@ -40,6 +41,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.tableWidths = new IntegerTable(storage);
     this.tableBorders = new IntegerTable(storage);
+    this.outlines = new IntegerTable(storage);
     this.notes = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.keptLines = new IntegerTable(storage);
@@ -50,6 +52,35 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
   }
   snapshot(): RetainedTextSnapshot { return { firstPage: 0, firstBlock: 0, count: this.count }; }
+  async setOutline(first: number, end: number, level: number): Promise<void> {
+    if (!level) return;
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      const kind = await this.blocks.get(BigInt(index * 4));
+      if ((kind === 0n || kind === 1n) && await this.blocks.get(BigInt(index * 4 + 2))) {
+        await this.outlines.set(BigInt(index * 2), BigInt(level));
+        await this.outlines.set(BigInt(index * 2 + 1), BigInt(end));
+        break;
+      }
+    }
+  }
+  async outline(snapshot: RetainedTextSnapshot, index: number) {
+    const first = snapshot.firstBlock + index, level = Number(await this.outlines.get(BigInt(first * 2)));
+    if (!level) return undefined;
+    const end = Number(await this.outlines.get(BigInt(first * 2 + 1)));
+    return {level, title: this.outlineTitle(snapshot, first, end)};
+  }
+  private async *outlineTitle(snapshot: RetainedTextSnapshot, first: number, end: number): AsyncGenerator<Uint8Array> {
+    let separated = false;
+    for (let block = first; block < end; block++) {
+      this.signal.throwIfAborted();
+      const kind = await this.blocks.get(BigInt(block * 4));
+      if (kind !== 0n && kind !== 1n) continue;
+      if (separated) yield Uint8Array.of(32);
+      yield* this.streamBlock(snapshot, block - snapshot.firstBlock);
+      separated = true;
+    }
+  }
   async setParagraphFill(first: number, end: number, fill: string | undefined): Promise<void> {
     if (fill === undefined) return;
     for (let index = first; index < end; index++) {

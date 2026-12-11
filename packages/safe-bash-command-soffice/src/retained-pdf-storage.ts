@@ -38,6 +38,8 @@ async function* readChain(storage: PagedStorage, first: number, signal: AbortSig
 /** Retain page commands, image resources and serialized objects in caller storage. */
 export class RetainedPdf {
   private readonly encoder = new TextEncoder();
+  private readonly outlines: IntegerTable;
+  private outlineCount = 0;
   private readonly pages: IntegerTable;
   private readonly images: IntegerTable;
   private readonly pageImages: IntegerTable;
@@ -54,6 +56,7 @@ export class RetainedPdf {
   pageCount = 0;
   constructor(private readonly storage: PagedStorage, private readonly context: RetainedSofficeContext) {
     this.signal = context.signal;
+    this.outlines = new IntegerTable(storage);
     this.pages = new IntegerTable(storage); this.images = new IntegerTable(storage); this.pageImages = new IntegerTable(storage);
     this.page = new ByteChain(storage, this.signal);
     this.annotations = new ByteChain(storage, this.signal);
@@ -129,6 +132,22 @@ export class RetainedPdf {
     await append(decoder.decode());
     await this.annotations.append(this.encoder.encode("> >> >>\n"));
   }
+  async outline(level: number, title: AsyncIterable<Uint8Array>, y: number): Promise<void> {
+    const bytes = new ByteChain(this.storage, this.signal), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    const append = async (text: string) => {
+      let hex = "";
+      for (let i = 0; i < text.length; i++) hex += text.charCodeAt(i).toString(16).padStart(4, "0");
+      await bytes.append(this.encoder.encode(hex));
+    };
+    for await (const chunk of title) {
+      this.signal.throwIfAborted();
+      await append(decoder.decode(chunk, {stream: true}));
+    }
+    await append(decoder.decode());
+    for (const [offset, value] of [level, bytes.first, this.pageCount, Math.round(y * 1_000_000)].entries())
+      await this.outlines.set(BigInt(this.outlineCount * 4 + offset), BigInt(value));
+    this.outlineCount++;
+  }
   async finishPage(): Promise<void> {
     await this.pageAnnotations.set(BigInt(this.pageCount), BigInt(this.annotations.first));
     this.annotations = new ByteChain(this.storage, this.signal);
@@ -170,7 +189,7 @@ export class RetainedPdf {
     await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
-    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, standardFonts, embeddedFonts} = this;
+    const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations, standardFonts, embeddedFonts, outlines, outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, creator, filterOptions, width = 612, height = 792} = options;
   let selectedPages: number[] | undefined;
@@ -211,9 +230,47 @@ export class RetainedPdf {
     fontResources += `/${resource.name} ${ref.objectNumber} 0 R `;
   }
   fontObjects.objects.delete(lastFontObject);
+  const outlineRoot = Math.max(lastFontObject, ...fontObjects.objects.keys()) + 1;
+  const tree = new IntegerTable(storage), ancestors: {level: number; index: number}[] = [{level: 0, index: 0}];
+  const getTree = async (index: number, field: number) => Number(await tree.get(BigInt(index * 7 + field)) ?? 0n);
+  const setTree = async (index: number, field: number, value: number) => tree.set(BigInt(index * 7 + field), BigInt(value));
+  for (let index = 1; index <= outlineCount; index++) {
+    signal.throwIfAborted();
+    const level = Number(await outlines.get(BigInt((index - 1) * 4)));
+    while (ancestors.at(-1)!.level >= level) ancestors.pop();
+    const sourcePage = Number(await outlines.get(BigInt((index - 1) * 4 + 2)));
+    const outputPage = selectedPages ? selectedPages.indexOf(sourcePage) : sourcePage;
+    if (outputPage < 0) continue;
+    const parent = ancestors.at(-1)!.index, previous = await getTree(parent, 2);
+    await setTree(index, 0, parent);
+    if (previous) { await setTree(previous, 4, index); await setTree(index, 3, previous); }
+    else await setTree(parent, 1, index);
+    await setTree(parent, 2, index);
+    await setTree(index, 6, outputPage + 1);
+    for (const ancestor of ancestors) await setTree(ancestor.index, 5, await getTree(ancestor.index, 5) + 1);
+    ancestors.push({level, index});
+  }
+  const outlineSize = await getTree(0, 5);
+  async function* outlineBody(index: number) {
+    yield encoder.encode(index ? `<< /Parent ${outlineRoot + await getTree(index, 0)} 0 R` : "<< /Type /Outlines");
+    for (const [field, name] of ["First", "Last", "Prev", "Next"].entries()) {
+      const target = await getTree(index, field + 1);
+      if (target) yield encoder.encode(` /${name} ${outlineRoot + target} 0 R`);
+    }
+    const count = await getTree(index, 5);
+    if (count) yield encoder.encode(` /Count ${count}`);
+    if (index) {
+      const first = Number(await outlines.get(BigInt((index - 1) * 4 + 1)));
+      const y = Number(await outlines.get(BigInt((index - 1) * 4 + 3))) / 1_000_000;
+      yield encoder.encode(` /Dest [${6 + (await getTree(index, 6) - 1) * 2} 0 R /XYZ null ${formatPdfNumber(y)} null] /Title <FEFF`);
+      yield* readChain(storage, first, signal);
+      yield encoder.encode(">");
+    }
+    yield encoder.encode(" >>");
+  }
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
-    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) }));
+    yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
     yield object(3, cosDict({ Producer: cosString("@poe-code/pdf-ast"), ...(!copied ? { ...(title === undefined ? {} : {Title: cosString(title)}), Creator: cosString(creator) } : {}) }));
     for (const [index, name] of (["Helvetica", "Helvetica-Bold"] as const).entries()) yield object(4 + index, createStandard14FontDict(name));
@@ -263,6 +320,13 @@ export class RetainedPdf {
       }};
     }
     yield* fontObjects.objects.values();
+    if (outlineSize) for (let index = 0; index <= outlineCount; index++) {
+      signal.throwIfAborted();
+      if (index && !await getTree(index, 6)) continue;
+      let length = 0;
+      for await (const bytes of outlineBody(index)) length += bytes.length;
+      yield {objectNumber: outlineRoot + index, generationNumber: 0, body: {length, chunks: outlineBody(index)}};
+    }
   }
   const output = new ByteChain(storage, signal);
   for await (const bytes of serializeRetainedCosDocumentChunks({ objects: objects(), version, rootRef: cosRef(1), infoRef: cosRef(3), signal, chunkBytes: 16384 }, { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || context.cwd) })) await output.append(bytes);

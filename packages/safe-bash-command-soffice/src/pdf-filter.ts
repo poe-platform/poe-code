@@ -1,4 +1,5 @@
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfOutline } from "./pdf-outline.js";
+import { PdfDocument, dictGet, decodePdfString, type PdfCosNode } from "@poe-code/pdf-ast";
 
 /** Parse ordered, one-based page selections without coercing malformed input. */
 export function pdfPageIndices(range: string, pageCount: number): number[] {
@@ -40,6 +41,22 @@ export function applyPdfFilter(bytes: Uint8Array, filterOptions?: string): Uint8
       if (indices.length !== pdfDoc.pageCount || indices.some((page, index) => page !== index)) {
         const filteredDoc = PdfDocument.create();
         filteredDoc.copyPagesFrom(pdfDoc, indices);
+        const outline = new PdfOutline(filteredDoc.cos);
+        const copyOutlines = (parent: PdfCosNode | undefined, level: number) => {
+          const dictionary = pdfDoc.cos.resolveDict(parent);
+          for (let node = dictionary && dictGet(dictionary, "First"); node;) {
+            const entry = pdfDoc.cos.resolveDict(node);
+            if (!entry) break;
+            const destination = pdfDoc.cos.resolveArray(dictGet(entry, "Dest"));
+            const target = destination?.items[0], title = dictGet(entry, "Title"), y = destination?.items[3];
+            const selected = target?.kind === "ref" ? indices.findIndex(index => pdfDoc.getPage(index).ref.objectNumber === target.objectNumber) : -1;
+            const included = selected >= 0 && title?.kind === "string";
+            if (included) outline.add(level, decodePdfString(title), filteredDoc.getPage(selected).ref, y?.kind === "number" ? y.value : filteredDoc.getPage(selected).height);
+            copyOutlines(node, level + (included ? 1 : 0));
+            node = dictGet(entry, "Next");
+          }
+        };
+        copyOutlines(dictGet(pdfDoc.cos.resolveDict(pdfDoc.cos.rootRef)!, "Outlines"), 1);
         pdfDoc = filteredDoc;
       }
     }

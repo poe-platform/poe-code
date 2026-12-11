@@ -44,11 +44,11 @@ it(`preserves the blank Word ${name} page background (${mode})`, async () => {
 });
 
 for (const mode of ["sync", "soffice"] as const)
-it(`paints backgrounds beneath text and images on every Word page (${mode})`, async () => {
+it(`paints backgrounds beneath borders, text and images on every Word page (${mode})`, async () => {
   const encode = (value: string) => new TextEncoder().encode(value);
   const body = '<w:p><w:r><w:t>Visible text</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:extent cx="914400" cy="914400"/><a:blip r:embed="red"/></w:drawing></w:r></w:p>';
   const pdf = await convert(createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:background w:color="92d050"/><w:body>${body}<w:p><w:r><w:br w:type="page"/></w:r></w:p>${body}<w:sectPr><w:pgSz w:w="15840" w:h="12240"/></w:sectPr></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r"><w:background w:color="92d050"/><w:body>${body}<w:p><w:r><w:br w:type="page"/></w:r></w:p>${body}<w:sectPr><w:pgSz w:w="15840" w:h="12240"/><w:pgBorders w:offsetFrom="page"><w:top w:val="single" w:sz="24" w:space="24" w:color="0000FF"/></w:pgBorders></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="red" Target="media/red.png"/></Relationships>'),
     "word/media/red.png": encodePng({width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255)})
   }), mode);
@@ -59,14 +59,15 @@ it(`paints backgrounds beneath text and images on every Word page (${mode})`, as
     assert.ok(page.extractText().includes("Visible text"));
     assert.equal(page.evaluateDisplayList().images.length, 1);
     const raster = decodePngImage(page.renderToPng({scale: 1}));
-    let green = 0, red = 0, dark = 0;
+    let green = 0, red = 0, blue = 0, dark = 0;
     for (let offset = 0; offset < raster.data.length; offset += 4) {
       const r = raster.data[offset]!, g = raster.data[offset + 1]!, b = raster.data[offset + 2]!;
       if (r === 146 && g === 208 && b === 80) green++;
       if (r === 255 && g === 0 && b === 0) red++;
+      if (r === 0 && g === 0 && b === 255) blue++;
       if (r < 80 && g < 80 && b < 80) dark++;
     }
-    assert.ok(green > 470000); assert.ok(red >= 72 * 72 && red <= 73 * 73); assert.ok(dark > 0);
+    assert.ok(green > 470000); assert.ok(red >= 72 * 72 && red <= 73 * 73); assert.ok(dark > 0); assert.ok(blue > 2000);
   }
 });
 

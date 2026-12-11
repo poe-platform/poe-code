@@ -10,6 +10,7 @@ export interface RetainedTextBlocks {
   readonly stories?: DocxStories<{position: number; size: number}> | undefined;
   readonly pageSize?: { readonly width: number; readonly height: number };
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
+  tabStops?(snapshot: RetainedTextSnapshot, index: number): Promise<number[]>;
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;
   lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<string[]>;

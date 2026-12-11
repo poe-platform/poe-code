@@ -9,6 +9,7 @@ type Node = DefaultTreeAdapterMap["node"];
 
 export interface DocBlock {
   indent?: DocxIndent | undefined;
+  tabStops?: number[] | undefined;
   spaceBefore?: number;
   spaceAfter?: number;
   footnotes?: string[];

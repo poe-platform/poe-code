@@ -58,15 +58,24 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const position = Number(await this.notes.get(BigInt(key)));
     return new TextDecoder().decode(await this.storage.read(position, size)).split("\n");
   }
-  async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right", indent?: DocxIndent): Promise<void> {
+  async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right", indent?: DocxIndent, tabStops: number[] = []): Promise<void> {
     let pointer = 0;
-    if (styles?.size || alignment || indent) {
-      pointer = this.storage.allocate(48);
-      const bytes = new Uint8Array(48), view = new DataView(bytes.buffer);
-      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : 0, indent?.left ?? 0, indent?.firstLine ?? 0].entries()) view.setFloat64(field * 8, value);
+    if (styles?.size || alignment || indent || tabStops.length) {
+      pointer = this.storage.allocate(56 + tabStops.length * 8);
+      const bytes = new Uint8Array(56 + tabStops.length * 8), view = new DataView(bytes.buffer);
+      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : 0, indent?.left ?? 0, indent?.firstLine ?? 0, tabStops.length, ...tabStops].entries()) view.setFloat64(field * 8, value);
       await this.storage.write(pointer, bytes);
     }
     await this.record(heading ? 1 : 0, span.position, span.size, pointer);
+  }
+  async tabStops(snapshot: RetainedTextSnapshot, index: number): Promise<number[]> {
+    const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));
+    if (!pointer) return [];
+    const countBytes = await this.storage.read(pointer + 48, 8);
+    const count = new DataView(countBytes.buffer, countBytes.byteOffset, 8).getFloat64(0);
+    if (!count) return [];
+    const bytes = await this.storage.read(pointer + 56, count * 8), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return Array.from({length: count}, (_, i) => view.getFloat64(i * 8));
   }
   async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined> {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));

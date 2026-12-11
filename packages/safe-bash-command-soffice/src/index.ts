@@ -4,6 +4,7 @@ import { docxExactRowHeight } from "./docx-row-height.js";
 import { isBinaryWordInput } from "./binary-word.js";
 import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
+import { addDocxTabStop, nextDocxTab } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
@@ -303,13 +304,16 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const indentation = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "ind");
       let indent = pdf && indentation ? docxIndent(attribute(indentation, "left"), attribute(indentation, "firstLine"), attribute(indentation, "hanging")) : undefined;
       const lineSpacing = spacing ? docxLineSpacing(attribute(spacing, "line"), attribute(spacing, "lineRule")) : undefined;
+      const tabStops: number[] = [];
+      if (pdf) for (const tab of element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "tabs")?.children ?? [])
+        if (tab.localName === "tab") addDocxTabStop(tabStops, attribute(tab, "val"), attribute(tab, "pos"));
       const firstBlock = blocks.length;
       let text = "", footnotes: string[] = [];
       let styles: NonNullable<DocBlock["styles"]> = [];
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {
-          blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), alignment, indent, ...(footnotes.length ? {footnotes} : {}), lineSpacing});
+          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, indent, tabStops, ...(footnotes.length ? {footnotes} : {}), lineSpacing});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; footnotes = [];
@@ -722,7 +726,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const lineSpacing = (block.lineSpacing ?? 240) / 240;
       const text = block.text ?? "", styles = block.styles ?? [];
       const alignment = block.alignment, unitScale = alignment ? 1_000_000 : 1000;
-      const columns = stories?.columnGap !== undefined, sized = !!stories || alignment !== undefined || styles.some(style => style.size !== undefined || style.fontFamily !== undefined);
+      const tabStops = block.tabStops?.length ? block.tabStops : undefined;
+      const columns = stories?.columnGap !== undefined, sized = !!tabStops || !!stories || alignment !== undefined || styles.some(style => style.size !== undefined || style.fontFamily !== undefined);
       const maximum = columns || sized ? Math.floor(layout.contentWidth * unitScale) : Math.max(1, Math.floor(layout.contentWidth * (heading ? 48 : 84) / 504));
       const lineWidths: number[] = [];
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
@@ -746,6 +751,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
           if (!char.trim()) {
             finishWord();
+            if (char === "\t" && tabStops) {
+              units = (nextDocxTab(tabStops, lineIndent(lines.length === 0) + units / unitScale, layout.contentWidth) - lineIndent(lines.length === 0)) * unitScale;
+              line += (line ? " " : "") + "\t";
+              space = 0; whitespace = true; offset += char.length; continue;
+            }
             if (sized && !whitespace) space = Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale);
             whitespace = true;
             if (char === "\n") { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
@@ -794,7 +804,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         y -= extraAbove;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment ? (layout.contentWidth - lineIndent(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
-        if (!styles.length) page.drawText(line, {x: lineLeft, y, size, font, color});
+        if (!styles.length && !tabStops) page.drawText(line, {x: lineLeft, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
           let x = display ? left() + lineIndent(lineIndex === 0) + (layout.contentWidth - lineIndent(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
@@ -802,8 +812,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
             link = undefined;
           };
-          for (const [index, word] of line.split(" ").entries()) {
-            if (index) {
+          const words = line.split(" ");
+          for (const [index, word] of words.entries()) {
+            if (tabStops && word === "\t") {
+              finishLink();
+              x = left() + nextDocxTab(tabStops, x - left(), layout.contentWidth);
+              offset = text.indexOf("\t", offset) + 1;
+              continue;
+            }
+            if (index && !(tabStops && words[index - 1] === "\t")) {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               const spaceSize = sized ? (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1) : size;

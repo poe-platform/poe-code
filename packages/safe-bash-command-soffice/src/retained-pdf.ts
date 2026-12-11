@@ -1,4 +1,5 @@
 import { docxTableBorderLines } from "./docx-table-borders.js";
+import { nextDocxTab } from "./docx-tab-stops.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxColumnTextWidth } from "./docx-columns.js";
 import { docxStoryLayout } from "./docx-stories.js";
@@ -140,7 +141,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const heading = await text.isHeading(snapshot, block), columns = text.stories?.columnGap !== undefined;
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
-    let sized = !!text.stories || alignment !== undefined;
+    const tabStops = await text.tabStops?.(snapshot, block) ?? [];
+    let sized = !!tabStops.length || !!text.stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
@@ -156,12 +158,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     const finishWord = async () => {
       if (!wordBytes) return;
-      await words.set(BigInt(count * 7), BigInt(start)); await words.set(BigInt(count * 7 + 1), BigInt(wordBytes));
-      await words.set(BigInt(count * 7 + 2), BigInt(wordUnits));
-      await words.set(BigInt(count * 7 + 3), BigInt(Math.ceil(ascent * 1000)));
-      await words.set(BigInt(count * 7 + 4), BigInt(Math.ceil(descent * 1000)));
-      await words.set(BigInt(count * 7 + 5), BigInt(gapUnits));
-      await words.set(BigInt(count * 7 + 6), BigInt(gapPosition));
+      await words.set(BigInt(count * 8), BigInt(start)); await words.set(BigInt(count * 8 + 1), BigInt(wordBytes));
+      await words.set(BigInt(count * 8 + 2), BigInt(wordUnits));
+      await words.set(BigInt(count * 8 + 3), BigInt(Math.ceil(ascent * 1000)));
+      await words.set(BigInt(count * 8 + 4), BigInt(Math.ceil(descent * 1000)));
+      await words.set(BigInt(count * 8 + 5), BigInt(gapUnits));
+      await words.set(BigInt(count * 8 + 6), BigInt(gapPosition));
+      await words.set(BigInt(count * 8 + 7), 0n);
       count++; wordBytes = 0; wordUnits = 0; ascent = size; descent = size * 0.25;
     };
     const scan = async (value: string) => {
@@ -173,6 +176,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
         if (!character.trim()) {
           await finishWord();
+          if (character === "\t" && tabStops.length) {
+            for (const [field, value] of [position, 1, 0, size * 1000, size * 250, 0, position, 1].entries())
+              await words.set(BigInt(count * 8 + field), BigInt(value));
+            count++; gapUnits = 0; whitespace = true; position += bytes; continue;
+          }
           if (!whitespace) {
             gapPosition = position;
             gapUnits = sized ? Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : space;
@@ -180,9 +188,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           whitespace = true;
           if (character === "\n") {
             // A zero-length word marks a forced line boundary, including blank lines.
-            await words.set(BigInt(count * 7), BigInt(position));
-            await words.set(BigInt(count * 7 + 1), 0n);
-            await words.set(BigInt(count * 7 + 2), 0n); count++;
+            await words.set(BigInt(count * 8), BigInt(position));
+            await words.set(BigInt(count * 8 + 1), 0n);
+            await words.set(BigInt(count * 8 + 2), 0n);
+            await words.set(BigInt(count * 8 + 7), 0n); count++;
           }
         }
         else {
@@ -207,10 +216,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (notes.length) {
       let lines = 1, units = 0, mathHeight = 0;
       for (let word = 0; word < count; word++) {
-        const next = Number(await words.get(BigInt(word * 7 + 2)));
-        const space = sized ? Number(await words.get(BigInt(word * 7 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
-        if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 7 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 7 + 4))) / 1000 - size * 0.25);
-        if (!next) { lines++; units = 0; }
+        const next = Number(await words.get(BigInt(word * 8 + 2)));
+        const space = sized ? Number(await words.get(BigInt(word * 8 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
+        if (next) mathHeight += Math.max(0, Number(await words.get(BigInt(word * 8 + 3))) / 1000 - size) + Math.max(0, Number(await words.get(BigInt(word * 8 + 4))) / 1000 - size * 0.25);
+        if (await words.get(BigInt(word * 8 + 7))) {
+          units = (nextDocxTab(tabStops, lineIndent(lines === 1) + units / unitScale, contentWidth) - lineIndent(lines === 1)) * unitScale;
+        }
+        else if (!next) { lines++; units = 0; }
         else if (units && units + space + next > lineMaximum(lines === 1)) { lines++; units = next; }
         else units += (units ? space : 0) + next;
       }
@@ -226,11 +238,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       end = first;
       let units = 0, ascent = size, descent = size * 0.25;
       while (end < count) {
-        const next = Number(await words.get(BigInt(end * 7 + 2)));
-        const space = sized ? Number(await words.get(BigInt(end * 7 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
+        if (await words.get(BigInt(end * 8 + 7))) {
+          units = (nextDocxTab(tabStops, lineIndent(firstLine) + units / unitScale, contentWidth) - lineIndent(firstLine)) * unitScale;
+          end++; continue;
+        }
+        const next = Number(await words.get(BigInt(end * 8 + 2)));
+        const space = sized ? Number(await words.get(BigInt(end * 8 + 5))) : columns ? docxColumnTextWidth(" ", heading) : 1;
         if (next === 0 || (end > first && units + space + next > lineMaximum(firstLine))) break;
-        ascent = Math.max(ascent, Number(await words.get(BigInt(end * 7 + 3))) / 1000);
-        descent = Math.max(descent, Number(await words.get(BigInt(end * 7 + 4))) / 1000);
+        ascent = Math.max(ascent, Number(await words.get(BigInt(end * 8 + 3))) / 1000);
+        descent = Math.max(descent, Number(await words.get(BigInt(end * 8 + 4))) / 1000);
         units += (end > first ? space : 0) + next; end++;
       }
       const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
@@ -252,8 +268,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`ET\nq\n1 1 0 rg\n${x} ${y + rise - size * 0.25} ${width} ${size * 1.25} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
       };
       for (let word = first; word < end; word++) {
-        const ranges = [{ start: Number(await words.get(BigInt(word * 7))), length: Number(await words.get(BigInt(word * 7 + 1))), space: false }];
-        if (word > first && Number(await words.get(BigInt(word * 7 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 7 + 6))), length: 1, space: true});
+        if (await words.get(BigInt(word * 8 + 7))) {
+          await finishLink();
+          x = columnLeft() + nextDocxTab(tabStops, x - columnLeft(), contentWidth);
+          await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+          continue;
+        }
+        const ranges = [{ start: Number(await words.get(BigInt(word * 8))), length: Number(await words.get(BigInt(word * 8 + 1))), space: false }];
+        if (word > first && Number(await words.get(BigInt(word * 8 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 8 + 6))), length: 1, space: true});
         for (const range of ranges) {
           let offset = range.start;
           const limit = range.start + range.length;
@@ -325,7 +347,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
-      await pdf.append("ET\nQ\n"); y -= advance - extraAbove; first = end < count && await words.get(BigInt(end * 7 + 2)) === 0n ? end + 1 : end;
+      await pdf.append("ET\nQ\n"); y -= advance - extraAbove; first = end < count && await words.get(BigInt(end * 8 + 2)) === 0n ? end + 1 : end;
       firstLine = false;
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.

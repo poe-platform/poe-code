@@ -3,6 +3,7 @@ import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
+import { addDocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import { docxRunUnderline } from "./docx-underline.js";
@@ -223,8 +224,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let color: string | undefined;
     let highlight = false;
     let verticalAlign: "superscript" | "subscript" | undefined;
-    for await (const run of xml.elements(element.open + 1, element.end, ["t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(resolveNote ? ["footnoteReference"] : [])], true)) {
+    let propertiesEnd = -1;
+    for await (const run of xml.elements(element.open + 1, element.end, ["pPr", "t", "tab", "br", "cr", "noBreakHyphen", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(resolveNote ? ["footnoteReference"] : [])], true)) {
       const name = await xml.name(run.name);
+      if (name === "pPr") { propertiesEnd = run.end; continue; }
+      if (run.first <= propertiesEnd) continue;
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
       if (math && (!preserveStyles || await xml.name(element.name) === "tc")) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
@@ -275,7 +279,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const joined = await runs.finish(), decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     if (!trim) return joined;
     let first = -1, last = 0, offset = 0;
-    const inspect = (text: string) => { for (const char of text) { const point = char.codePointAt(0)!, size = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4; if (char === "\n" || char.trim()) { if (first < 0) first = offset; last = offset + size; } offset += size; } };
+    const inspect = (text: string) => { for (const char of text) { const point = char.codePointAt(0)!, size = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4; if (char === "\n" || preserveStyles && char === "\t" || char.trim()) { if (first < 0) first = offset; last = offset + size; } offset += size; } };
     for await (const bytes of read(joined)) inspect(decoder.decode(bytes, { stream: true })); inspect(decoder.decode());
     return { position: joined.position + Math.max(0, first), size: first < 0 ? 0 : last - first, trim: Math.max(0, first), ...(preserveStyles ? {styles: await styles.finish()} : {}) };
   };
@@ -814,6 +818,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             indent = docxIndent(values[0], values[1], values[2]);
           }
         }
+        const tabStops: number[] = [];
+        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
+          for await (const tabs of xml.elements(properties.open + 1, properties.end, ["tabs"])) {
+            for await (const tab of xml.elements(tabs.open + 1, tabs.end, ["tab"], true)) {
+              const attribute = async (name: string) => {
+                const range = await xml.attribute(tab, name);
+                if (!range) return undefined;
+                if (range.length > 64) throw new Error("Invalid DOCX tab stops");
+                let value = "";
+                for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                return value;
+              };
+              addDocxTabStop(tabStops, await attribute("val"), await attribute("pos"));
+            }
+          }
+        }
         let alignment: "center" | "right" | undefined;
         if (documentBlocks) {
           for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"])) {
@@ -873,7 +893,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const marked = list?.marker ? await retain((async function* () { yield encoder.encode(list.marker + " "); yield* read(value); })()) : value;
               if (documentBlocks) {
                 await documentBlocks.addFootnotes(segmentNotes);
-                await documentBlocks.paragraph(marked, paragraphHeading, value.styles, (list?.marker ? encoder.encode(list.marker + " ").length : 0) - (value.trim ?? 0), alignment, indent);
+                await documentBlocks.paragraph(marked, paragraphHeading, value.styles, (list?.marker ? encoder.encode(list.marker + " ").length : 0) - (value.trim ?? 0), alignment, indent, tabStops);
                 if (indent) indent = {...indent, firstLine: 0};
               }
               else await addBlock(marked, await heading(block), false, block);
@@ -940,7 +960,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
-          await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent);
+          await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
         if (documentBlocks) await documentBlocks.setLineSpacing(firstBlock!, documentBlocks.snapshot().count, lineSpacing);
         if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter);
       }

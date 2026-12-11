@@ -205,6 +205,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
         continue;
       }
       const x = numeric(value), d = numeric(date); if (x === undefined || d === undefined) return error("#VALUE!");
+      if (d < 0) return error("#NUM!");
       xs.push(x); dates.push(Math.trunc(d));
     }
     if (!xs.length) return error(name === "XIRR" ? "#VALUE!" : "#NUM!");

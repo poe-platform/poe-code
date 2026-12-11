@@ -58,12 +58,21 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
     } as RequestInit & { duplex?: "half" });
     // Cleanup must be registered before the request settles, so assignment happens afterward.
     let response: Response | undefined;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    let disposal: Promise<void> | undefined;
     const cancelDeadline = scheduleNetworkDeadline(input.responseHeaderTimeoutMs && input.responseHeaderTimeoutMs > 0
       ? input.responseHeaderTimeoutMs : Infinity, () => stopped.abort(new CurlError(28, "Response headers timed out")));
-    const dispose = async (): Promise<void> => {
+    const dispose = (): Promise<void> => {
+      // Share completion before abort or cancellation can re-enter cleanup.
+      disposal ??= Promise.resolve().then(async () => {
+        try {
+          await (reader ? reader.cancel() : response?.body?.cancel());
+        } catch { /* Cancellation errors must not prevent releasing the owned lock. */ }
+        finally { reader?.releaseLock(); reader = undefined; }
+      });
       cancelDeadline();
       stopped.abort();
-      if (response?.body) await response.body.cancel().catch(() => undefined);
+      return disposal;
     };
     try {
       input.registerCleanup?.(dispose);
@@ -77,17 +86,17 @@ export function createFetchTransport(options: FetchTransportOptions = {}): HttpT
         return received;
       }, signal);
     } finally { cancelDeadline(); }
-    const reader = response.body?.getReader();
-    const responseBody: ByteSource = reader ? (async function* () {
+    reader = response.body?.getReader();
+    const responseBody: ByteSource = (async function* () {
       try {
-        while (true) {
+        while (reader) {
           input.signal.throwIfAborted();
           const next = await reader.read();
           if (next.done) return;
           yield next.value;
         }
-      } finally { reader.releaseLock(); }
-    })() : (async function* () {})();
+      } finally { await dispose(); }
+    })();
     return {
       status: response.status,
       statusText: response.statusText,

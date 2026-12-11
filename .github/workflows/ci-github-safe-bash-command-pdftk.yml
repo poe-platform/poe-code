@@ -39,3 +39,133 @@ jobs:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-pdftk
+  verify-published:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NODE_AUTH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
+      - name: Verify and download the recorded publication
+        run: |-
+          node --input-type=module <<'VERIFY'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+          const directory = 'packages/safe-bash-command-pdftk';
+          const source = JSON.parse(readFileSync(directory + '/package.json', 'utf8'));
+          const name = '@poe-platform/' + source.name;
+          const consumer = 'out/pdftk-consumer';
+          mkdirSync(consumer, { recursive: true });
+          const metadata = JSON.parse(execFileSync('npm', ['view', name + '@' + source.version, '--json'], { encoding: 'utf8' }));
+          assert.equal(metadata.version, source.version);
+          assert.equal(metadata.gitHead, 'af21637de81420da7e13fc75d6cb986f35d4f434');
+          assert.deepEqual(metadata.dependencies, source.devDependencies);
+          assert.deepEqual(metadata.dependencies, {
+            '@poe-code/pdf-ast': 'npm:@poe-platform/pdf-ast@0.0.7',
+            '@poe-code/safe-fs': 'npm:@poe-platform/safe-fs@1.0.0',
+            'safe-bash-contracts': 'npm:@poe-platform/safe-bash-contracts@0.0.3'
+          });
+          execFileSync('git', ['merge-base', '--is-ancestor', metadata.gitHead, 'HEAD']);
+          execFileSync('git', ['diff', '--exit-code', metadata.gitHead, 'HEAD', '--', directory + '/src']);
+          const [packed] = JSON.parse(execFileSync('npm', ['pack', name + '@' + source.version, '--ignore-scripts', '--json', '--pack-destination=' + consumer], { encoding: 'utf8' }));
+          const tarball = consumer + '/' + packed.filename;
+          const integrity = 'sha512-' + createHash('sha512').update(readFileSync(tarball)).digest('base64');
+          assert.equal(integrity, metadata.dist.integrity);
+          const manifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/package.json'], { encoding: 'utf8' }));
+          assert.equal(manifest.name, name);
+          assert.equal(manifest.version, source.version);
+          assert.deepEqual(manifest.dependencies, metadata.dependencies);
+          writeFileSync(consumer + '/package.json', JSON.stringify({
+            private: true, type: 'module',
+            dependencies: { [name]: 'file:./' + packed.filename, ...manifest.dependencies }
+          }));
+          writeFileSync(consumer + '/receipt.json', JSON.stringify({ name, version: metadata.version, gitHead: metadata.gitHead, integrity, dependencies: manifest.dependencies }, null, 2));
+          VERIFY
+      - name: Install only the declared published cohort
+        working-directory: out/pdftk-consumer
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Verify installed dependency identities and standalone commands
+        working-directory: out/pdftk-consumer
+        run: |-
+          node --input-type=module <<'VERIFY'
+          import assert from 'node:assert/strict';
+          import { execFileSync } from 'node:child_process';
+          import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
+          import { PdfDocument } from '@poe-code/pdf-ast';
+          import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
+          import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
+          import { createCommandArguments } from 'safe-bash-contracts';
+          import { createPdftkCommand, runPdftkCli } from '@poe-platform/safe-bash-command-pdftk';
+          const receipt = JSON.parse(readFileSync('receipt.json', 'utf8'));
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          assert.equal(lock.packages['node_modules/' + receipt.name].integrity, receipt.integrity);
+          for (const [alias, pin] of Object.entries(receipt.dependencies)) {
+            const metadata = JSON.parse(execFileSync('npm', ['view', pin.slice(4), '--json'], { encoding: 'utf8' }));
+            const location = 'node_modules/' + alias;
+            assert.equal(lstatSync(location).isSymbolicLink(), false);
+            const installed = JSON.parse(readFileSync(location + '/package.json', 'utf8'));
+            assert.equal(installed.name, metadata.name);
+            assert.equal(installed.version, metadata.version);
+            assert.equal(lock.packages[location].integrity, metadata.dist.integrity);
+            if (alias === '@poe-code/pdf-ast') {
+              assert.equal(metadata.gitHead, '79244af8c50c9dc94420756065b7d4c86b259484');
+              assert.equal(metadata.dist.integrity, 'sha512-XPIDUMFJqvASFs72IE+j7awMUU1na58D+mrL8reM3Z3lvYsHVLebniskN+djsV9j+CsRZIZKvK58nX0rEtREXA==');
+            }
+            console.log(JSON.stringify({ alias, gitHead: metadata.gitHead, integrity: metadata.dist.integrity }));
+          }
+          for (const entry of Object.values(lock.packages)) {
+            if (entry.name === '@poe-platform/safe-fs') assert.equal(entry.version, '1.0.0');
+            if (entry.name === '@poe-platform/safe-bash-contracts') assert.equal(entry.version, '0.0.3');
+          }
+          const doc = PdfDocument.create();
+          for (let page = 1; page <= 3; page++) doc.addPage().drawText('Page ' + page, { x: 20, y: 30 });
+          const input = doc.save();
+          const files = new Map([['input.pdf', input]]);
+          const args = ['input.pdf', 'cat', '3-1east', 'output', 'reversed.pdf'];
+          const buffered = await runPdftkCli(args, files);
+          assert.equal(buffered.exitCode, 0, buffered.stderr);
+          const fs = createMemoryFuseFileSystem();
+          await writeFuseFile(fs, '/input.pdf', input);
+          const carrier = createCommandArguments(args);
+          let stderr = '';
+          const retained = await createPdftkCommand().execute({
+            command: 'pdftk', args: carrier.args, argumentValues: carrier,
+            cwd: '/', env: {}, fs, signal: new AbortController().signal,
+            stdin: (async function* () {})(), stdout: { async write() {} },
+            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+          });
+          assert.equal(retained.exitCode, 0, stderr);
+          for (const bytes of [files.get('reversed.pdf'), await readFuseFile(fs, '/reversed.pdf')]) {
+            const output = PdfDocument.load(bytes);
+            assert.deepEqual(output.getPages().map(page => page.extractText().trim()), ['Page 3', 'Page 2', 'Page 1']);
+            assert.deepEqual(output.getPages().map(page => page.getRotation()), [90, 90, 90]);
+          }
+          const report = await runPdftkCli(['input.pdf', 'dump_data_utf8'], files);
+          assert.equal(report.exitCode, 0, report.stderr);
+          assert.ok(report.stdout.includes('NumberOfPages: 3'));
+          const burst = await runPdftkCli(['input.pdf', 'burst', 'output', 'part_%03d.pdf'], files);
+          assert.equal(burst.exitCode, 0, burst.stderr);
+          for (let page = 1; page <= 3; page++) {
+            const output = PdfDocument.load(files.get('part_' + String(page).padStart(3, '0') + '.pdf'));
+            assert.equal(output.pageCount, 1);
+            assert.equal(output.getPage(0).extractText().trim(), 'Page ' + page);
+          }
+          const invalid = await runPdftkCli(['input.pdf', 'cat', '99', 'output', 'invalid.pdf'], files);
+          assert.equal(invalid.exitCode, 1);
+          assert.equal(files.has('invalid.pdf'), false);
+          console.log(JSON.stringify(receipt, null, 2));
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Verified fresh registry bytes, exact dependency identities, buffered and retained page assembly/rotation, document inspection, burst, and invalid-range rejection.\n\n' + JSON.stringify(receipt, null, 2) + '\n');
+          VERIFY

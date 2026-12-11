@@ -1,9 +1,10 @@
+import { docxFontFamilies } from './docx-run-font.js';
 import { OfficeXml, type OfficeElement } from './retained-office-xml.js';
 
 async function attribute(index: OfficeXml, element: OfficeElement, name: string) {
   const range = await index.attribute(element, name);
   if (!range) return undefined;
-  if (range.length > 64) throw new Error('Invalid PPTX text color property');
+  if (range.length > (name === 'typeface' ? 1024 : 64)) throw new Error('Invalid PPTX text style property');
   let value = '';
   for await (const bytes of index.xml.value(range, true)) value += new TextDecoder().decode(bytes);
   return value;
@@ -15,8 +16,8 @@ async function rgb(index: OfficeXml, element: OfficeElement, name = 'val') {
   return parseInt(value, 16);
 }
 
-/** Resolve only text paint; geometry, fonts and shape fills keep their own paths. */
-export async function pptxTextColors(slide: OfficeXml, layout: OfficeXml | undefined, master: OfficeXml | undefined,
+/** Resolve Latin fonts and text paint through the same retained style hierarchy. */
+export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undefined, master: OfficeXml | undefined,
   presentation: OfficeXml | undefined, theme: OfficeXml | undefined) {
   // DrawingML defines exactly twelve theme slots, irrespective of input size.
   const slots = ['dk1', 'lt1', 'dk2', 'lt2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'];
@@ -30,6 +31,33 @@ export async function pptxTextColors(slide: OfficeXml, layout: OfficeXml | undef
     }
     break;
   }
+  // Only the two Latin theme faces are retained in memory, with bounded names.
+  const fonts: {major?: string | undefined; minor?: string | undefined} = {};
+  if (theme) for await (const scheme of theme.elements(0, theme.count, ['fontScheme'])) {
+    for (const kind of ['major', 'minor'] as const) {
+      for await (const face of theme.elements(scheme.open + 1, scheme.end, [kind + 'Font'])) {
+        for await (const latin of theme.elements(face.open + 1, face.end, ['latin'], true)) {
+          fonts[kind] = await attribute(theme, latin, 'typeface');
+          break;
+        }
+        break;
+      }
+    }
+    break;
+  }
+  const family = (name: string | undefined) => {
+    if (name === '+mn-lt') name = fonts.minor;
+    else if (name === '+mj-lt') name = fonts.major;
+    name = name?.trim().toLowerCase();
+    return name === 'calibri' || name === 'carlito' ? docxFontFamilies.indexOf('Carlito') : 0;
+  };
+  const font = async (index: OfficeXml, properties: OfficeElement): Promise<number | undefined> => {
+    for await (const latin of index.elements(properties.open + 1, properties.end, ['latin'], true)) {
+      const name = await attribute(index, latin, 'typeface');
+      if (name) return family(name);
+    }
+    return undefined;
+  };
   if (master) for await (const map of master.elements(0, master.count, ['clrMap'], true)) {
     for (const key of ['bg1', 'tx1', 'bg2', 'tx2', ...slots]) {
       const value = await attribute(master, map, key); if (value) mapping.set(key, value);
@@ -62,11 +90,11 @@ export async function pptxTextColors(slide: OfficeXml, layout: OfficeXml | undef
     }
     return undefined;
   };
-  const listColor = async (index: OfficeXml, style: OfficeElement, level: number) => {
+  const listProperty = async (index: OfficeXml, style: OfficeElement, level: number, kind: 'color' | 'font') => {
     for (const name of [`lvl${level + 1}pPr`, 'defPPr']) {
       for await (const paragraph of index.elements(style.open + 1, style.end, [name])) {
         for await (const defaults of index.elements(paragraph.open + 1, paragraph.end, ['defRPr'])) {
-          const paint = await color(index, defaults); if (paint !== undefined) return paint;
+          const paint = await (kind === 'font' ? font : color)(index, defaults); if (paint !== undefined) return paint;
         }
       }
     }
@@ -77,12 +105,17 @@ export async function pptxTextColors(slide: OfficeXml, layout: OfficeXml | undef
       return {type: await attribute(index, ph, 'type') ?? 'obj', idx: await attribute(index, ph, 'idx') ?? '0'};
     return undefined;
   };
-  const shapeColor = async (index: OfficeXml, shape: OfficeElement, level: number) => {
+  const shapeProperty = async (index: OfficeXml, shape: OfficeElement, level: number, kind: 'color' | 'font') => {
     for await (const style of index.elements(shape.open + 1, shape.end, ['lstStyle'])) {
-      const paint = await listColor(index, style, level); if (paint !== undefined) return paint;
+      const paint = await listProperty(index, style, level, kind); if (paint !== undefined) return paint;
     }
     for await (const style of index.elements(shape.open + 1, shape.end, ['style'])) {
-      for await (const font of index.elements(style.open + 1, style.end, ['fontRef'])) {
+      for await (const font of index.elements(style.open + 1, style.end, ['fontRef'], true)) {
+        if (kind === 'font') {
+          const selected = await attribute(index, font, 'idx');
+          if (selected === 'major' || selected === 'minor') return family(fonts[selected]);
+          continue;
+        }
         // fontRef contains a color directly, unlike run properties' solidFill.
         for await (const paint of index.elements(font.open + 1, font.end, ['srgbClr', 'sysClr', 'schemeClr'], true))
           return paintColor(index, paint);
@@ -90,19 +123,19 @@ export async function pptxTextColors(slide: OfficeXml, layout: OfficeXml | undef
     }
     return undefined;
   };
-  const defaultColor = async (index: OfficeXml, paragraph: OfficeElement, shape?: OfficeElement) => {
+  const defaultProperty = async (kind: 'color' | 'font', index: OfficeXml, paragraph: OfficeElement, shape?: OfficeElement) => {
     let level = 0;
     for await (const properties of index.elements(paragraph.open + 1, paragraph.end, ['pPr'], true)) {
       level = Number(await attribute(index, properties, 'lvl') ?? 0);
       if (!Number.isInteger(level) || level < 0 || level > 8) throw new Error('Invalid PPTX list level');
       for await (const defaults of index.elements(properties.open + 1, properties.end, ['defRPr'])) {
-        const paint = await color(index, defaults); if (paint !== undefined) return paint;
+        const paint = await (kind === 'font' ? font : color)(index, defaults); if (paint !== undefined) return paint;
       }
       break;
     }
     let ph = shape ? await placeholder(index, shape) : undefined;
     if (shape) {
-      const paint = await shapeColor(index, shape, level); if (paint !== undefined) return paint;
+      const paint = await shapeProperty(index, shape, level, kind); if (paint !== undefined) return paint;
       for (const parent of index === slide ? [layout, master] : index === layout ? [master] : []) {
         if (!parent || !ph) continue;
         for await (const candidate of parent.elements(0, parent.count, ['sp'])) {
@@ -112,27 +145,27 @@ export async function pptxTextColors(slide: OfficeXml, layout: OfficeXml | undef
           for await (const properties of parent.elements(candidate.open + 1, candidate.end, ['pPr'])) {
             if (Number(await attribute(parent, properties, 'lvl') ?? 0) !== level) continue;
             for await (const defaults of parent.elements(properties.open + 1, properties.end, ['defRPr'])) {
-              const paint = await color(parent, defaults); if (paint !== undefined) return paint;
+              const paint = await (kind === 'font' ? font : color)(parent, defaults); if (paint !== undefined) return paint;
             }
             break;
           }
-          const paint = await shapeColor(parent, candidate, level); if (paint !== undefined) return paint;
+          const paint = await shapeProperty(parent, candidate, level, kind); if (paint !== undefined) return paint;
           break;
         }
       }
     }
     if (master) {
-      const kind = ph?.type === 'title' || ph?.type === 'ctrTitle' ? 'titleStyle' : ph?.type === 'body' || ph?.type === 'obj' ? 'bodyStyle' : 'otherStyle';
+      const styleKind = ph?.type === 'title' || ph?.type === 'ctrTitle' ? 'titleStyle' : ph?.type === 'body' || ph?.type === 'obj' ? 'bodyStyle' : 'otherStyle';
       for await (const styles of master.elements(0, master.count, ['txStyles'])) {
-        for await (const style of master.elements(styles.open + 1, styles.end, [kind])) {
-          const paint = await listColor(master, style, level); if (paint !== undefined) return paint;
+        for await (const style of master.elements(styles.open + 1, styles.end, [styleKind])) {
+          const paint = await listProperty(master, style, level, kind); if (paint !== undefined) return paint;
         }
       }
     }
     if (presentation) for await (const style of presentation.elements(0, presentation.count, ['defaultTextStyle'])) {
-      const paint = await listColor(presentation, style, level); if (paint !== undefined) return paint;
+      const paint = await listProperty(presentation, style, level, kind); if (paint !== undefined) return paint;
     }
     return 0;
   };
-  return {color, defaultColor};
+  return {color, font, defaultProperty};
 }

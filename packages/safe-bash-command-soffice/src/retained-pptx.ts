@@ -2,8 +2,7 @@ import { docxImageCrop } from "./docx-image-crop.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
 import { renderRetainedPptxChart } from "./retained-pptx-chart.js";
-import { pptxTextColors } from "./pptx-text-colors.js";
-import { docxFontFamilies } from "./docx-run-font.js";
+import { pptxTextStyles } from "./pptx-text-styles.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { usePdfa } from "./pdfa.js";
 import { RetainedSlide, SlideRecords, renderRetainedSlide } from "./retained-slide.js";
@@ -250,7 +249,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     signal.throwIfAborted();const row=await at(declared?slide:0),remaining=count-slide-1;
     if(!declared&&remaining){await heap.set(0n,BigInt(await at(remaining)));await sift(0,remaining);}
     const index=await open(await span(row,2)),xml=index.xml;let failed=true;
-    const colorParts: OfficeXml[] = [];
+    const styleParts: OfficeXml[] = [];
     try{
       if (pdf && !exportHiddenSlides) {
         let hidden = false;
@@ -280,7 +279,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         if (fill) await pdf.append(`q\n${fill} rg\n0 0 ${formatPdfNumber(slideCx/12700)} ${formatPdfNumber(slideCy/12700)} re f\nQ\n`);
       }
       if(slide&&!markup&&!pdf)await result.add(slideGap);
-      let textColors: Awaited<ReturnType<typeof pptxTextColors>> | undefined;
+      let textStyles: Awaited<ReturnType<typeof pptxTextStyles>> | undefined;
       if (presentation) {
         const layoutPart = await inheritedPart(await key(row), 'slideLayout');
         const masterPart = layoutPart ? await inheritedPart(layoutPart.name, 'slideMaster') : undefined;
@@ -289,10 +288,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         const indexes: (OfficeXml | undefined)[] = [];
         for (const source of [layoutPart?.source, masterPart?.source, manifest, themePart?.source]) {
           const part = source ? await open(source) : undefined;
-          if (part) colorParts.push(part);
+          if (part) styleParts.push(part);
           indexes.push(part);
         }
-        textColors = await pptxTextColors(index, indexes[0], indexes[1], indexes[2], indexes[3]);
+        textStyles = await pptxTextStyles(index, indexes[0], indexes[1], indexes[2], indexes[3]);
       }
       const text=async(index:OfficeXml,element:OfficeElement,shape?:OfficeElement)=>{
         const xml=index.xml;
@@ -301,33 +300,25 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           const range=await index.attribute(properties,'sz'),size=range?await numeric(index,range):undefined;
           return size!==undefined&&size>0&&Number.isFinite(size)?size/100:undefined;
         };
-        const fontFamily=async(properties:OfficeElement)=>{
-          for await(const latin of index.elements(properties.open+1,properties.end,['latin'],true)){
-            const range=await index.attribute(latin,'typeface');
-            if(range&&range.length>1024)throw new Error('Invalid PPTX text font');
-            const family=(await attributeText(index,latin,'typeface'))?.trim().toLowerCase();
-            return family==='calibri'||family==='carlito'?docxFontFamilies.indexOf('Carlito'):0;
-          }
-          return undefined;
-        };
         const emphasis=async(properties:OfficeElement,name:string)=>{
           const range=await index.attribute(properties,name);
           if(range&&range.length>16)throw new Error('Invalid PPTX text emphasis');
           const value=await attributeText(index,properties,name);
           return value===undefined?undefined:Number(value==='1'||value==='true');
         };
-        const defaultColor=await textColors?.defaultColor(index,element,shape);
-        let defaultSize=0, defaultFont=0, defaultBold=-1, defaultItalic=0, offset=0;
+        const defaultColor=await textStyles?.defaultProperty('color',index,element,shape);
+        const defaultFont=await textStyles?.defaultProperty('font',index,element,shape)??0;
+        let defaultSize=0, defaultBold=-1, defaultItalic=0, offset=0;
         if(presentation)for await(const properties of index.elements(element.open+1,element.end,['pPr']))
           for await(const defaults of index.elements(properties.open+1,properties.end,['defRPr'],true)){
             defaultSize=await pointSize(defaults)??0;
-            defaultFont=await fontFamily(defaults)??0;defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
+            defaultBold=await emphasis(defaults,'b')??-1;defaultItalic=await emphasis(defaults,'i')??0;
           }
         for await(const run of index.elements(element.open+1,element.end,['r','fld','br','t'],true)) {
           let paint=defaultColor,size=defaultSize,family=defaultFont,bold=defaultBold,italic=defaultItalic;
           if(presentation)for await(const properties of index.elements(run.open+1,run.end,['rPr'],true)){
-            paint=await textColors?.color(index,properties)??defaultColor;size=await pointSize(properties)??defaultSize;
-            family=await fontFamily(properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
+            paint=await textStyles?.color(index,properties)??defaultColor;size=await pointSize(properties)??defaultSize;
+            family=await textStyles?.font(index,properties)??defaultFont;bold=await emphasis(properties,'b')??defaultBold;italic=await emphasis(properties,'i')??defaultItalic;
           }
           const append=async (value:SofficeSnapshot)=>{
             await runs.add(value);
@@ -614,7 +605,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       if(output&&!markup&&!pdf&&paragraphs===1)await result.add(newline);
       failed=false;
     }finally{
-      try { await Promise.all(colorParts.map(part => part.xml.close().catch(error=>{if(!failed)throw error;}))); }
+      try { await Promise.all(styleParts.map(part => part.xml.close().catch(error=>{if(!failed)throw error;}))); }
       finally { await xml.close().catch(error=>{if(!failed)throw error;}); }
     }
   }

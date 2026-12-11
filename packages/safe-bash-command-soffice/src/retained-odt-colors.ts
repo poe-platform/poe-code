@@ -1,0 +1,83 @@
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
+import { retainXmlText } from "./retained-xml-text.js";
+
+/** Resolve ODF text paint by token; style names and nesting stay in caller storage. */
+export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<IntegerTable> {
+  const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
+  const colors = new IntegerTable(storage), scopes = new IntegerTable(storage), resolved = new IntegerTable(storage);
+  const offset = styles?.count ?? 0;
+  let defaults = 0n, styleCount = 0;
+  const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
+    const range = await owner.attribute(element, name);
+    return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
+  };
+  const small = async (owner: OfficeXml, element: OfficeElement, name: string) => {
+    const range = await owner.attribute(element, name);
+    if (!range || range.length > 32) return "";
+    let value = "";
+    for await (const bytes of owner.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+    return value;
+  };
+  const paint = async (owner: OfficeXml, style: OfficeElement) => {
+    for await (const properties of owner.elements(style.open + 1, style.end, ["text-properties"], true)) {
+      const color = await small(owner, properties, "color");
+      if (color.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char)))
+        return BigInt(parseInt(color.slice(1), 16) + 1);
+    }
+    return 0n;
+  };
+  for (const owner of [styles, content]) if (owner) {
+    for await (const style of owner.elements(0, owner.count, ["style", "default-style"], true)) {
+      const family = await small(owner, style, "family");
+      if (family !== "paragraph" && family !== "text") continue;
+      if (await owner.name(style.name) === "default-style") {
+        if (family === "paragraph") defaults = await paint(owner, style);
+        continue;
+      }
+      const name = await key(owner, style, "name");
+      if (name) {
+        await (family === "paragraph" ? paragraphs : spans).set(name, {position: style.first + (owner === content ? offset : 0), size: style.end + 1 - style.first});
+        styleCount++;
+      }
+    }
+  }
+  const inherit = async (element: OfficeElement, family: SpanMap, fallback: bigint) => {
+    let name = await key(content, element, "style-name"), color = 0n, first: number | undefined;
+    for (let visited = 0; name; visited++) {
+      signal.throwIfAborted();
+      const span = await family.get(name);
+      if (!span) break;
+      if (visited >= styleCount) throw new Error("Invalid ODT color style inheritance cycle");
+      first ??= span.position;
+      const cached = await resolved.get(BigInt(span.position));
+      if (cached !== undefined) { color = cached; break; }
+      const owner = span.position >= offset ? content : styles!;
+      const start = span.position - (owner === content ? offset : 0);
+      name = undefined;
+      for await (const style of owner.elements(start, start + span.size, ["style"], true)) {
+        color = await paint(owner, style);
+        if (!color) name = await key(owner, style, "parent-style-name");
+      }
+      if (color) break;
+    }
+    if (first !== undefined) await resolved.set(BigInt(first), color);
+    return color || fallback;
+  };
+  let active = 0n, depth = 0;
+  for (let at = 0; at < content.count; at++) {
+    const token = await content.token(at);
+    if (token.kind === "start-name") {
+      const first = at, name = await content.name(token.range);
+      while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
+      if (at === content.count) break;
+      if ((await content.token(at)).empty) continue;
+      await scopes.set(BigInt(depth++), active);
+      const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
+      if (name === "p" || name === "h") active = await inherit(element, paragraphs, defaults);
+      else if (name === "span") active = await inherit(element, spans, active);
+    } else if (token.kind === "end-name" && depth) active = await scopes.get(BigInt(--depth)) ?? 0n;
+    else if (token.kind === "text" && active) await colors.set(BigInt(at), active);
+  }
+  return colors;
+}

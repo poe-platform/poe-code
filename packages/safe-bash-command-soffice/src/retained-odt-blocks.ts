@@ -5,6 +5,7 @@ import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { retainOdtSizes } from "./retained-odt-sizes.js";
+import { retainOdtColors } from "./retained-odt-colors.js";
 import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
@@ -14,6 +15,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   if (definitions) await definitions.retain();
   const fontSize = await retainOdtSizes(index, definitions, storage, signal);
+  const colors = await retainOdtColors(index, definitions, storage, signal);
   const attribute = async (element: OfficeElement, name: string, maximum = 64, source = index) => {
     const range = await source.attribute(element, name);
     if (!range) return undefined;
@@ -94,9 +96,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         } };
         for (let offset = 0; offset < run.size; offset += 16384) inspect(decoder.decode(await storage.read(run.position + offset, Math.min(16384, run.size - offset)), {stream: true}));
         inspect(decoder.decode());
-        if (size !== undefined) {
+        const color = await colors.get(BigInt(at));
+        if (size !== undefined || color) {
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
-          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(72, size);
+          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(72, size ?? 0);
+          if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           const position = storage.allocate(96); await storage.write(position, bytes);
           await formats.add({position, size: 96});
         }

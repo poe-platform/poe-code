@@ -275,6 +275,18 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
   ...Object.fromEntries(["COUPDAYBS", "COUPDAYS", "COUPDAYSNC", "COUPNCD", "COUPNUM", "COUPPCD"].map(name => [name, ((a, h) => {
     const settle = serialDate(numberArg(a, 0, h), h), mature = serialDate(numberArg(a, 1, h), h), freq = Math.trunc(numberArg(a, 2, h)), basis = basisArg(a, 3, h), eom = numberArg(a, 4, h, 1) !== 0;
     if (!settle || !mature) return error("#VALUE!"); if (settle >= mature || ![1, 2, 4].includes(freq) || basis < 0 || basis > 5) return error("#NUM!");
+    if (name === "COUPDAYS" && basis === 1) {
+      // Excel clamps each backward step without the month-end rule, then
+      // anchors the period on the last date after settlement. Bond formulas
+      // and coupon dates keep the schedule anchored on the original maturity.
+      let date = mature;
+      for (;;) {
+        h.tick(); const earlier = shiftMonths(date, -12 / freq);
+        if (earlier <= settle) break;
+        date = earlier;
+      }
+      return numericResult(coupon(settle, date, freq, basis, eom, h).days);
+    }
     const c = coupon(settle, mature, freq, basis, eom, h);
     return numericResult(name === "COUPDAYBS" ? c.elapsed : name === "COUPDAYS" ? c.days : name === "COUPDAYSNC" ? c.remaining : name === "COUPNCD" ? dateSerial(c.next, h) : name === "COUPPCD" ? dateSerial(c.previous, h) : c.count);
   }) satisfies FunctionImplementation])),

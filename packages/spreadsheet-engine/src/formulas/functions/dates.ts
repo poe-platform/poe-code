@@ -1,7 +1,7 @@
 import { timezonePeriod } from "./timezones.js";
 import { SsconvertError } from "../../contracts.js";
 import { error, numericResult } from "../values.js";
-import { collect, numberArg, scalarArg, textArg } from "./common.js";
+import { asBoolean, collect, numberArg, scalarArg, textArg } from "./common.js";
 import { matchNumber } from "./text.js";
 import { fakeFloor } from "./floating-point.js";
 import type { FunctionHost, FunctionImplementation } from "./types.js";
@@ -217,12 +217,15 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return from && to ? numericResult(dayCount(from, to, 1)) : error("#VALUE!");
   },
   DAYS360: (a, h) => {
-    const start = numberArg(a, 0, h), end = numberArg(a, 1, h), method = Math.floor(numberArg(a, 2, h));
+    const start = numberArg(a, 0, h), end = numberArg(a, 1, h);
+    const value = scalarArg(a, 2, h);
+    if (value.kind === "error") return value;
+    const method = asBoolean(value);
     const limit = dateSerial(gregorian(10000, 1, 1), h);
     if (start < 0 || end < 0 || start >= limit || end >= limit) return error("#NUM!");
     const from = serialDate(start, h), to = serialDate(end, h);
-    if (!from || !to) return error("#VALUE!");
-    if (method !== 0) return numericResult(dayCount(from, to, method === 2 ? 6 : 4));
+    if (!from || !to || method === undefined) return error("#VALUE!");
+    if (method) return numericResult(dayCount(from, to, numberArg(a, 2, h) === 2 ? 6 : 4));
     // Excel US DAYS360 preserves argument order and adjusts only the starting February end.
     // Financial day-count bases have different February and reversed-range rules.
     let d1 = from.getUTCDate(), d2 = to.getUTCDate();

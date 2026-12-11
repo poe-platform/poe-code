@@ -21,7 +21,7 @@ export const dateFinanceFunctionDescriptors = {
     "group": "fn-date"
   },
   "DAYS360": {
-    "signature": "ff|f",
+    "signature": "ff|E",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "group": "fn-date"
   },

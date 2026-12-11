@@ -7,7 +7,6 @@ on:
       - packages/safe-js/**
       - .github/workflows/release-safe-js.yml
       - .github/workflows/package-npm.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - packages/safe-bash/scripts/pack-dependencies.mjs
       - .nvmrc
@@ -19,15 +18,28 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/record-fs-conformance.ts
-      - tests/helpers/config-filesystem.ts
-      - scripts/*.mjs
       - scripts/fixtures/safe-packages-*
+      - .github/workflows/release-safe.yml
+      - package.json
+      - package-lock.json
+      - turbo.json
+      - eslint.config.js
+      - scripts/lint-noncode-ignores.mjs
+      - scripts/guard-package-dist.mjs
+      - scripts/set-bin-executable.mjs
+      - scripts/package-public.mjs
+      - scripts/finalize-public-package.mjs
+      - scripts/strip-wasm-debug.mjs
+      - scripts/module-specifiers.mjs
+      - scripts/check-cache.mjs
+      - packages/safe-bash/scripts/share-bundled-font-data.mjs
+      - scripts/workerd-package.fixture.ts
+      - tsconfig.json
   pull_request:
     paths:
       - packages/safe-js/**
       - .github/workflows/release-safe-js.yml
       - .github/workflows/package-npm.yml
-      - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - packages/safe-bash/scripts/pack-dependencies.mjs
       - .nvmrc
@@ -39,9 +51,23 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/record-fs-conformance.ts
-      - tests/helpers/config-filesystem.ts
-      - scripts/*.mjs
       - scripts/fixtures/safe-packages-*
+      - .github/workflows/release-safe.yml
+      - package.json
+      - package-lock.json
+      - turbo.json
+      - eslint.config.js
+      - scripts/lint-noncode-ignores.mjs
+      - scripts/guard-package-dist.mjs
+      - scripts/set-bin-executable.mjs
+      - scripts/package-public.mjs
+      - scripts/finalize-public-package.mjs
+      - scripts/strip-wasm-debug.mjs
+      - scripts/module-specifiers.mjs
+      - scripts/check-cache.mjs
+      - packages/safe-bash/scripts/share-bundled-font-data.mjs
+      - scripts/workerd-package.fixture.ts
+      - tsconfig.json
   workflow_dispatch: {}
 permissions:
   contents: read

@@ -467,6 +467,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   ...Object.fromEntries(["CHOOSECOLS", "CHOOSEROWS"].map(name => [name, {
     signature: null, flags: "GNM_FUNC_RETURNS_NON_SCALAR", group: "fn-lookup"
   }])),
+  "MAP": {
+    "signature": null,
+    "flags": "GNM_FUNC_RETURNS_NON_SCALAR",
+    "group": "fn-lookup"
+  },
   "SEQUENCE": {
     "signature": "|FFFF",
     "flags": "GNM_FUNC_RETURNS_NON_SCALAR",

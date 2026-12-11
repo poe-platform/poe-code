@@ -339,13 +339,15 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
         return mapBinary(node.op, a, evaluate(node.right, position, array, names, undefined, undefined, locals), position, array);
       }
-      if (node.kind === "invoke" || node.name === "REDUCE" || node.name === "SCAN") {
+      if (node.kind === "invoke" || node.name === "MAP" || node.name === "REDUCE" || node.name === "SCAN") {
         const scan = node.kind === "call" && node.name === "SCAN";
-        if (node.kind === "call" && (scan ? node.args.length < 2 || node.args.length > 3 : node.args.length !== 3)) return error("#VALUE!");
+        if (scan && node.args.length > 3) return error("#VALUE!");
+        if (node.kind === "call" && node.args.length < 2) return error("#VALUE!");
+        if (node.kind === "call" && node.name === "REDUCE" && node.args.length !== 3) return error("#VALUE!");
         let callee = node.kind === "invoke" ? node.callee : node.args[node.args.length - 1]!;
         const args = node.kind === "invoke" ? node.args : node.args.slice(0, -1);
         while (callee.kind === "parentheses") { tick(); callee = callee.child; }
-        if (node.kind === "call" && (callee.kind !== "call" || callee.name !== "LAMBDA")) {
+        if ((scan || node.kind === "call" && node.name === "REDUCE") && (callee.kind !== "call" || callee.name !== "LAMBDA")) {
           const value = evaluate(callee, position, true, names, true, false, locals);
           return value.kind === "error" ? value : error("#VALUE!");
         }
@@ -403,6 +405,29 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
             accumulator = evaluate(body, position, true, names, true, false, scope);
           }
           return accumulator;
+        }
+        if (node.kind === "call") {
+          const inputs: Matrix[] = [];
+          for (const arg of args) {
+            const value = evaluate(arg, position, true, names, true, false, locals);
+            if (value.kind === "error") return value;
+            if (value.kind === "set" || value.kind === "range" && value.sheets.length !== 1) return error("#VALUE!");
+            inputs.push(matrix(value));
+          }
+          const rows = inputs[0]!.rows.length, columns = inputs[0]!.rows[0]?.length ?? 0;
+          if (inputs.some(input => input.rows.length !== rows || input.rows.some(row => row.length !== columns))) return error("#VALUE!");
+          if (rows * columns > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+          return { kind: "matrix", rows: Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) => {
+            tick();
+            let index = 0;
+            for (const parameter of parameters) { tick(); scope.set(parameter, inputs[index++]!.rows[row]![column]!); }
+            const value = evaluate(body, position, true, names, true, false, scope);
+            // MAP returns one value per position; nested arrays cannot spill here.
+            if (value.kind === "set" || value.kind === "matrix" && (value.rows.length !== 1 || value.rows[0]?.length !== 1) ||
+              value.kind === "range" && (value.sheets.length !== 1 || value.firstRow !== value.lastRow || value.firstColumn !== value.lastColumn)) return error("#CALC!");
+            const result = scalar(value, position);
+            return result.kind === "blank" ? numericResult(0) : result;
+          })) };
         }
         let index = 0;
         for (const parameter of parameters) {

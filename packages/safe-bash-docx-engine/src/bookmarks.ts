@@ -41,7 +41,7 @@ function validName(name: string): boolean {
 }
 
 /** Inspect raw stored ranges, including inactive markup and otherwise unselected parts. */
-export function bookmarkInventory(editors: ReadonlyMap<string, DocumentXmlEditor>, budget: DocumentBudget) {
+export function bookmarkInventory(editors: ReadonlyMap<string, DocumentXmlEditor>, budget: DocumentBudget, scalarControl?: XmlElement) {
   const starts: Marker[] = [], ends: Marker[] = [], issues: string[] = [];
   const report = (marker: Marker, issue: string) => { marker.issues.push(issue); issues.push(`${marker.part}: ${issue} (${marker.id})`); };
   for (const [part, editor] of editors) {
@@ -75,7 +75,7 @@ export function bookmarkInventory(editors: ReadonlyMap<string, DocumentXmlEditor
         if (attr(node, "fldCharType") === "begin") fieldDepth.set(container, depth + 1);
         else if (attr(node, "fldCharType") === "end") fieldDepth.set(container, Math.max(0, depth - 1));
       }
-      frame.unsafe ||= word && ["ins", "del", "moveFrom", "moveTo", "sdt", "fldSimple", "hyperlink"].includes(node.localName);
+      frame.unsafe ||= word && node !== scalarControl && ["ins", "del", "moveFrom", "moveTo", "sdt", "fldSimple", "hyperlink"].includes(node.localName);
       if (word && ["bookmarkStart", "bookmarkEnd"].includes(node.localName)) {
         const raw = attr(node, "id") ?? "";
         const value = trimXmlWhitespace(raw), digits = value[0] === "+" || value[0] === "-" ? value.slice(1) : value;
@@ -84,7 +84,7 @@ export function bookmarkInventory(editors: ReadonlyMap<string, DocumentXmlEditor
         const marker: Marker = { part, path: [...path], node, parent, container, order: order++, id: valid ? String(Number(value)) : raw, name: attr(node, "name") ?? "", issues: [] };
         (node.localName === "bookmarkStart" ? starts : ends).push(marker);
         if (!valid) report(marker, "invalid-id");
-        if (frame.unsafe || (fieldDepth.get(container) ?? 0) > 0 || parent.namespace !== node.namespace || !["p", "body"].includes(parent.localName) || node.children.length || node.content.some(c => c.kind !== "text" || c.text.trim()) || attr(node, "colFirst") !== undefined || attr(node, "colLast") !== undefined) report(marker, "illegal-boundary");
+        if (frame.unsafe || (fieldDepth.get(container) ?? 0) > 0 || parent.namespace !== node.namespace || (!["p", "body"].includes(parent.localName) && !(parent.localName === "sdtContent" && scalarControl?.children.includes(parent))) || node.children.length || node.content.some(c => c.kind !== "text" || c.text.trim()) || attr(node, "colFirst") !== undefined || attr(node, "colLast") !== undefined) report(marker, "illegal-boundary");
         if (node.localName === "bookmarkStart" && !validName(marker.name)) report(marker, "invalid-name");
       }
     }

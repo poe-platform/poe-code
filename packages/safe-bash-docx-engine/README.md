@@ -40,6 +40,9 @@ Plain text-box assignment retains paragraph identities, paragraph properties and
 shape geometry; unsupported bindings remain preserve-only.
 Scalar control fills discard balanced spelling and grammar hints within replaced
 text, preserving control properties, formatting and proofing hints elsewhere.
+Plain and rich-text fills can also discard an internal empty `_GoBack` caret
+bookmark after checking package-wide references; named, referenced, nonempty
+or crossing bookmarks remain protected.
 Bookmark inspection and renaming support paragraph and document-body boundaries
 without moving their markers. Reference policies also apply to these ranges;
 unsafe, overlapping, or cross-story boundaries remain rejected.

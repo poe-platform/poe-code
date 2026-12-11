@@ -1,4 +1,7 @@
 import { archiveSettings, InvalidValueError, type ArchiveContext } from "./archive.js";
+import { bookmarkInventory } from "./bookmarks.js";
+import { updateBookmarkReferences } from "./bookmark-references.js";
+import { DocumentPackage } from "./package.js";
 import { parseStoredDateTime } from "./stored-date-time.js";
 import { storedBooleanValue } from "./stored-lexical.js";
 import { validateDocxInvocation } from "./invocation.js";
@@ -10,7 +13,7 @@ import { closedRecord, encodeGeneratedLocation as encodeLocation, SelectionError
 import { openDocumentLocations } from "./locations.js";
 import type { DocxOperationArguments, DocxBinaryInput } from "./operation-types.js";
 import { DocumentArchiveEditor } from "./package-write.js";
-import type { XmlContent, XmlElement } from "./package-xml.js";
+import { isXmlContentType, type XmlContent, type XmlElement } from "./package-xml.js";
 import { assertDocumentEditable, publishDocumentArchive, type PublicationContext, type PublicationInput } from "./publication.js";
 import { nativeElementSourceTokens, nativeScalarTextSource, nativeXmlTriviaSource, UnsupportedEditError, type DocumentXmlEditor } from "./xml-write.js";
 import { activeXmlChildren } from "./xml-active-children.js";
@@ -168,7 +171,7 @@ function retainedControlTrivia(xml: DocumentXmlEditor, node: XmlElement, budget:
   }
   return chunks.join("");
 }
-function textReplacement(xml: DocumentXmlEditor, content: XmlElement, text: string, budget: DocumentBudget, font?: string): string {
+function textReplacement(xml: DocumentXmlEditor, content: XmlElement, text: string, budget: DocumentBudget, font?: string, cursorMarkers?: ReadonlySet<XmlElement>): string {
   const { one: child } = controlChildren(xml, budget);
   const w = content.namespace; const nodes = walk(content, budget);
   // Cached proofing hints are stale after scalar replacement. Only discard whole
@@ -190,9 +193,9 @@ function textReplacement(xml: DocumentXmlEditor, content: XmlElement, text: stri
     }
   }
   if (openProofs.size) throw new UnsupportedEditError("Control proofing hints must form complete ranges.");
-  if (nodes.some(node => node.namespace !== w || !proofing.has(node) && !["sdtContent", "p", "pPr", "r", "rPr", "t", "tab", "br", "cr"].includes(node.localName) &&
+  if (nodes.some(node => node.namespace !== w || !proofing.has(node) && !cursorMarkers?.has(node) && !["sdtContent", "p", "pPr", "r", "rPr", "t", "tab", "br", "cr"].includes(node.localName) &&
     !nodes.some(owner => ["pPr", "rPr"].includes(owner.localName) && walk(owner, budget).includes(node)))) throw new UnsupportedEditError("Only ordinary text containers support scalar filling.");
-  if (content.children.some(n => !proofing.has(n) && !["r", "p"].includes(n.localName)) || content.children.some(n => n.localName === "p") && content.children.some(n => n.localName !== "p")) throw new UnsupportedEditError("Mixed text containers are unsupported.");
+  if (content.children.some(n => !proofing.has(n) && !cursorMarkers?.has(n) && !["r", "p"].includes(n.localName)) || content.children.some(n => n.localName === "p") && content.children.some(n => n.localName !== "p")) throw new UnsupportedEditError("Mixed text containers are unsupported.");
   const first = nodes.find(n => n.namespace === w && n.localName === "r"); const prefix = content.name.includes(":") ? content.name.slice(0, content.name.indexOf(":") + 1) : "";
   const name = (local: string) => prefix + local; const properties = first && child(first, "rPr");
   let propertyXml = properties ? xml.sourceXml(properties) : "";
@@ -279,7 +282,7 @@ export function prepareControlPlaceholder(xml: DocumentXmlEditor, node: XmlEleme
   const propertyXml = opening(properties) + xml.sourceXml(properties, replacements, true) + (existing ? "" : `<${prefix}showingPlcHdr/>`) + `</${properties.name}>`;
   return () => { scalar(); if (item.kind !== "checkbox" && (!existing || currentXml !== undefined || !item.placeholder)) xml.replaceElement(properties, propertyXml); };
 }
-export function prepareControlValue(xml: DocumentXmlEditor, node: XmlElement, item: ControlSnapshot, values: ControlScalarInput, context: ArchiveContext, clearPlaceholder = true): () => void {
+export function prepareControlValue(xml: DocumentXmlEditor, node: XmlElement, item: ControlSnapshot, values: ControlScalarInput, context: ArchiveContext, clearPlaceholder = true, cursorMarkers?: ReadonlySet<XmlElement>): () => void {
   const { budget } = archiveSettings(context); const { text, checked, choice, date } = values;
   const { one: child } = controlChildren(xml, budget);
   const properties = child(node, "sdtPr")!, content = child(node, "sdtContent")!;
@@ -314,7 +317,7 @@ export function prepareControlValue(xml: DocumentXmlEditor, node: XmlElement, it
         const replacement = opening(stored).slice(0, -1) + ` ${prefix}fullDate="${canonical}">` + xml.sourceXml(stored, new Map(), true) + `</${stored.name}>`;
         stages.push(() => xml.replaceElement(stored, replacement)); }
     } else throw new UnsupportedEditError("The explicit value does not match the control type.");
-    if (value !== undefined) { const replacement = textReplacement(xml, content, value, budget, font); stages.push(() => xml.replaceElement(content, replacement)); }
+    if (value !== undefined) { const replacement = textReplacement(xml, content, value, budget, font, cursorMarkers); stages.push(() => xml.replaceElement(content, replacement)); }
     if (placeholder && clearPlaceholder) {
       const trivia = retainedControlTrivia(xml, placeholder, budget);
       stages.push(() => xml.replaceElement(placeholder, trivia));
@@ -346,12 +349,36 @@ export async function editDocumentControls(input: Uint8Array, options: DocxOpera
     if (!story) throw new UnsupportedEditError("Controls require an admitted story owner.");
     assertOutsideFields(parseFields(ancestors[story.value.path.length]!, story.value.path, budget, xml.compatibility.content), location.value.path);
     assertOutsideRevisionRanges(xml.root, node, budget, xml.compatibility.branches);
-    if (walk(content, budget).some(n => n.namespace === node.namespace && n.localName === "sdt")) throw new UnsupportedEditError("Scalar filling cannot erase nested controls.");
+    const contentNodes = walk(content, budget);
+    if (contentNodes.some(n => n.namespace === node.namespace && n.localName === "sdt")) throw new UnsupportedEditError("Scalar filling cannot erase nested controls.");
+    // Admit only a wholly replaced caret marker, after checking the complete
+    // package for malformed ranges and consumers (including other stories).
+    const cursorMarkers = new Set<XmlElement>();
+    budget.charge("retainedBytes", 192);
+    if (text !== undefined && ["plain-text", "rich-text"].includes(item.kind) && contentNodes.some(n => n.namespace === node.namespace && ["bookmarkStart", "bookmarkEnd"].includes(n.localName))) {
+      budget.charge("retainedBytes", 192 + contentNodes.length * 32);
+      const contained = new Set(contentNodes);
+      const graph = new DocumentPackage(result.archive, settings.limits, budget);
+      const editors = new Map(graph.parts.filter(part => isXmlContentType(part.content_type))
+        .map(part => [part.partname, result.editor.xml(part.partname.slice(1))]));
+      const found = bookmarkInventory(editors, budget, node);
+      if (found.issues.length) throw new UnsupportedEditError("Bookmark structure is unsafe: " + found.issues.join("; "));
+      for (const marker of found.starts) {
+        budget.charge("work", 1);
+        if (!contained.has(marker.node) && !(marker.end && contained.has(marker.end.node))) continue;
+        if (marker.name !== "_GoBack" || !marker.end || !contained.has(marker.node) || !contained.has(marker.end.node) ||
+          marker.end.parent !== marker.parent || marker.parent.children[marker.parent.children.indexOf(marker.node) + 1] !== marker.end.node)
+          throw new UnsupportedEditError("Control filling only discards internal unreferenced empty _GoBack bookmarks.");
+        updateBookmarkReferences(editors, marker.name, null, "reject", budget, graph);
+        budget.charge("retainedBytes", 64);
+        cursorMarkers.add(marker.node); cursorMarkers.add(marker.end.node);
+      }
+    }
     if (item.kind === "picture" && file !== undefined) {
       if (!item.value || typeof item.value !== "object" || item.value.external || !item.value.contentType?.toLowerCase().startsWith("image/")) throw new UnsupportedEditError("Only an existing internal picture occurrence supports filling.");
       picture ??= await acquireControlPng(file as DocxBinaryInput, { ...context, budget });
       stages.push(() => replaceControlPicture(result.editor, result.archive, location.value.part, content, picture!, { ...settings, budget }));
-    } else stages.push(prepareControlValue(xml, node, item, { ...(text === undefined ? {} : { text }), ...(checked === undefined ? {} : { checked }), ...(choice === undefined ? {} : { choice }), ...(date === undefined ? {} : { date }) }, { ...settings, budget }));
+    } else stages.push(prepareControlValue(xml, node, item, { ...(text === undefined ? {} : { text }), ...(checked === undefined ? {} : { checked }), ...(choice === undefined ? {} : { choice }), ...(date === undefined ? {} : { date }) }, { ...settings, budget }, true, cursorMarkers));
 
     if (item.kind === "picture") {
       const placeholder = child(properties, "showingPlcHdr");

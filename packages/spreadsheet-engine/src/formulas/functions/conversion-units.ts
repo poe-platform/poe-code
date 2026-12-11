@@ -142,6 +142,10 @@ export const conversionUnits = {
       365.25
     ],
     [
+      "d",
+      365.25
+    ],
+    [
       "hr",
       8766.0
     ],
@@ -155,6 +159,10 @@ export const conversionUnits = {
     ],
     [
       "sec",
+      31557600.0
+    ],
+    [
+      "s",
       31557600.0
     ]
   ],

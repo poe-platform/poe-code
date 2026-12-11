@@ -1,3 +1,5 @@
+import { findPackageJSON } from "node:module";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 import { createEngine, runCommand, SsconvertError, type Codec, type Engine } from "../index.js";
@@ -205,7 +207,8 @@ it("admits merge cell storage before retaining another workbook or loading later
 describe("errors crossing separately bundled public exports", () => {
   it.each([1, 3])("reports a separately loaded package error with exit status %i", async exitCode => {
     vi.resetModules();
-    const { SsconvertError: OtherSsconvertError } = await import("@poe-code/spreadsheet-ast");
+    const foreignModule = new URL("./dist/errors.js?foreign", pathToFileURL(findPackageJSON("@poe-code/spreadsheet-ast", import.meta.url)!)).href;
+    const { SsconvertError: OtherSsconvertError } = await import(/* @vite-ignore */ foreignModule);
     expect(OtherSsconvertError).not.toBe(SsconvertError);
     const failure = new OtherSsconvertError("unsupported-feature", "Unsupported ssconvert feature: Python RangeRef object representation", exitCode);
     const f = fixture();

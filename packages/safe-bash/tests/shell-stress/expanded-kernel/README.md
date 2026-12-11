@@ -21,7 +21,16 @@ Every replay additionally checks recipes and expectations against the original
 Git-native artifact, including each serialized recipe hash. No recipe, argv,
 stdin, expected byte, or denominator is replaced to obtain a better result.
 
-From the repository root:
+The maintained `replay.test.ts` integrity suite reads the checked-in
+`benchmarks/reports/expanded-20260827/native-corrected/native.json` capture and
+authenticates its exact bytes against the original SHA-256 and Git blob ID in
+`corpus.json`. This preserves the native authority in clean release checkouts
+without requiring the standalone repository's historical Git objects. It also
+rejects changed capture bytes, recipes and expectations, and runs the oracle
+assertions in a child process with Git and repository history unavailable.
+The historical `replay.mjs` capture driver retains its original Git requirements.
+
+From `packages/safe-bash`:
 
 ```sh
 node --import tsx --test tests/shell-stress/expanded-kernel/replay.test.ts

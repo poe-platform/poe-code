@@ -63,7 +63,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       }
       box.ascent = size * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
       box.descent = size * (docxFontHeight(docxMathSize, false, false, docxMathFont) - docxParagraphAscent(docxMathSize, false, false, docxMathFont)) / docxMathSize;
-    } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den"].includes(node.localName)) {
+    } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den", "deg"].includes(node.localName)) {
       sequence(node.children);
     } else if (node.localName === "r") {
       for (const child of node.children) {
@@ -122,26 +122,34 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // The spacing circumflex has ink above its baseline; leave a small gap above the operand.
       place(hat, (width - hat.width) / 2, base.ascent - size * 0.5);
     } else if (node.localName === "rad") {
-      const [properties, degree, operand] = node.children;
-      const hidden = properties?.children[0];
-      if (node.children.length !== 3 || properties?.localName !== "radPr" || properties.children.length !== 1 ||
-          hidden?.localName !== "degHide" || hidden.children.length ||
-          !["1", "true", "on"].includes(hidden.attributes.find(attr => attr.localName === "val")?.value ?? "") ||
-          degree?.localName !== "deg" || degree.children.length || operand?.localName !== "e") unsupported("rad properties or operands");
-      const radicand = visit(operand, size), inset = size * 0.85;
+      const properties = node.children[0]?.localName === "radPr" ? node.children[0] : undefined;
+      const children = properties ? node.children.slice(1) : node.children;
+      const [degree, operand] = children, hidden = properties?.children[0];
+      const hideValue = hidden?.attributes.find(attr => attr.localName === "val")?.value ?? (hidden ? "1" : "0");
+      const hideDegree = ["1", "true", "on"].includes(hideValue);
+      if (children.length !== 2 || properties && properties.children.length > 1 ||
+          hidden && (hidden.localName !== "degHide" || hidden.children.length) ||
+          !["0", "1", "false", "true", "off", "on"].includes(hideValue) ||
+          degree?.localName !== "deg" || operand?.localName !== "e" ||
+          (hideDegree ? degree.children.length !== 0 : degree.children.length === 0)) unsupported("rad properties or operands");
+      const radicand = visit(operand, size), index = hideDegree ? undefined : visit(degree, size * 0.6);
+      // Wider degrees extend left of the hook without moving into the radicand.
+      const offset = Math.max(0, (index?.width ?? 0) - size * 0.4), inset = offset + size * 0.85;
       const top = radicand.ascent + size * 0.15, bottom = -radicand.descent;
-      place(radicand, inset, 0);
-      // The radical is painted with bars; retain its meaning on the first text run.
-      const first = box.runs.find(run => run.text.length);
+      // The radical is painted with bars; retain its meaning on the radicand,
+      // after the degree in reading order.
+      const first = radicand.runs.find(run => run.text.length);
       if (first) first.actualText = "√" + (first.actualText ?? first.text);
+      if (index) place(index, size * 0.1, top - index.ascent + size * 0.05);
+      place(radicand, inset, 0);
       box.width += size * 0.15;
-      box.ascent = top + size * 0.025;
-      box.descent = radicand.descent + size * 0.025;
+      box.ascent = Math.max(box.ascent, top + size * 0.025);
+      box.descent = Math.max(box.descent, radicand.descent + size * 0.025);
       box.bars.push(
-        {x: size * 0.1, y: size * 0.2, width: size * 0.15, rise: size * 0.1},
-        {x: size * 0.25, y: size * 0.3, width: size * 0.2, rise: bottom - size * 0.3},
-        {x: size * 0.45, y: bottom, width: size * 0.3, rise: top - bottom},
-        {x: size * 0.75, y: top, width: box.width - size * 0.8}
+        {x: offset + size * 0.1, y: size * 0.2, width: size * 0.15, rise: size * 0.1},
+        {x: offset + size * 0.25, y: size * 0.3, width: size * 0.2, rise: bottom - size * 0.3},
+        {x: offset + size * 0.45, y: bottom, width: size * 0.3, rise: top - bottom},
+        {x: offset + size * 0.75, y: top, width: box.width - offset - size * 0.8}
       );
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
       const fraction = node.localName === "f";

@@ -10,7 +10,7 @@ fn attr<'a>(element: &'a xml::Element, name: &str) -> Option<&'a str> {
     element
         .attrs
         .iter()
-        .find(|(key, _)| key.rsplit(':').next() == Some(name))
+        .find(|(key, _)| key != "xmlns" && !key.starts_with("xmlns:") && key.rsplit(':').next() == Some(name))
         .map(|(_, value)| value.as_str())
 }
 fn flush(text: &mut String, styles: &mut Vec<TextStyle>, blocks: &mut Vec<LayoutBlock>, heading: bool) {
@@ -221,6 +221,37 @@ pub(in super::super) fn render_docx(
 mod tests {
     use super::*;
     use super::super::PageSource;
+
+    #[test]
+    fn docx_namespace_declarations_do_not_shadow_dimensions() {
+        let namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        let dimensions = r#"w:w="15840" w:h="12240" w:orient="landscape""#;
+        let convert = |attributes: &str| {
+            let xml = format!(r#"<w:document xmlns:w="{namespace}"><w:body><w:p><w:r><w:t>First page</w:t></w:r></w:p><w:p><w:r><w:t>Second page</w:t></w:r></w:p><w:sectPr><w:pgSz {attributes}/></w:sectPr></w:body></w:document>"#);
+            let input = crate::commands::structured::write_zip_stored(&[("word/document.xml", xml.as_bytes())]);
+            render_docx(&input, "doc", None, 1 << 20)
+        };
+        let expected = convert(dimensions).unwrap();
+        assert!(String::from_utf8_lossy(&expected).contains("/MediaBox [0 0 792 612]"));
+        for attributes in [
+            format!(r#"xmlns:w="{namespace}" {dimensions}"#),
+            format!(r#"{dimensions} xmlns:w="{namespace}""#),
+            format!(r#"xmlns:localw="{namespace}" {dimensions}"#),
+            format!(r#"xmlns:w="{namespace}" xmlns:h="urn:unused" {dimensions}"#),
+            format!(r#"xmlns="urn:unused" xmlns:word="{namespace}" word:w="15840" word:h="12240""#),
+        ] {
+            assert!(convert(&attributes).as_ref() == Some(&expected), "{attributes}");
+        }
+        let fixture = include_bytes!("../../../safe-bash-command-soffice/src/fixtures/docx-namespaces/landscape.docx");
+        assert!(render_docx(fixture, "doc", None, 1 << 20).as_ref() == Some(&expected));
+        let mut pdf = PageSource::open(&expected, "", false).unwrap();
+        assert_eq!(pdf.len(), 1);
+        let lines = pdf.text_lines(1, None, false).unwrap();
+        assert_eq!(lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(), ["First page", "Second page"]);
+        for value in ["", "bad", "0", "-1", "NaN", "Infinity", "288001", "1.5"] {
+            assert!(convert(&format!(r#"xmlns:w="{namespace}" w:w="{value}" w:h="12240""#)).is_none());
+        }
+    }
 
     #[test]
     fn preserves_basic_table_grids() {

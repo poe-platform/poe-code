@@ -72,7 +72,11 @@ export class OfficeXml {
     let name = "";
     for (let index = element.first + 1; index < element.open; index++) {
       const token = await this.token(index);
-      if (token.kind === "attribute-name") name = await this.name(token.range);
+      if (token.kind === "attribute-name") {
+        let prefix = "";
+        for await (const bytes of this.xml.read({ start: token.range.start, length: Math.min(6, token.range.length) })) prefix += String.fromCharCode(...bytes);
+        name = prefix === "xmlns" || prefix === "xmlns:" ? "" : await this.name(token.range);
+      }
       else if (token.kind === "attribute-value" && (insensitive ? name.toLowerCase() : name) === wanted) {
         for await (const bytes of this.xml.read({ start: token.range.start - 1, length: 1 })) if (bytes[0] === 34 || bytes[0] === 39) return token.range;
       }

@@ -39,7 +39,7 @@
     "lint": "eslint src && tsc --noEmit"
   },
   "dependencies": {
-    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.0",
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.1",
     "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.1",
     "toolcraft-schema": "npm:@poe-platform/toolcraft-schema@0.0.1",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",

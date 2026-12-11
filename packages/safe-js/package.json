@@ -82,7 +82,7 @@
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "temporal-polyfill": "1.0.4",
-    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.0",
+    "tiny-mcp-client": "npm:@poe-platform/tiny-mcp-client@0.1.1",
     "memfs": "4.56.10"
   },
   "scripts": {

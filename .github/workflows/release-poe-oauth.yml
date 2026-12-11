@@ -20,14 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           ref: ${{ github.sha }}
-      - name: Check release tree admission
-        id: release-admission
-        uses: ./.github/actions/release-tree-admission
-        with:
-          paths: |
-            packages/poe-oauth
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -52,6 +45,5 @@ jobs:
       - name: Publish
         working-directory: packages/poe-oauth
         run: npm publish --provenance --access public
-        if: steps.release-admission.outputs.publish == 'true'
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}

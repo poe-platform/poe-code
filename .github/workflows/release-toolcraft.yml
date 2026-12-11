@@ -93,62 +93,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-          filter: blob:none
           ref: ${{ github.sha }}
-      - name: Check release tree admission
-        id: release-admission
-        uses: ./.github/actions/release-tree-admission
-        with:
-          paths: |
-            packages/toolcraft
-            packages/toolcraft-design
-            packages/toolcraft-schema
-            packages/toolcraft-openapi
-            packages/agent-defs
-            packages/agent-human-in-loop
-            packages/agent-mcp-config
-            packages/auth-store
-            packages/config-mutations
-            packages/frontmatter
-            packages/mcp-oauth
-            packages/mcp-oauth-server
-            packages/process-runner
-            packages/task-list
-            packages/tiny-http-mcp-server
-            packages/tiny-mcp-client
-            scripts/toolcraft-standalone-bundle.mjs
-            scripts/manage-bundled-workspace-deps.mjs
-            scripts/npm-command.mjs
-            scripts/prepare-published-workspace-version.mjs
-            scripts/verify-toolcraft-cli-bundle.mjs
-            scripts/verify-toolcraft-standalone.mjs
-            scripts/verify-toolcraft-published-sdk-types.mjs
-            packages/safe-bash-command-csvkit
-            packages/safe-bash-media-engine
-            packages/office-package
-            packages/op
-            packages/package-lint
-            packages/safe-bash-command-pandoc
-            packages/safe-bash-pdf-engine
-            packages/safe-bash-pptx-engine
-            packages/remote-execution
-            packages/safe-bash
-            packages/safe-bash-command-csvcut
-            packages/safe-bash-command-csvgrep
-            packages/safe-bash-command-diff3
-            packages/safe-bash-command-exiftool
-            packages/safe-bash-command-fmt
-            packages/safe-bash-command-fold
-            packages/safe-bash-command-htmlq
-            packages/safe-bash-command-unrtf
-            packages/safe-bash-command-wkhtmltopdf
-            packages/safe-bash-contracts
-            packages/safe-bash-csv-engine
-            packages/safe-fs
-            packages/safe-playwright
-            packages/ssconvert
-            turbo.json
       - uses: actions/setup-node@v4
         with:
           registry-url: https://registry.npmjs.org
@@ -214,7 +159,6 @@ jobs:
             exit 0
           fi
           npm publish --provenance --access public
-        if: steps.release-admission.outputs.publish == 'true'
       - name: Wait for toolcraft-schema registry and attestation availability
         timeout-minutes: 35
         run: |
@@ -228,7 +172,6 @@ jobs:
           done
           echo "toolcraft-schema version or provenance attestation did not become available" >&2
           exit 1
-        if: steps.release-admission.outputs.publish == 'true'
       - name: Verify packed Toolcraft signatures
         run: |
           PACK_DIR=$(mktemp -d)
@@ -237,7 +180,6 @@ jobs:
           printf '%s\n' '{"name":"toolcraft-packed-signature-audit","private":true}' > "$AUDIT_DIR/package.json"
           npm install --ignore-scripts --prefix "$AUDIT_DIR" "$PACK_DIR/$TARBALL"
           npm audit signatures --omit=optional --prefix "$AUDIT_DIR"
-        if: steps.release-admission.outputs.publish == 'true'
       - name: Publish toolcraft
         working-directory: packages/toolcraft
         run: |
@@ -245,7 +187,6 @@ jobs:
             exit 0
           fi
           npm publish --provenance --access public
-        if: steps.release-admission.outputs.publish == 'true'
       - name: Publish toolcraft-openapi
         working-directory: packages/toolcraft-openapi
         run: |
@@ -253,7 +194,6 @@ jobs:
             exit 0
           fi
           npm publish --provenance --access public
-        if: steps.release-admission.outputs.publish == 'true'
       - name: Wait for Toolcraft registry and attestation availability
         timeout-minutes: 35
         run: |
@@ -270,7 +210,6 @@ jobs:
           done
           echo "Toolcraft versions or provenance attestations did not become available" >&2
           exit 1
-        if: steps.release-admission.outputs.publish == 'true'
       - name: Verify installed Toolcraft signatures
         run: |
           AUDIT_DIR=$(mktemp -d)
@@ -278,7 +217,6 @@ jobs:
           cd "$AUDIT_DIR"
           npm install "toolcraft@${{ steps.version.outputs.next }}"
           npm audit signatures --omit=optional
-        if: steps.release-admission.outputs.publish == 'true'
     concurrency:
       queue: single
       group: release-toolcraft

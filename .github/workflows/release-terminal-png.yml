@@ -21,16 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-          filter: blob:none
           ref: ${{ github.sha }}
-      - name: Check release tree admission
-        id: release-admission
-        uses: ./.github/actions/release-tree-admission
-        with:
-          paths: |
-            packages/terminal-png
-            packages/terminal-png-mcp
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -69,7 +60,6 @@ jobs:
             exit 0
           fi
           npm publish --provenance --access public
-        if: steps.release-admission.outputs.publish == 'true'
       - name: Publish terminal-png-mcp
         working-directory: packages/terminal-png-mcp
         run: |
@@ -78,6 +68,5 @@ jobs:
             exit 0
           fi
           npm publish --provenance --access public
-        if: steps.release-admission.outputs.publish == 'true'
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}

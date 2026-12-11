@@ -27,15 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           ref: ${{ github.sha }}
-      - name: Check release tree admission
-        id: release-admission
-        uses: ./.github/actions/release-tree-admission
-        with:
-          paths: |
-            packages/terminal-pilot
-            packages/terminal-pilot-mcp
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -73,10 +65,8 @@ jobs:
       - name: Publish terminal-pilot
         working-directory: packages/terminal-pilot
         run: npm publish --provenance --access public
-        if: steps.release-admission.outputs.publish == 'true'
       - name: Publish terminal-pilot-mcp
         working-directory: packages/terminal-pilot-mcp
         run: npm publish --provenance --access public
-        if: steps.release-admission.outputs.publish == 'true'
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}

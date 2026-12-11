@@ -9,20 +9,6 @@ export interface JobsNativeCase {
   readonly exitCode?: number;
 }
 
-export const jobsNativeProfile = Object.freeze({
-  version: "GNU Bash 5.2.37",
-  sha256: "f5b331844c67482075aea7883153127668cc67f83a60a7b4362cc8469a9dc77d",
-  invocation: "--noprofile --norc -c SOURCE shell",
-  locale: "C",
-  jobControl: false,
-  timeoutMs: 2000,
-  cleanupTimeoutMs: 1000,
-  outputBytes: 65536,
-  supervision: "A detached Bash owner remains alive on a private pipe until both output streams end. Failed runs signal its owned group once and join close; cleanup deadline failures never count as qualification.",
-  scope: "Noninteractive -c native qualification only; no virtual Shell acceptance.",
-  waitNextEvidence: "Bash 5.2.37 jobs.c:wait_for_any_job accepts unnotified completed jobs; notify_of_job_status retains normal asynchronous exits for startup_state == 2 and subshell_environment == 0.",
-});
-
 export const jobsNativeUnqualified = Object.freeze([
   "Trapped-signal interruption of an already-entered wait: stdout readiness before the builtin is not a race-free wait-entry observation.",
   "Interactive/monitor-mode stopped jobs, process-group control, and wait -f stop-versus-exit behavior.",

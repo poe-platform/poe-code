@@ -199,6 +199,9 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     for (let i = 0; i < rawValues.length; i++) {
       const value = rawValues[i]!, date = rawDates[i]!;
       if (value.kind === "error") return value; if (date.kind === "error") return date;
+      // Text and logical cashflows in a range leave their numeric dates unmatched.
+      if (name === "XNPV" && a[1]!.kind === "range" && date.kind === "number"
+        && (value.kind === "string" || value.kind === "boolean")) return error("#NUM!");
       if (value.kind === "boolean" || date.kind === "boolean") return error("#VALUE!");
       if (value.kind === "blank" || date.kind === "blank") {
         if (name === "XNPV" && value.kind !== date.kind) return error("#NUM!");

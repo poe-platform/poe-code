@@ -27,6 +27,7 @@ export interface DocBlock {
   exactRowHeights?: (number | undefined)[];
   imageBytes?: Uint8Array;
   crop?: RetainedImage["crop"];
+  pagePosition?: RetainedImage["pagePosition"];
   rotation?: number;
   flipHorizontal?: boolean;
   flipVertical?: boolean;

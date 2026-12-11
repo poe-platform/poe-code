@@ -20,6 +20,7 @@ import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strin
 import type { CellValue } from "@poe-code/spreadsheet-engine";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import { docxImageCropEdges } from "./docx-image-crop.js";
+import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxImageDimension } from "./docx-image-size.js";
@@ -365,10 +366,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           if (!id) continue;
           const path = relTargets.get(id), imageBytes = path ? entries.get(path) : undefined;
           if (!imageBytes) throw new Error("Missing referenced DOCX image");
+          const pagePosition = pdf ? docxImageAnchor([...pptxElements(run, "anchor")]) : undefined;
           const extent = [...pptxElements(run, "extent"), ...pptxElements(run, "ext")][0];
           let width = docxImageDimension(extent && attribute(extent, "cx"), 432);
           let height = docxImageDimension(extent && attribute(extent, "cy"), 226.8);
-          if (width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
+          if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
           const transforms = [...pptxElements(run, "xfrm")];
           if (pdf && transforms.length > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
           const rotation = pdf ? docxImageRotation(transforms[0] && attribute(transforms[0], "rot")) : 0;
@@ -387,7 +389,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
               }
             }
           }
-          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop});
+          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
@@ -709,8 +711,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let work = 0;
   for (const block of blocks) {
     if (++work % 32 === 0) yield undefined;
-    y -= Math.max(0, (block.spaceBefore ?? 0) - previousAfter);
-    previousAfter = 0;
+    if (!block.pagePosition) {
+      y -= Math.max(0, (block.spaceBefore ?? 0) - previousAfter);
+      previousAfter = 0;
+    }
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") {
       if (block.kind === "pageBreak" || y !== layout.top || column) { finishNotes(); page = addPage(); y = layout.top; column = 0; }
     } else if (block.kind === "heading" || block.kind === "paragraph") {
@@ -951,8 +955,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const embedded = isPng ? doc.embedPng(b) : doc.embedJpg(b);
       const w = block.width ?? 400;
       const h = block.height ?? 210;
-      ensureSpace(h + 12);
-      let imageX = layout.left + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? y : y - h;
+      if (!block.pagePosition) ensureSpace(h + 12);
+      const imageLeft = block.pagePosition?.x ?? layout.left, imageTop = block.pagePosition ? height - block.pagePosition.y : y;
+      let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
       let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;
       const crop = block.crop?.some(value => value !== 0) ? block.crop : undefined;
       if (crop) {
@@ -965,7 +970,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (crop) {
         const nodes = page.getContentAst(), image = nodes.pop()!;
         nodes.push({kind: "graphics-group", ops: [
-          {kind: "path-op", segments: [{kind: "rect", x: layout.left, y: y - h, width: w, height: h}], paint: "n", clip: "W"},
+          {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageTop - h, width: w, height: h}], paint: "n", clip: "W"},
           image
         ]});
         page.setContentAst(nodes);
@@ -973,12 +978,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (block.rotation) {
         const content = page.getContentAst(), drawing = content.pop()!;
         content.push({kind: "graphics-group", ops: [
-          {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(block.rotation, layout.left, y - h, w, h).map(value => cosNumber(value))}, drawing
+          {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(block.rotation, imageLeft, imageTop - h, w, h).map(value => cosNumber(value))}, drawing
         ]});
         page.setContentAst(content);
       }
-      previousAfter = block.spaceAfter ?? 12;
-      y -= h + previousAfter;
+      if (!block.pagePosition) {
+        previousAfter = block.spaceAfter ?? 12;
+        y -= h + previousAfter;
+      }
     }
   }
 

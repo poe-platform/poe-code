@@ -41,24 +41,29 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const pageBreak = await text.pageBreak?.(snapshot, block);
     if (pageBreak) { if (pageBreak === "always" || y !== layout.top || column) await finishPage(); continue; }
     const spacing = await text.paragraphSpacing?.(snapshot, block);
-    // Word collapses adjacent paragraph margins rather than adding them.
-    y -= Math.max(0, (spacing?.before ?? 0) - previousAfter);
-    previousAfter = 0;
     const image = await text.image?.(snapshot, block);
+    // Floating pictures do not consume paragraph space.
+    if (!image?.pagePosition) {
+      y -= Math.max(0, (spacing?.before ?? 0) - previousAfter);
+      previousAfter = 0;
+    }
     if (image) {
       const retained = await retainPdfImage(storage, image, signal);
       if (!retained) throw new Error("Invalid referenced DOCX image");
       if (retained.jpeg) await decodeJpegToStorage({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, storage, signal);
-      if (y - (image.height + 12) < bodyBottom()) await finishPage();
+      if (!image.pagePosition && y - (image.height + 12) < bodyBottom()) await finishPage();
+      const imageLeft = image.pagePosition?.x ?? left, imageTop = image.pagePosition ? height - image.pagePosition.y : y;
       await pdf.image(retained, {
-        x: left + (image.flipHorizontal ? image.width : 0),
-        y: image.flipVertical ? y : y - image.height,
+        x: imageLeft + (image.flipHorizontal ? image.width : 0),
+        y: image.flipVertical ? imageTop : imageTop - image.height,
         width: image.flipHorizontal ? -image.width : image.width,
         height: image.flipVertical ? -image.height : image.height,
         rotation: image.rotation ?? 0
       }, image.crop);
-      previousAfter = spacing?.after ?? 12;
-      y -= image.height + previousAfter;
+      if (!image.pagePosition) {
+        previousAfter = spacing?.after ?? 12;
+        y -= image.height + previousAfter;
+      }
       continue;
     }
     const table = await text.table?.(snapshot, block);

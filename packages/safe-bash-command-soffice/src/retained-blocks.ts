@@ -38,6 +38,7 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  readonly pagePosition?: {readonly x: number; readonly y: number} | undefined;
   readonly crop?: readonly [left: number, top: number, right: number, bottom: number] | undefined;
   readonly rotation?: number;
   readonly flipHorizontal?: boolean;

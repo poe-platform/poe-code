@@ -19,6 +19,7 @@ import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { validateFootnoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
+import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageCrop } from "./docx-image-crop.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
@@ -890,6 +891,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const target = await relationships.get(await retain(xml.xml.read(reference))), media = target ? await names.get(target) : undefined;
               if (!media && documentBlocks) throw new Error("Missing referenced DOCX image");
               if (media && documentBlocks) {
+                const pagePosition = await retainedDocxImageAnchor(xml, drawing);
                 let width = 432, height = 226.8;
                 extent: for (const name of ["extent", "ext"]) {
                   for await (const extent of xml.elements(drawing.open + 1, drawing.end, [name], true, true)) {
@@ -929,8 +931,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 if (transforms > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
                 const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories).contentWidth;
-                if (width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
-                await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing));
+                if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
+                await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing), pagePosition);
               } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
             }
           }

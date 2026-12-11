@@ -195,7 +195,10 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     // EOMONTH treats Excel serial zero as January 0, not Gregorian December 31.
     if (name === "EOMONTH" && n === 0 && h.book.dateSystem !== "1904") date.setUTCFullYear(1900, 0, 1);
     const shifted = shiftMonths(date, Math.trunc(months), name === "EOMONTH");
-    return shifted.getUTCFullYear() < 1900 || shifted.getUTCFullYear() > 9999 ? error("#NUM!") : numericResult(dateSerial(shifted, h));
+    const serial = dateSerial(shifted, h);
+    // EDATE permits serial zero, represented by Gregorian December 31, 1899.
+    if (name === "EDATE" && serial === 0) return numericResult(0);
+    return shifted.getUTCFullYear() < 1900 || shifted.getUTCFullYear() > 9999 ? error("#NUM!") : numericResult(serial);
   }) satisfies FunctionImplementation])),
   WEEKDAY: (a, h) => {
     const serial = numberArg(a, 0, h);

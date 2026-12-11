@@ -28,7 +28,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     await append(text);
   };
-  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, skip = 0) => {
     const chunks = bytes[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     let chunk: Uint8Array = new Uint8Array(0), offset = 0, position = 0;
     const text = async (end: number) => {
@@ -40,7 +40,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
           await yieldTurn(signal);
         }
         const count = Math.min(chunk.length - offset, end - position);
-        await escaped(decoder.decode(chunk.subarray(offset, offset + count), {stream: true}));
+        const omitted = Math.min(count, Math.max(0, skip - position));
+        await escaped(decoder.decode(chunk.subarray(offset + omitted, offset + count), {stream: true}));
         offset += count; position += count;
       }
       await escaped(decoder.decode());
@@ -78,7 +79,46 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     await text(Infinity);
   };
   if (document.hasUnsupportedOdtTable) throw new Error("Unsupported ODT-to-RTF table structure");
-  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}}\n");
+  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}");
+  // Each source style/level has one editable RTF list. Definitions and lookups
+  // remain in caller storage, independent of the document's number of items.
+  const lists = new IntegerTable(storage), listBlocks = new IntegerTable(storage);
+  let listCount = 0;
+  for (let block = 0; block < snapshot.count; block++) {
+    await yieldTurn(signal);
+    const list = await document.odtList(snapshot, block);
+    if (!list?.bullet) continue;
+    const key = BigInt(list.bullet.style * 65 + list.bullet.level);
+    if (await lists.get(key) !== undefined) continue;
+    await lists.set(key, BigInt(++listCount));
+    await listBlocks.set(BigInt(listCount), BigInt(block));
+  }
+  if (listCount) {
+    for (let id = 1; id <= listCount; id++) {
+      const list = (await document.odtList(snapshot, Number(await listBlocks.get(BigInt(id)))))!;
+      await append(`{\\f${id + 2} `);
+      await escaped(list.bullet!.font ?? "Arial");
+      await append(";}");
+    }
+    await append("}\n{\\*\\listtable");
+    for (let id = 1; id <= listCount; id++) {
+      await yieldTurn(signal);
+      const list = (await document.odtList(snapshot, Number(await listBlocks.get(BigInt(id)))))!;
+      const bullet = list.bullet!, separator = list.label.slice(bullet.character.length);
+      await append(`{\\list\\listtemplateid${id}\\listsimple1{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow${separator === "\t" ? 0 : separator === " " ? 1 : 2}\\levelstartat1{\\leveltext\\'${bullet.character.length.toString(16).padStart(2, "0")}`);
+      await escaped(bullet.character);
+      await append(`;}{\\levelnumbers;}\\f${id + 2}\\fi${Math.round(list.indent.firstLine * 20)}\\li${Math.round(list.indent.left * 20)}`);
+      for (const stop of list.tabStops) await append(`\\tx${Math.round(stop.position * 20)}`);
+      await append(`}\\listid${id}}`);
+    }
+    await append("}{\\*\\listoverridetable");
+    for (let id = 1; id <= listCount; id++) {
+      await yieldTurn(signal);
+      await append(`{\\listoverride\\listid${id}\\listoverridecount0\\ls${id}}`);
+    }
+    await append("}\n");
+  }
+  if (!listCount) await append("}\n");
   // Color indices stay in paged storage, so the palette does not grow the JS heap.
   const colors = new IntegerTable(storage);
   let colorCount = 0;
@@ -153,7 +193,14 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     if (pageBreak) { await append("\\page\n"); continue; }
     const alignment = await document.alignment(snapshot, block);
     await append(`{\\pard\\plain\\f0\\fs22\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
-    await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block));
+    const list = await document.odtList(snapshot, block);
+    if (list?.bullet) {
+      const id = await lists.get(BigInt(list.bullet.style * 65 + list.bullet.level));
+      await append(`\\ls${id}\\ilvl0\\li${Math.round(list.indent.left * 20)}\\fi${Math.round(list.indent.firstLine * 20)}`);
+      for (const stop of list.tabStops) await append(`\\tx${Math.round(stop.position * 20)}`);
+      await append(" ");
+    }
+    await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block), list?.bullet ? encoder.encode(list.label).length : 0);
     await append("\\par}\n");
   }
   await append("}\n");

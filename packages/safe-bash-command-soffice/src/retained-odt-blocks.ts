@@ -246,6 +246,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (textFrame) await blocks.setTextFrame(textFrame);
       firstParagraph ??= blocks.snapshot().count;
       lastParagraph = blocks.snapshot().count;
+      if (list?.bullet) await blocks.setOdtList(list);
       await blocks.paragraph(span, heading, span.styles, -span.trim, alignment, list?.indent, stops);
       if (list) element.list = {label: "", indent: {left: list.indent.left, firstLine: 0}, tabStops: []};
       if (textFrame) textFrame.first = false;

@@ -1,10 +1,37 @@
 import { describe, expect, it, vi } from "vitest";
 import { fs, vol } from "memfs";
-import { publicBundledManifest, removeDevelopmentArtifacts } from "./finalize-public-package.mjs";
+import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifacts } from "./finalize-public-package.mjs";
 
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
+  it("stages the npm runtime closure before packing without unrelated peers", () => {
+    const root = "/package";
+    const manifest = { dependencies: { command: "1.0.0", "@poe-platform/safe-fs": "1.0.24" }, bundleDependencies: ["command"] };
+    vol.reset();
+    vol.fromJSON({
+      [root + "/package.json"]: JSON.stringify(manifest),
+      [root + "/dist/index.js"]: 'export { value } from "command";',
+      [root + "/node_modules/command/package.json"]: JSON.stringify({ name: "@poe-platform/command", version: "1.0.0" }),
+      [root + "/node_modules/command/index.js"]: 'export { value } from "@fixture/nested";',
+      [root + "/node_modules/command/node_modules/@fixture/nested/package.json"]: JSON.stringify({ name: "@fixture/nested", version: "1.0.0" }),
+      [root + "/node_modules/command/node_modules/@fixture/nested/index.js"]: "export const value = 42;",
+      [root + "/node_modules/command/node_modules/unrelated/package.json"]: "{}",
+      [root + "/node_modules/peer/package.json"]: "{}"
+    });
+    const tree = [
+      { location: "node_modules/command", path: root + "/node_modules/command", dependencies: { "@fixture/nested": "1.0.0" }, peerDependencies: { peer: "1.0.0" }, to: ["node_modules/command/node_modules/@fixture/nested", "node_modules/peer"] },
+      { location: "node_modules/command/node_modules/@fixture/nested", path: root + "/node_modules/command/node_modules/@fixture/nested", optionalDependencies: { absent: "1.0.0" }, dependencies: { command: "1.0.0" }, to: ["node_modules/command"] },
+      { location: "node_modules/peer", path: root + "/node_modules/peer", to: [] }
+    ];
+    const memory = fs;
+    finalizePublicPackage(root, tree);
+    expect(memory.readFileSync(root + "/dist/node_modules/command/index.js", "utf8")).toBe('export { value } from "@fixture/nested";');
+    expect(memory.readFileSync(root + "/dist/node_modules/command/node_modules/@fixture/nested/index.js", "utf8")).toBe("export const value = 42;");
+    expect(memory.existsSync(root + "/dist/node_modules/peer")).toBe(false);
+    expect(memory.existsSync(root + "/dist/node_modules/command/node_modules/unrelated")).toBe(false);
+    expect(JSON.parse(memory.readFileSync(root + "/package.json", "utf8").toString()).dependencies).toEqual({ "@poe-platform/safe-fs": "1.0.24" });
+  });
   it("omits development payload while preserving executable code, types, runtime data and corresponding sources", () => {
     const root = "/archive/package";
     const retained = {

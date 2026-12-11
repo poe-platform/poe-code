@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,7 +24,7 @@ export function removeDevelopmentArtifacts(directory) {
     "dist/node_modules/safe-bash-command-ssconvert/dist/testing",
     "dist/node_modules/safe-bash-command-ruby/dist/runtime/usr/local/lib/libruby-static.a",
   ]) fs.rmSync(path.join(directory, filename), { recursive: true, force: true });
-  const pending = [directory];
+  const pending = [path.join(directory, "dist")];
   while (pending.length) {
     const current = pending.pop();
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
@@ -38,38 +36,42 @@ export function removeDevelopmentArtifacts(directory) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const recordFile = path.resolve(process.argv[2]);
-  const records = JSON.parse(fs.readFileSync(recordFile, "utf8"));
-  assert.equal(records.length, 1, "Expected one npm archive");
-  const archive = path.join(path.dirname(recordFile), records[0].filename);
-  const staging = fs.mkdtempSync(path.join(path.dirname(recordFile), "finalize-"));
-  try {
-    execFileSync("tar", ["-xzf", archive, "-C", staging]);
-    const filename = path.join(staging, "package/package.json");
-    const manifest = JSON.parse(fs.readFileSync(filename, "utf8"));
-    for (const name of manifest.bundleDependencies ?? manifest.bundledDependencies ?? []) {
-      assert.ok(fs.statSync(path.join(staging, "package/node_modules", name, "package.json")).isFile(),
-        "Missing bundled runtime dependency: " + name);
+export function finalizePublicPackage(directory, dependencies) {
+  const root = path.resolve(directory);
+  const filename = path.join(root, "package.json");
+  const manifest = JSON.parse(fs.readFileSync(filename, "utf8"));
+  const nodes = new Map(dependencies.map(node => [node.location, node]));
+  const pending = (manifest.bundleDependencies ?? manifest.bundledDependencies ?? []).map(name => "node_modules/" + name);
+  const selected = new Set();
+  while (pending.length) {
+    const location = pending.pop();
+    if (selected.has(location)) continue;
+    const node = nodes.get(location);
+    assert.ok(node, "Missing bundled runtime dependency: " + location);
+    selected.add(location);
+    for (const name of Object.keys({ ...node.dependencies, ...node.optionalDependencies })) {
+      const dependency = node.to.find(location => location.endsWith("node_modules/" + name));
+      assert.ok(dependency || Object.hasOwn(node.optionalDependencies ?? {}, name), "Missing bundled runtime dependency: " + name);
+      if (dependency) pending.push(dependency);
     }
-    // npm pack needs dependency entries to include the files. Once packed, those
-    // entries make Bun resolve private aliases even though their bytes are bundled.
-    fs.writeFileSync(filename, JSON.stringify(publicBundledManifest(manifest), null, 2) + "\n");
-    // Runtime and declaration entrypoints live in dist. Keep their dependency
-    // tree there so npm cannot prune it as undeclared package dependencies.
-    const modules = path.join(staging, "package/node_modules");
-    if (fs.existsSync(modules)) {
-      const destination = path.join(staging, "package/dist/node_modules");
-      assert.ok(!fs.existsSync(destination), "Bundled runtime destination already exists");
-      fs.renameSync(modules, destination);
-    }
-    removeDevelopmentArtifacts(path.join(staging, "package"));
-    execFileSync("tar", ["-czf", archive, "-C", staging, "package"]);
-    const bytes = fs.readFileSync(archive);
-    records[0].size = bytes.length;
-    records[0].integrity = "sha512-" + createHash("sha512").update(bytes).digest("base64");
-    fs.writeFileSync(recordFile, JSON.stringify(records));
-  } finally {
-    fs.rmSync(staging, { recursive: true, force: true });
   }
+  assert.ok(!fs.existsSync(path.join(root, "dist/node_modules")), "Bundled runtime destination already exists");
+  for (const location of selected) {
+    const node = nodes.get(location);
+    const destination = path.join(root, "dist", location);
+    fs.mkdirSync(destination, { recursive: true });
+    // Nested dependencies are selected separately; their whole node_modules
+    // directories can also contain peers which npm would not bundle.
+    for (const entry of fs.readdirSync(node.path)) {
+      if (entry !== "node_modules") {
+        fs.renameSync(path.join(node.path, entry), path.join(destination, entry));
+      }
+    }
+  }
+  removeDevelopmentArtifacts(root);
+  fs.writeFileSync(filename, JSON.stringify(publicBundledManifest(manifest), null, 2) + "\n");
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  finalizePublicPackage(process.argv[2], JSON.parse(fs.readFileSync(process.argv[3], "utf8")));
 }

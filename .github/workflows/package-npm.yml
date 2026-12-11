@@ -99,8 +99,10 @@ jobs:
         run: |-
           node scripts/package-public.mjs "$PACKAGE"
           mkdir -p out/npm-package
+          npm query .bundled --prefix "./packages/$PACKAGE" --workspaces=false > out/npm-package/dependencies.json
+          node scripts/finalize-public-package.mjs "./packages/$PACKAGE" out/npm-package/dependencies.json
           npm pack "./packages/$PACKAGE" --ignore-scripts --json --pack-destination out/npm-package > out/npm-package/pack.json
-          node scripts/finalize-public-package.mjs out/npm-package/pack.json
+          rm out/npm-package/dependencies.json
       - name: Verify credential-free npm and Bun installs and runtime
         if: steps.version.outputs.publish == 'true'
         run: |-

@@ -49,6 +49,7 @@ export async function pptxTextStyles(slide: OfficeXml, layout: OfficeXml | undef
     if (name === '+mn-lt') name = fonts.minor;
     else if (name === '+mj-lt') name = fonts.major;
     name = name?.trim().toLowerCase();
+    if (name === 'courier new' || name === 'courier') return docxFontFamilies.indexOf('Courier');
     return name === 'calibri' || name === 'carlito' ? docxFontFamilies.indexOf('Carlito') : 0;
   };
   const font = async (index: OfficeXml, properties: OfficeElement): Promise<number | undefined> => {

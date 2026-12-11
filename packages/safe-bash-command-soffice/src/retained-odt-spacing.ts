@@ -7,7 +7,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
   const named = new SpanMap(storage, signal), resolved = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
-  const defaults = {before: 0, after: 0};
+  const defaults: {before?: number; after?: number} = {};
   let count = 0;
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
@@ -44,7 +44,7 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
       }
     }
   }
-  return async (paragraph: OfficeElement): Promise<{before: number; after: number}> => {
+  return async (paragraph: OfficeElement) => {
     let name = await key(content, paragraph, "style-name"), first: number | undefined;
     const value: {before?: number; after?: number} = {};
     for (let visited = 0; name; visited++) {
@@ -56,8 +56,8 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
       const before = await resolved.get(BigInt(span.position * 2));
       const after = await resolved.get(BigInt(span.position * 2 + 1));
       if (before !== undefined && after !== undefined) {
-        value.before ??= Number(before - 1n) / 20;
-        value.after ??= Number(after - 1n) / 20;
+        if (before) value.before ??= Number(before - 1n) / 20;
+        if (after) value.after ??= Number(after - 1n) / 20;
         break;
       }
       const owner = span.position >= offset ? content : styles!;
@@ -73,8 +73,8 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
     }
     const result = {before: value.before ?? defaults.before, after: value.after ?? defaults.after};
     if (first !== undefined) {
-      await resolved.set(BigInt(first * 2), BigInt(Math.round(result.before * 20)) + 1n);
-      await resolved.set(BigInt(first * 2 + 1), BigInt(Math.round(result.after * 20)) + 1n);
+      await resolved.set(BigInt(first * 2), result.before === undefined ? 0n : BigInt(Math.round(result.before * 20)) + 1n);
+      await resolved.set(BigInt(first * 2 + 1), result.after === undefined ? 0n : BigInt(Math.round(result.after * 20)) + 1n);
     }
     return result;
   };

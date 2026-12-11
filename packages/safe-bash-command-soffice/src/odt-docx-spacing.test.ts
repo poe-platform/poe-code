@@ -11,7 +11,7 @@ function* elements(node: XmlElement): Generator<XmlElement> {
   yield node;
   for (const child of node.children) yield* elements(child);
 }
-async function convert(input: Uint8Array, expected: string[][]) {
+async function convert(input: Uint8Array, expected: (string | undefined)[][]) {
   const fs = createMemoryFuseFileSystem();
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
   try {
@@ -43,4 +43,8 @@ it("exports inherited spacing, explicit zero overrides, defaults and length unit
     "content.xml": encode('<office:document-content><office:automatic-styles><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties fo:margin-bottom="0pt"/></style:style><style:style style:name="Metric" style:family="paragraph"><style:paragraph-properties fo:margin-top="2.54cm" fo:margin-bottom="25.4mm"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="Child">A</text:p><text:p text:style-name="Child">B</text:p><text:h text:style-name="Metric">C</text:h><text:p>D</text:p></office:text></office:body></office:document-content>')
   });
   await convert(input, [["720", "0"], ["720", "0"], ["1440", "1440"], ["60", "120"]]);
+});
+
+it("keeps unspecified spacing absent instead of overriding DOCX defaults", async () => {
+  await convert(createStoredZipArchive({"content.xml": encode('<office:document-content><office:body><office:text><text:p>A</text:p><text:p>B</text:p></office:text></office:body></office:document-content>')}), [[undefined, undefined], [undefined, undefined]]);
 });

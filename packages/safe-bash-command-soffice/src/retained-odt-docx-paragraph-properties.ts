@@ -18,8 +18,8 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     await alignment.set(BigInt(paragraph.name.start), value === "center" ? 1n : value === "right" ? 2n : 0n);
     await breaks.set(BigInt(paragraph.name.start), breakBefore ? 1n : 0n);
     const margins = await spacing(paragraph);
-    await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
-    await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
+    if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
+    if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
   return {alignment, breaks, before, after};
 }

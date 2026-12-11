@@ -1,4 +1,4 @@
-import type { PdfDocument as PdfDocumentType, PdfSemanticLink } from "@poe-code/pdf-ast";
+import type { PdfDisplayList, PdfDocument as PdfDocumentType, PdfSemanticLink } from "@poe-code/pdf-ast";
 import type {
   Alignment,
   Attr,
@@ -158,6 +158,9 @@ export const pdfReader: ReaderCapability = Object.freeze({
 
     const semantic = doc.toSemanticAst();
     const blocks: Block[] = [];
+    const resources: Resource[] = [];
+    let imgCounter = 0;
+    let imagePage: PdfDisplayList | undefined;
 
     for (const block of semantic) {
       await context.cooperate(1);
@@ -206,27 +209,12 @@ export const pdfReader: ReaderCapability = Object.freeze({
         if (block.headers.length > 0 || block.rows.length > 0) {
           blocks.push(buildPandocTable(block.headers, block.rows));
         }
-      }
-    }
-
-    for (const field of doc.getFormFields()) {
-      if (field.value !== "" && field.value !== false) {
-        const fieldInlines = textToInlines(`${field.name}: ${String(field.value)}`);
-        if (fieldInlines.length > 0) {
-          blocks.push({
-            t: "Para",
-            c: fieldInlines,
-          });
+      } else if (block.kind === "image") {
+        if (imagePage?.pageIndex !== block.pageIndex) {
+          imagePage = doc.getPage(block.pageIndex).getDisplayList();
         }
-      }
-    }
-
-    const resources: Resource[] = [];
-    let imgCounter = 0;
-    for (const page of doc.getPages()) {
-      const dl = page.getDisplayList();
-      for (const img of dl.images) {
-        if (img.decodedRgba && img.width > 0 && img.height > 0) {
+        const img = imagePage.images[block.imageIndex];
+        if (img?.decodedRgba && img.width > 0 && img.height > 0) {
           imgCounter++;
           const resId = `pdf-image-${imgCounter}.png`;
           const pngBytes = encodePng({
@@ -250,6 +238,18 @@ export const pdfReader: ReaderCapability = Object.freeze({
                 ],
               },
             ],
+          });
+        }
+      }
+    }
+
+    for (const field of doc.getFormFields()) {
+      if (field.value !== "" && field.value !== false) {
+        const fieldInlines = textToInlines(`${field.name}: ${String(field.value)}`);
+        if (fieldInlines.length > 0) {
+          blocks.push({
+            t: "Para",
+            c: fieldInlines,
           });
         }
       }

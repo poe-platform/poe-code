@@ -60,8 +60,9 @@ style inheritance and repeated table cells; table spans and unsupported drawings
 return diagnostics.
 Other unsupported blocks and inlines return diagnostics. XLSX input becomes one named
 table per sheet, retaining cached values and calculating missing formula results.
-PDF input uses semantic text, tables and image extraction. URI annotations on
-paragraphs and headings stay attached to their visible text labels.
+PDF input uses semantic text, tables and image extraction. Single-column PDFs keep
+pictures between their surrounding text, across pages, with unchanged decoded pixels.
+URI annotations on paragraphs and headings stay attached to their visible text labels.
 Plain output uses link labels, spaces for soft breaks, four-column decimal list
 prefixes, 72-character rules, and a final newline even for empty documents.
 Bullet lists use the compact spacing of Pandoc 3.11. Markdown input expands tabs

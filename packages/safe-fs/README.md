@@ -291,6 +291,7 @@ Analyze a repository without cloning it. `openGithubFuseFileSystem` resolves `re
 (default `HEAD`) once, then fetches only visited directory trees and requested
 blobs from `api.github.com`. Keep the returned `commit.sha` for evidence or blame;
 later branch changes do not change this view.
+Supplying a full commit SHA also verifies that the response matches that pin.
 
 ```ts
 import { openGithubFuseFileSystem } from "@poe-platform/safe-fs/fs/github";
@@ -322,6 +323,30 @@ try {
 }
 ```
 
+When investigations discover repositories along the way, use
+`openGithubNamespaceFuseFileSystem` from the same export and mount it once at
+`/source`. Existing handles remain valid as new repositories are opened:
+
+```ts
+const source = await openGithubNamespaceFuseFileSystem({
+  fetch: managedGithubFetch,
+  resolveCommit: ({ owner, repo, signal }) => pins.resolve(owner, repo, signal),
+  seeds: [{ owner: "your-org", repo: "your-project" }],
+  exclude: ({ owner, repo, path }) =>
+    owner === "your-org" && repo === "your-project" && path === "/vendor",
+});
+// Mount source at /source; read /source/your-org/your-project/src/index.ts.
+```
+
+The trusted resolver returns a full 40-character lowercase commit SHA from the
+host's shared pin authority for filesystem, history and blame. Concurrent opens
+share resolution; cancellation of one reader leaves the others running.
+Root and owner listings contain only seeded or visited repository pairs and never
+query GitHub's repository listings. Seeds do not fetch commits, trees or blobs.
+Nothing is excluded by default, including `web/`, `artifacts/`, `pypkgs/`, tests,
+docs and `AGENTS.md`. Exclusions receive the repository and its absolute path.
+Destroying the collection releases every repository's retained state.
+
 The provider itself refuses all writes, even without a read-only mount flag.
 Exclusions use absolute repository paths and apply to every descendant, including
 direct lookups. The predicate must be pure and stable for the view's lifetime.
@@ -334,10 +359,13 @@ Directory listings never download blobs. A first file read downloads its complet
 base64 blob; subsequent positioned reads use the bounded cache. Concurrent readers
 share a request. Cancelling one reader does not cancel others; the last reader or
 `destroy()` aborts transport. The injected fetch must honor `signal` and redirect
-policy, and must bound any retries it adds. Authentication failures and transport
+policy. The host's managed transport owns rate-limit waits, retries, concurrency
+and network deadlines; the provider adds no retry loop or default timeout.
+Authentication failures and transport
 exceptions produce filesystem errors without response bodies or credentials.
 
-All `limits` accept positive safe integers; defaults are finite:
+All configured `limits` accept positive safe integers. Collection limits apply
+across all repositories:
 
 | Limit | Default |
 | --- | --- |
@@ -348,6 +376,7 @@ All `limits` accept positive safe integers; defaults are finite:
 | `maxCacheBytes` | 32 MiB combined tree/blob accounting; least recently used entries are evicted |
 | `maxTreeEntries` | 100,000 per directory |
 | `maxInodes`, `maxHandles` | 16,384 retained inodes, 256 file/directory handles |
+| `maxRepositories` (collection only) | 128 seeded or visited repository pairs; overflow returns `ENFILE` |
 
 Response collection, JSON parsing, and base64 decoding require temporary memory in
 addition to the cache, bounded by the response limit and concurrent request count.

@@ -37,8 +37,22 @@ export interface GithubFuseFileSystem extends FuseFileSystem {
   readonly commit: Readonly<{ sha: string; tree: string }>;
 }
 
+export interface GithubNamespaceOptions {
+  readonly fetch: GithubFuseOptions["fetch"];
+  /** Trusted shared pin authority, also used by the host for history and blame. */
+  readonly resolveCommit: (repository: { owner: string; repo: string; signal: AbortSignal }) => Promise<string>;
+  /** Listed without opening or fetching their repositories. */
+  readonly seeds?: readonly { owner: string; repo: string }[];
+  readonly exclude?: (entry: { owner: string; repo: string; path: string }) => boolean;
+  /** All limits apply across the collection, not independently to each repository. */
+  readonly limits?: GithubLimits & { readonly maxRepositories?: number };
+  readonly signal?: AbortSignal;
+}
+
 type TreeEntry = { name: string; sha: string; mode: string; type: "file" | "directory" | "symlink"; size: number };
-type Node = { path: string; entry: TreeEntry; refs: number; handles: number };
+type Repository = { owner: string; repo: string; prefix: string; root: FuseInode; pin?: string; commit?: GithubFuseFileSystem["commit"] };
+type Node = { path: string; entry: TreeEntry; refs: number; handles: number; repository?: Repository; children?: Map<string, FuseInode> };
+type Pending<Value> = { controller: AbortController; promise: Promise<Value>; readers: number };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const defaults = {
@@ -60,58 +74,53 @@ function component(value: string): boolean {
     [...value].every(c => c.charCodeAt(0) >= 32 && c.charCodeAt(0) !== 127) &&
     encoder.encode(value).byteLength <= 255 && decoder.decode(encoder.encode(value)) === value;
 }
+function repositoryComponent(value: string): boolean {
+  return typeof value === "string" && component(value) &&
+    [...value].every(c => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.".includes(c));
+}
 
 /** Open one immutable repository view. No ambient transport, cloning or write synchronization. */
-export async function openGithubFuseFileSystem(options: GithubFuseOptions): Promise<GithubFuseFileSystem> {
-  const { owner, repo, fetch, exclude } = options;
-  const ref = options.ref ?? "HEAD";
-  const repositoryComponent = (value: string): boolean => typeof value === "string" && component(value) &&
-    [...value].every(c => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.".includes(c));
-  if (!repositoryComponent(owner) || !repositoryComponent(repo) || typeof fetch !== "function" ||
+export const openGithubFuseFileSystem: (options: GithubFuseOptions) => Promise<GithubFuseFileSystem> = openGithubFileSystem;
+/** Mount once; discover /owner/repo lazily without replacing existing inode authority. */
+export const openGithubNamespaceFuseFileSystem: (options: GithubNamespaceOptions) => Promise<FuseFileSystem> = openGithubFileSystem;
+
+async function openGithubFileSystem(options: GithubFuseOptions): Promise<GithubFuseFileSystem>;
+async function openGithubFileSystem(options: GithubNamespaceOptions): Promise<FuseFileSystem>;
+async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespaceOptions): Promise<FuseFileSystem> {
+  const leaf = "owner" in options ? options : undefined;
+  const namespace = "resolveCommit" in options ? options : undefined;
+  const { fetch } = options;
+  const ref = leaf?.ref ?? "HEAD";
+  if (leaf && (!repositoryComponent(leaf.owner) || !repositoryComponent(leaf.repo)) || typeof fetch !== "function" ||
+    !leaf && typeof namespace?.resolveCommit !== "function" ||
     typeof ref !== "string" || ref.length > 1024 || !ref.split("/").every(component) ||
     ref.includes("..") || ref.includes("@{") || [...ref].some(c => " ~^:?*[%#".includes(c)) ||
     ref.split("/").some(c => c.startsWith(".") || c.endsWith(".") || c.endsWith(".lock"))) throw new FsError("EINVAL");
-  const limits = { ...defaults, ...options.limits };
+  const limits: typeof defaults & GithubLimits & { maxRepositories: number } = { ...defaults, maxRepositories: 128, ...options.limits };
   for (const value of Object.values(limits)) if (!Number.isSafeInteger(value) || value <= 0) throw new FsError("EINVAL");
   if (limits.requestTimeoutMs !== undefined && limits.requestTimeoutMs > 2_147_483_647) throw new FsError("EINVAL");
-  const base = `https://api.github.com/repos/${owner}/${repo}/`;
   const lifetime = new AbortController();
   let requests = 0, active = 0, pending = 0, cacheBytes = 0;
   const cache = new Map<string, { value: TreeEntry[] | Uint8Array; bytes: number }>();
-  const inflight = new Map<string, { controller: AbortController; promise: Promise<TreeEntry[] | Uint8Array>; readers: number }>();
+  const inflight = new Map<string, Pending<TreeEntry[] | Uint8Array>>();
+  const openings = new Map<string, Pending<GithubFuseFileSystem["commit"]>>();
 
   // A cancelled caller detaches; only the last reader cancels shared transport.
-  async function load(key: string, signal: AbortSignal | undefined,
-    decode: (body: Record<string, unknown>) => TreeEntry[] | Uint8Array): Promise<TreeEntry[] | Uint8Array> {
+  async function coalesce<Value>(operations: Map<string, Pending<Value>>, key: string, signal: AbortSignal | undefined,
+    start: (signal: AbortSignal) => Promise<Value>): Promise<Value> {
     lifetime.signal.throwIfAborted();
     signal?.throwIfAborted();
-    const hit = cache.get(key);
-    if (hit) { cache.delete(key); cache.set(key, hit); return hit.value; }
     if (pending >= limits.maxPendingReads) throw new FsError("EBUSY");
-    let shared = inflight.get(key);
+    let shared = operations.get(key);
     if (!shared || shared.controller.signal.aborted) {
       const controller = new AbortController();
       const scope = composeAbortSignals([lifetime.signal, controller.signal]);
-      const promise = request(key, scope.signal).then(body => {
-        scope.signal.throwIfAborted();
-        const value = decode(body);
-        const bytes = value instanceof Uint8Array ? value.byteLength + 128 :
-          value.reduce((total, item) => total + 256 + item.name.length * 2, 128);
-        if (bytes <= limits.maxCacheBytes) {
-          while (cacheBytes + bytes > limits.maxCacheBytes) {
-            const oldest = cache.keys().next().value!;
-            cacheBytes -= cache.get(oldest)!.bytes;
-            cache.delete(oldest);
-          }
-          cache.set(key, { value, bytes }); cacheBytes += bytes;
-        }
-        return value;
-      }).finally(() => {
+      const promise = Promise.resolve().then(() => start(scope.signal)).finally(() => {
         scope.dispose();
-        if (inflight.get(key)?.controller === controller) inflight.delete(key);
+        if (operations.get(key)?.controller === controller) operations.delete(key);
       });
       shared = { controller, promise, readers: 0 };
-      inflight.set(key, shared);
+      operations.set(key, shared);
     }
     pending++; shared.readers++;
     try { return await abortable(shared.promise, signal); }
@@ -119,6 +128,28 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
       pending--; shared.readers--;
       if (!shared.readers) shared.controller.abort(new FsError("ECANCELED"));
     }
+  }
+
+  async function load(key: string, signal: AbortSignal | undefined,
+    decode: (body: Record<string, unknown>) => TreeEntry[] | Uint8Array): Promise<TreeEntry[] | Uint8Array> {
+    lifetime.signal.throwIfAborted(); signal?.throwIfAborted();
+    const hit = cache.get(key);
+    if (hit) { cache.delete(key); cache.set(key, hit); return hit.value; }
+    return coalesce(inflight, key, signal, async signal => {
+      const body = await request(key, signal);
+      signal.throwIfAborted();
+      const value = decode(body);
+      const bytes = value instanceof Uint8Array ? value.byteLength + 128 :
+        value.reduce((total, item) => total + 256 + item.name.length * 2, 128);
+      if (bytes <= limits.maxCacheBytes) {
+        while (cacheBytes + bytes > limits.maxCacheBytes) {
+          const oldest = cache.keys().next().value!;
+          cacheBytes -= cache.get(oldest)!.bytes; cache.delete(oldest);
+        }
+        cache.set(key, { value, bytes }); cacheBytes += bytes;
+      }
+      return value;
+    });
   }
 
   async function request(key: string, signal: AbortSignal): Promise<Record<string, unknown>> {
@@ -136,7 +167,7 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
     try {
       transport = Promise.resolve().then(() => {
         scope.signal.throwIfAborted();
-        return fetch(base + key, { method: "GET", redirect: "error", credentials: "omit", signal: scope.signal,
+        return fetch(`https://api.github.com/repos/${key}`, { method: "GET", redirect: "error", credentials: "omit", signal: scope.signal,
           headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" } });
       });
       void transport.then(response => {
@@ -145,7 +176,7 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
       let response: Response;
       try { response = await abortable(transport, scope.signal); }
       catch { scope.signal.throwIfAborted(); throw new FsError("EIO"); }
-      if (response.url && response.url !== base + key || response.redirected || !response.ok) {
+      if (response.url && response.url !== `https://api.github.com/repos/${key}` || response.redirected || !response.ok) {
         void response.body?.cancel().catch(() => {});
         throw new FsError(response.status === 404 ? "ENOENT" : response.status === 401 || response.status === 403 ? "EACCES" : "EIO");
       }
@@ -173,18 +204,36 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
     }
   }
 
-  const opening = composeAbortSignals(options.signal ? [lifetime.signal, options.signal] : [lifetime.signal]);
-  let commit: Readonly<{ sha: string; tree: string }>;
-  try {
-    const body = await request(`commits/${encodeURIComponent(ref)}`, opening.signal);
-    opening.signal.throwIfAborted();
-    commit = Object.freeze({ sha: hash(body.sha), tree: hash(record(record(body.commit).tree).sha) });
-    const pin = ref.toLowerCase();
-    if (pin.length === 40 && [...pin].every(c => "0123456789abcdef".includes(c)) && pin !== commit.sha) throw new FsError("EIO");
-  } finally { opening.dispose(); }
+  async function openRepository(repository: Repository, signal?: AbortSignal): Promise<void> {
+    lifetime.signal.throwIfAborted(); signal?.throwIfAborted();
+    if (repository.commit) return;
+    const key = `${repository.owner}/${repository.repo}`;
+    await coalesce(openings, key, signal, async signal => {
+      signal.throwIfAborted();
+      let revision = ref;
+      if (namespace) {
+        if (!repository.pin) {
+          try {
+            const pin = await abortable(Promise.resolve().then(() => namespace.resolveCommit({ owner: repository.owner, repo: repository.repo, signal })), signal);
+            signal.throwIfAborted();
+            repository.pin = hash(pin);
+          } catch { signal.throwIfAborted(); throw new FsError("EIO"); }
+        }
+        revision = repository.pin;
+      }
+      const body = await request(`${key}/commits/${encodeURIComponent(revision)}`, signal);
+      signal.throwIfAborted();
+      const commit = Object.freeze({ sha: hash(body.sha), tree: hash(record(record(body.commit).tree).sha) });
+      const pin = revision.toLowerCase();
+      if (pin.length === 40 && [...pin].every(c => "0123456789abcdef".includes(c)) && pin !== commit.sha) throw new FsError("EIO");
+      repository.commit = commit;
+      nodes.get(repository.root)!.entry.sha = commit.tree;
+      return commit;
+    });
+  }
 
-  async function tree(sha: string, signal?: AbortSignal): Promise<TreeEntry[]> {
-    return await load(`git/trees/${sha}`, signal, body => {
+  async function tree(repository: Repository, sha: string, signal?: AbortSignal): Promise<TreeEntry[]> {
+    return await load(`${repository.owner}/${repository.repo}/git/trees/${sha}`, signal, body => {
       if (hash(body.sha) !== sha || body.truncated !== false || !Array.isArray(body.tree)) throw new FsError("EIO");
       if (body.tree.length > limits.maxTreeEntries) throw new FsError("EFBIG");
       const names = new Set<string>();
@@ -203,9 +252,9 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
       });
     }) as TreeEntry[];
   }
-  async function blob(entry: TreeEntry, signal?: AbortSignal): Promise<Uint8Array> {
+  async function blob(repository: Repository, entry: TreeEntry, signal?: AbortSignal): Promise<Uint8Array> {
     if (entry.size > limits.maxBlobBytes) throw new FsError("EFBIG");
-    const data = await load(`git/blobs/${entry.sha}`, signal, body => {
+    const data = await load(`${repository.owner}/${repository.repo}/git/blobs/${entry.sha}`, signal, body => {
       if (hash(body.sha) !== entry.sha || body.size !== entry.size || body.encoding !== "base64" || typeof body.content !== "string") throw new FsError("EIO");
       const content = body.content.split("\n").join("");
       if (content.length !== Math.ceil(entry.size / 3) * 4) throw new FsError("EIO");
@@ -219,10 +268,36 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
   }
 
   const root = {} as FuseInode;
-  const nodes = new Map<FuseInode, Node>([[root, { path: "", entry: { name: "", sha: commit.tree, mode: "040000", type: "directory", size: 0 }, refs: 1, handles: 0 }]]);
+  const nodes = new Map<FuseInode, Node>([[root, { path: "", entry: { name: "", sha: "", mode: "040000", type: "directory", size: 0 }, refs: 1, handles: 0, children: new Map() }]]);
   const paths = new Map<string, FuseInode>([["", root]]);
+  const repositories = new Map<string, Repository>();
   const files = new Map<FuseFileHandle, FuseInode>();
   const directories = new Map<FuseDirectoryHandle, FuseInode>();
+  function virtual(parent: FuseInode, name: string): FuseInode {
+    const value = nodes.get(parent)!;
+    const existing = value.children!.get(name);
+    if (existing) return existing;
+    if (nodes.size >= limits.maxInodes) throw new FsError("ENFILE");
+    const ino = {} as FuseInode, path = value.path + "/" + name;
+    nodes.set(ino, { path, entry: { name, sha: "", mode: "040000", type: "directory", size: 0 }, refs: 0, handles: 0, children: new Map() });
+    paths.set(path, ino); value.children!.set(name, ino);
+    return ino;
+  }
+  function discover(owner: string, repo: string): Repository {
+    if (!repositoryComponent(owner) || !repositoryComponent(repo)) throw new FsError("EINVAL");
+    const key = `${owner}/${repo}`, existing = repositories.get(key);
+    if (existing) return existing;
+    if (repositories.size >= limits.maxRepositories) throw new FsError("ENFILE");
+    const ino = leaf ? root : virtual(virtual(root, owner), repo);
+    const repository: Repository = { owner, repo, root: ino, prefix: nodes.get(ino)!.path };
+    nodes.get(ino)!.repository = repository;
+    delete nodes.get(ino)!.children;
+    repositories.set(key, repository);
+    return repository;
+  }
+  options.signal?.throwIfAborted();
+  if (leaf) await openRepository(discover(leaf.owner, leaf.repo), options.signal);
+  else for (const seed of namespace!.seeds ?? []) discover(seed.owner, seed.repo);
   function node(ino: FuseInode, settings?: FsOptions): Node {
     lifetime.signal.throwIfAborted(); settings?.signal?.throwIfAborted();
     const value = nodes.get(ino);
@@ -235,7 +310,7 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
   }
   function retire(ino: FuseInode): void {
     const value = nodes.get(ino)!;
-    if (ino !== root && !value.refs && !value.handles) { nodes.delete(ino); paths.delete(value.path); }
+    if (ino !== root && !value.children && value.repository?.root !== ino && !value.refs && !value.handles) { nodes.delete(ino); paths.delete(value.path); }
   }
   function directory(value: Node): void {
     if (value.entry.mode === "160000") throw new FsError("ENOTSUP");
@@ -245,10 +320,13 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
     if (value.entry.mode === "160000" || value.entry.type === "symlink") throw new FsError("ENOTSUP");
     if (value.entry.type !== "file") throw new FsError("EISDIR");
   }
-  function excluded(path: string): boolean {
-    if (!exclude) return false;
+  function excluded(repository: Repository, path: string): boolean {
+    if (!options.exclude) return false;
     let ancestor = "";
-    for (const name of path.split("/").slice(1)) { ancestor += "/" + name; if (exclude(ancestor)) return true; }
+    for (const name of path.slice(repository.prefix.length).split("/").slice(1)) {
+      ancestor += "/" + name;
+      if (leaf?.exclude?.(ancestor) || namespace?.exclude?.({ owner: repository.owner, repo: repository.repo, path: ancestor })) return true;
+    }
     return false;
   }
   function file(ino: FuseInode, fh: FuseFileHandle, settings?: FsOptions): Node {
@@ -258,26 +336,41 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
   }
   const backing: FuseFileSystem = {
     root,
-    async destroy() { nodes.clear(); paths.clear(); files.clear(); directories.clear(); cache.clear(); cacheBytes = 0; },
+    async destroy() { nodes.clear(); paths.clear(); repositories.clear(); files.clear(); directories.clear(); cache.clear(); cacheBytes = 0; },
     async lookup(parent, name, settings) {
       const value = node(parent, settings); directory(value);
       let spelling: string;
       try { spelling = decoder.decode(name); } catch { throw new FsError("EINVAL"); }
       if (!component(spelling)) throw new FsError("EINVAL");
+      if (value.children) {
+        if (!repositoryComponent(spelling)) throw new FsError("EINVAL");
+        let ino: FuseInode;
+        if (parent === root) ino = virtual(root, spelling);
+        else {
+          const repository = discover(value.entry.name, spelling);
+          await openRepository(repository, settings?.signal);
+          ino = repository.root;
+        }
+        const retained = nodes.get(ino)!;
+        if (retained.refs === Number.MAX_SAFE_INTEGER) throw new FsError("ENFILE");
+        retained.refs++;
+        return { ino, attr: stat(retained), boundary: retained.repository?.root ?? root };
+      }
+      const repository = value.repository!;
       const path = value.path + "/" + spelling;
       if (encoder.encode(path).byteLength > 4096) throw new FsError("ENAMETOOLONG");
-      if (excluded(path)) throw new FsError("ENOENT");
-      const entry = (await tree(value.entry.sha, settings?.signal)).find(item => item.name === spelling);
+      if (excluded(repository, path)) throw new FsError("ENOENT");
+      const entry = (await tree(repository, value.entry.sha, settings?.signal)).find(item => item.name === spelling);
       if (!entry) throw new FsError("ENOENT");
       let ino = paths.get(path);
       if (!ino) {
         if (nodes.size >= limits.maxInodes) throw new FsError("ENFILE");
-        ino = {} as FuseInode; paths.set(path, ino); nodes.set(ino, { path, entry, refs: 0, handles: 0 });
+        ino = {} as FuseInode; paths.set(path, ino); nodes.set(ino, { path, entry, refs: 0, handles: 0, repository });
       }
       const retained = nodes.get(ino)!;
       if (retained.refs === Number.MAX_SAFE_INTEGER) throw new FsError("ENFILE");
       retained.refs++;
-      return { ino, attr: stat(retained), boundary: root };
+      return { ino, attr: stat(retained), boundary: repository.root };
     },
     async forget(ino, count) {
       const value = nodes.get(ino);
@@ -306,9 +399,9 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
     async read(ino, fh, offset, size, settings) {
       const value = file(ino, fh, settings);
       if (typeof offset !== "bigint" || offset < 0n || offset > 0x7fffffffffffffffn || !Number.isSafeInteger(size) || size < 0) throw new FsError("EINVAL");
-      if (excluded(value.path)) throw new FsError("ENOENT");
+      if (excluded(value.repository!, value.path)) throw new FsError("ENOENT");
       if (!size || offset >= BigInt(value.entry.size)) return new Uint8Array();
-      return (await blob(value.entry, settings?.signal)).slice(Number(offset), Number(offset) + Math.min(size, value.entry.size));
+      return (await blob(value.repository!, value.entry, settings?.signal)).slice(Number(offset), Number(offset) + Math.min(size, value.entry.size));
     },
     async release(ino, fh) {
       if (files.get(fh) !== ino) throw new FsError("EBADF");
@@ -325,13 +418,15 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
       if (directories.get(dh) !== ino) throw new FsError("EBADF");
       if (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn || !Number.isSafeInteger(maxEntries) || maxEntries < 0) throw new FsError("EINVAL");
       if (!maxEntries) return { entries: [], eof: false };
-      const entries = await tree(value.entry.sha, settings?.signal);
+      const entries = value.children ? [...value.children.values()].map(ino => nodes.get(ino)!.entry) :
+        await tree(value.repository!, value.entry.sha, settings?.signal);
       if (offset > BigInt(entries.length)) throw new FsError("EINVAL");
       const page = [];
       let index = Number(offset);
       while (index < entries.length && page.length < maxEntries) {
         const entry = entries[index++]!;
-        if (!excluded(value.path + "/" + entry.name)) page.push({ name: encoder.encode(entry.name), type: entry.type, nextOffset: BigInt(index) });
+        if (ino === root && value.children && !nodes.get(value.children.get(entry.name)!)!.children!.size) continue;
+        if (!value.repository || !excluded(value.repository, value.path + "/" + entry.name)) page.push({ name: encoder.encode(entry.name), type: entry.type, nextOffset: BigInt(index) });
       }
       return { entries: page, eof: index === entries.length };
     },
@@ -349,5 +444,5 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
     destroying = close().finally(() => backing.destroy());
     return destroying;
   };
-  return Object.defineProperty(view, "commit", { value: commit, enumerable: true }) as GithubFuseFileSystem;
+  return leaf ? Object.defineProperty(view, "commit", { value: repositories.values().next().value!.commit, enumerable: true }) : view;
 }

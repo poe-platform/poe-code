@@ -48,6 +48,7 @@ describe("public package boundary", () => {
     [http, "createS3HttpTransport"],
     [webdav, "createWebDavFuseFileSystem"],
     [github, "openGithubFuseFileSystem"],
+    [github, "openGithubNamespaceFuseFileSystem"],
     [readonly, "createReadOnlyFuseFileSystem"],
     [mount, "createMountFuseFileSystem"],
     [overlay, "createOverlayFuseFileSystem"],

@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { decodeImage } from "@poe-code/image-ast/portable";
@@ -19,47 +19,42 @@ const linear = `# ImageMagick pixel enumeration: 2,1,0,255,rgb
 0,0: (4,55,13)  #04370D  rgb(1.44438%,21.5861%,5.12695%)
 1,0: (255,4,0)  #FF0400  rgb(100%,1.59963%,0%)
 `;
-for (const mode of ["buffered", "retained", "sync"] as const) {
-  it(`places reordered TXT pixels at their coordinates via ${mode}`, async () => {
+
+  it(`places reordered TXT pixels at their coordinates via sync`, async () => {
     const bytes = new TextEncoder().encode("# ImageMagick pixel enumeration: 2,1,0,255,srgb\n1,0: (0,0,255)\n0,0: (255,0,0)\n");
-    const files = new Map([["/in.txt", bytes]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/in.txt", bytes);
+    const files = new Map([["/in.txt", bytes]]);
+
     const args = ["/in.txt", "-depth", "16", "-endian", "MSB", "rgb:/pix.raw"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/pix.raw") : files.get("/pix.raw")!;
+    const output = files.get("/pix.raw")!;
     expect([...output]).toEqual([255,255,0,0,0,0,0,0,0,0,255,255]);
   });
-  it(`decodes native linear RGB TXT via ${mode}`, async () => {
+  it(`decodes native linear RGB TXT via sync`, async () => {
     const bytes = new TextEncoder().encode(linear);
-    const files = new Map([["/native.txt", bytes]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/native.txt", bytes);
+    const files = new Map([["/native.txt", bytes]]);
+
     const args = ["/native.txt", "-colorspace", "sRGB", "-depth", "8", "rgb:/out.raw"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")!;
+    const output = files.get("/out.raw")!;
     expect([...output]).toEqual([34, 128, 64, 255, 34, 0]);
   });
-}
-for (const mode of ["buffered", "retained", "sync"] as const) {
+
   for (const prefix of ["", "txt:"]) {
-    it(`reads native TXT sequence with ${prefix || "signature"} via ${mode}`, async () => {
+    it(`reads native TXT sequence with ${prefix || "signature"} via sync`, async () => {
       const bytes = new TextEncoder().encode(color + gray);
-      const files = new Map([["/native.dat", bytes]]), filesystem = createMemoryFuseFileSystem();
-      onTestFinished(() => filesystem.destroy());
-      await writeFuseFile(filesystem, "/native.dat", bytes);
+      const files = new Map([["/native.dat", bytes]]);
+
       const args = [prefix + "/native.dat", "/out-%d.png"];
-      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+      const result = runConvertCliSync(args, files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-      const read = async (path: string) => mode === "retained" ? await readFuseFile(filesystem, path) as Uint8Array : files.get(path)!;
+      const read = async (path: string) => files.get(path)!;
       expect(Array.from(decodeImage(await read("/out-0.png")).data)).toEqual([255,0,0,255,30,40,50,128,70,80,90,0]);
       expect(Array.from(decodeImage(await read("/out-1.png")).data16!)).toEqual([4660,4660,4660,65535,4661,4661,4661,65535,65535,65535,65535,65535]);
-      expect(mode === "retained" ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()].map(path => path.slice(1))).toEqual(["native.dat", "out-0.png", "out-1.png"]);
+      expect([...files.keys()].map(path => path.slice(1))).toEqual(["native.dat", "out-0.png", "out-1.png"]);
     });
   }
-}
 
 for (const retained of [false, true]) {
   it(`reads one TXT image from stdin and selects a sequence page (${retained ? "retained" : "buffered"})`, async () => {

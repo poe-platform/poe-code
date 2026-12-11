@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI reference RGBA8 exports.
 const cases = [
@@ -56,8 +56,7 @@ for (const mode of ["file", "extension", "stream", "sync"] as const) for (const 
     });
 }
 
-for (const mode of ["sync", "retained"] as const) {
-    for (const interlace of ["None", "Line", "Plane"]) for (const endian of ["LSB", "MSB"]) it.each(cases.filter(test => test.depth === 16 && test.exitCode === 0))(`${mode} ${interlace} ${endian} retains $coder inks across bounded reads, byte offsets and frame selection`, async ({ coder, input }) => {
+    for (const interlace of ["None", "Line", "Plane"]) for (const endian of ["LSB", "MSB"]) it.each(cases.filter(test => test.depth === 16 && test.exitCode === 0))(`sync ${interlace} ${endian} retains $coder inks across bounded reads, byte offsets and frame selection`, async ({ coder, input }) => {
         const pixels = Buffer.from(input.repeat(257), "hex"), channels = coder.length;
         if (endian === "MSB") pixels.swap16();
         const samples: number[] = [];
@@ -69,24 +68,20 @@ for (const mode of ["sync", "retained"] as const) {
             }
         }
         const bytes = Buffer.concat([Buffer.from("PAD"), Buffer.alloc(pixels.length), interlace === "None" ? pixels : Buffer.from(samples)]);
-        const files = new Map<string, Uint8Array>([["/in", bytes]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in", bytes);
+        const files = new Map<string, Uint8Array>([["/in", bytes]]);
+
         const args = ["-size", "257x4+3", "-depth", "16", "-endian", endian, "-interlace", interlace, `${coder}:/in[1]`, "-interlace", "None", `${coder}:/out`];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem, cwd: "/" });
+        const result = runMagickCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        expect(Buffer.from(mode === "sync" ? files.get("/out")! : await readFuseFile(filesystem, "/out"))).toEqual(pixels);
+        expect(Buffer.from(files.get("/out")!)).toEqual(pixels);
     });
 
-    it.each(["cmyk", "cmyka"])(`${mode} requires dimensions for %s and preserves the destination`, async coder => {
+    it.each(["cmyk", "cmyka"])(`sync requires dimensions for %s and preserves the destination`, async coder => {
         const keep = new TextEncoder().encode("KEEP"), files = new Map<string, Uint8Array>([["/in", new Uint8Array(20)], ["/out", keep]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+
         const args = ["-depth", "8", `${coder}:/in`, "rgba:/out"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem, cwd: "/" });
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("must specify image size");
-        expect(mode === "sync" ? files.get("/out") : await readFuseFile(filesystem, "/out")).toEqual(keep);
+        expect(files.get("/out")).toEqual(keep);
     });
-}

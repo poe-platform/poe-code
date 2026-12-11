@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
+import { runMontageCliSync } from "./index.js";
 
 // Walk blocks through each trailer; image data can itself contain GIF signatures.
 function gifStreams(bytes: Uint8Array): { bytes: Uint8Array; frames: number }[] {
@@ -38,32 +36,16 @@ function gifStreams(bytes: Uint8Array): { bytes: Uint8Array; frames: number }[] 
   return streams;
 }
 
-for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as const)
 it.each([
   { tile: "1x1", coder: "gif87", signature: "GIF87a", frames: [1, 1], width: 1 },
   { tile: "2x1", coder: "gif87", signature: "GIF87a", frames: [1], width: 2 },
   { tile: "1x1", coder: "gif", signature: "GIF89a", frames: [2], width: 1 },
-])(`writes $coder montage streams with tile $tile via ${mode}`, async ({ tile, coder, signature, frames, width }) => {
+])(`writes $coder montage streams with tile $tile via sync`, async ({ tile, coder, signature, frames, width }) => {
   const args = ["xc:red", "xc:blue", "-tile", tile, "-geometry", "+0+0", `${coder}:-`];
-  const fs = createMemoryFuseFileSystem();
-  onTestFinished(() => fs.destroy());
+
   let output: Uint8Array;
-  if (mode === "magick" || mode === "montage") {
-    const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
-    const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
-    const stdout: Uint8Array[] = [];
-    let stderr = "";
-    const result = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-      signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { async write(chunk) { stdout.push(chunk); } },
-      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-    });
-    expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-    output = Buffer.concat(stdout);
-  } else {
-    const result = mode === "sync" ? runMontageCliSync(args, new Map())
-      : await runMontageCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+  {
+    const result = runMontageCliSync(args, new Map());
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

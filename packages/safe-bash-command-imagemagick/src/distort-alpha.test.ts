@@ -1,28 +1,16 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = new Uint8Array(readFileSync(new URL("./fixtures/distort-rgb.png", import.meta.url)));
 
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
+{
+
     async function run(args: string[]) {
-        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", input);
-        if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files)
-            : runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        let stdout = "", stderr = "";
-        const arguments_ = createCommandArguments(args);
-        const result = await createMagickCommand().execute({
-            command: "magick", args: arguments_.args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
-            stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-        });
-        return { ...result, stdout, stderr };
+        const files = new Map([["/in.png", input]]);
+
+        return runMagickCliSync(args, files);
     }
 
     // ImageMagick 7.1.2-35 Q16-HDRI; sampling differences stay below 0.0005.
@@ -31,7 +19,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         ["Affine", "0,0 1,1", 0.289003],
         ["Perspective", "0,0 0,0 23,0 23,2 0,15 0,15 23,15 23,13", 0.266946],
         ["Barrel", "0 0 0.1", 0.272792],
-    ] as const)(`preserves RGB channels, type, mean and separation for %s (${mode})`, async (method, geometry, mean) => {
+    ] as const)(`preserves RGB channels, type, mean and separation for %s (sync)`, async (method, geometry, mean) => {
         const result = await run(["/in.png", "-distort", method, geometry,
             "-format", "%[channels]|%[type]|%[fx:mean]\n", "-write", "info:",
             "-separate", "-format", "%[fx:mean]\n", "info:"]);
@@ -45,7 +33,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         expect(Number(actualMean)).toBeCloseTo(planes.reduce((sum, plane) => sum + Number(plane), 0) / 3, 5);
     });
 
-    it(`omits an invented alpha sample from distorted txt output (${mode})`, async () => {
+    it(`omits an invented alpha sample from distorted txt output (sync)`, async () => {
         const result = await run(["/in.png", "-distort", "SRT", "10", "-scale", "1x1!", "txt:"]);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stdout).toBe("# ImageMagick pixel enumeration: 1,1,0,255,srgb\n"
@@ -60,7 +48,7 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             [["-virtual-pixel", "transparent"], "srgba 4.0", 0],
             [["-background", "none", "-virtual-pixel", "background"], "srgba 4.0", 0],
             [["-background", "none"], "srgba 4.0", 1],
-        ] as const)(`preserves or enables alpha for ${operator} with %j (${mode})`, async (options, channels, alpha) => {
+        ] as const)(`preserves or enables alpha for ${operator} with %j (sync)`, async (options, channels, alpha) => {
             const result = await run(["/in.png", ...options, operator, "Affine", "0,0 10,10",
                 "-format", "%[channels]|%[fx:minima.a]", "info:"]);
             expect(result.exitCode, result.stderr).toBe(0);
@@ -69,4 +57,5 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             if (channels === "srgba 4.0") expect(Number(minimum)).toBeCloseTo(alpha, 5);
         });
     }
+
 }

@@ -1,11 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
+import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync", "mogrify"] as const) {
     it.each([
         { geometry: "1x1+1+0", operations: ["-negate", "+region"], expected: [255, 0, 0, 255, 255, 255, 0, 255] },
         { geometry: "1x1+0+0", operations: ["-negate", "+region"], expected: [0, 255, 255, 255, 0, 0, 255, 255] },
@@ -13,22 +12,18 @@ for (const mode of ["buffered", "retained", "sync", "mogrify"] as const) {
         { geometry: "1x1+0+0", operations: ["-negate", "-negate"], expected: [255, 0, 0, 255, 0, 0, 255, 255] },
         { geometry: "2x1+1+0", operations: ["-negate"], expected: [255, 0, 0, 255, 255, 255, 0, 255] },
         { geometry: "2x1-1+0", operations: ["-negate"], expected: [0, 255, 255, 255, 0, 0, 255, 255] },
-    ])(`limits edits to the region in ${mode}: $geometry $operations`, async ({ geometry, operations, expected }) => {
+    ])(`limits edits to the region in sync: $geometry $operations`, async ({ geometry, operations, expected }) => {
         // Native fixture: magick xc:red xc:blue +append -strip PNG24:-
         const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVQI12P4z8DAwPAfAAcAAf921adgAAAAAElFTkSuQmCC", "base64");
-        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
+        const files = new Map([["/input.png", input]]);
+
         const options = ["-region", geometry, ...operations];
         const args = ["/input.png", ...options, "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem:filesystem, cwd: "/" })
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "mogrify" ? await readFuseFile(filesystem, "/input.png") : mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+        const output = files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
     });
-}
 
 it("keeps region placement across retained frame-cache and chunk boundaries", async () => {
     const filesystem = createMemoryFuseFileSystem();

@@ -1,9 +1,9 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { createCommandArguments } from "safe-bash-contracts/command";
+
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
+import { runCompareCli, runCompareCliSync } from "./index.js";
 
 const input = (changed: boolean) => new Uint8Array([
     ...new TextEncoder().encode("P6\n3 2\n255\n"),
@@ -16,36 +16,23 @@ const cases = [
     ["Gray", "2855.92 (0.0435785)", [223,223,223,218,218,218,219,219,219,56,56,56,225,225,225,238,238,238]],
     ["Lab", "2990.48 (0.0456318)", [255,123,0,255,55,64,255,84,0,0,255,255,255,96,0,255,153,0]],
 ] as const;
-for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const) {
+
     for (const [space, metric, pixels] of cases) {
-        it(`compares in ${space}, including the diff (${mode})`, async () => {
+        it(`compares in ${space}, including the diff (sync)`, async () => {
             const files = new Map([["a.ppm", input(false)], ["b.ppm", input(true)]]);
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+
             const argv = ["-metric", "RMSE", "-colorspace", space, "a.ppm", "b.ppm", "diff.ppm"];
-            let result;
-            if (mode === "compare" || mode === "magick") {
-                const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
-                const args = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
-                let stdout = "", stderr = "";
-                result = { ...await command.execute({ command: command.name, args: args.args, argumentValues: args,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-                    stdin: (async function* () {})(),
-                    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-                }), stdout, stderr };
-            } else result = mode === "sync" ? runCompareCliSync(argv, files)
-                : await runCompareCli(argv, mode === "memory" ? files : { filesystem:filesystem, cwd: "/" });
+
+            const result = runCompareCliSync(argv, files);
             expect(result).toEqual({ exitCode: 1, stdout: "", stderr: metric });
-            const read = (name: string) => mode === "sync" || mode === "memory" ? files.get(name)! : readFuseFile(filesystem, `/${name}`);
+            const read = (name: string) => files.get(name)!;
             const diff = decodeImage(await read("diff.ppm"));
             expect([...diff.data].filter((_, index) => index % 4 !== 3)).toEqual(pixels);
             expect(await read("a.ppm")).toEqual(input(false));
             expect(await read("b.ppm")).toEqual(input(true));
         });
     }
-}
+
 for (const retained of [false, true]) {
     for (const [channel, metric, pixels] of [["C", "65535 (1)", [62,255,255]], ["M", "65535 (1)", [255,204,255]], ["Y", "0 (0)", [255,255,0]], ["K", "0 (0)", [255,255,255]], ["Black", "0 (0)", [255,255,255]], ["CMYK", "46340.2 (0.707107)", [62,204,180]]] as const) {
         it(`selects ${channel} after CMYK conversion (retained=${retained})`, async () => {

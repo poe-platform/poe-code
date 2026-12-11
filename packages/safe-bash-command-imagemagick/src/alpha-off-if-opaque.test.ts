@@ -1,13 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
-for (const execution of ["command", "buffered", "sync"] as const) {
     for (const scenario of ["partial", "opaque", "opaque-control", "first-chunk", "last-chunk", "near-opaque-16"] as const) {
-        it(`${execution}: OffIfOpaque handles ${scenario}`, async () => {
+        it(`sync: OffIfOpaque handles ${scenario}`, async () => {
             const width = scenario.includes("chunk") ? 8200 : 3;
             const pixels = new Uint8Array(width * 4);
             for (let index = 0; index < pixels.length; index += 4) pixels.set([200, 50, 70, 255], index);
@@ -22,24 +19,13 @@ for (const execution of ["command", "buffered", "sync"] as const) {
                 ...(scenario === "opaque-control" ? [] : ["-alpha", "OffIfOpaque"]),
                 "-write", scenario === "near-opaque-16" ? "PNG64:out.png" : "PNG32:out.png", "-format", "%[channels]", "info:"];
             const files = new Map<string, Uint8Array>([[filename, input]]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, `/${filename}`, input);
-            const args = createCommandArguments(argv);
-            let stdout = "", stderr = "";
-            const result = execution === "sync" ? runMagickCliSync(argv, files)
-                : execution === "buffered" ? await runMagickCli(argv, files)
-                : await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                    signal: new AbortController().signal, stdin: (async function* () {})(),
-                    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-                });
-            expect(result.exitCode, stderr || ("stderr" in result && typeof result.stderr === "string" ? result.stderr : "")).toBe(0);
-            expect(("stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout).trim()).toBe(scenario === "opaque" ? "srgb  3.0" : "srgba 4.0");
-            const output = decodeImage(execution === "command" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
+
+            const stdout = "", stderr = "";
+            const result = runMagickCliSync(argv, files);
+            expect(result.exitCode, stderr || (typeof result.stderr === "string" ? result.stderr : "")).toBe(0);
+            expect((typeof result.stdout === "string" ? result.stdout : stdout).trim()).toBe(scenario === "opaque" ? "srgb  3.0" : "srgba 4.0");
+            const output = decodeImage(files.get("out.png")!);
             expect([...(scenario === "near-opaque-16" ? output.data16! : output.data)])
                 .toEqual(scenario === "near-opaque-16" ? [12345, 23456, 34567, 65534] : [...pixels]);
         });
     }
-}

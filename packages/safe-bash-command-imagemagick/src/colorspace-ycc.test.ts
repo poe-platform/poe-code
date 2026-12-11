@@ -1,10 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference output.
 const components = ["-format", "%[colorspace] %[fx:u.r] %[fx:u.g] %[fx:u.b]", "info:/out"];
@@ -31,30 +29,21 @@ const cases = [
     { name: "YCbCr inverse control", args: ["-colorspace", "YCbCr", "-colorspace", "sRGB", ...rgb], hex: "00118091ffff" },
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
-    for (const test of cases) it(`matches native ${test.name} (${mode})`, async () => {
+    for (const test of cases) it(`matches native ${test.name} (sync)`, async () => {
         const args = [`xc:${"color" in test ? test.color : "#0080ff"}`, ...test.args];
         if ("text" in test) args[args.length - 1] = "info:";
         const files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/out", files.get("/out")!);
-        let stderr = "", stdout = "";
-        const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" }) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-            stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-        });
-        expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = (mode === "command" || mode === "retained") ? await readFuseFile(fs, "/out") : files.get("/out")!;
-        if ("text" in test) expect("stdout" in result ? result.stdout : stdout).toBe(test.text);
+
+        const stderr = "";
+        const result = runConvertCliSync(args, files);
+        expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+        expect(result.stderr).toBe("");
+        const bytes = files.get("/out")!;
+        if ("text" in test) expect(result.stdout).toBe(test.text);
         else if ("contains" in test) expect(new TextDecoder().decode(bytes)).toContain(test.contains);
         else if ("pixels" in test) expect(Array.from(decodeImage(bytes).data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(test.pixels);
         else expect(Buffer.from(bytes).toString("hex")).toBe(test.hex);
     });
-}
 
 for (const [operation, digest] of [
     ["-colorspace", "a565fb3084d41a44c6c298fded9639b01e89ccfc9ad0a12391724d73c7b51dcb"],

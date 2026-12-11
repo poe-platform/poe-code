@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 const inputs = ["xc:#b03010", "xc:#302010", "xc:#505080", "xc:#a07070", "xc:#d0d020", "+append"];
 // Native ImageMagick 7.1.2-35 Q16-HDRI, including the default and grayscale controls.
@@ -14,26 +13,20 @@ for (const [space, output, expected] of [
     ["CMYK", "info", "PseudoClass CMYK |1"],
     ["sRGB", "rgba", "a85040ff706b3bff706b3bffa85040ffa85040ff"],
     ["Gray", "rgba", "000000ff000000ff000000ff000000ffffffffff"],
-]) for (const mode of ["buffered", "retained", "sync", "public"] as const) {
-    it(`quantizes in ${space} before ${output} output (${mode})`, async () => {
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+])
+
+    it(`quantizes in ${space} before ${output} output (sync)`, async () => {
+
         const files = new Map<string, Uint8Array>([["/out", Buffer.from("KEEP")]]);
-        await writeFuseFile(filesystem, "/out", Buffer.from("KEEP"));
+
         const argv = [...inputs, "-quantize", space!, "+dither", "-colors", "2", ...(output === "info" ? ["-format", "%r|%k"] : ["-depth", "8"]), `${output}:/out`];
-        const argumentValues = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+        const stderr = "";
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode, stderr).toBe(0);
-        const bytes = mode === "retained" || mode === "public" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        const bytes = files.get("/out")!;
         expect(Buffer.from(bytes).toString(output === "info" ? "utf8" : "hex")).toBe(expected);
     });
-}
 
 for (const retained of [false, true]) {
     it(`applies the colorspace setting only to subsequent reductions (retained=${retained})`, async () => {

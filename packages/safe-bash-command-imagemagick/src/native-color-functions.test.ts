@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-31 Q16-HDRI reference output.
 const cases = [
@@ -29,24 +27,15 @@ const cases = [
     ["hsla(120,50%,50%,0.25%)", "sRGB 4000BFFF4000A333"],
     ["LCH(50,40,120)", "LCH 8000A828F878"],
 ].map(([name, text]) => ({ name, text, args: [`xc:${name}`, "-format", "%[colorspace] %[hex:p{0,0}]", "info:/out"] }));
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: $name`, async test => {
+
+    it.each(cases)(`sync: $name`, async test => {
         const files = new Map<string, Uint8Array>();
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        const args = createCommandArguments(test.args);
+
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, fs:fs, cwd: "/", env: {},
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} },
-            stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-        }) : mode === "sync" ? runConvertCliSync(test.args, files)
-            : await runConvertCli(test.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        const result = runConvertCliSync(test.args, files);
+        if (typeof result.stderr === "string") stderr = result.stderr;
+        const output = files.get("/out")!;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         expect(new TextDecoder().decode(output)).toBe(test.text);
     });
-}

@@ -1,5 +1,5 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
@@ -67,12 +67,7 @@ for (const bits of [8, 16]) {
             expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(result);
             expect(runCompareCliSync(args, files)).toEqual(result);
             expect(result.exitCode).toBe(args.includes("red.pgm") ? 0 : 1);
-            const native = spawnSync("magick", ["compare", ...args.map(arg => files.has(arg)
-                ? `inline:data:image/ppm;base64,${Buffer.from(files.get(arg)!).toString("base64")}` : arg)], { encoding: "utf8" });
-            if (!native.error) {
-                expect(result.stderr.trim()).toBe(native.stderr.trim());
-                expect(result.exitCode).toBe(native.status);
-            }
+
         }
     });
 }

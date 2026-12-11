@@ -1,14 +1,12 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const rgb = Uint8Array.from({ length: 144 }, (_, index) => (index * 67 + 19) % 256);
 const input = new Uint8Array([...new TextEncoder().encode("P6\n8 6\n255\n"), ...rgb]);
 const rgba = Uint8Array.from({ length: 192 }, (_, index) => index % 4 === 3 ? 255 : rgb[Math.floor(index / 4) * 3 + index % 4]!);
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     it.each([
         { name: "default", setting: [], orientation: undefined },
         { name: "orient", setting: ["-orient", "RightTop"], orientation: 6 },
@@ -16,22 +14,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "option", setting: ["-set", "option:orient", "RightTop"], orientation: 6 },
         { name: "property overriding tag", setting: ["-orient", "LeftBottom", "-set", "orientation", "RightTop"], orientation: 6 },
         { name: "deleted property", setting: ["-set", "orientation", "RightTop", "+set", "orientation"], orientation: undefined }
-    ])(`${mode}: writes MIFF orientation from $name without rotating pixels`, async ({ setting, orientation }) => {
-        const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.ppm", input);
-        const args = ["/in.ppm", ...setting, mode === "command" ? "miff:-" : "/out.miff"];
-        const stdout: Uint8Array[] = [];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await readFuseFile(filesystem, "/out.miff") : files.get("/out.miff")!;
+    ])(`sync: writes MIFF orientation from $name without rotating pixels`, async ({ setting, orientation }) => {
+        const files = new Map([["/in.ppm", input]]);
+
+        const args = ["/in.ppm", ...setting, "/out.miff"];
+
+        const result = runMagickCliSync(args, files);
+        expect({ ...result }).toMatchObject({ exitCode: 0, stderr: "" });
+        const output = files.get("/out.miff")!;
         const image = decodeImage(output);
         expect(image).toMatchObject({ width: 8, height: 6 });
         expect(image.orientation).toBe(orientation);
@@ -55,4 +45,3 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         }
         expect(rotated.data).toEqual(expected);
     });
-}

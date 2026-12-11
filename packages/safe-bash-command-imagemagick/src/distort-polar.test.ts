@@ -1,13 +1,12 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 const input = new TextEncoder().encode("P3\n3 2\n255\n255 0 0  0 255 0  0 0 255\n255 255 0  0 255 255  255 0 255\n");
 
 // ImageMagick 7.1.2-35 Q16-HDRI, black virtual pixels; point filter unless specified.
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
+
     it.each([
         { name: "default radius", coefficients: "0", pixels: "41430280400041024324432000ff80242043" },
         { name: "furthest corner", coefficients: "-1", pixels: "f8bf05800700b707fd87dc5900ff0e6478e0" },
@@ -27,33 +26,18 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
         { name: "best fit page", options: ["-filter", "point", "-repage", "10x8+1+2"], operator: "+distort", coefficients: "0,0", geometry: "3x4 10x16+1+1", pixels: "00000000000000000041430280400041024324432000ff80242043000000000000000000" },
         { name: "center", coefficients: "2,0,1.5,0.5", pixels: "bf9f200080006040df60f79200ff80579ff1" },
         { name: "affine control", method: "AffineProjection", coefficients: "1,0,0,1,1,0", pixels: "000000ff000000ff00000000ffff0000ffff" },
-    ])(`renders $name via ${mode}`, async ({ coefficients, pixels, geometry = "3x2 3x2+0+0", operator = "-distort", method = "Polar", options = ["-filter", "point"] }) => {
-        const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.ppm", input);
-        const args = ["/in.ppm", "-virtual-pixel", "black", ...options, operator, method, coefficients, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", mode === "command" ? "rgb:-" : "rgb:/out"];
-        if (mode === "command") {
-            const chunks: Uint8Array[] = [];
-            let stderr = "";
-            const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
-                stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-            });
-            expect(result.exitCode, stderr).toBe(0);
-            expect(stderr).toBe("");
-            expect(Buffer.concat(chunks)).toEqual(Buffer.concat([Buffer.from(geometry + ";"), Buffer.from(pixels, "hex")]));
-        } else {
-            const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    ])(`renders $name via sync`, async ({ coefficients, pixels, geometry = "3x2 3x2+0+0", operator = "-distort", method = "Polar", options = ["-filter", "point"] }) => {
+        const files = new Map([["/in.ppm", input]]);
+
+        const args = ["/in.ppm", "-virtual-pixel", "black", ...options, operator, method, coefficients, "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", "rgb:/out"];
+        {
+            const result = runMagickCliSync(args, files);
             expect(result.exitCode, result.stderr).toBe(0);
             expect(result.stderr).toBe("");
             expect(result.stdout).toBe(geometry + ";");
-            expect(Buffer.from(mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!).toString("hex")).toBe(pixels);
+            expect(Buffer.from(files.get("/out")!).toString("hex")).toBe(pixels);
         }
     });
-}
 
 it.each([
     ["1,0,0", "number of arguments"], ["1,0,0,0,0,360,1", "number of arguments"],

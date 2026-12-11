@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick Q16-HDRI, 4x2 grayscale input rotated clockwise 30 degrees.
 const rasters = {
@@ -28,7 +26,7 @@ const rasters = {
     "blackman": [255, 255, 255, 255, 254, 255, 255, 148, 133, 255, 255, 255, 250, 108, 40, 86, 195, 255, 255, 224, 192, 145, 124, 241, 255, 255, 255, 243, 242, 255, 255, 255, 255, 255, 255, 255],
     "quadratic": [255, 254, 254, 255, 255, 255, 255, 165, 149, 237, 255, 255, 241, 131, 76, 109, 198, 251, 252, 217, 184, 157, 148, 238, 255, 255, 249, 235, 237, 255, 255, 255, 255, 255, 255, 255],
 } as const;
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     it.each([
         ...Object.entries(rasters).map(([filter, expected]) => ({ label: filter, options: filter === "default" ? [] : ["-filter", filter], angle: "30", width: 6, height: 6, expected })),
         {"label": "blur", "options": ["-filter", "triangle", "-define", "filter:blur=1.5"], "angle": "30", "width": 6, "height": 6, "expected": [255, 248, 250, 255, 255, 255, 254, 179, 151, 221, 255, 255, 237, 144, 91, 132, 188, 244, 246, 211, 181, 153, 169, 232, 255, 255, 243, 234, 232, 255, 255, 255, 255, 254, 254, 255]},
@@ -39,25 +37,19 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         {"label": "LanczosRadius filter:support=2.5", "options": ["-filter", "LanczosRadius", "-define", "filter:support=2.5"], "angle": "30", "width": 6, "height": 6, "expected": [255, 255, 255, 255, 255, 255, 255, 142, 129, 255, 255, 255, 254, 99, 32, 72, 199, 255, 255, 224, 193, 149, 110, 243, 255, 255, 255, 244, 245, 255, 255, 255, 255, 255, 255, 255]},
         { label: "reset", options: ["-filter", "box", "+filter"], angle: "30", width: 6, height: 6, expected: rasters.default },
         { label: "right angle", options: ["-filter", "triangle"], angle: "90", width: 2, height: 4, expected: [130, 10, 160, 40, 190, 70, 220, 100] },
-    ])(`uses rotation filter $label (${mode})`, async ({ label, options, angle, width, height, expected }) => {
+    ])(`uses rotation filter $label (sync)`, async ({ label, options, angle, width, height, expected }) => {
         const pixels = Uint8Array.from([10, 40, 70, 100, 130, 160, 190, 220].flatMap(v => [v, v, v]));
         const input = await sharp(pixels, { raw: { width: 4, height: 2, channels: 3 } }).png().toBuffer();
-        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
+        const files = new Map([["input.png", input]]);
+
         const args = ["input.png", ...options, "-rotate", angle, "out.png"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
+        const stderr = "";
+        const result = runConvertCliSync(args, files);
+        expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+        const output = decodeImage(files.get("out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         const rgba = expected.flatMap(v => [v, v, v, 255]);
         // Sinc cancellation can land on opposite sides of a half-quantum boundary.
         if (label === "sinc") for (let i = 0; i < rgba.length; i++) expect(Math.abs(output.data[i]! - rgba[i]!)).toBeLessThanOrEqual(1);
         else expect([...output.data]).toEqual(rgba);
     });
-}

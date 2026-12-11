@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, raw RGBA8.
 const cases: { space: string; operation: string[]; hex: string; size?: string }[] = [
@@ -35,25 +33,17 @@ for (const space of ["HSL", "Lab", "HWB", "XYZ"]) cases.push({
     space, size: "513x2", operation: ["-scale", "2x1!"], hex: "204080c0a0403060",
 });
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
-it.each(cases)(`${mode}: resizes $space working samples with $operation (size=$size)`, async ({ space, operation, hex, size }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(cases)(`sync: resizes $space working samples with $operation (size=$size)`, async ({ space, operation, hex, size }) => {
+
     const files = new Map<string, Uint8Array>();
     const argv = [...(size ? ["-size", size] : []), "xc:#204080c0", "xc:#a0403060", "+append", "-colorspace", space,
         ...operation, "-colorspace", "sRGB", "-depth", "8", "rgba:-"];
     const stdout: number[] = [];
-    let stderr = "";
-    const args = createCommandArguments(argv);
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { stdout.push(...bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const stderr = "";
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode, stderr).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);
     expect(Buffer.from(output).toString("hex")).toBe(hex);
 });

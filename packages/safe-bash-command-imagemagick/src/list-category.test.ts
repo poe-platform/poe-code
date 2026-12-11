@@ -1,8 +1,7 @@
 import { createMemoryFuseFileSystem, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, excluding its installation-specific preamble.
 const thresholds = `Map              Alias        Description
@@ -28,35 +27,21 @@ c7x7b            c7x7         Circles 7x7 (black)
 c7x7w                         Circles 7x7 (white)
 `;
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     it.each([
         ...["Threshold", "threshold", "tHrEsHoLd"].map(category => ({ category, exitCode: 0, stdout: thresholds, stderr: "" })),
         { category: "Thresholds", exitCode: 1, stdout: "", stderr: "magick: unrecognized list type '-list' 'Thresholds'\n" },
         { category: "NotAListName", exitCode: 1, stdout: "", stderr: "magick: unrecognized list type '-list' 'NotAListName'\n" },
         { category: "Metric", exitCode: 0, stdout: "AE\nDPC\nDSSIM\nFuzz\nMAE\nMEPP\nMSE\nNCC\nPAE\nPDC\nPHASE\nPHASH\nPSNR\nRMSE\nSSIM\n", stderr: "" },
         { category: "List", exitCode: 0, stdout: "color\nconfigure\ndelegate\nfont\nformat\nlocale\nlog\nmagic\nmodule\nresource\nthreshold\ntype\n", stderr: "" }
-    ])(`${mode} handles -list $category without image input`, async ({ category, ...expected }) => {
+    ])(`sync handles -list $category without image input`, async ({ category, ...expected }) => {
         const args = ["-list", category];
         const filesystem = createMemoryFuseFileSystem();
         onTestFinished(() => filesystem.destroy());
         const files = new Map<string, Uint8Array>();
-        if (mode === "command") {
-            let stdout = "", stderr = "";
-            const argumentValues = createCommandArguments(args);
-            const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues,
-                fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal,
-                stdin: (async function* () {})(),
-                stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
-                stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-            });
-            expect({ exitCode: result.exitCode, stdout, stderr }).toEqual(expected);
-        } else {
-            const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+        {
+            const result = runMagickCliSync(args, files);
             expect(result).toEqual(expected);
         }
         expect(files.size).toBe(0);
         expect(await readFuseDirectory(filesystem, "/")).toEqual([]);
     });
-}

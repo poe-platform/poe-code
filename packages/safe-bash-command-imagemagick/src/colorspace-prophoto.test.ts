@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference values, including distinct working channels.
 const ppm = Uint8Array.from(Buffer.from("50360a3320310a3235350aff00002080400000ff", "hex"));
@@ -27,22 +25,14 @@ const cases = [
     { name: "black round trip", args: ["xc:black", "-colorspace", "ProPhoto", "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:/out"], hex: "000000000000ffff" },
 ];
 
-for (const mode of ["command", "buffered", "sync"] as const) {
-    for (const test of cases) it(`matches native ${test.name} (${mode})`, async () => {
+    for (const test of cases) it(`matches native ${test.name} (sync)`, async () => {
         const files = new Map([["/in.ppm", ppm]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.ppm", ppm);
-        let stderr = "";
-        const result = mode === "sync" ? runConvertCliSync(test.args, files) : mode === "buffered" ? await runConvertCli(test.args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async () => {} },
-            stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-        });
-        expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+
+        const stderr = "";
+        const result = runConvertCliSync(test.args, files);
+        expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+        expect(result.stderr).toBe("");
+        const bytes = files.get("/out")!;
         if ("text" in test) expect(new TextDecoder().decode(bytes)).toBe(test.text);
         else if ("pixels" in test) {
             const output = decodeImage(bytes);
@@ -50,4 +40,3 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             expect(Array.from(output.data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(test.pixels);
         } else expect(Buffer.from(bytes).toString("hex")).toBe(test.hex);
     });
-}

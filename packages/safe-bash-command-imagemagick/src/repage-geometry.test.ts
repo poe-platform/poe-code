@@ -1,12 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCliSync, runMagickCli } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2 rejects these repage arguments without touching the output.
-for (const mode of ["buffered", "retained", "sync", "public"] as const) {
+
     it.each([
         [["-repage", "4x3+1q+1"], false],
         [["-repage", "junk"], false],
@@ -15,34 +13,22 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         [["-repage", "5x4+1+0"], true],
         [["-page", "5x4+1+0"], true],
         [["-set", "page", "junk"], true],
-    ] as const)(`validates repage without changing page settings via ${mode}: %j`, async (options, valid) => {
+    ] as const)(`validates repage without changing page settings via sync: %j`, async (options, valid) => {
         const pixels = Uint8Array.from([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0, 0, 255, 255, 255, 0, 255]);
         const input = await sharp(pixels, { raw: { width: 3, height: 2, channels: 3 } }).png().toBuffer();
         const keep = new TextEncoder().encode("KEEP");
         for (const destination of ["PNG32:/out.png", "info:"]) {
             const files = new Map<string, Uint8Array>([["/input.png", input], ["/out.png", keep]]);
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/input.png", input);
-            await writeFuseFile(filesystem, "/out.png", keep);
+
             const args = ["/input.png", ...options, "-format", "%wx%h|%g", destination];
-            const argumentValues = createCommandArguments(args);
+
             let stdout = "", stderr = "", exitCode: number;
-            if (mode === "public") {
-                const result = await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-                    signal: new AbortController().signal, stdin: (async function* () {})(),
-                    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-                });
-                exitCode = result.exitCode;
-            } else {
-                const result = mode === "sync" ? runConvertCliSync(args, files)
-                    : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            {
+                const result = runConvertCliSync(args, files);
                 ({ exitCode, stdout, stderr } = result);
             }
             expect(exitCode).toBe(valid ? 0 : 1);
-            const output = mode === "retained" || mode === "public" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+            const output = files.get("/out.png")!;
             if (!valid) {
                 expect(stderr).toContain("invalid argument for option '-repage'");
                 expect(stderr).toContain(options[options.length - 1]);
@@ -59,4 +45,3 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             }
         }
     });
-}

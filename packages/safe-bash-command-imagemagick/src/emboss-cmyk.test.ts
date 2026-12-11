@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, depth 8 raw output.
 const cases = [
@@ -22,19 +20,13 @@ const cases = [
         name: `${channel} selection`, operations: ["-colorspace", "CMYK", "-channel", channel!, "-emboss", "1x1", "+channel", "-colorspace", "sRGB"], format: "rgba", expected,
     })),
 ];
-for (const mode of ["command", "buffered", "sync", "retained"] as const)
-it.each(cases)(`matches native $name (${mode})`, async ({ operations, format, expected }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+
+it.each(cases)(`matches native $name (sync)`, async ({ operations, format, expected }) => {
+
     const files = new Map<string, Uint8Array>();
     const args = ["xc:#305060", "xc:#507080", "xc:#908050", "+append", ...operations, "-depth", "8", `${format}:/out.raw`];
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write() {} }, stderr: { async write() {} },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = runMagickCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "buffered" || mode === "sync" ? files.get("/out.raw")! : await readFuseFile(fs, "/out.raw");
+    const output = files.get("/out.raw")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

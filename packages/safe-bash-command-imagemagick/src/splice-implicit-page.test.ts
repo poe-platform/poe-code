@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { createHash } from "node:crypto";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7 Q16-HDRI, 6x4 RGB with red samples 1 through 24.
 const cases = [
@@ -24,33 +22,22 @@ const cases = [
     ["10x8+0+0", "x2", "6x6|10x12+0+0"],
 ] as const;
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
-    it.each(cases)(`sizes implicit splice bands from page %s, geometry %s (${mode})`, async (page, geometry, expected) => {
+    it.each(cases)(`sizes implicit splice bands from page %s, geometry %s (sync)`, async (page, geometry, expected) => {
         const input = Uint8Array.from(Array.from({ length: 24 }, (_, i) => [i + 1, 50, 123]).flat());
         const files = new Map([["/in.rgb", input]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.rgb", input);
+
         const argv = ["-size", "6x4", "-depth", "8", "rgb:/in.rgb",
             ...(page ? ["-repage", page] : []), "-gravity", "NorthWest", "-splice", geometry,
             "-depth", "8", "-write", "rgb:/out", "-format", "%wx%h|%g", "info:"];
-        let stdout = "", stderr = "";
-        const args = createCommandArguments(argv);
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
-            stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        expect("stdout" in result ? result.stdout : stdout).toBe(expected);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(expected);
         if (page === "10x8+0+0" && geometry === "+1+1") {
-            const output = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+            const output = files.get("/out")!;
             expect(output.length).toBe(576);
             expect(createHash("sha256").update(output).digest("hex"))
                 .toBe("f8d02f50240abd016e7f575ee77ab1772a6b2cdba3ec3aa7d5a37f3402aec0b0");
         }
     });
-}

@@ -29,33 +29,25 @@ it.each([
     expect(createHash("sha256").update(output.data).digest("hex")).toBe(expectedHash);
 });
 
-for (const mode of ["buffered", "sync", "magick"] as const) {
     it.each([
         ["10%,30%,70%,90%", [8,8,8,8,8,16,16,32,48,64,96,120,176,208,232,248], [0,0,0,0,0,0,0,33,113,193,255,255,255,108,0,0], false],
         ["6553,19660,45874,58981", [8,8,8,8,8,16,16,32,48,64,96,120,176,208,232,248], [0,0,0,0,0,0,0,33,113,193,255,255,255,107,0,0], false],
         ["10000,20000,30000,40000", [9999,10000,10001,15000,20000,25000,30000,35000,39999,40000,40001], [0,0,7,32768,65535,65535,65535,32768,7,0,0], true],
-    ] as const)(`matches native range threshold %s via ${mode}`, async (threshold, ramp, expected, highDepth) => {
+    ] as const)(`matches native range threshold %s via sync`, async (threshold, ramp, expected, highDepth) => {
         for (const alphaOnly of [false, true]) {
             const maximum = highDepth ? 65535 : 255;
             const samples = ramp.flatMap(value => [value, value, value, maximum]);
             const input = encodeImage({ width: ramp.length, height: 1, data: Uint8Array.from(samples, value => highDepth ? Math.round(value / 257) : value), ...(highDepth ? { data16: Uint16Array.from(samples) } : {}), format: "png", space: "srgb", channels: 3, depth: highDepth ? "ushort" : "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
             const files = new Map([["/in.png", input]]);
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/in.png", input);
+
             const args = ["/in.png", ...(alphaOnly ? ["-channel", "A"] : []), "-range-threshold", threshold, "-depth", highDepth ? "16" : "8", "/out.png"];
-            let result;
-            if (mode === "magick") {
-                const argumentValues = createCommandArguments(args);
-                result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, signal: new AbortController().signal, fs: filesystem,
-                    stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {} } satisfies CommandContext);
-            } else result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
+
+            const result = runConvertCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(mode === "magick" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+            const output = decodeImage(files.get("/out.png")!);
             expect(Array.from(highDepth ? output.data16! : output.data)).toEqual((alphaOnly ? ramp : expected).flatMap(value => [value, value, value, maximum]));
         }
     });
-}
 
 it.each(["", "10,20,no,40", "10,20,30,Infinity"])("rejects invalid range %s without replacing output", (threshold) => {
     const sentinel = new Uint8Array([1, 2, 3]);

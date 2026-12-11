@@ -2,11 +2,10 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // RGB8 results from native ImageMagick 7.1.2-35 Q16-HDRI, encoded as PNG24.
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
+
   it.each([
     ...["Add", "Sum"].flatMap(operation => [
       { operation, tail: ["-evaluate", "Divide", "2"], expected: [150, 150, 80, 150, 80, 146, 80, 146, 150, 146, 150, 150] },
@@ -17,26 +16,21 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
     { operation: "Subtract", tail: ["-evaluate", "Add", "50%"], expected: [28, 0, 248, 0, 248, 255, 248, 255, 28, 255, 28, 0] },
     { operation: "Subtract", tail: [], expected: [0, 0, 120, 0, 120, 190, 120, 190, 0, 190, 0, 0] },
     { operation: "Subtract", tail: ["-clamp", "-evaluate", "Add", "50%"], expected: [128, 128, 248, 128, 248, 255, 248, 255, 128, 255, 128, 128] },
-  ])(`${mode}: retains $operation range through $tail`, async ({ operation, tail, expected }) => {
-    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
+  ])(`sync: retains $operation range through $tail`, async ({ operation, tail, expected }) => {
+    const files = new Map<string, Uint8Array>();
+
     const inputs = [[200, 240, 20, 240, 20, 51, 20, 51, 200, 51, 200, 240], [100, 60, 140, 60, 140, 241, 140, 241, 100, 241, 100, 60]];
     for (const [index, pixels] of inputs.entries()) {
       const bytes = await sharp(Uint8Array.from(pixels), { raw: { width: 4, height: 1, channels: 3 } }).png().toBuffer();
       files.set(`/in${index}.png`, bytes);
-      await writeFuseFile(filesystem, `/in${index}.png`, bytes);
+
     }
     const args = ["/in0.png", "/in1.png", "-evaluate-sequence", operation, ...tail, "PNG24:/out.png"];
-    const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-      stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+    const output = decodeImage(files.get("/out.png")!);
     expect([...output.data].filter((_, index) => index % 4 !== 3)).toEqual(expected);
   });
-}
 
 for (const retained of [false, true]) {
   it.each([

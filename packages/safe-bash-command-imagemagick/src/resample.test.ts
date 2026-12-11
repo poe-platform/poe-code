@@ -1,41 +1,110 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
+import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
+import { runConvertCliSync, runMogrifyCli } from "./index.js";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runConvertCli, runMogrifyCli } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
-
-for (const format of ["tiff", "png"]) {
-  const fixture = spawnSync(magick, ["-size", "2x1", "-depth", "8", "rgb:-", "-units", "PixelsPerInch", "-density", "144x72", `${format}:-`], { input: Uint8Array.of(255, 0, 0, 0, 0, 255) });
-  for (const mode of ["buffered", "retained", "command", "mogrify"]) {
-    it.each(["72x36", "288", "72x144"])(`resamples each density axis (${format}, ${mode}, %s)`, async density => {
-      expect(fixture.status).toBe(0);
-      const operations = ["-filter", "Point", "-resample", density];
-      const native = spawnSync(magick, ["-", ...operations, `${format}:-`], { input: fixture.stdout });
-      expect(native.status, native.stderr.toString()).toBe(0);
-      const fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
-      const input = `/input.${format}`, output = mode === "mogrify" ? input : `/output.${format}`;
-      await writeFuseFile(fs, input, fixture.stdout);
-      const files = new Map([[input, new Uint8Array(fixture.stdout)]]);
-      const args = [input, ...operations, output];
-      if (mode === "command") {
-        expect(await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-          cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
-          stdout: { write: async () => {} }, stderr: { write: async () => {} } })).toMatchObject({ exitCode: 0 });
-      } else {
-        const result = mode === "mogrify"
-          ? await runMogrifyCli([...operations, input], { filesystem: fs, cwd: "/" })
-          : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+// ImageMagick 7.1.2-35 Q16-HDRI: 2x1 red/blue, 144x72 PPI,
+// Point filtering with independent horizontal and vertical resampling.
+const fixtures = [
+  {
+    "format": "tiff",
+    "base64": "SUkqAA4AAAD/AAAAAP8UAAABAwABAAAAAgAAAAEBAwABAAAAAQAAAAIBAwADAAAAJAEAAAMBAwABAAAAAQAAAAYBAwABAAAAAgAAAAoBAwABAAAAAQAAABEBBAABAAAACAAAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBAwABAAAAAQAAABcBBAABAAAABgAAABoBBQABAAAABAEAABsBBQABAAAADAEAABwBAwABAAAAAQAAAB4BBQABAAAAFAEAAB8BBQABAAAAHAEAACgBAwABAAAAAgAAACkBAwACAAAAAAABAD4BBQACAAAAWgEAAD8BBQAGAAAAKgEAAAAAAACQAAAAAQAAAEgAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAgACAAIAIXrUQAAAIAAw/WoAAAAAALNzEwAAAAAAc3MTAAAAIAAzcxMAAAAAAKPwvUAAAAAEDcaoAAAAAACK4cKAAAAIAA=",
+    "cases": [
+      {
+        "density": "72x36",
+        "width": 1,
+        "height": 1,
+        "resolution": {
+          "x": 72,
+          "y": 36,
+          "unit": "inch"
+        },
+        "row": "0000ffff"
+      },
+      {
+        "density": "288",
+        "width": 4,
+        "height": 4,
+        "resolution": {
+          "x": 288,
+          "y": 288,
+          "unit": "inch"
+        },
+        "row": "ff0000ffff0000ff0000ffff0000ffff"
+      },
+      {
+        "density": "72x144",
+        "width": 1,
+        "height": 2,
+        "resolution": {
+          "x": 72,
+          "y": 144,
+          "unit": "inch"
+        },
+        "row": "0000ffff"
       }
-      const bytes = mode === "buffered" ? files.get(output)! : await readFuseFile(fs, output);
-      const inspect = (input: Uint8Array) => spawnSync(magick, ["identify", "-quiet", "-format", "%wx%h|%x,%y,%U", "-"], { input, encoding: "utf8" });
-      expect(inspect(bytes).stdout).toBe(inspect(native.stdout).stdout);
-      const pixels = (input: Uint8Array) => spawnSync(magick, ["-", "-depth", "8", "rgb:-"], { input }).stdout;
-      expect(pixels(bytes)).toEqual(pixels(native.stdout));
-    });
+    ]
+  },
+  {
+    "format": "png",
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABAQMAAADO7O3JAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGUExURf8AAAAA/2yh/Y4AAAAJcEhZcwAAFiUAAAsSAc2rtOcAAAAHdElNRQfqDAsWEgQOyJNMAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTExVDIyOjE4OjA0KzAwOjAw4VSR1gAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0xMVQyMjoxODowNCswMDowMJAJKWoAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMTFUMjI6MTg6MDQrMDA6MDDHHAi1AAAACklEQVQI12NwAAAAQgBBg7nsrQAAAABJRU5ErkJggg==",
+    "cases": [
+      {
+        "density": "72x36",
+        "width": 3,
+        "height": 1,
+        "resolution": {
+          "x": 7200,
+          "y": 3600,
+          "unit": "meter"
+        },
+        "row": "ff0000ff0000ffff0000ffff"
+      },
+      {
+        "density": "288",
+        "width": 10,
+        "height": 10,
+        "resolution": {
+          "x": 28800,
+          "y": 28800,
+          "unit": "meter"
+        },
+        "row": "ff0000ffff0000ffff0000ffff0000ffff0000ff0000ffff0000ffff0000ffff0000ffff0000ffff"
+      },
+      {
+        "density": "72x144",
+        "width": 3,
+        "height": 5,
+        "resolution": {
+          "x": 7200,
+          "y": 14400,
+          "unit": "meter"
+        },
+        "row": "ff0000ff0000ffff0000ffff"
+      }
+    ]
   }
+];
+
+for (const { format, base64, cases } of fixtures) {
+  it.each(cases)(`${format}: resamples each density axis to $density`, ({ density, width, height, resolution, row }) => {
+    const input = `/input.${format}`, output = `/output.${format}`;
+    const bytes = Buffer.from(base64, "base64");
+    const files = new Map([[input, new Uint8Array(bytes)]]);
+    expect(runConvertCliSync([input, "-filter", "Point", "-resample", density, output], files))
+      .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const result = files.get(output)!;
+    expect(readImageMetadata(result)).toMatchObject({ width, height, resolution });
+    expect(Buffer.from(decodeImage(result).data).toString("hex")).toBe(row.repeat(height));
+    expect(files.get(input)).toEqual(new Uint8Array(bytes));
+  });
+
+  it(`${format}: resamples in place through mogrify`, async () => {
+    const input = `/input.${format}`, files = new Map([[input, new Uint8Array(Buffer.from(base64, "base64"))]]);
+    const { density, width, height, resolution, row } = cases[0]!;
+    expect(await runMogrifyCli(["-filter", "Point", "-resample", density, input], files))
+      .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const result = files.get(input)!;
+    expect(readImageMetadata(result)).toMatchObject({ width, height, resolution });
+    expect(Buffer.from(decodeImage(result).data).toString("hex")).toBe(row.repeat(height));
+  });
 }

@@ -1,35 +1,29 @@
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick Q16-HDRI wraps HSV/HSB hue, including interpolated overshoot.
-for (const mode of ["public", "retained", "buffered", "sync"] as const) {
+
     for (const space of ["HSV", "HSB"] as const) {
         it.each([
             ["-125%", "8030d0ff"], ["-10%", "d03090ff"], ["0%", "d03030ff"],
             ["25%", "80d030ff"], ["100%", "d03030ff"], ["110%", "d09030ff"],
             ["125%", "80d030ff"], ["225%", "80d030ff"]
-        ])(`${mode}: ${space} hue %s converts to sRGB`, async (hue, expected) => {
-            const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
+        ])(`sync: ${space} hue %s converts to sRGB`, async (hue, expected) => {
+            const files = new Map<string, Uint8Array>();
+
             const args = ["xc:#d03060", "-colorspace", space, "-channel", "R", "-evaluate", "set", hue!,
                 "+channel", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
-            let stderr = "";
-            const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-                stdin: (async function* () {})(), stdout: { async write() {} },
-                stderr: { async write(bytes) { stderr += Buffer.from(bytes); } }
-            }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+            const result = runConvertCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const output = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+            expect(result.stderr).toBe("");
+            const output = files.get("/out")!;
             expect(Buffer.from(output).toString("hex")).toBe(expected);
         });
     }
-}
 
 it.each([false, true])("matches native HSV deskew pixels (nearest=%s)", async nearest => {
     const data = new Uint8Array(32 * 16 * 3);

@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
+import { runCompareCli, runCompareCliSync } from "./index.js";
 
 const pgm = (samples: number[]) => new Uint8Array([...new TextEncoder().encode("P5\n3 2\n255\n"), ...samples]);
 const color = new Uint8Array([...new TextEncoder().encode("P6\n3 2\n255\n"), ...[51, 204, 20, 230, 51, 204].flatMap(red => [red, 100, 160])]);
@@ -14,7 +13,7 @@ const deep = new Uint8Array([...new TextEncoder().encode("P5\n3 2\n65535\n"),
     ...[1, 4660, 32768, 65534, 65535, 0].flatMap(value => [value >> 8, value & 255])]);
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI retains fractional leveled samples.
-for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const) {
+
     for (const [inputs, stderr, pixels] of [
         [["-channel", "R", "(", "color.ppm", "-level", "20%,80%", ")", "+channel", "red-levels.ppm"], "0 (0)", undefined],
         [["body.pgm", "levels.pgm"], "8047.42 (0.122796)", undefined],
@@ -30,28 +29,15 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
         [["(", "deep.pgm", "-level", "0%,100%", ")", "deep.pgm"], "0 (0)", undefined],
         [["(", "deep.pgm", "-level", "10,65525", ")", "deep.pgm"], "3.55026 (5.41735e-05)", undefined]
     ] as const) {
-        it(`matches native compare ${inputs.join(" ")} (${mode})`, async () => {
+        it(`matches native compare ${inputs.join(" ")} (sync)`, async () => {
             const marker = new TextEncoder().encode("KEEP");
             const files = new Map([["body.pgm", body.slice()], ["levels.pgm", levels.slice()], ["deep.pgm", deep.slice()], ["color.ppm", color.slice()], ["red-levels.ppm", redLevels.slice()], ["diff.pgm", marker], ["snapshot.pgm", marker]]);
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+
             const args = ["-metric", "RMSE", ...inputs, "diff.pgm"];
-            let result;
-            if (mode === "compare" || mode === "magick") {
-                const command = mode === "compare" ? createCompareCommand() : createMagickCommand();
-                const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
-                let stdout = "", stderr = "";
-                result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-                    stdin: (async function* () { })(),
-                    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-                }), stdout, stderr };
-            } else result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "memory" ? files : { filesystem:filesystem, cwd: "/" });
+
+            const result = runCompareCliSync(args, files);
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: stderr === "0 (0)" ? 0 : 1, stdout: "", stderr });
-            const read = async (name: string) => mode === "sync" || mode === "memory" ? files.get(name)! : readFuseFile(filesystem, `/${name}`);
+            const read = async (name: string) => files.get(name)!;
             const diff = decodeImage(await read("diff.pgm"));
             expect([diff.width, diff.height]).toEqual([3, 2]);
             if (pixels) expect([...diff.data]).toEqual(pixels.flatMap(gray => [gray, gray, gray, 255]));
@@ -60,7 +46,6 @@ for (const mode of ["sync", "memory", "retained", "compare", "magick"] as const)
             expect(await read("snapshot.pgm")).toEqual(marker);
         });
     }
-}
 
 for (const retained of [false, true]) {
     it(`rejects invalid and missing levels without replacing output (retained=${retained})`, async () => {

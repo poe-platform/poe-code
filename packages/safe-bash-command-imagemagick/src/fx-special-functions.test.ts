@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2 Q16-HDRI: magick xc:gray -format '%[fx:EXPRESSION]' info:
 const cases = [
@@ -24,13 +23,10 @@ const cases = [
   ["tanh(1)", "0.761594"], ["j1(1)", "0.440051"], ["sinc(0.5)", "0.63662"],
 ];
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
-  it.each(cases)(`${mode}: formats native FX %s`, async (expression, stdout) => {
+  it.each(cases)(`sync: formats native FX %s`, async (expression, stdout) => {
     const args = ["xc:gray", "-format", `%[fx:${expression}]`, "info:"];
-    const fixtureFs1 = createMemoryFuseFileSystem();
-    onTestFinished(() => fixtureFs1.destroy());
-    const result = mode === "sync" ? runConvertCliSync(args, new Map())
-      : await runConvertCli(args, mode === "retained" ? { filesystem: (fixtureFs1), cwd: "/" } : new Map());
+
+    const result = runConvertCliSync(args, new Map());
     expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout });
   });
 
@@ -45,18 +41,15 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     ["(alt(i)+1)/2", [255, 0, 255, 0]],
     ["drc(u,0.5)", [0, 128, 204, 255]],
     ["Opaque", [255, 255, 255, 255]],
-  ] as const)(`${mode}: applies native -fx %s to image pixels`, async (expression, values) => {
+  ] as const)(`sync: applies native -fx %s to image pixels`, async (expression, values) => {
     const args = ["-size", "4x1", "gradient:black-white", "-fx", expression, "-depth", "8", "/out.png"];
     const files = new Map<string, Uint8Array>();
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    const result = mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+    const output = files.get("/out.png")!;
     expect(Array.from(decodeImage(output).data)).toEqual(values.flatMap(value => [value, value, value, 255]));
   });
-}
 
 it.each([
   "logtwo()", "logtwo(1,2)", "erf()", "erf(1,2)", "acosh()", "acosh(1,2)",

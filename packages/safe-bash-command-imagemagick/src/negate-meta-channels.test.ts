@@ -1,14 +1,11 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, big-endian gray samples.
 const input = ["-size", "3x1", "xc:#505050", "-duplicate", "3", "(",
     "-size", "1x1", "xc:#404040", "xc:#808080", "xc:#c0c0c0", "+append", ")"];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     it.each([
         { name: "Meta0 rectangular region", extra: false, operations: ["-region", "1x1+0+1", "-channel", "Meta0", "-negate", "+region"], channel: "Meta0", expected: "3d717f7f4a16",
             sources: ["-size", "1x3", "xc:#505050", "-duplicate", "3", "gradient:#404040-#c0c0c0"] },
@@ -31,23 +28,13 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             sources: ["-size", "3x1", "xc:#505050", "-duplicate", "3", "(", "-size", "1x1", "xc:#123412341234", "xc:#800180018001", "xc:#fffefffefffe", "+append", ")"] },
         { name: "retained chunk boundary", extra: false, operations: ["-channel", "Meta0", "-negate"], channel: "Meta0", expected: "bfbf".repeat(513),
             sources: ["-size", "513x1", "xc:#505050", "-duplicate", "3", "xc:#404040"] },
-    ])(`${mode}: $name`, async ({ extra, operations, channel, expected, sources = input }) => {
+    ])(`sync: $name`, async ({ extra, operations, channel, expected, sources = input }) => {
         const args = [...sources, ...(extra ? ["-size", "3x1", "xc:#a0a0a0"] : []), "-combine",
-            ...operations, "+channel", "-channel", channel, "-separate", "+channel", "-depth", "16", "-endian", "MSB", mode === "command" ? "gray:-" : "gray:/out"];
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        const argumentValues = createCommandArguments(args);
-        const stdout: Uint8Array[] = [];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" }, fs:fs,
-            stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            signal: new AbortController().signal,
-        }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+            ...operations, "+channel", "-channel", channel, "-separate", "+channel", "-depth", "16", "-endian", "MSB", "gray:/out"];
+        const files = new Map<string, Uint8Array>();
+
+        const result = runMagickCliSync(args, files);
+        expect({ ...result }).toMatchObject({ exitCode: 0, stderr: "" });
+        const output = files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
-}

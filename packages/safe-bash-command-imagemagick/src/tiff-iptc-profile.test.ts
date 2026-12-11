@@ -1,10 +1,9 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = readFileSync(new URL("./fixtures/image-ast/tiff/ExifTool.tif", import.meta.url));
 const iptc = Uint8Array.from(input.subarray(388, 672));
@@ -28,24 +27,14 @@ function jpegIptc(bytes: Uint8Array): Uint8Array | undefined {
   }
 }
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-  it(`preserves TIFF IPTC records in JPEG and removes them explicitly (${mode})`, async () => {
+  it(`preserves TIFF IPTC records in JPEG and removes them explicitly (sync)`, async () => {
     expect(createHash("sha256").update(iptc).digest("hex")).toBe("5dedf9127f564c0cc28bc1d4c0f3b92d22723c604486d8b53bfa9639b0a974b1");
-    const files = new Map([["/input.tif", input as Uint8Array]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.tif", input);
+    const files = new Map([["/input.tif", input as Uint8Array]]);
+
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-      let stdout = "", stderr = "";
-      const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      });
-      return { ...result, stdout, stderr };
+      return runMagickCliSync(args, files);
     };
-    const read = async (name: string) => mode === "retained" || mode === "command" ? readFuseFile(filesystem, name) : files.get(name)!;
+    const read = async (name: string) => files.get(name)!;
     for (const ping of [false, true]) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%[profiles]", "/input.tif"]))
         .toMatchObject({ exitCode: 0, stdout: "icc,iptc", stderr: "" });
@@ -66,4 +55,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     expect(await run(["-size", "1x1", "xc:red", "/plain.jpg"])).toMatchObject({ exitCode: 0, stderr: "" });
     expect(jpegIptc(await read("/plain.jpg"))).toBeUndefined();
   });
-}

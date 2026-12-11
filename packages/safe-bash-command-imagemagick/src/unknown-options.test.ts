@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseF
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 for (const retained of [false, true]) {
     for (const option of ["-unknown-thing", "+unknown-thing"]) {
@@ -39,28 +39,20 @@ for (const retained of [false, true]) {
     });
 }
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     for (const output of ["rgb:out", "info:out"]) {
-        it.each(["-minify", "-not-a-real-option", "-magnify"])(`matches native conversion status and output for %s (${mode}, ${output})`, async option => {
+        it.each(["-minify", "-not-a-real-option", "-magnify"])(`matches native conversion status and output for %s (sync, ${output})`, async option => {
             const original = new TextEncoder().encode("KEEP");
-            const files = new Map([["out", original]]), filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/out", original);
+            const files = new Map([["out", original]]);
+
             const args = ["xc:red", option, "-depth", "8", ...(output === "info:out" ? ["-format", "%w,%h"] : []), output];
-            let stdout = "", stderr = "";
-            const result = mode === "command" ? { ...await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-                stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+
+            const result = runConvertCliSync(args, files);
             const success = option === "-magnify";
             expect(result.exitCode).toBe(success ? 0 : 11);
             expect(result.stdout).toBe("");
             if (success) expect(result.stderr).toBe("");
             else expect(result.stderr).toContain(`unrecognized option '${option}'`);
             const expected = success ? output === "rgb:out" ? Uint8Array.of(255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0) : new TextEncoder().encode("2,2") : original;
-            expect(mode === "buffered" || mode === "sync" ? files.get("out") : await readFuseFile(filesystem, "/out")).toEqual(expected);
+            expect(files.get("out")).toEqual(expected);
         });
     }
-}

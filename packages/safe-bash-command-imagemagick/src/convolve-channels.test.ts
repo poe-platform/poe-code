@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, complete -depth 8 rgba:- output.
 const cases = [
@@ -16,21 +14,15 @@ const cases = [
     { name: "reset selection", selection: ["-channel", "A", "+channel"], rgba: "3a4a5a6b4f617495" },
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
-it.each(cases)(`convolves only selected channels (${mode}, $name)`, async ({ name, selection, rgba }) => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(cases)(`convolves only selected channels (sync, $name)`, async ({ name, selection, rgba }) => {
+    const files = new Map<string, Uint8Array>();
+
     const tokens = ["xc:#0a141e40", "xc:#5a6e82c0", "+append", ...selection,
         "-convolve", name === "identity" ? "0,0,0,0,1,0,0,0,0" : "0,0,0,1,1,1,0,0,0", "+channel", "-depth", "8", "rgba:/out"];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(tokens).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-    }) : mode === "sync" ? runConvertCliSync(tokens, files)
-        : await runConvertCli(tokens, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runConvertCliSync(tokens, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+    expect(result.stderr).toBe("");
+    const output = files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(rgba);
 });

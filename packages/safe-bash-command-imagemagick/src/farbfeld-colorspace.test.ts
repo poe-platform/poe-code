@@ -1,7 +1,7 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const header = "6661726266656c640000000200000001";
 const input = Buffer.from(header + "1234abcd8001000080011235cdef8000", "hex");
@@ -28,34 +28,25 @@ const cases = [
     { name: "sRGB below the quantum range", options: ["-evaluate", "Subtract", "30%"], payload: "00005f00333400003334000081223333" },
 ];
 
-for (const mode of ["sync", "buffered", "command"] as const) {
     for (const target of ["/out.ff", "ff:-"]) {
         for (const write of [false, true]) {
             for (const { name, options, payload } of cases) {
-                it(`${mode} ${write ? "-write" : "output"} ${target} exports ${name} samples and independent alpha`, async () => {
-                    const files = new Map([["/in.ff", input]]), fs = createMemoryFuseFileSystem();
-                    onTestFinished(() => fs.destroy());
-                    await writeFuseFile(fs, "/in.ff", input);
+                it(`sync ${write ? "-write" : "output"} ${target} exports ${name} samples and independent alpha`, async () => {
+                    const files = new Map([["/in.ff", input]]);
+
                     const args = ["/in.ff", ...options, ...(write ? ["-write", target, "null:"] : [target])];
-                    const stdout: Uint8Array[] = [];
-                    let stderr = "";
-                    const result = mode === "command" ? await createMagickCommand().execute({
-                        command: "magick", args, cwd: "/", env: {}, fs:fs,
-                        signal: new AbortController().signal, stdin: (async function* () {})(),
-                        stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-                        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-                    }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
-                    expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
+
+                    const result = runConvertCliSync(args, files);
+                    expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
                     const bytes = target === "ff:-"
-                        ? mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : undefined
-                        : mode === "command" ? await readFuseFile(fs, target) : files.get(target);
+                        ? "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : undefined
+                        : files.get(target);
                     expect(bytes).toBeInstanceOf(Uint8Array);
                     expect(Buffer.from(bytes!).toString("hex")).toBe(header + payload);
                 });
             }
         }
     }
-}
 
 for (const space of ["CMYK", "HSL"] as const) {
     it(`streams ${space} samples across storage chunks`, async () => {

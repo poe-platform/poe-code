@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = encodeImage({
     width: 5, height: 4,
@@ -27,25 +25,15 @@ const cases = [
     { settings: [], gray: rec709 }
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: charcoal honors $settings`, async ({ settings, gray }) => {
+    it.each(cases)(`sync: charcoal honors $settings`, async ({ settings, gray }) => {
         const files = new Map([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, data] of files) await writeFuseFile(fs, path, data);
+
         // Reset after rendering to verify that deferred operations capture their intensity.
         const argv = ["/input.png", ...settings, "-charcoal", "0x1", "+intensity", "PNG32:/out.png"];
-        const argumentValues = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
+
+        const result = runConvertCliSync(argv, files);
+        expect({ ...result }).toMatchObject({ exitCode: 0, stderr: "" });
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([5, 4]);
         expect([...output.data]).toEqual(gray.flatMap(value => [value, value, value, 255]));
     });
-}

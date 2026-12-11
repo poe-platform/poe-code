@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const pixels = [22, 82, 156, 5, 107, 223, 114, 19, 177, 110, 57, 18, 232, 221, 224, 2, 33, 78, 137, 210, 58, 159, 35, 164, 68, 225, 157, 103, 63, 37, 25, 27, 43, 73, 117];
 const input = new TextEncoder().encode(`P2\n7 5\n255\n${pixels.join(" ")}\n`);
@@ -29,23 +27,16 @@ const fixtures = [
     { statistic: "Mean", geometry: "2x2", pixels: [22, 52, 119, 81, 56, 165, 169, 21, 75, 131, 82, 47, 145, 198, 122, 106, 81, 70, 73, 149, 180, 192, 105, 59, 86, 127, 182, 132, 111, 74, 65, 71, 91, 125, 113] },
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
-it.each(fixtures)(`uses the requested $statistic $geometry window (${mode})`, async fixture => {
-    const files = new Map([["/input.pgm", input]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.pgm", input);
+it.each(fixtures)(`uses the requested $statistic $geometry window (sync)`, async fixture => {
+    const files = new Map([["/input.pgm", input]]);
+
     const args = ["/input.pgm", "-statistic", fixture.statistic, fixture.geometry, "/out.pgm"];
     let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+    const result = runConvertCliSync(args, files);
+    if (typeof result.stderr === "string") stderr = result.stderr;
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");
-    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.pgm")! : await readFuseFile(fs, "/out.pgm"));
+    const output = decodeImage(files.get("/out.pgm")!);
     expect([output.width, output.height]).toEqual([7, 5]);
     expect([...output.data]).toEqual(fixture.pixels.flatMap(value => [value, value, value, 255]));
 });

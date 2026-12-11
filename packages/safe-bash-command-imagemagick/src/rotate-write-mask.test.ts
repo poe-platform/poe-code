@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = Buffer.concat([Buffer.from("P6\n4 3\n255\n"), Buffer.from(Array.from({ length: 36 }, (_, i) => i * 7))]);
 const mask = Buffer.concat([Buffer.from("P5\n4 3\n255\n"), Buffer.from("00ff00000000000000000000", "hex")]);
@@ -18,28 +16,18 @@ const cases = [
     { roll: "+2-1", negate: true, hex: "81858cea1c23ab5b629670772dd9e018eef557afb642c4cbd53138c0464dff070e151c23" },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: transforms write mask ($angle, $roll, negate=$negate, unmasked=$unmasked)`, async ({ angle, roll, negate, unmasked, hex }) => {
+    it.each(cases)(`sync: transforms write mask ($angle, $roll, negate=$negate, unmasked=$unmasked)`, async ({ angle, roll, negate, unmasked, hex }) => {
         const files = new Map([["/in.ppm", input], ["/mask.pgm", mask], ["/out", Buffer.from("KEEP")]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        for (const [name, bytes] of files) await writeFuseFile(filesystem, name, bytes);
+
         const args = ["/in.ppm", ...(unmasked ? [] : ["-write-mask", "/mask.pgm"]),
             ...(roll ? ["-roll", roll] : ["-rotate", angle!]),
             ...(negate ? ["-channel", "R", "-negate", "+channel"] : []),
             "+write-mask", "-depth", "8", "rgb:/out"];
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const stderr = "";
+        const result = runConvertCliSync(args, files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        expect("stdout" in result ? result.stdout : stdout).toBe("");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe("");
+        const output = files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
-}

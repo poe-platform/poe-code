@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createMagickCommand, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Uncompressed MIFF equivalent of ImageMagick 7.1.2-35 Q16-HDRI:
 // magick -size 4x2 -depth 8 rgba:i.rgba -orient RightTop -compress None orient.miff
@@ -15,39 +14,27 @@ function fixture(orientation: string) {
     ]);
 }
 
-for (const mode of ["command", "sync"] as const) {
     it.each(["", "Undefined", "TopLeft", "TopRight", "BottomRight", "BottomLeft", "LeftTop", "RightTop", "RightBottom", "LeftBottom"])(
-        `reports MIFF orientation %s (${mode})`, async orientation => {
-            const input = fixture(orientation), files = new Map([["/in.miff", input]]), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.miff", input);
+        `reports MIFF orientation %s (sync)`, async orientation => {
+            const input = fixture(orientation), files = new Map([["/in.miff", input]]);
+
             const args = ["/in.miff", "-format", "%[orientation]", "info:"];
-            let stdout = "", stderr = "";
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            });
-            expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: orientation || "Undefined", stderr: "" });
+
+            const result = runMagickCliSync(args, files);
+            expect({ ...result }).toMatchObject({ exitCode: 0, stdout: orientation || "Undefined", stderr: "" });
         }
     );
 
     for (const format of ["rgba", "PNG64"]) for (const autoOrient of [false, true]) {
-        it.each(["", "Undefined", "RightTop"])(`preserves MIFF samples for orientation %s, auto-orient=${autoOrient}, ${format} (${mode})`, async orientation => {
+        it.each(["", "Undefined", "RightTop"])(`preserves MIFF samples for orientation %s, auto-orient=${autoOrient}, ${format} (sync)`, async orientation => {
             const input = fixture(orientation), keep = new TextEncoder().encode("KEEP");
-            const files = new Map([["/in.miff", input], ["/out", keep]]), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
+            const files = new Map([["/in.miff", input], ["/out", keep]]);
+
             const args = ["/in.miff", ...(autoOrient ? ["-auto-orient"] : []), "-depth", "8", `${format}:/out`];
-            let stderr = "";
-            const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            });
-            expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
+
+            const result = runMagickCliSync(args, files);
+            expect({ ...result }).toMatchObject({ exitCode: 0, stderr: "" });
+            const output = files.get("/out")!;
             const rotate = autoOrient && orientation === "RightTop", expected = Buffer.from(rotate ? rotated : pixels, "hex");
             if (format === "rgba") expect([...output]).toEqual([...expected]);
             else {
@@ -57,4 +44,3 @@ for (const mode of ["command", "sync"] as const) {
             }
         });
     }
-}

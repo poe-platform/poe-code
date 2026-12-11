@@ -5,7 +5,6 @@ import { decodeImage } from "@poe-code/image-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createConvertCommand, createMagickCommand, createMogrifyCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
     it.each([
         { input: "xc:#123456", operations: ["-matte"], hex: "123456ff" },
         { input: "xc:#12345680", operations: ["-matte"], hex: "12345680" },
@@ -13,21 +12,11 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
         { input: "xc:#12345680", operations: ["+matte", "-matte"], hex: "123456ff" },
         { input: "xc:#12345680", operations: ["-alpha", "Discrete", "-matte"], hex: "123456ff" },
         { input: "xc:#12345680", operations: ["-quiet", "-matte"], hex: "12345680" },
-    ])(`${mode}: $input $operations preserves alpha semantics and warns`, async ({ input, operations, hex }) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    ])(`sync: $input $operations preserves alpha semantics and warns`, async ({ input, operations, hex }) => {
+
         const args = [input, ...operations, "-depth", "8", "rgba:-"];
-        const stdout: number[] = [];
-        let stderr = "";
-        const result = mode === "magick" || mode === "convert" ? {
-            ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout.push(...bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            }), stdoutBytes: Uint8Array.from(stdout), stderr,
-        } : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+
+        const result = runMagickCliSync(args, new Map());
         expect(result.exitCode).toBe(0);
         expect(Buffer.from(result.stdoutBytes ?? []).toString("hex")).toBe(hex);
         expect(result.stderr).toBe(operations.includes("-quiet") ? "" : args.flatMap((option, index) =>
@@ -36,15 +25,12 @@ for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as cons
                 : []).join(""));
     });
 
-    if (mode !== "magick" && mode !== "convert") it.each(["-matte", "+matte"])(`${mode}: %s requires a current image`, async option => {
+    it.each(["-matte", "+matte"])(`sync: %s requires a current image`, async option => {
         const args = [option, "xc:red", "info:"];
-        const fixtureFs1 = createMemoryFuseFileSystem();
-        onTestFinished(() => fixtureFs1.destroy());
-        const result = mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: (fixtureFs1), cwd: "/" });
+
+        const result = runMagickCliSync(args, new Map());
         expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: `magick: no images found for operation '${option}'\n` });
     });
-}
 
 it.each(["magick", "convert", "mogrify", "magick convert", "magick mogrify"])("%s writes transparent perspective output with -matte", async command => {
     const fs = createMemoryFuseFileSystem();

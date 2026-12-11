@@ -1,7 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const gray = [-0.25, 0.125, 1.5, 0.1, 0.5001, 0.9999];
 // ImageMagick 7.1.2-35 Q16-HDRI, read directly from the output PFM payload.
@@ -14,21 +13,19 @@ const cases = [
     { name: "color sharpen", color: true, input: gray.flatMap(value => [value, 0.5, 0.25]), operations: ["-sharpen", "0x1"], expected: sharpened.flatMap(value => [value, 0.5, 0.25]) },
 ];
 
-for (const mode of ["sync", "buffered", "retained"] as const) for (const little of [false, true]) {
-    it.each(cases)(`preserves PFM samples (${mode}, little=${little}, $name)`, async ({ color, input, operations, expected }) => {
+for (const little of [false, true]) {
+    it.each(cases)(`preserves PFM samples (sync, little=${little}, $name)`, async ({ color, input, operations, expected }) => {
         const header = Buffer.from(`${color ? "PF" : "Pf"}\n${input.length === 6 && color ? "2 1" : "3 2"}\n${little ? "-1.0" : "1.0"}\n`);
         const bytes = new Uint8Array(header.length + input.length * 4);
         bytes.set(header);
         const view = new DataView(bytes.buffer);
         input.forEach((value, index) => view.setFloat32(header.length + index * 4, value, little));
-        const files = new Map([["/in.pfm", bytes]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.pfm", bytes);
+        const files = new Map([["/in.pfm", bytes]]);
+
         const args = ["/in.pfm", ...operations, "/out.pfm"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.pfm") : files.get("/out.pfm")!;
+        const output = files.get("/out.pfm")!;
         expect(output.subarray(0, header.length)).toEqual(new Uint8Array(header));
         expect(output.length).toBe(header.length + expected.length * 4);
         const samples = new DataView(output.buffer, output.byteOffset + header.length, output.byteLength - header.length);

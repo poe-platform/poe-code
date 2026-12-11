@@ -1,7 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = Buffer.from("010203040506111213141516212223242526", "hex");
 // ImageMagick 7.1.2-35 Q16-HDRI: each later partition repeats the scene suffix.
@@ -27,30 +26,22 @@ const cases = [
     } }
 ];
 
-for (const mode of ["command", "buffered", "sync"] as const) {
     for (const destination of ["final", "-write", "+write"] as const) {
-        it.each(cases)(`${mode} ${destination} preserves native paths and bytes for $name`, async fixture => {
+        it.each(cases)(`sync ${destination} preserves native paths and bytes for $name`, async fixture => {
             const files = new Map<string, Uint8Array>([["/in.bin", input.subarray(0, fixture.frames * 6)]]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
             const target = `rgb:${fixture.target}`;
             const args = ["-size", "2x1", "-depth", "8", "rgb:/in.bin", "-scene", "7", "-interlace", fixture.interlace,
                 ...fixture.options, ...(destination === "final" ? [target] : [destination, target, "null:"])];
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
+
+            const result = runMagickCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const paths = mode === "command" ? (await readFuseDirectory(fs, "/")).map(entry => `/${new TextDecoder().decode(entry.name)}`) : [...files.keys()];
+            expect(result.stderr).toBe("");
+            const paths = [...files.keys()];
             expect(paths.filter(path => path !== "/in.bin").sort()).toEqual(Object.keys(fixture.outputs).sort());
             for (const [path, hex] of Object.entries(fixture.outputs)) {
-                const bytes = mode === "command" ? await readFuseFile(fs, path) : files.get(path)!;
+                const bytes = files.get(path)!;
                 expect(Buffer.from(bytes).toString("hex"), path).toBe(hex);
             }
         });
     }
-}

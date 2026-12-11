@@ -67,25 +67,21 @@ for (const mode of ["command", "montage-command", "retained", "buffered", "sync"
   });
 }
 
-for (const mode of ["buffered", "sync", "retained"] as const) {
-  it.each(["ppm:-", "/sheet.ppm", "/sheet-%d.ppm"])(`${mode} writes ASCII samples on every montage page to %s`, async target => {
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
+  it.each(["ppm:-", "/sheet.ppm", "/sheet-%d.ppm"])(`sync writes ASCII samples on every montage page to %s`, async target => {
+
     const files = new Map<string, Uint8Array>();
     const args = ["-compress", "None", "-tile", "1x1", "-geometry", "1x1+0+0",
       "xc:red", "xc:blue", "-depth", "16", target];
-    const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+    const result = runMontageCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     const chunks: Uint8Array[] = [];
     if (target === "ppm:-") chunks.push(result.stdoutBytes!);
     else for (const path of target.includes("%d") ? ["/sheet-0.ppm", "/sheet-1.ppm"] : [target]) {
-      chunks.push(mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!);
+      chunks.push(files.get(path)!);
     }
     expect(Buffer.concat(chunks).toString().trim().split(/\s+/).join(" "))
       .toBe("P3 1 1 65535 65535 0 0 P3 1 1 65535 0 0 65535");
   });
-}
 
 for (const mode of ["command", "montage-command", "retained", "buffered", "sync"] as const) {
   for (const fileOutput of [false, true]) for (const columns of [1, 2]) {

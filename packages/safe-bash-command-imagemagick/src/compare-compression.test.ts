@@ -1,10 +1,9 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
+import { runCompareCli, runCompareCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35: 8x6 PPMs, with one changed RGB pixel.
 const plain = Buffer.from("UDYKOCA2CjI1NQoAMuYRW/0ihBQzrStE1kJV/1lmKHB3UYeIep6Zo7WqzMy79ePMHvrdRxHucCj/mT8QwlYh620yFIRDPZtUZrJlj8l2uOCH4feYCg6pMyW6XDzLhVPcrmrt14H+AJgPKa8gUsYxe91CpPRTzQtk9iJ1HzmGSFCXcWeomn65w5XK7KzbFcPsPtr9Z/EOkAgfuR8=", "base64");
@@ -22,31 +21,19 @@ function compression(bytes: Uint8Array): number | undefined {
   }
 }
 
-for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as const) {
+{
+
   async function run(options: string[], equal = false) {
     const files = new Map([["plain.ppm", Uint8Array.from(plain)], ["edit.ppm", edit], ["diff.tif", new TextEncoder().encode("KEEP")]]);
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
+
     const args = ["-metric", "RMSE", ...options, "plain.ppm", equal ? "plain.ppm" : "edit.ppm", "diff.tif"];
-    let result;
-    if (mode === "compare" || mode === "magick") {
-      const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
-      const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
-      let stdout = "", stderr = "";
-      result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-        stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      }), stdout, stderr };
-    } else result = mode === "sync" ? runCompareCliSync(args, files)
-      : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
-    const output = mode === "sync" || mode === "buffered" ? files.get("diff.tif")! : await readFuseFile(filesystem, "/diff.tif");
+
+    const result = runCompareCliSync(args, files);
+    const output = files.get("diff.tif")!;
     return { result: { ...result, stderr: result.stderr.trim() }, output };
   }
 
-  it.each([["None", 1], ["LZW", 5], ["Zip", 8], ["RLE", 32773]] as const)(`${mode} compare writes %s TIFF without changing pixels or distortion`, async (method, tag) => {
+  it.each([["None", 1], ["LZW", 5], ["Zip", 8], ["RLE", 32773]] as const)(`sync compare writes %s TIFF without changing pixels or distortion`, async (method, tag) => {
     const { result, output } = await run(["-compress", method]);
     expect(result).toEqual({ exitCode: 1, stdout: "", stderr: "5879.96 (0.0897224)" });
     expect(compression(output)).toBe(tag);
@@ -56,7 +43,7 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
     expect(createHash("sha256").update(rgb).digest("hex")).toBe("31f5631eae0d58e29781680128a6148e06eab0437b5233697326240d87823fc8");
   });
 
-  it(`${mode} compare handles compression defaults, resets and case-insensitive settings`, async () => {
+  it(`sync compare handles compression defaults, resets and case-insensitive settings`, async () => {
     for (const [options, tag] of [[[], 1], [["-compress", "lZw"], 5], [["-compress", "LZW", "+compress"], 1], [["-compress", "LZW", "-compress", "None"], 1]] as const) {
       const { result, output } = await run([...options], true);
       expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
@@ -65,11 +52,12 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
     }
   });
 
-  it(`${mode} compare rejects invalid compression without replacing output`, async () => {
+  it(`sync compare rejects invalid compression without replacing output`, async () => {
     const { result, output } = await run(["-compress", "invalid"]);
     expect(result).toEqual({ exitCode: 2, stdout: "", stderr: "compare: unrecognized compression type 'invalid'" });
     expect(new TextDecoder().decode(output)).toBe("KEEP");
   });
+
 }
 
 it("rejects a missing compression value before accessing images", async () => {

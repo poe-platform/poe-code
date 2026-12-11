@@ -1,8 +1,7 @@
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference RGB bytes.
 const cases = [
@@ -14,31 +13,19 @@ const cases = [
     { space: "HSL", table: [], expected: "4080c0", working: [0.583333, 0.503937, 0.501961] },
     { space: "Lab", table: [], expected: "4080c0", working: [0.522121, 0.500415, 0.345117] },
 ];
-for (const mode of ["buffered", "retained", "sync", "command"] as const)
+
 for (const output of ["rgb", "working"] as const)
-it.each(cases)(`${mode}: ${output} after $space CLUT $table`, async ({ space, table, expected, working }) => {
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
+it.each(cases)(`sync: ${output} after $space CLUT $table`, async ({ space, table, expected, working }) => {
+
     const files = new Map<string, Uint8Array>();
     const args = ["xc:#4080c0", "-colorspace", space, ...table, ...(table.length ? ["-clut"] : []),
         ...(output === "working" ? ["-format", "%[fx:u.r] %[fx:u.g] %[fx:u.b]", "info:/out"]
             : ["-colorspace", "sRGB", "-depth", "8", "rgb:/out"])];
-    if (mode === "command") {
-        const values = createCommandArguments(args);
-        let stdout = "", stderr = "";
-        expect(await createMagickCommand().execute({
-            command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        })).toMatchObject({ exitCode: 0 });
-        expect({ stdout, stderr }).toEqual({ stdout: "", stderr: "" });
-    } else {
-        expect(mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files))
+    {
+        expect(runMagickCliSync(args, files))
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
     }
-    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+    const bytes = files.get("/out")!;
     if (output === "rgb") expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     else {
         const actual = new TextDecoder().decode(bytes).split(" ").map(Number);

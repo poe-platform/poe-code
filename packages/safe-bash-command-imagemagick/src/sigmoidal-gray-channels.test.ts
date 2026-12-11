@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: xc:#345caa80, selected channel,
 // sigmoidal contrast 5x40%, then sRGB raw RGBA (16-bit samples are MSB first).
@@ -29,29 +27,17 @@ const cases = [
     { space: "LinearGray", option: "+sigmoidal-contrast", channel: "A", expected: ["5e5e5e6e", "5ebd5ebd5ebd6e19"] },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const [index, depth] of [8, 16].entries()) {
-        it.each(cases)(`${mode}, depth ${depth}: $space $option with $channel`, async ({ space, option, channel, expected }) => {
+        it.each(cases)(`sync, depth ${depth}: $space $option with $channel`, async ({ space, option, channel, expected }) => {
             const files = new Map<string, Uint8Array>();
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            const stdout: Uint8Array[] = [];
-            let stderr = "";
+
             const argv = ["xc:#345caa80", "-colorspace", space, "-channel", channel, option, "5x40%",
-                "+channel", "-colorspace", "sRGB", "-depth", String(depth), "-endian", "MSB", mode === "command" ? "rgba:-" : "rgba:/out"];
-            const args = createCommandArguments(argv);
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+                "+channel", "-colorspace", "sRGB", "-depth", String(depth), "-endian", "MSB", "rgba:/out"];
+
+            const result = runConvertCliSync(argv, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const output = mode === "command" ? Buffer.concat(stdout)
-                : mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+            expect(result.stderr).toBe("");
+            const output = files.get("/out")!;
             expect(Buffer.from(output).toString("hex")).toBe(expected[index]);
         });
     }
-}

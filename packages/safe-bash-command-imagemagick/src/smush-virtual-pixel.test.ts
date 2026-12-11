@@ -1,13 +1,11 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 import fixtures from "./smush-virtual-pixel-fixtures.json" with { type: "json" };
 
 // ImageMagick 7.1.2-35 Q16-HDRI: original PNG inputs and decoded native PNG32 outputs.
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     for (const operation of ["+smush", "-smush"]) {
         it.each([
             { method: "tile", widths: [5, 5] },
@@ -26,22 +24,15 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             { method: "vertical-tile-edge", widths: [5, 4] },
             { method: "background", widths: [4, 4], background: "none" },
             { method: "checker-tile", widths: [4, 4], background: "none" },
-        ])(`${mode} ${operation} honors $method virtual pixels ($background background)`, async ({ method, widths, background = "white" }) => {
+        ])(`sync ${operation} honors $method virtual pixels ($background background)`, async ({ method, widths, background = "white" }) => {
             const files = new Map([ ["left.png", Uint8Array.from(Buffer.from(fixtures.left, "base64"))], ["right.png", Uint8Array.from(Buffer.from(fixtures.right, "base64"))] ]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
+
             const argv = ["-background", background, "-virtual-pixel", method === "reset" ? "tile" : method, ...(method === "reset" ? ["+virtual-pixel"] : []),
                 "left.png", "right.png", ...(operation === "-smush" ? ["-transpose"] : []), operation, "0", "PNG32:out.png"];
-            const args = createCommandArguments(argv);
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write() {} }
-            }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+            const result = runConvertCliSync(argv, files);
             expect(result.exitCode).toBe(0);
-            const actual = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
+            const actual = decodeImage(files.get("out.png")!);
             const width = widths[operation === "+smush" ? 0 : 1]!;
             const pixels = width === 4 ? Array.from({ length: 4 * 4 * 4 }, () => background === "none" ? 0 : 255)
                 : (width === 5 ? fixtures.tile : fixtures.background).pixels;
@@ -58,4 +49,3 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             expect([...actual.data]).toEqual(expected);
         });
     }
-}

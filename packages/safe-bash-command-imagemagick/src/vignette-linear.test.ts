@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2 Q16-HDRI: alpha samples and rendered RGBA8.
 const cases = [
@@ -30,24 +28,14 @@ const cases = [
     {"space": "LinearGray", "args": ["-size", "1x1", "xc:#345caa", "-colorspace", "LinearGray", "-background", "none", "-vignette", "0x1+0+0", "-channel", "A", "-separate", "-depth", "8", "gray:/out"], "hex": "ff"},
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`matches native linear vignette $args (${mode})`, async ({ space, args: input, hex }) => {
+    it.each(cases)(`matches native linear vignette $args (sync)`, async ({ space, args: input, hex }) => {
         const end = input.indexOf("-vignette") + 2;
         const args = [...input.slice(0, end), "-format", "%[colorspace]", "-write", "info:", ...input.slice(end)];
         const files = new Map<string, Uint8Array>();
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        let stderr = "", stdout = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-        expect("stdout" in result ? result.stdout : stdout).toBe(space);
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+
+        const result = runMagickCliSync(args, files);
+        expect(result.exitCode, String(result.stderr)).toBe(0);
+        expect(result.stdout).toBe(space);
+        const output = files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
-}

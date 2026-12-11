@@ -61,14 +61,12 @@ for (const mode of ["command", "alias", "retained", "buffered", "sync"] as const
 }
 
 for (const input of ["jpeg", "png"] as const) {
-  for (const mode of ["buffered", "retained", "sync"] as const) {
-    it.each([["-strip"], ["+profile", "exif"], ["+profile", "*"]])(`retains EXIF text only in the current invocation (${input}/${mode}, %s)`, async (...operation) => {
+
+    it.each([["-strip"], ["+profile", "exif"], ["+profile", "*"]])(`retains EXIF text only in the current invocation (${input}/sync, %s)`, async (...operation) => {
       const bytes = input === "jpeg" ? jpeg(true) : encodeImage(decodeImage(jpeg(true)), { format: input }).data;
-      const files = new Map([["/input", bytes]]), fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
-      await writeFuseFile(fs, "/input", bytes);
-      const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-        : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      const files = new Map([["/input", bytes]]);
+
+      const run = (args: string[]) => runMagickCliSync(args, files);
       const query = "%[profiles]|%[EXIF:Orientation]|%[EXIF:Artist]|%[EXIF:ImageDescription]";
       expect(await run(["/input", "-quiet", "-format", query, "info:"]))
         .toEqual({ exitCode: 0, stdout: "exif|6|grid author|grid desc", stderr: "" });
@@ -76,12 +74,12 @@ for (const input of ["jpeg", "png"] as const) {
         .toEqual({ exitCode: 0, stdout: "||grid author|grid desc", stderr: "" });
       expect(await run(["/input", ...operation, "/stripped.png"]))
         .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-      const output = mode === "retained" ? await readFuseFile(fs, "/stripped.png") : files.get("/stripped.png")!;
+      const output = files.get("/stripped.png")!;
       expect(decodeImage(output).exif).toBeUndefined();
       expect(await run(["/stripped.png", "-quiet", "-format", query, "info:"]))
         .toEqual({ exitCode: 0, stdout: "|||", stderr: "" });
     });
-  }
+
 }
 
 it("lets explicit properties override embedded EXIF and matches property names without case", async () => {

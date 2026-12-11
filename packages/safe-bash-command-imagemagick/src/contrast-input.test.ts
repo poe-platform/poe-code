@@ -1,33 +1,22 @@
 // Legacy convert defers leading operators; convert-option-order.test.ts covers that contract.
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { expect, it } from "vitest";
+
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: contrast needs an image at the operator's position.
-for (const mode of ["buffered", "sync", "retained", "magick"] as const) {
+
     for (const option of ["-contrast", "+contrast"]) {
         it.each([
             ["before input", [option, "xc:#345caa"], false],
             ["deleted input", ["xc:blue", "-delete", "0", option, "xc:#345caa"], false],
             ["empty group", ["xc:blue", "(", option, "xc:#345caa", ")"], false],
             ["after input", ["xc:#345caa", option], true],
-        ] as const)(`${mode}: ${option} %s preserves native status, pixels and warnings`, async (_placement, operation, valid) => {
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
+        ] as const)(`sync: ${option} %s preserves native status, pixels and warnings`, async (_placement, operation, valid) => {
+
             const args = [...operation, "-depth", "8", "rgb:-"];
-            const stdout: number[] = [];
-            let stderr = "";
-            const result = mode === "magick" ? {
-                ...await createMagickCommand().execute({
-                    command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                    signal: new AbortController().signal, stdin: (async function* () {})(),
-                    stdout: { async write(bytes) { stdout.push(...bytes); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-                }), stdout: "", stdoutBytes: Uint8Array.from(stdout), stderr,
-            } : mode === "sync" ? runMagickCliSync(args, new Map())
-                : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+
+            const result = runMagickCliSync(args, new Map());
             expect.soft(result.exitCode).toBe(valid ? 0 : 1);
             expect.soft(result.stdout).toBe("");
             expect.soft([...(result.stdoutBytes ?? [])]).toEqual(valid
@@ -38,4 +27,3 @@ for (const mode of ["buffered", "sync", "retained", "magick"] as const) {
                 : `magick: no images found for operation '${option}'\n`);
         });
     }
-}

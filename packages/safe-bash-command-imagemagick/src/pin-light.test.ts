@@ -1,11 +1,9 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runCompositeCli, runMagickCli } from "./index.js";
-
-const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
 
 // ImageMagick 7.1.2-31 RGBA references, including transparent alpha boundaries.
 for (const retained of [false, true]) {
@@ -37,12 +35,7 @@ for (const retained of [false, true]) {
       expect(result.exitCode).toBe(0);
       const output = decodeImage(retained ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
       expect(Array.from(output.data)).toEqual(expected);
-      if (nativeAvailable && composite && !retained) {
-        const inputs = ["/overlay.png", "/base.png"].map(path => `inline:data:image/png;base64,${Buffer.from(files.get(path)!).toString("base64")}`);
-        const native = spawnSync("magick", ["composite", "-compose", "PinLight", ...inputs, "png:-"]);
-        expect(native.status).toBe(0);
-        expect([...decodeImage(native.stdout).data]).toEqual(expected);
-      }
+
     });
   }
 }

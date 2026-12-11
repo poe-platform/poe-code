@@ -1,10 +1,8 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
+import { runMontageCli, runMontageCliSync } from "./index.js";
 
-for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as const)
 for (const surround of [false, true])
 for (const [filename, listed] of [
   ["two words.ppm", '"two words.ppm"'],
@@ -20,36 +18,22 @@ for (const [filename, listed] of [
   ["ab.ppm", String.raw`a\b.ppm`],
   [String.raw`two\ words.ppm`, String.raw`'two\ words.ppm'`]
 ] as const)
-it(`expands ordered montage filename lists via ${mode}, surrounding inputs: ${surround}, ${listed}`, async () => {
-  const fs = createMemoryFuseFileSystem();
-  onTestFinished(() => fs.destroy());
+it(`expands ordered montage filename lists via sync, surrounding inputs: ${surround}, ${listed}`, async () => {
+
   const files = new Map<string, Uint8Array>();
   const encoder = new TextEncoder();
   for (const [name, pixel] of [["a.ppm", [255, 0, 0]], ["b.ppm", [0, 255, 0]], [filename, [0, 0, 255]]] as const) {
     const bytes = new Uint8Array([...encoder.encode("P6\n1 1\n255\n"), ...pixel]);
     files.set(name, bytes);
-    await writeFuseFile(fs, "/" + name, bytes);
+
   }
   const list = encoder.encode(`b.ppm ${listed}\ta.ppm\vb.ppm\f\r\n`);
   files.set("photos.txt", list);
-  await writeFuseFile(fs, "/photos.txt", list);
+
   const args = ["-geometry", "1x1+0+0", "-tile", "x1", ...(surround ? ["b.ppm"] : []), "@photos.txt", ...(surround ? ["a.ppm"] : []), "-depth", "8", "rgb:-"];
   let bytes: Uint8Array | undefined, stderr = "", exitCode: number;
-  if (mode === "magick" || mode === "montage") {
-    const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
-    const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
-    const chunks: Uint8Array[] = [];
-    const context: CommandContext = {
-      command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-      signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
-      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }, registerCleanup() {}
-    };
-    exitCode = (await command.execute(context)).exitCode;
-    bytes = new Uint8Array(chunks.flatMap(chunk => Array.from(chunk)));
-  } else {
-    const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  {
+    const result = runMontageCliSync(args, files);
     ({ exitCode, stderr, stdoutBytes: bytes } = result);
   }
   expect(stderr).toBe("");

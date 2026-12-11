@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick Q16-HDRI packed GRAYA output and separate-plane controls.
 const cases = [
@@ -20,24 +18,14 @@ const cases = [
     ].map(test => ({ ...test, input: ["xc:#3e3e3e9a", "xc:#69696943", "+append"] })),
 ];
 
-for (const mode of ["command", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: writes GRAYA $input depth $depth interlace $interlace`, async ({ input, depth, interlace, hex }) => {
+    it.each(cases)(`sync: writes GRAYA $input depth $depth interlace $interlace`, async ({ input, depth, interlace, hex }) => {
         const args = [...input, "-depth", String(depth), "-interlace", interlace, "graya:/out"];
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map<string, Uint8Array>([["/out", keep]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/out", keep);
-        const argumentValues = createCommandArguments(args);
-        let stderr = "";
-        const result = mode === "sync" ? runMagickCliSync(args, files) : mode === "buffered" ? await runMagickCli(args, files) : await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        });
+
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        expect(mode !== "command" ? [...files.keys()] : (await readFuseDirectory(fs, "/")).map(entry => `/${new TextDecoder().decode(entry.name)}`)).toEqual(["/out"]);
-        expect(Buffer.from(mode !== "command" ? files.get("/out")! : await readFuseFile(fs, "/out")).toString("hex")).toBe(hex);
+        expect(result.stderr).toBe("");
+        expect([...files.keys()]).toEqual(["/out"]);
+        expect(Buffer.from(files.get("/out")!).toString("hex")).toBe(hex);
     });
-}

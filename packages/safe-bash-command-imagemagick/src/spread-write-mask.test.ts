@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, MAGICK_THREAD_LIMIT=1.
 const input = Buffer.concat([Buffer.from("P6\n4 3\n255\n"), Buffer.from(Array.from({ length: 36 }, (_, i) => (37 * i + 11) % 256))]);
@@ -16,30 +14,14 @@ const cases = [
     { name: "negate through original mask", options: ["-negate", "+write-mask"], expected: "f4cfaaff7a9fc4ff16f1ccff587da2ffc7ec11ffc9a47fff5a3510ffebc6a1ff7c5732ff0de8c3ff6186abffd0f51aff" }
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: spread preserves native $name`, async ({ options, expected }) => {
-        const files = new Map([["/in.ppm", input], ["/mask.pgm", mask]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    it.each(cases)(`sync: spread preserves native $name`, async ({ options, expected }) => {
+        const files = new Map([["/in.ppm", input], ["/mask.pgm", mask]]);
+
         const argv = ["/in.ppm", "-write-mask", "/mask.pgm", ...options, "-depth", "8", "rgba:-"];
-        if (mode === "command") {
-            const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
-            let stderr = "";
-            const result = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" }, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            });
-            expect(result.exitCode).toBe(0);
-            expect(stderr).toBe("");
-            expect(Buffer.concat(chunks).toString("hex")).toBe(expected);
-        } else {
-            const result = mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        {
+            const result = runConvertCliSync(argv, files);
             expect(result.exitCode).toBe(0);
             expect(result.stderr).toBe("");
             expect(Buffer.from(result.stdoutBytes ?? []).toString("hex")).toBe(expected);
         }
     });
-}

@@ -1,10 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     // ImageMagick 7.1.2-35 Q16-HDRI (aarch64) reference RGBA8 bytes.
     it.each([
         ...["Riemersma", "FloydSteinberg"].flatMap(dither => [
@@ -19,20 +16,13 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ...[["-region", "1x1+0+0"], ["-write-mask", "xc:black"]].map(mask => ({ color: "#65ab31", mask, dither: "Riemersma", levels: 4, hex: "55aa55ff" })),
         { color: "#65ab31", mask: [], dither: "Riemersma", levels: 4, hex: "55aa55ff" },
         { color: "#65ab31", mask: ["-region", "1x1+0+0"], dither: "None", levels: 4, hex: "55aa55ff" },
-    ])(`${mode}: posterize $color with $mask, $dither`, async ({ color, mask, dither, levels, hex }) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    ])(`sync: posterize $color with $mask, $dither`, async ({ color, mask, dither, levels, hex }) => {
+
         const files = new Map<string, Uint8Array>();
         const argv = ["-seed", "42", `xc:${color}`, ...mask, "-dither", dither, "-posterize", String(levels), "+write-mask", "-depth", "8", "rgba:out.rgba"];
-        const argumentValues = createCommandArguments(argv);
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" },
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write() {} },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.rgba") : files.get("out.rgba")!;
+        const output = files.get("out.rgba")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
-}

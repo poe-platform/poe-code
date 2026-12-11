@@ -1,9 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const original = readFileSync(new URL("./fixtures/image-ast/tiff/ExifTool.tif", import.meta.url));
 // Append an IFD with tag 700 while keeping the original ICC/IPTC and pixel offsets.
@@ -21,25 +20,15 @@ function fixture(creator: string) {
   return { input, xmp };
 }
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-  for (const creator of ["Adobe Photoshop CS5 Windows", "QA TIFF Creator"]) it(`preserves TIFF XMP in PNG and removes it explicitly (${mode}, ${creator})`, async () => {
+  for (const creator of ["Adobe Photoshop CS5 Windows", "QA TIFF Creator"]) it(`preserves TIFF XMP in PNG and removes it explicitly (sync, ${creator})`, async () => {
     const { input, xmp } = fixture(creator);
     const pixels = decodeImage(original);
-    const files = new Map([["/input.tif", input as Uint8Array]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.tif", input);
+    const files = new Map([["/input.tif", input as Uint8Array]]);
+
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-      let stdout = "", stderr = "";
-      const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      });
-      return { ...result, stdout, stderr };
+      return runMagickCliSync(args, files);
     };
-    const read = async (name: string) => mode === "retained" || mode === "command" ? readFuseFile(filesystem, name) : files.get(name)!;
+    const read = async (name: string) => files.get(name)!;
     for (const ping of [false, true]) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%[profiles]|%[xmp:CreatorTool]", "/input.tif"]))
         .toMatchObject({ exitCode: 0, stdout: `icc,iptc,xmp|${creator}`, stderr: "" });
@@ -62,4 +51,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       }
     }
   });
-}

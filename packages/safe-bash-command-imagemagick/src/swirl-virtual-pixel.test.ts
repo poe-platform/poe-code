@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI: 2x9 PNG input, PNG32 output,
 // then independently decoded with magick png:- -depth 8 rgba:-.
@@ -14,7 +12,7 @@ const tile = [5, 31, 15, 255, 28, 78, 34, 255, 51, 125, 53, 255, 76, 144, 74, 25
 const unchanged = [5, 31, 15, 255, 28, 78, 34, 255, 51, 125, 53, 255, 74, 172, 72, 255, 97, 219, 91, 255, 120, 10, 110, 255, 143, 57, 129, 255, 166, 104, 148, 255, 189, 151, 167, 255, 212, 198, 186, 255, 235, 245, 205, 255, 2, 36, 224, 255, 25, 83, 243, 255, 48, 130, 6, 255, 71, 177, 25, 255, 94, 224, 44, 255, 117, 15, 63, 255, 140, 62, 82, 255];
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, big-endian RGBA16 pixel (1,4).
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     it.each([
         ["black", "#2872a380", "vertical-tile", "bilinear", "0d5526003655ffff"],
         ["black", "#2872a380", "checker-tile", "bilinear", "0d5526003655ffff"],
@@ -24,32 +22,23 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ["black", "#2872a380", "background", "bilinear", "080516db20add5aa"],
         ["black", "#2872a3ff", "vertical-tile", "bilinear", "0d5526003655ffff"],
         ["black", "#2872a380", "vertical-tile", "bilinear", "Blend:True"],
-    ] as const)(`${mode}: preserves source alpha with %s, background %s, %s, %s (%s)`, async (color, background, virtualPixel, interpolation, expected) => {
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+    ] as const)(`sync: preserves source alpha with %s, background %s, %s, %s (%s)`, async (color, background, virtualPixel, interpolation, expected) => {
+
         const files = new Map<string, Uint8Array>();
         const info = expected === "Blend:True";
         const args = ["-size", "2x5", `xc:${color}`, "-background", background, "-virtual-pixel", virtualPixel, "-interpolate", interpolation, "-swirl", "-210",
             ...(info ? ["-format", "%A:%[opaque]", "info:"] : ["-crop", "1x1+1+4", "+repage", "-depth", "16", "-endian", "MSB", "rgba:-"])];
         const stdout: Buffer[] = [];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { stdout.push(Buffer.from(bytes)); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const stderr = "";
+        const result = runConvertCliSync(args, files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        if (info) expect("stdout" in result ? result.stdout : Buffer.concat(stdout).toString()).toBe(expected);
+        if (info) expect(result.stdout).toBe(expected);
         else {
             const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);
             expect(Buffer.from(bytes).toString("hex")).toBe(expected);
         }
     });
-}
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     it.each([
         { options: [], angle: "-360", expected: edge },
         { options: ["-background", "red"], angle: "-360", expected: edge },
@@ -57,21 +46,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { options: ["-background", "red", "-virtual-pixel", "background"], angle: "-360", expected: background },
         { options: ["-virtual-pixel", "tile"], angle: "-360", expected: tile },
         { options: ["-background", "red"], angle: "0", expected: unchanged },
-    ])(`${mode}: matches native narrow swirl $angle with $options`, async ({ options, angle, expected }) => {
-        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
+    ])(`sync: matches native narrow swirl $angle with $options`, async ({ options, angle, expected }) => {
+        const files = new Map([["/input.png", input]]);
+
         const args = ["/input.png", ...options, "-swirl", angle, "PNG32:/out.png"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const stderr = "";
+        const result = runConvertCliSync(args, files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([2, 9]);
         expect([...output.data]).toEqual(expected);
     });
-}

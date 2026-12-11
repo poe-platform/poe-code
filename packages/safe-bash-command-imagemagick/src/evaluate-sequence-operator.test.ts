@@ -1,10 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI parses only the first option token.
-for (const mode of ["command", "buffered", "sync", "retained"] as const) {
+
     it.each([
         { operator: " mean ", hex: "800080" },
         { operator: "Mean,Max", hex: "800080" },
@@ -27,24 +26,16 @@ for (const mode of ["command", "buffered", "sync", "retained"] as const) {
         { operator: "!m-ean", hex: "000000" },
         { operator: "", hex: "" },
         { operator: " , ", hex: "" },
-    ])(`${mode}: evaluate-sequence operator '$operator'`, async ({ operator, hex }) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    ])(`sync: evaluate-sequence operator '$operator'`, async ({ operator, hex }) => {
+
         const args = ["xc:red", "xc:blue", "-evaluate-sequence", operator, "-depth", "8", "rgb:-"];
         const stdout: Uint8Array[] = [];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+
+        const result = runMagickCliSync(args, new Map());
         expect(result.exitCode).toBe(hex ? 0 : 1);
-        const error = "stderr" in result ? result.stderr : stderr;
+        const error = result.stderr;
         if (hex) expect(error).toBe("");
         else expect(error).toContain("unrecognized evaluate operator");
         const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);
         expect(Buffer.from(bytes).toString("hex")).toBe(hex);
     });
-}

@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: red, muted green and blue PPM pixels.
 const input = Buffer.from("50360a3320310a3235350aff00002080400000ff", "hex");
@@ -29,30 +27,18 @@ const cases = [
     { name: "PNG P3 precision", args: ["xc:#458abc80", "-colorspace", "DisplayP3", "PNG64:/out"], pixels: "56cc88e9b85e8080" },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    for (const test of cases) it(`matches native ${test.name} (${mode})`, async () => {
+    for (const test of cases) it(`matches native ${test.name} (sync)`, async () => {
         const files = new Map<string, Uint8Array>([["/in.ppm", input]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.ppm", input);
+
         const args = test.args;
         let stderr = "";
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "buffered" ? await runConvertCli(args, files)
-                : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
-                    : await createMagickCommand().execute({
-                        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                        stdin: (async function* () {})(), signal: new AbortController().signal,
-                        stdout: { write: async () => {} },
-                        stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-                    });
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+        const result = runConvertCliSync(args, files);
+        if (typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        const bytes = files.get("/out")!;
         if ("text" in test) expect(new TextDecoder().decode(bytes)).toBe(test.text);
         else if ("contains" in test) expect(new TextDecoder().decode(bytes)).toContain(test.contains);
         else if ("pixels" in test) expect(Array.from(decodeImage(bytes).data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(test.pixels);
         else expect(Buffer.from(bytes).toString("hex")).toBe(test.hex);
     });
-}

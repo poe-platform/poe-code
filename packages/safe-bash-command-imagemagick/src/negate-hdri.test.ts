@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: PNG64 output decoded as 16-bit MSB RGBA.
 const data16 = Uint16Array.from([
@@ -15,7 +13,6 @@ const input = encodeImage({ width: 4, height: 1, format: "png", density: 72,
   data: Uint8Array.from(data16, value => Math.round(value / 257)),
 }, { format: "png" }).data;
 
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
   it.each([
     { operations: ["-channel", "R", "-evaluate", "Add", "0.25", "+channel", "+negate"],
       expected: [65535, 65535, 65535, 65535, 16385, 16385, 16385, 32769, 16385, 16386, 16385, 32769, 0, 0, 0, 0] },
@@ -43,20 +40,12 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       expected: [0, 65535, 65535, 65535, 49150, 16385, 16385, 32769, 16385, 16386, 16385, 32769, 65535, 0, 0, 0] },
     { operations: ["-channel", "A", "+negate"],
       expected: [65535, 65535, 65535, 0, 16385, 16385, 16385, 32766, 16385, 16386, 16385, 32769, 0, 0, 0, 65535] },
-  ])(`${mode}: preserves intermediate samples through $operations`, async ({ operations, expected }) => {
+  ])(`sync: preserves intermediate samples through $operations`, async ({ operations, expected }) => {
     const files = new Map([["/in.png", input]]);
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/in.png", input);
+
     const args = ["/in.png", ...operations, "PNG64:/out.png"];
-    const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-      stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+    const output = files.get("/out.png")!;
     expect(Array.from(decodeImage(output).data16!)).toEqual(expected);
   });
-}

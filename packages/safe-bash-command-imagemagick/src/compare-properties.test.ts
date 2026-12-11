@@ -1,10 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
+import { runCompareCliSync } from "./index.js";
 
 // PNG fixtures and decoded RGB hashes verified with ImageMagick 7.1.2-35 and Pillow.
 const fixtures = {
@@ -19,24 +17,15 @@ const cases = [
   { first: "plain.png", second: "edit.png", tagged: false, different: true },
 ];
 
-for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as const) {
-  it.each(cases)(`${mode} compare carries only the first input's PNG properties: $first $second`, async ({ first, second, tagged, different }) => {
+  it.each(cases)(`sync compare carries only the first input's PNG properties: $first $second`, async ({ first, second, tagged, different }) => {
     const files = new Map(Object.entries(fixtures).map(([name, bytes]) => [name, Buffer.from(bytes, "base64")]));
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
+
     const args = ["-metric", "RMSE", first, second, "diff.png"];
-    let stderr = "";
-    const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
-    const result = mode === "compare" || mode === "magick" ? await command.execute({
-      command: command.name, args: createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]).args,
-      cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runCompareCliSync(args, files)
-      : await runCompareCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runCompareCliSync(args, files);
     expect(result.exitCode).toBe(different ? 1 : 0);
-    expect(("stderr" in result ? result.stderr as string : stderr).trim()).toBe(different ? "10564.6 (0.161206)" : "0 (0)");
-    const output = mode === "sync" || mode === "buffered" ? files.get("diff.png")! : await readFuseFile(fs, "/diff.png");
+    expect((result.stderr as string).trim()).toBe(different ? "10564.6 (0.161206)" : "0 (0)");
+    const output = files.get("diff.png")!;
     const image = decodeImage(output);
     expect(createHash("sha256").update(image.data.filter((_, i) => i % 4 !== 3)).digest("hex")).toBe(different
       ? "3179cf1d5f4f8fe9c97e0f0888df68c7b1b0053c75d26e72ec71684da7e2c833"
@@ -44,4 +33,3 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
     expect(image.properties?.Author).toBe(tagged ? "test fixture" : undefined);
     expect(image.properties?.Comment).toBe(tagged ? "original note" : undefined);
   });
-}

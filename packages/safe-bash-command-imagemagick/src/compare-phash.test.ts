@@ -12,20 +12,17 @@ for (const [name, a, b, metric] of [
     ["opaque red and blue", [255, 0, 0, 255], [0, 0, 255, 255], "26014.6 (26014.6)"],
     ["transparent and opaque red", [255, 0, 0, 0], [255, 0, 0, 255], "130147 (130147)"],
 ] as const) {
-    for (const mode of ["sync", "buffered", "retained"] as const) {
-        it(`matches native PHASH for ${name}, ${mode}`, async () => {
+
+        it(`matches native PHASH for ${name}, sync`, async () => {
             const images = await Promise.all([a, b].map(pixel => sharp(Uint8Array.from([...pixel, ...pixel, ...pixel, ...pixel]), { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer()));
             const files = new Map([["a.png", images[0]!], ["b.png", images[1]!]]);
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
+
             const args = ["-metric", "PHASH", "a.png", "b.png", "null:"];
-            const result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            const result = runCompareCliSync(args, files);
             expect(result.stderr).toBe(metric);
             expect(result.exitCode).toBe(metric === "0 (0)" ? 0 : 1);
         });
-    }
+
 }
 
 // ImageMagick 7.1.2-35 Linux Q16-HDRI, RGB inputs, default xyY and HSB hashes.

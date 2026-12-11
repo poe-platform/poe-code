@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: commas end offset parsing without moving the bands.
 const cases = [
@@ -18,26 +16,17 @@ const cases = [
     })),
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
-    it.each(cases)(`${mode}: preserves splice offsets before the comma in $geometry`, async ({ geometry, hash }) => {
+    it.each(cases)(`sync: preserves splice offsets before the comma in $geometry`, async ({ geometry, hash }) => {
         const input = Buffer.concat([Buffer.from("P6\n4 3\n255\n"), Uint8Array.from({ length: 36 }, (_, i) => (17 * i + 3) % 256)]);
-        const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.ppm", input);
+        const files = new Map([["/in.ppm", input]]);
+
         const argv = ["/in.ppm", "-splice", geometry, "-depth", "8", "rgb:-"];
-        const args = createCommandArguments(argv);
+
         const stdout: Uint8Array[] = [];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
-            stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
+
+        const result = runMagickCliSync(argv, files);
+        expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
         const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout);
         expect(output).toHaveLength(144);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });
-}

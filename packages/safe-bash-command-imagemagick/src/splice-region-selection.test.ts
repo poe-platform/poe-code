@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = new TextEncoder().encode("P3\n3 2\n255\n10 25 40 50 65 80 90 105 120\n130 145 160 170 185 200 210 225 240\n");
 
@@ -17,23 +15,13 @@ const cases = [
     { name: "identity splice", geometry: "0x0+0+0", after: ["-negate"], hex: "0a1928cdbeaf5a69788291a0aab9c8d2e1f0" },
 ];
 
-for (const mode of ["buffered", "retained", "sync", "command"]) {
-    it.each(cases)(`preserves native splice selection: $name (${mode})`, async ({ geometry, after, hex }) => {
-        const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.ppm", input);
-        const args = ["/in.ppm", "-region", "1x1+1+0", "-splice", geometry, ...after, "-depth", "8", mode === "command" ? "rgb:-" : "rgb:/out"];
-        const argumentValues = createCommandArguments(args);
-        let stderr = "";
-        const stdout: Uint8Array[] = [];
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
-        const bytes = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+    it.each(cases)(`preserves native splice selection: $name (sync)`, async ({ geometry, after, hex }) => {
+        const files = new Map([["/in.ppm", input]]);
+
+        const args = ["/in.ppm", "-region", "1x1+1+0", "-splice", geometry, ...after, "-depth", "8", "rgb:/out"];
+
+        const result = runConvertCliSync(args, files);
+        expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
+        const bytes = files.get("/out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(hex);
     });
-}

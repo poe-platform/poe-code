@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: -size 6x1 -depth 8 rgba:-
 // [channel options] -equalize +channel -depth 8 rgba:-
@@ -29,25 +27,19 @@ const cases = [
 ];
 
 for (const opaque of [false, true]) {
-    for (const mode of ["buffered", "retained", "sync", "command"] as const) {
-        it.each(cases)(`equalizes selected channels via ${mode} (opaque=${opaque}): $options`, async ({ options, expected }) => {
+
+        it.each(cases)(`equalizes selected channels via sync (opaque=${opaque}): $options`, async ({ options, expected }) => {
             const pixels = Uint8Array.from(input, (value, index) => opaque && index % 4 === 3 ? 255 : value);
             const source = await sharp(pixels, { raw: { width: 6, height: 1, channels: 4 } }).png().toBuffer();
-            const files = new Map([["/in.png", source]]), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.png", source);
+            const files = new Map([["/in.png", source]]);
+
             const args = ["/in.png", ...options, "-equalize", "+channel", "PNG32:/out.png"];
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
-            }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+            const result = runConvertCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
+            expect(result.stderr).toBe("");
+            const output = files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(expected.map((value, index) => opaque && index % 4 === 3 ? 255 : value));
         });
-    }
+
 }

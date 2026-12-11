@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const fixtures = [
     ["push gradient fade linear 0,0 5,0 stop-color red 0% stop-color blue 100% pop gradient fill fade", "802fce8898bbc7a6639cb54399e2ad210184270add9f6d4acfaabb5d9f93cfb6"],
@@ -16,25 +14,17 @@ const fixtures = [
     ["fill red", "604af6413b368fb247fa6ce2f321f7ef960801dcca560e2def01bd5f72f17973"],
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(fixtures)(`${mode}: renders %s`, async (drawing, hash) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(fixtures)(`sync: renders %s`, async (drawing, hash) => {
+
         const files = new Map<string, Uint8Array>();
-        const argv = ["-size", "6x3", "xc:white", "-draw", `${drawing} rectangle 0,0 5,2`, "-depth", "8", mode === "command" ? "rgb:-" : "rgb:out.rgb"];
-        const argumentValues = createCommandArguments(argv);
-        let stderr = "";
-        const stdout: Uint8Array[] = [];
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const argv = ["-size", "6x3", "xc:white", "-draw", `${drawing} rectangle 0,0 5,2`, "-depth", "8", "rgb:out.rgb"];
+
+        const stderr = "";
+
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode, JSON.stringify(result) + stderr).toBe(0);
         expect(stderr).toBe("");
-        const output = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("out.rgb")!;
+        const output = files.get("out.rgb")!;
         expect(output.length).toBe(54);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });
-}

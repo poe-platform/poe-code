@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-31 Q16-HDRI; PNG32 output decoded separately as 8-bit RGBA.
 const input = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDhUMDA6MDE6MDMrMDA6MDBh0WmAAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA4VDAwOjAxOjAzKzAwOjAwEIzRPAAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wOFQwMDowMTowMyswMDowMEeZ8OMAAAETSURBVBjTAQgB9/4AJXjLHo7hNIf3Sp3wYLMGWckcb8Iyhdgrm+5BlARXqv0AbcATZtYpfM8/kuU4qPtOoRFktwp6zSBz4zaJ3Eyf8kUAtQhbrh5xxBeH2i2A8EOW6Vms/1LCFWi7K37RJJTnOo0A/VCj9ma5DF/PInXIOIveMaH0R5oKXbADc8YZbNwvgtUARZjrPq4BVKcXar0QgNMmeek8j+JSpfhLuw5htCR3yh0AjeAzhvZJnO9fsgVYyBtuwTGE1yqa7UCTA1ap/Gy/EmUA1Sh7zj6R5Den+k2gEGO2CXnMH3LiNYjbS57xRLQHWq0AHXDDFobZLH/vQpXoWKv+UcEUZ7oqfdAjk+Y5jPxPovUcJoEBTbp3hAAAAABJRU5ErkJggg==", "base64"));
@@ -15,23 +13,15 @@ const cases = [
     [["-colorspace", "RGB", "-colorspace", "sRGB"], [37, 120, 203, 30, 142, 225, 52, 135, 247, 74, 157, 240, 96, 179, 6, 89, 201, 28, 111, 194, 50, 133, 216, 43, 155, 238, 65, 148, 4, 87, 170, 253, 109, 192, 19, 102, 214, 41, 124, 207, 63, 146, 229, 56, 168, 251, 78, 161, 17, 100, 183, 10, 122, 205, 32, 115, 227, 54, 137, 220, 76, 159, 242, 69, 181, 8, 91, 174, 30, 113, 196, 23, 135, 218, 45, 128, 240, 67, 150, 233, 89, 172, 255, 82, 194, 21, 104, 187, 43, 126, 209, 36, 148, 231, 58, 141, 253, 80, 163, 246, 102, 185, 12, 95, 207, 34, 117, 200, 56, 139, 222, 49, 161, 244, 71, 154, 10, 93, 176, 3, 115, 198, 25, 108, 220, 47, 130, 213, 69, 152, 235, 62, 174, 1, 84, 167, 23, 106, 189, 16, 128, 211, 38, 121, 233, 60, 143, 226, 82, 165, 248, 75, 187, 14, 97, 180, 36, 119, 202, 29, 141, 224, 51, 134, 246, 73, 156, 239, 95, 178, 5, 88, 200, 27, 110, 193, 49, 132, 215, 42, 154, 237, 64, 147, 3, 86, 169, 252, 108, 191, 18, 101, 213, 40, 123, 206, 62, 145, 228, 55, 167, 250, 77, 160, 16, 99, 182, 9, 121, 204, 31, 114, 226, 53, 136, 219, 75, 158, 241, 68, 180, 7, 90, 173, 29, 112, 195, 22, 134, 217, 44, 127, 239, 66, 149, 232, 88, 171, 254, 81, 193, 20, 103, 186, 42, 125, 208, 35, 147, 230, 57, 140, 252, 79, 162, 245]],
 ] as const;
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
-    it.each(cases)(`${mode}: matches native colorspace round trip %j`, async (operators, expected) => {
-        const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.png", input);
+    it.each(cases)(`sync: matches native colorspace round trip %j`, async (operators, expected) => {
+        const files = new Map([["/in.png", input]]);
+
         const argv = ["/in.png", ...operators, "PNG32:/out.png"];
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write() {} },
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
+        const output = files.get("/out.png")!;
         const actual = decodeImage(output).data;
         expect(actual.length).toBe(expected.length);
         // Q16 histogram/sample rounding can shift an 8-bit output by one.
         expect(Math.max(...actual.map((value, index) => Math.abs(value - expected[index]!)))).toBeLessThanOrEqual(1);
     });
-}

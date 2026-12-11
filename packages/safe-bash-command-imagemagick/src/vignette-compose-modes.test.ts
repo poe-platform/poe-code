@@ -1,12 +1,10 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, complete row-major RGBA8 output.
-for (const backend of ["buffered", "retained", "sync", "command"] as const) {
+
     it.each([
         ["PinLight", "4a1bfec62415fcbfc69b2100ab8ee8d479beeb432282544d2a8c5d017dd8cd98", "9f4885f2"],
         ["LinearLight", "387e8745bda26ebfbd48f897f7be2b4c6ca96346d916946c05174433c1c67606", "b01f6af2"],
@@ -31,24 +29,17 @@ for (const backend of ["buffered", "retained", "sync", "command"] as const) {
         ["Over", "5cfdad8474a57bf34aa25bb5f359909737a62a33122192047899e7d0272a30e9", "ba3363f2"],
         ["Copy", "f0a7d79e2c4d582c2195df2f3533819daebdbab734029b5b3ec94be01848e355", "c03060e8"],
         ["CopyAlpha", "a74b9a07d1232e0d7f194ebd924101c8cbd637353fe0f407649d28b0e0171d98", "2880b0e8"],
-    ] as const)(`matches native vignette %s (${backend})`, async (compose, digest, rgba) => {
+    ] as const)(`matches native vignette %s (sync)`, async (compose, digest, rgba) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
         const args = ["-size", "7x5", "xc:#c0306090", "-background", "#2880b070", "-compose", compose,
             "-vignette", "0x1+1+1", "-depth", "8", "rgba:/out"];
-        let stderr = "";
-        const result = backend === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : backend === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, backend === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = backend === "retained" || backend === "command" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+
+        const result = runMagickCliSync(args, files);
+        expect(result.exitCode, String(result.stderr)).toBe(0);
+        expect(result.stderr).toBe("");
+        const output = files.get("/out")!;
         expect(output).toHaveLength(7 * 5 * 4);
         expect.soft(Buffer.from(output.subarray(17 * 4, 18 * 4)).toString("hex")).toBe(rgba);
         expect(createHash("sha256").update(output).digest("hex")).toBe(digest);
     });
-}

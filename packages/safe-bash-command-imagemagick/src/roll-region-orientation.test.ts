@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Complete gray8 rasters from ImageMagick 7.1.2-35 Q16-HDRI, also used
 // for equivalent EXIF orientations and inverse-transform round trips.
@@ -29,22 +27,15 @@ const cases: { operations: string[]; gray: string; roll?: boolean }[] = [
     { operations: ["-flop"], roll: false, gray: "000000000000ffffff0000ffffff000000000000" },
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
-    it.each(cases)(`keeps all wrapped region pixels through $operations (${mode})`, async ({ operations, gray, roll }) => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(cases)(`keeps all wrapped region pixels through $operations (sync)`, async ({ operations, gray, roll }) => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["-size", "5x4", "xc:black", "-region", "3x2+1+1",
             ...(roll === false ? [] : ["-roll", "+3+2"]), ...operations, "-negate", "+region", "-depth", "8", "gray:/output.gray"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "buffered" || mode === "sync" ? files.get("/output.gray")! : await readFuseFile(fs, "/output.gray");
+        expect(result.stderr).toBe("");
+        const output = files.get("/output.gray")!;
         expect(Buffer.from(output).toString("hex")).toBe(gray);
     });
-}

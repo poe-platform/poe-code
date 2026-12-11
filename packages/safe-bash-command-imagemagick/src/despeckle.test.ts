@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
+import { runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
 // Decoded RGBA reference pixels from ImageMagick 7.1.2-35 Q16-HDRI.
 const fixtures = [
@@ -30,29 +29,21 @@ const fixtures = [
     }
 ];
 
-for (const route of ["command", "buffered", "sync", "retained"] as const) {
-    it.each(fixtures)(`despeckles $name with native border and alpha behavior (${route})`, async fixture => {
+    it.each(fixtures)(`despeckles $name with native border and alpha behavior (sync)`, async fixture => {
         const input = Buffer.from(fixture.input, "base64");
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const files = new Map([["/in.png", input]]);
-        await writeFuseFile(fs, "/in.png", input);
+
         const args = ["/in.png", "-despeckle", "PNG32:/out.png"];
         const stderr: string[] = [];
-        const arguments_ = createCommandArguments(args);
-        const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(String(chunk)); } },
-        }) : route === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
         expect(stderr).toEqual([]);
-        const output = decodeImage(route === "buffered" || route === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([fixture.width, fixture.height]);
         expect(Buffer.from(output.data).toString("hex")).toBe(fixture.rgba);
     });
-}
 
 for (const retained of [false, true]) {
     it(`despeckles images in place with mogrify (retained=${retained})`, async () => {

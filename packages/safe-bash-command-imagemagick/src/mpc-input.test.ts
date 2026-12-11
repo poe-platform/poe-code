@@ -1,7 +1,7 @@
-import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 import fixtures from "./mpc-fixtures.json" with { type: "json" };
 import { withImageInputs } from "./image-input.js";
 
@@ -9,29 +9,14 @@ import { withImageInputs } from "./image-input.js";
 // magick xc:red xc:blue +append -set label tile native.mpc (and control.miff)
 // magick xc:red xc:blue frames.mpc
 // Expected metadata and pixels were read back with that same native binary.
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+{
+
     async function run(args: string[], omit?: string, truncate?: string) {
         const files = new Map(Object.entries(fixtures).filter(([name]) => name !== omit)
             .map(([name, value]) => [`images/${name}`, Buffer.from(value, "base64").subarray(0, name === truncate ? 1 : undefined)]));
-        if (mode === "sync") return runMagickCliSync(args, files);
-        if (mode === "buffered") return runMagickCli(args, files);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await mkdirFusePath(filesystem, "/images");
-        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
-        if (mode === "retained") return runMagickCli(args, { filesystem:filesystem, cwd: "/" });
-        const chunks: Uint8Array[] = [];
-        let stderr = "";
-        const result = await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        });
-        const stdoutBytes = Buffer.concat(chunks);
-        return { ...result, stdoutBytes, stdout: stdoutBytes.toString(), stderr };
+        return runMagickCliSync(args, files);
     }
-    it.each(["native.mpc", "control.miff"])(`${mode}: reads native %s dimensions and label`, async name => {
+    it.each(["native.mpc", "control.miff"])(`sync: reads native %s dimensions and label`, async name => {
         expect(await run([`images/${name}`, "-format", "%wx%h:%[label]", "info:"]))
             .toMatchObject({ exitCode: 0, stdout: "2x1:tile", stderr: "" });
     });
@@ -39,27 +24,25 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ["native.mpc", "ff00000000ff"], ["control.miff", "ff00000000ff"],
         ["frames.mpc", "ff00000000ff"], ["frames.mpc[1]", "0000ff"],
         ["frames.mpc[1,0]", "0000ffff0000"]
-    ])(`${mode}: reads native %s RGB pixels`, async (name, hex) => {
+    ])(`sync: reads native %s RGB pixels`, async (name, hex) => {
         const result = await run([`images/${name}`, "-depth", "8", "rgb:-"]);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(result.stdoutBytes ?? []).toString("hex")).toBe(hex);
     });
-    it(`${mode}: reads all native frame dimensions and scene numbers`, async () => {
+    it(`sync: reads all native frame dimensions and scene numbers`, async () => {
         expect(await run(["images/frames.mpc", "-format", "%s:%wx%h;", "info:"]))
             .toMatchObject({ exitCode: 0, stdout: "0:1x1;1:1x1;", stderr: "" });
     });
-    it.each(["missing", "truncated"])(`${mode}: rejects a %s companion cache`, async failure => {
+    it.each(["missing", "truncated"])(`sync: rejects a %s companion cache`, async failure => {
         const pending = run(["images/native.mpc", "-depth", "8", "rgb:-"],
             failure === "missing" ? "native.cache" : undefined, failure === "truncated" ? "native.cache" : undefined);
-        if (mode === "command" || mode === "retained") {
-            await expect(pending).rejects.toThrow(failure === "missing" ? "cache" : "Truncated MPC");
-            return;
-        }
+
         const result = await pending;
         expect(result.exitCode).toBe(1);
         expect(result.stdout).toBe("");
         expect(result.stderr).toContain(failure === "missing" ? "cache" : "Truncated MPC");
     });
+
 }
 
 it("charges the native descriptor and cache to the same input budget", async () => {

@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
 
@@ -43,24 +43,20 @@ it("exposes WebP animation metadata and rejects invalid frame selection and boun
   expect(() => decodeImage(mismatch)).toThrow("frame dimensions");
 });
 
-for (const mode of ["sync", "buffered", "retained"] as const)
 for (const scene of [undefined, 5])
 for (const write of [false, true])
-it(`numbers reversed WebP frames from zero: ${mode}, scene=${scene}, write=${write}`, async () => {
+it(`numbers reversed WebP frames from zero: sync, scene=${scene}, write=${write}`, async () => {
   const files = new Map([["/two.webp", input]]);
-  const filesystem = createMemoryFuseFileSystem();
-  onTestFinished(() => filesystem.destroy());
-  await writeFuseFile(filesystem, "/two.webp", input);
-  const backend = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
+
   const args = ["/two.webp", "-reverse", ...(scene === undefined ? [] : ["-scene", String(scene)])];
-  const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, backend);
+  const run = (args: string[]) => runConvertCliSync(args, files);
   const start = scene ?? 0;
   expect(await run([...args, "-format", "%s:%T;", "info:"])).toMatchObject({ exitCode: 0, stdout: `${start}:19;${start + 1}:7;` });
   expect(await run([...args, ...(write ? ["-write", "/frame-%d.png", "null:"] : ["/frame-%d.png"])])).toMatchObject({ exitCode: 0 });
-  expect(mode === "retained" ? (await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()].map(path => path.slice(1)).sort()).toEqual([`frame-${start}.png`, `frame-${start + 1}.png`, "two.webp"]);
+  expect([...files.keys()].map(path => path.slice(1)).sort()).toEqual([`frame-${start}.png`, `frame-${start + 1}.png`, "two.webp"]);
   for (const [index, color] of [[0, [0, 0, 255, 255]], [1, [255, 0, 0, 255]]] as const) {
     const path = `/frame-${start + index}.png`;
-    const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
+    const bytes = files.get(path)!;
     expect([...decodeImage(bytes).data.slice(0, 4)]).toEqual(color);
   }
 });

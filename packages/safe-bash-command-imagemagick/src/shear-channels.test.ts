@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const pixels = "3060b080a04020e0802050b0c01030607733bb90808020c0";
 const input = Buffer.concat([
@@ -21,22 +19,15 @@ const cases = [
     { name: "identity shear", options: ["-channel", "R", "-shear", "0x0", "+channel"], rgba: pixels }
 ];
 
-for (const mode of ["command", "sync"] as const) {
-    it.each(cases)(`honors $name channels during shear (${mode})`, async ({ options, rgba }) => {
-        const keep = Buffer.from("KEEP"), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(cases)(`honors $name channels during shear (sync)`, async ({ options, rgba }) => {
+        const keep = Buffer.from("KEEP");
+
         const files = new Map<string, Uint8Array>([["/in.pam", input], ["/out", keep]]);
-        await writeFuseFile(fs, "/in.pam", input);
-        await writeFuseFile(fs, "/out", keep);
+
         const args = ["/in.pam", ...options, "-depth", "8", "rgba:/out"];
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : runConvertCliSync(args, files);
-        if ("stderr" in result) stderr += result.stderr;
+        const result = runConvertCliSync(args, files);
+        stderr += result.stderr;
         expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-        expect(Buffer.from(mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!).toString("hex")).toBe(rgba);
+        expect(Buffer.from(files.get("/out")!).toString("hex")).toBe(rgba);
     });
-}

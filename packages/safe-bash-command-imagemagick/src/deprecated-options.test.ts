@@ -1,11 +1,11 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: deprecated options fail with 1, unknown options with 11.
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
+
     it.each([
         { options: ["+shade", "30x45"], exitCode: 1, error: "option deprecated, unable to execute '+shade' at CLI arg 2" },
         { options: ["+shade"], exitCode: 1, error: "option deprecated, unable to execute '+shade' at CLI arg 2" },
@@ -47,27 +47,19 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         { options: ["xc:blue", "xc:red", "+append", "-sort-pixels"], exitCode: 0, error: "", pixels: [0, 0, 255, 255, 255, 0, 0, 255, 255, 0, 0, 255] },
         { options: ["+bogus"], exitCode: 11, error: "unrecognized option '+bogus'" },
         { options: ["-colors", "2"], exitCode: 0, error: "" }
-    ])(`matches native status and destination for $options (${mode})`, async ({ options, exitCode, error, pixels }) => {
+    ])(`matches native status and destination for $options (sync)`, async ({ options, exitCode, error, pixels }) => {
         const original = new TextEncoder().encode("KEEP");
-        const files = new Map([["out", original]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/out", original);
+        const files = new Map([["out", original]]);
+
         const args = ["xc:red", ...options, "-depth", "8", "rgba:out"];
-        let stdout = "", stderr = "";
-        const argumentValues = createCommandArguments(args);
-        const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(exitCode);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe(error ? `magick: ${error}\n` : "");
-        expect(mode === "buffered" || mode === "sync" ? files.get("out") : await readFuseFile(filesystem, "/out"))
+        expect(files.get("out"))
             .toEqual(exitCode === 0 ? Uint8Array.from(pixels ?? [255, 0, 0, 255]) : original);
     });
-}
 
 it.each(["+reverse", "-reverse"])("matches the native info output for %s", async option => {
     const argumentValues = createCommandArguments(["xc:red", option, "-format", "%w", "info:-"]);

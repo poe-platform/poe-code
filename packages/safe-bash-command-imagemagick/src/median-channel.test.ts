@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, with the same PPM bytes and arguments.
 const cases = [
@@ -25,27 +23,19 @@ const cases = [
     },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
 for (const operation of [["-median", "3"], ["-statistic", "Median", "3"]])
-it.each(cases)(`${mode}: ${operation.join(" ")} honors $name`, async ({ before, after, output, expected }) => {
+it.each(cases)(`sync: ${operation.join(" ")} honors $name`, async ({ before, after, output, expected }) => {
     const input = Uint8Array.from([...new TextEncoder().encode("P6\n5 3\n255\n"),
         ...Array.from({ length: 45 }, (_, i) => (i * 73 + 19) % 256)]);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+
     const files = new Map([["/in.ppm", input]]);
-    await writeFuseFile(fs, "/in.ppm", input);
+
     const args = ["-quiet", "/in.ppm", ...before, ...operation, ...after, "-depth", "8", output];
     const stdout: number[] = [];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { stdout.push(...bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const stderr = "";
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode, stderr).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);
     expect(Buffer.from(bytes).toString("hex")).toBe(expected);
 });

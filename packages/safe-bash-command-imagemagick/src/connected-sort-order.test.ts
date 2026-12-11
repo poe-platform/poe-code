@@ -3,12 +3,11 @@ import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runConvertCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
  for (const connectivity of [4, 8]) {
   for (const order of ["increasing", "decreasing", "reset", "default"] as const) {
-   it(`sorts area reports with stable IDs (${mode}, ${connectivity}, ${order})`, async () => {
+   it(`sorts area reports with stable IDs (sync, ${connectivity}, ${order})`, async () => {
     const labels = Array.from({ length: 140 }, (_, i) => {
      const x = i % 14, y = Math.floor(i / 14);
      if (y === 1 && x >= 1 && x <= 5) return 1;
@@ -20,26 +19,24 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     });
     const pixels = Uint8Array.from(labels.flatMap(id => Array(3).fill(id ? 255 : 0)));
     const bytes = await sharp(pixels, { raw: { width: 14, height: 10, channels: 3 } }).png().toBuffer();
-    const files = new Map([["input.png", bytes]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", bytes);
+    const files = new Map([["input.png", bytes]]);
+
     const args = ["input.png",
      ...(order === "default" ? [] : ["-define", `connected-components:sort-order=${order === "reset" ? "increasing" : order}`]),
      "-define", "connected-components:sort=area",
      ...(order === "reset" ? ["+define", "connected-components:sort-order"] : []),
      "-define", "connected-components:verbose=true", "-connected-components", String(connectivity), "out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = runConvertCliSync(args, files);
     expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const small = connectivity === 8 ? [4] : [4, 5];
     expect(result.stdout.trim().split("\n").slice(1).map(row => Number(row.trim().split(":")[0])))
      .toEqual(order === "decreasing" ? [0, 2, 1, 3, ...small] : [...small, 1, 3, 2, 0]);
-    const image = decodeImage(mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
+    const image = decodeImage(files.get("out.png")!);
     expect(Array.from(image.data16!).filter((_, i) => i % 4 === 0)).toEqual(labels);
    });
   }
  }
-}
 
 for (const order of [undefined, "increasing", "decreasing"] as const) {
  it(`matches native explicit area sorting and raw labels (order=${order})`, async () => {

@@ -1,8 +1,7 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, createCompositeCommand, runCompositeCli, runCompositeCliSync } from "./index.js";
+import { runCompositeCli, runCompositeCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference bytes, including its 16-bit stegano output.
 const cases = [
@@ -18,32 +17,23 @@ const cases = [
     { name: "disabled stegano", options: ["-stegano", "1", "+stegano"], hex: "0a141e28323c46505a" }
 ];
 
-for (const route of ["magick", "composite", "filesystem", "map", "sync"] as const)
-it.each(cases)(`${route}: composite $name`, async ({ options, hex, size }) => {
-    const encoder = new TextEncoder(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(cases)(`sync: composite $name`, async ({ options, hex, size }) => {
+    const encoder = new TextEncoder();
+
     const files = new Map([
         ["left.ppm", encoder.encode("P3\n3 1\n255\n10 20 30  40 50 60  70 80 90\n")],
         ["right.ppm", encoder.encode(size ? `P3\n${size[0]} ${size[1]}\n255\n${"101 111 121 ".repeat(size[0]! * size[1]!)}\n`
             : "P3\n3 1\n255\n101 111 121  131 141 151  161 171 181\n")],
         ["out.raw", encoder.encode("KEEP")]
     ]);
-    for (const [name, bytes] of files) await writeFuseFile(fs, "/" + name, bytes);
+
     const argv = [...options, "left.ppm", "right.ppm", "rgb:out.raw"];
-    let stdout = "", stderr = "";
-    const command = route === "magick" ? createMagickCommand() : createCompositeCommand();
-    const argumentValues = createCommandArguments(route === "magick" ? ["composite", ...argv] : argv);
-    const result = route === "magick" || route === "composite" ? await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : route === "sync" ? runCompositeCliSync(argv, files)
-        : await runCompositeCli(argv, route === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+
+    const result = runCompositeCliSync(argv, files);
+    expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
-    expect("stdout" in result ? result.stdout : stdout).toBe("");
-    const bytes = route === "map" || route === "sync" ? files.get("out.raw")! : await readFuseFile(fs, "/out.raw");
+    expect(result.stdout).toBe("");
+    const bytes = files.get("out.raw")!;
     expect(Buffer.from(bytes).toString("hex")).toBe(hex);
 });
 

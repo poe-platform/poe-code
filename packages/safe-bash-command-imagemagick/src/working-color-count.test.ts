@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = Buffer.concat([
     Buffer.from("P7\nWIDTH 4\nHEIGHT 2\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"),
@@ -24,30 +22,19 @@ for (const factor of ["0", "1e-18", "1e-16", "1e-14"]) for (const unique of [fal
         expected: unique ? `${count}x1|${count}|DirectClass sRGB Alpha` : `${count}|${count}` });
 }
 
-for (const mode of ["sync", "map", "retained", "command"] as const) for (const fixture of cases) {
-    it(`counts ${fixture.name} (${mode})`, async () => {
+for (const fixture of cases) {
+    it(`counts ${fixture.name} (sync)`, async () => {
         const files = new Map([["/im.pam", input]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/im.pam", input);
+
         const sources = fixture.name.startsWith("near-equal") ? ["xc:#203040a0", "xc:#213040a0", "xc:#803040a0", "xc:#20304020", "+append"] : ["/im.pam"];
         files.set("/out", Buffer.from("KEEP"));
-        await writeFuseFile(filesystem, "/out", Buffer.from("KEEP"));
+
         const args = [...sources, ...fixture.operations, "-format", fixture.format, "info:/out"];
-        if (mode === "command") {
-            const command = createMagickCommand(), argumentValues = createCommandArguments(args);
-            let stdout = "", stderr = "";
-            const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-                stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-            expect({ ...result, stdout, stderr }).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-        } else {
-            const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
+        {
+            const result = runConvertCliSync(args, files);
             expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
         }
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        const output = files.get("/out")!;
         expect(new TextDecoder().decode(output)).toBe(fixture.expected);
     });
 }

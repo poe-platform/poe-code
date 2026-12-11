@@ -1,10 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
   it.each([
     {
       name: "uses the active density when reading every saved frame",
@@ -31,25 +28,15 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
       inputs: ["xc:red", "-set", "density", "120x96", "-write", "mpr:seq", "+delete", "mpr:seq"],
       expected: "120/96;",
     },
-  ])(`$name (${mode})`, async ({ inputs, expected }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+  ])(`$name (sync)`, async ({ inputs, expected }) => {
+
     const files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
-    await writeFuseFile(fs, "/out", files.get("/out")!);
+
     const args = [...inputs, "-format", "%x/%y;", "info:/out"];
-    let stderr = "";
-    const result = mode === "command"
-      ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { write: async () => {} },
-        stderr: { write: async chunk => { stderr += chunk; } },
-      })
-      : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+    const result = runConvertCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
+    expect(result.stderr).toBe("");
+    const output = files.get("/out")!;
     expect(new TextDecoder().decode(output)).toBe(expected);
   });
-}

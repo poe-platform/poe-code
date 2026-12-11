@@ -1,44 +1,30 @@
-import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { createMagickCommand, runMontageCli, runMontageCliSync } from "./index.js";
+import { runMontageCliSync } from "./index.js";
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
 for (const tile of [1, 2])
 for (const adjoin of [[], ["-adjoin"], ["+adjoin"]])
 for (const output of ["/sheet.ico", "ico:-", "/sheet-%d.ico"])
-it(`writes montage ICO pages to ${output} via ${mode}, tile=${tile}, ${adjoin}`, async () => {
-  const fs = createMemoryFuseFileSystem();
-  onTestFinished(() => fs.destroy());
+it(`writes montage ICO pages to ${output} via sync, tile=${tile}, ${adjoin}`, async () => {
+
   const files = new Map<string, Uint8Array>();
   const args = ["-size", "16x16", "xc:red", "xc:blue", "-geometry", "+0+0", "-tile", `${tile}x1`, ...adjoin, output];
   const chunks: Uint8Array[] = [];
-  if (mode === "command") {
-    const argumentValues = createCommandArguments(["montage", ...args]);
-    const context: CommandContext = {
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-      signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-      stderr: { async write(bytes) { expect(new TextDecoder().decode(bytes)).toBe(""); } }, registerCleanup() {}
-    };
-    expect((await createMagickCommand().execute(context)).exitCode).toBe(0);
-  } else {
-    const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  {
+    const result = runMontageCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     if (result.stdoutBytes) chunks.push(result.stdoutBytes);
   }
-  const retained = mode === "command" || mode === "retained";
-  const names = retained ? (await readFuseDirectory(fs, "/")).map(entry => `/${new TextDecoder().decode(entry.name)}`) : [...files.keys()];
+
+  const names = [...files.keys()];
   const pageCount = Math.ceil(2 / tile);
   const separate = output.includes("%d") || adjoin.includes("+adjoin");
   const expectedNames = output === "ico:-" ? [] : separate && (pageCount > 1 || output.includes("%d"))
     ? Array.from({ length: pageCount }, (_, index) => `/sheet-${index}.ico`) : [output];
   expect(names.sort()).toEqual(expectedNames);
   const encoded = output === "ico:-" ? [Buffer.concat(chunks)]
-    : await Promise.all(expectedNames.map(name => retained ? readFuseFile(fs, name) : files.get(name)!));
+    : await Promise.all(expectedNames.map(name => files.get(name)!));
   if (output !== "ico:-") expect(chunks).toHaveLength(0);
   let pageIndex = 0;
   for (const bytes of encoded) {

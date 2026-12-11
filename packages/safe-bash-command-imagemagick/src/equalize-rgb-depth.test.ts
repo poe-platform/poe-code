@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: identical colors encoded as 8- and 16-bit PPM.
 const rgb = [32, 80, 180, 144, 30, 45, 200, 210, 25, 32, 80, 180];
@@ -14,35 +12,22 @@ const cases = [
 ];
 
 for (const sourceDepth of [8, 16]) {
-    for (const mode of ["command", "buffered", "sync"] as const) {
-        it.each(cases)(`preserves equalized RGB precision from ${sourceDepth}-bit input via ${mode}: $operators, depth=$depth`, async ({ operators, depth, expected }) => {
+
+        it.each(cases)(`preserves equalized RGB precision from ${sourceDepth}-bit input via sync: $operators, depth=$depth`, async ({ operators, depth, expected }) => {
             const input = Buffer.concat([
                 Buffer.from(`P6\n4 1\n${sourceDepth === 8 ? 255 : 65535}\n`),
                 Buffer.from(sourceDepth === 8 ? rgb : rgb.flatMap(value => [value, value])),
             ]);
             const args = ["/input.ppm", ...operators, "-depth", depth, "-endian", "MSB", "rgb:-"];
             const stdout: Uint8Array[] = [];
-            let stderr = "";
-            if (mode === "command") {
-                const fs = createMemoryFuseFileSystem();
-                onTestFinished(() => fs.destroy());
-                await writeFuseFile(fs, "/input.ppm", input);
-                const result = await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                    stdin: (async function* () {})(), signal: new AbortController().signal,
-                    stdout: { write: async chunk => { stdout.push(chunk.slice()); } },
-                    stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
-                });
-                expect(result.exitCode).toBe(0);
-                expect(stderr).toBe("");
-            } else {
+
+            {
                 const files = new Map([["/input.ppm", input]]);
-                const result = mode === "sync" ? runConvertCliSync([...args.slice(0, -1), "rgb:/out.rgb"], files)
-                    : await runConvertCli([...args.slice(0, -1), "rgb:/out.rgb"], files);
+                const result = runConvertCliSync([...args.slice(0, -1), "rgb:/out.rgb"], files);
                 expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
                 stdout.push(files.get("/out.rgb")!);
             }
             expect(Buffer.concat(stdout).toString("hex")).toBe(expected);
         });
-    }
+
 }

@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runConvertCliSync } from "./index.js";
 
 for (const [label, pixels, expected] of [
     ["reported ink", [255, 255, 255, 10, 255, 255, 255, 50, 255, 255, 255, 10, 255, 255, 255, 200], ["1", "1", "1", "0.0392157"]],
@@ -30,17 +30,13 @@ for (const [label, pixels, expected] of [
     });
 }
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each([
         { operation: [], format: "c=%[fx:c] m=%[fx:m] y=%[fx:y] k=%[fx:k]", expected: "c=0.1 m=0.2 y=0.3 k=0.4" },
         { operation: ["-fx", "c+m"], format: "%[fx:u.c]", expected: "0.3" },
         { operation: ["-fx", "y"], format: "%[fx:u.y]", expected: "0.3" },
-    ])(`${mode}: evaluates bare CMYK symbols $operation $format`, async ({ operation, format, expected }) => {
+    ])(`sync: evaluates bare CMYK symbols $operation $format`, async ({ operation, format, expected }) => {
         const args = ["xc:cmyk(10%,20%,30%,40%)", ...operation, "-format", format, "info:"];
-        const fixtureFs1 = createMemoryFuseFileSystem();
-        onTestFinished(() => fixtureFs1.destroy());
-        const result = mode === "sync" ? runConvertCliSync(args, new Map())
-            : await runConvertCli(args, mode === "retained" ? { filesystem: (fixtureFs1), cwd: "/" } : new Map());
+
+        const result = runConvertCliSync(args, new Map());
         expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
     });
-}

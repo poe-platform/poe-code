@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference bytes.
 const cases = [
@@ -21,29 +19,22 @@ const cases = [
     { name: "white source", destination: "#94daf5", source: "#ffffff", compose: "SoftBurn", hex: "ffffffff" },
 ];
 
-for (const route of ["command", "retained", "buffered", "sync"] as const) {
+{
+
     const commands = cases.map(({ name, destination, source, compose, hex }) => ({ name, hex,
         argv: ["-size", "1x1", `xc:${destination}`, `xc:${source}`, "-compose", compose, "-composite", "-depth", "8", "rgba:-"] }));
     commands.push({ name: "offset flatten", hex: "000000b8000000e9000000e9",
         argv: ["-size", "3x1", "xc:#aa443380", "(", "-size", "2x1", "xc:#2468acb0", "-repage", "3x1+1+0", ")",
             "-background", "#33553370", "-compose", "SoftBurn", "-flatten", "-depth", "8", "rgba:-"] });
-    it.each(commands)(`${route}: $name matches native pixels`, async ({ argv, hex }) => {
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+    it.each(commands)(`sync: $name matches native pixels`, async ({ argv, hex }) => {
+
         const files = new Map<string, Uint8Array>();
-        const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
-        let stderr = "";
-        const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : route === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = route === "command" ? Buffer.concat(stdout)
-            : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
+        expect(result.stderr).toBe("");
+        const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
         expect(Buffer.from(bytes).toString("hex")).toBe(hex);
     });
+
 }

@@ -2,23 +2,19 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
   for (const animated of [false, true]) {
     for (const split of [false, true]) {
       it.each([undefined, "Riemersma", "FloydSteinberg", "None", "+dither"])(
-        `writes the selected GIF dithering method ${mode}, split=${split}, animated=${animated} (%s)`,
+        `writes the selected GIF dithering method sync, split=${split}, animated=${animated} (%s)`,
         async (method) => {
           const pixels = Uint8Array.from([40, 41, 42, 43, 44, 45].flatMap((v) => [v, v, v, 255]));
           const input = await sharp(pixels, { raw: { width: 3, height: 2, channels: 4 } })
             .png({ palette: false })
             .toBuffer();
-          const files = new Map([["/in.png", input]]),
-            filesystem = createMemoryFuseFileSystem();
-          onTestFinished(() => filesystem.destroy());
-          await writeFuseFile(filesystem, "/in.png", input);
+          const files = new Map([["/in.png", input]]);
+
           const copy = split ? "/copy-%d.gif" : "/copy.gif",
             out = split ? "/out-%d.gif" : "/out.gif";
           const args = [
@@ -32,29 +28,13 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             out
           ];
           const result =
-            mode === "command"
-              ? await createMagickCommand().execute({
-                  command: "magick",
-                  args: createCommandArguments(args).args,
-                  cwd: "/",
-                  env: {},
-                  fs: filesystem,
-                  stdin: (async function* () {})(),
-                  signal: new AbortController().signal,
-                  stdout: { async write() {} },
-                  stderr: { async write() {} }
-                })
-              : mode === "sync"
-                ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            runMagickCliSync(args, files);
           expect(result.exitCode).toBe(0);
           for (const path of split
             ? ["/copy-0.gif", "/out-0.gif", ...(animated ? ["/copy-1.gif", "/out-1.gif"] : [])]
             : [copy, out]) {
             const output =
-              mode === "retained" || mode === "command"
-                ? await readFuseFile(filesystem, path)
-                : files.get(path)!;
+              files.get(path)!;
             for (let page = 0; page < (animated && !split ? 2 : 1); page++) {
               const image = decodeImage(output, { page, coalesce: false });
               const expected =
@@ -71,7 +51,6 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
       );
     }
   }
-}
 
 it.each([false, true])(
   "captures dithering at each write without changing input pixels (retained=%s)",

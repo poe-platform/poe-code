@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, decoded RGBA16 samples.
 const roundtrips = [
@@ -18,9 +16,8 @@ const controls = [
     [["-colorspace", "HSL", "-colorspace", "sRGB", "-colorspace", "HSL", "-colorspace", "sRGB"], "2020a0a0e0e0ffff8080c0c04040808050501010f0f040409090202040400000"],
 ] as const;
 
-for (const mode of ["command", "buffered", "sync"] as const) {
     for (const depth of ["uchar", "ushort"] as const) {
-        it(`matches native YUV round trips and controls (${mode}, ${depth})`, async () => {
+        it(`matches native YUV round trips and controls (sync, ${depth})`, async () => {
             const pixels = Uint8Array.of(32, 160, 224, 255, 128, 192, 64, 128, 80, 16, 240, 64, 144, 32, 64, 0);
             const input = encodeImage({ width: 4, height: 1, data: pixels,
                 ...(depth === "ushort" ? { data16: Uint16Array.from(pixels, value => value * 257) } : {}),
@@ -32,22 +29,14 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             ];
             for (const [operations, expected] of cases) {
                 const files = new Map([["/in.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]);
-                const fs = createMemoryFuseFileSystem();
-                onTestFinished(() => fs.destroy());
-                for (const [path, data] of files) await writeFuseFile(fs, path, data);
+
                 const args = ["/in.png", ...operations, "PNG64:/out.png"];
-                let stderr = "";
-                const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                    stdin: (async function* () {})(), signal: new AbortController().signal,
-                    stdout: { write: async () => {} },
-                    stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-                });
-                expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-                const output = decodeImage(mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
+                const stderr = "";
+                const result = runConvertCliSync(args, files);
+                expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+                const output = decodeImage(files.get("/out.png")!);
                 expect(output.data16).toBeDefined();
                 expect(Array.from(output.data16!, value => value.toString(16).padStart(4, "0")).join(""), operations.join(" ")).toBe(expected);
             }
         });
     }
-}

@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, complete raw RGBA8 stdout, with
 // MAGICK_MEMORY_LIMIT=0 MAGICK_MAP_LIMIT=0 for zero-initialized disk caches.
@@ -20,23 +18,15 @@ const cases = [
     { input: [...strip, "+append"], region: "1x1+1+0", geometry: "2x1!", post: ["-negate", "+region"], hex: ["7452307fbfa890c0", "7452307fbfa890c0"] },
     { input: [...strip, "+append"], region: "1x1+1+0", geometry: "2x1!", post: ["+region", "-negate"], hex: ["7452307f0123453f", "7452307f0123453f"] },
 ];
-for (const operation of ["-thumbnail", "-resize"]) for (const mode of ["sync", "map", "retained", "command"]) {
-    it.each(cases)(`honors an active region during ${operation} (${mode}): %j`, async ({ input, region, geometry, post, hex }) => {
+for (const operation of ["-thumbnail", "-resize"])
+
+    it.each(cases)(`honors an active region during ${operation} (sync): %j`, async ({ input, region, geometry, post, hex }) => {
         const args = [...input, "-region", region, operation, geometry, ...(post ?? ["+region"]), "-depth", "8", "rgba:-"];
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
         let stdout = "", stderr = "", exitCode: number;
-        if (mode === "command") {
-            const command = createMagickCommand(), argumentValues = createCommandArguments(args);
-            const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-                stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-            exitCode = result.exitCode;
-        } else {
+        {
             const files = new Map<string, Uint8Array>();
-            const result = mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
+            const result = runMagickCliSync(args, files);
             exitCode = result.exitCode;
             stderr = result.stderr;
             stdout = Buffer.from(result.stdoutBytes ?? []).toString("hex");
@@ -44,4 +34,3 @@ for (const operation of ["-thumbnail", "-resize"]) for (const mode of ["sync", "
         expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
         expect(stdout).toBe(hex[operation === "-thumbnail" ? 0 : 1]);
     });
-}

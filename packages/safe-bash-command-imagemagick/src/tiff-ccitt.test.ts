@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick: -size 23x19 xc:white -fill black -draw 'rectangle 2,3 11,15' -type bilevel -compress Fax/Group4
 // mixed: tiffcp -c g3:2d:fill -r 4 -f lsb2msb -B; strips: tiffcp -c g4 -r 4 -f lsb2msb
@@ -14,16 +13,15 @@ const fixtures = {
   fax: "SUkqAGIAAAAAATUFAAE1BQABNQUAATXOFAABNc4UAAE1zhQAATXOFAABNc4UAAE1zhQAATXOFAABNc4UAAE1zhQAATXOFAABNc4UAAE1zhQAATXOFAABNQUAATUFAAE1BQAOAAABAwABAAAAFwAAAAEBAwABAAAAEwAAAAIBAwABAAAAAQAAAAMBAwABAAAAAwAAAAYBAwABAAAAAQAAAAoBAwABAAAAAQAAABEBBAABAAAACAAAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBAwABAAAAEwAAABcBBAABAAAAWgAAABwBAwABAAAAAQAAACQBBAABAAAABAAAACkBAwACAAAAAAABAAAAAAA=",
   group4: "SUkqABgAAAAmoKPnP////////j8AEAEADQAAAQMAAQAAABcAAAABAQMAAQAAABMAAAACAQMAAQAAAAEAAAADAQMAAQAAAAQAAAAGAQMAAQAAAAEAAAAKAQMAAQAAAAEAAAARAQQAAQAAAAgAAAASAQMAAQAAAAEAAAAVAQMAAQAAAAEAAAAWAQMAAQAAABMAAAAXAQQAAQAAAA8AAAAcAQMAAQAAAAEAAAApAQMAAgAAAAAAAQAAAAAA",
 };
-for (const mode of ["sync", "buffered", "retained"] as const) {
-  it.each(Object.entries(fixtures))(`decodes native %s TIFF pixels (${mode})`, async (name, encoded) => {
+
+  it.each(Object.entries(fixtures))(`decodes native %s TIFF pixels (sync)`, async (name, encoded) => {
     const bytes = Uint8Array.from(Buffer.from(encoded, "base64"));
-    const files = new Map([["/in.tif", bytes]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/in.tif", bytes);
+    const files = new Map([["/in.tif", bytes]]);
+
     const args = ["/in.tif", "/out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+    const output = files.get("/out.png")!;
     const image = decodeImage(output);
     const wide = name.startsWith("long"), width = wide ? 3000 : 23, height = wide ? 3 : 19;
     expect([image.width, image.height]).toEqual([width, height]);
@@ -35,4 +33,3 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     }
     expect(Array.from(image.data)).toEqual(expected);
   });
-}

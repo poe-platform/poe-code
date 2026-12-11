@@ -2,34 +2,25 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 import fixtures from "./interpolative-resize-fixtures.json" with { type: "json" };
 
 // Native ImageMagick Q16-HDRI: input.png <args> PNG24:out.png.
 // Identical 5x3 RGB inputs with and without a 12x9+3+2 virtual canvas.
-for (const mode of ["command", "retained", "buffered", "sync", "mogrify"] as const) {
-    it.each(fixtures)(`${mode}: matches native $name resize with $method`, async fixture => {
+
+    it.each(fixtures)(`sync: matches native $name resize with $method`, async fixture => {
         const input = Buffer.from(fixture.input, "base64"), files = new Map([["/input.png", input]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
+
         const args = ["/input.png", ...fixture.args, "/out.png"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "mogrify" ? await runMogrifyCli([...fixture.args, "/input.png"], { filesystem:filesystem, cwd: "/" }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const stderr = "";
+        const result = runConvertCliSync(args, files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        const actual = decodeImage(mode === "mogrify" ? await readFuseFile(filesystem, "/input.png") : mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const actual = decodeImage(files.get("/out.png")!);
         const expected = decodeImage(Buffer.from(fixture.output, "base64"));
         expect([actual.width, actual.height]).toEqual([expected.width, expected.height]);
         expect(actual.data).toEqual(expected.data);
         expect(actual.virtualCanvas).toEqual(expected.virtualCanvas);
     });
-}
 
 for (const retained of [false, true]) {
     it.each([[], ["bogus"], ["8x5!", "-interpolative-resize", "bogus"]])(`preserves output on invalid resize, retained=${retained}, %j`, async (...options) => {

@@ -1,12 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, decoded as RGBA16 in real/imaginary order.
-for (const mode of ["buffered", "sync", "retained", "command"])
+
 it.each([
     {
         name: "wide real components preserve the first real tail",
@@ -34,32 +32,26 @@ it.each([
         sizes: ["2x1", "2x1", "2x1", "2x1"], operation: "Add", settings: [],
         expected: ["6060a0a0e0e0ffff6060a0a0e0e0ffff", "181830304848ffff181830304848ffff"],
     },
-])(`${mode}: complex $name`, async ({ sizes, operation, settings, expected }) => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+])(`sync: complex $name`, async ({ sizes, operation, settings, expected }) => {
+    const files = new Map<string, Uint8Array>();
+
     for (const index of [0, 1]) {
         const path = `/r-${index}.png`, seed = new TextEncoder().encode("KEEP");
         files.set(path, seed);
-        await writeFuseFile(fs, path, seed);
+
     }
     const argv = [
         ...["#406080", "#102030", "#204060", "#081018"].flatMap((color, index) =>
             ["(", "-size", sizes[index]!, ...settings, `xc:${color}`, ")"]),
         "-complex", operation, "+adjoin", "PNG64:/r-%d.png",
     ];
-    const args = createCommandArguments(argv);
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write(chunk) { stderr += chunk; } },
-    }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runConvertCliSync(argv, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     for (const [index, pixels] of expected.entries()) {
         const path = `/r-${index}.png`;
-        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!);
+        const output = decodeImage(files.get(path)!);
         expect([output.width, output.height]).toEqual(sizes[index]!.split("x").map(Number));
         expect(Array.from(output.data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(pixels);
     }

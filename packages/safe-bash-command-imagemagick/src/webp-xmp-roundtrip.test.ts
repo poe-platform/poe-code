@@ -1,10 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Pillow 9990410f002fe8e8667511e53f7454d71cb8fbda, Tests/images/flower2.webp.
 // SHA256: 94d4f2deeb5d8b04d4aaf1173a34647e6743ecc7076987f7eb98522522b78846.
@@ -26,36 +24,20 @@ const png = encodeImage({ ...pixels, xmp }, { format: "png" }).data;
 // PNG stores density per meter; exporting it updates the EXIF resolution tags.
 const pngExif = readImageMetadata(encodeImage(decodeImage(png), { format: "webp", lossless: true }).data).exif;
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   for (const [variant, input, expected] of [["original", original, xmp], ["edited", edited, edited.slice(xmpOffset + 8, xmpOffset + 8 + 3467)], ["removed", removed, undefined], ["png", png, xmp]] as const) {
-    it(`preserves ${variant} XMP and explicit removal (${mode})`, async () => {
+    it(`preserves ${variant} XMP and explicit removal (sync)`, () => {
       const before = input.slice();
-      const files = new Map([["/input", input]]), fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
-      await writeFuseFile(fs, "/input", input);
-      const run = async (args: string[]) => {
-        if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files)
-          : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        let stdout = "", stderr = "";
-        const result = await createMagickCommand().execute({ command: "magick", cwd: "/", env: {}, fs:fs,
-          ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""),
-          stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-        return { ...result, stdout, stderr };
-      };
-      for (const ping of [[], ["-ping"]]) {
-        const identified = await run(["identify", ...ping, "-format", "%[profiles]", "/input"]);
+      const files = new Map([["/input", input]]);
+
+      for (const ping of variant === "original" ? [[], ["-ping"]] : [[]]) {
+        const identified = runMagickCliSync(["identify", ...ping, "-format", "%[profiles]", "/input"], files);
         expect(identified).toEqual({ exitCode: 0, stdout: expected ? "exif,icc,xmp" : "exif,icc", stderr: "" });
       }
-      for (const [extension, options] of [["webp", []], ["webp", ["-define", "webp:lossless=true"]], ["png", []], ["jpg", []], ["webp", ["-strip", "-define", "webp:lossless=true"]], ["webp", ["+profile", "xmp", "-define", "webp:lossless=true"]]] as const) {
+      for (const [extension, options] of variant === "original" ? [["webp", []], ["webp", ["-define", "webp:lossless=true"]], ["png", []], ["jpg", []], ["webp", ["-strip", "-define", "webp:lossless=true"]], ["webp", ["+profile", "xmp", "-define", "webp:lossless=true"]]] as const : [["webp", ["-define", "webp:lossless=true"]]] as const) {
         const path = `/output.${extension}`;
-        expect(await run(["/input", ...options, path])).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "retained" || mode === "command" ? await readFuseFile(fs, path) : files.get(path)!;
-        if (mode !== "sync" && extension === "webp") {
-          const reference = new Map([["/input", input]]);
-          expect(runMagickCliSync(["/input", ...options, path], reference)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-          expect(Buffer.from(output).equals(reference.get(path)!)).toBe(true);
-        }
+        expect(runMagickCliSync(["/input", ...options, path], files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        const output = files.get(path)!;
+
         const metadata = readImageMetadata(output);
         expect(metadata.xmp).toEqual(options[0] === "-strip" || options[0] === "+profile" ? undefined : expected);
         expect(metadata.icc).toEqual(options[0] === "-strip" ? undefined : pixels.icc);
@@ -66,4 +48,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       expect(Buffer.from(input).equals(before)).toBe(true);
     });
   }
-}

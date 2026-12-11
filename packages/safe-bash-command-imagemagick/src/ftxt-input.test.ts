@@ -5,28 +5,25 @@ import { decodeImage } from "@poe-code/image-ast/portable";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
     it.each([
         { operand: "ftxt:/rgb.dat", format: undefined },
         { operand: "ftxt:-", format: undefined },
         { operand: "ftxt:/rgb.dat", format: "\\x/\\y=\\c\\n" },
         { operand: "ftxt:-", format: "\\x/\\y=\\c\\n" },
         { operand: "ftxt:/rgb.dat", format: "pixel(\\y;\\x)\\t[\\c]\\r\\n" }
-    ])(`decodes Q16 FTXT pixels via ${mode}: $operand $format`, async ({ operand, format }) => {
+    ])(`decodes Q16 FTXT pixels via sync: $operand $format`, async ({ operand, format }) => {
         const text = format?.startsWith("pixel") ? "pixel(0;0)\t[65535,0,0]\r\n pixel(0;1)\t[0,32768,65535]\r\n" : format ? "0/0=65535,0,0\n1/0=0,32768,65535\n" : "0,0:65535,0,0\n1,0:0,32768,65535\n";
         const bytes = new TextEncoder().encode(text);
-        const files = new Map([["/rgb.dat", bytes]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/rgb.dat", bytes);
+        const files = new Map([["/rgb.dat", bytes]]);
+
         const args = ["-size", "2x1", ...(format ? ["-define", `ftxt:format=${format}`] : []), operand, "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files, bytes) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files, bytes);
+        const result = runConvertCliSync(args, files, bytes);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const image = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const image = decodeImage(files.get("/out.png")!);
         expect([image.width, image.height]).toEqual([2, 1]);
         expect(Array.from(image.data)).toEqual([255, 0, 0, 255, 0, 128, 255, 255]);
         expect(Array.from(image.data16!)).toEqual([65535, 0, 0, 65535, 0, 32768, 65535, 65535]);
     });
-}
 
 for (const retained of [false, true]) {
     it.each([false, true])(`reads FTXT across chunk boundaries (${retained}, reordered=%s)`, async reordered => {

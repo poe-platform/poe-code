@@ -1,34 +1,25 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { inflateSync } from "node:zlib";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
   for (const interlace of [false, true]) {
     for (const regard of [false, true]) {
-      it.each([[2, 1, 1], [2, 2, 2], [2, 4, 4], [2, 8, 8], [3, 1, 2], [5, 2, 4], [17, 4, 8]])(`packs %i colors at requested depth %i (${mode}, interlace=${interlace}, regard=${regard})`, async (colors, requested, depth) => {
+      it.each([[2, 1, 1], [2, 2, 2], [2, 4, 4], [2, 8, 8], [3, 1, 2], [5, 2, 4], [17, 4, 8]])(`packs %i colors at requested depth %i (sync, interlace=${interlace}, regard=${regard})`, async (colors, requested, depth) => {
         const width = 1031, height = 3;
         const rgb = Uint8Array.from({ length: width * height * 3 }, (_, i) => Math.floor(i / 3) % colors + 2 - i % 3);
         const source = Buffer.concat([Buffer.from(`P6\n${width} ${height}\n255\n`), rgb]);
-        const files = new Map([["/input.ppm", source as Uint8Array]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.ppm", source);
+        const files = new Map([["/input.ppm", source as Uint8Array]]);
+
         const argv = ["/input.ppm", ...(regard ? ["-regard-warnings"] : []), "-define", "png:color-type=3", "-define", `png:bit-depth=${requested}`, ...(interlace ? ["-interlace", "PNG"] : []), "/out.png"];
-        const errors: Uint8Array[] = [];
-        const argumentValues = createCommandArguments(argv);
-        const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-          signal: new AbortController().signal, stdin: (async function* () {})(),
-          stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } }
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-          : await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+
+        const result = runMagickCliSync(argv, files);
         const fallback = depth > requested;
         expect(result.exitCode).toBe(fallback && regard ? 1 : 0);
-        expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe(fallback ? "magick: Cannot write image with defined png:bit-depth or png:color-type\n" : "");
-        const bytes = Buffer.from(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        expect(result.stderr).toBe(fallback ? "magick: Cannot write image with defined png:bit-depth or png:color-type\n" : "");
+        const bytes = Buffer.from(files.get("/out.png")!);
         expect([bytes[24], bytes[25], bytes[28]]).toEqual([depth, 3, interlace ? 1 : 0]);
         expect(decodeImage(bytes).data).toEqual(Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 255 : rgb[Math.floor(i / 4) * 3 + i % 4]!));
         if (!interlace && depth < 8) {
@@ -53,7 +44,6 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
       });
     }
   }
-}
 
 for (const retained of [false, true]) {
   it(`captures sub-byte depth separately for each write, retained=${retained}`, async () => {

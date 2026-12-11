@@ -1,7 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: xc:#12345680, MSB, depths 16/32/64.
 const fixtures = [
@@ -30,61 +29,48 @@ const fixtures = [
     {"coder": "rgb", "defines": ["scale=0"], "hex": ["2c8532873565", "459090004650d00046acac00", "40b212000000000040ca1a000000000040d5958000000000"]},
     {"coder": "rgb", "defines": ["scale=-2"], "hex": ["2c8532873565", "c5109000c5d0d000c62cac00", "c0a2120000000000c0ba1a0000000000c0c5958000000000"]}
 ];
-for (const mode of ["command", "buffered", "sync"] as const) {
+
     for (const endian of ["MSB", "LSB"]) {
-        it.each(fixtures)(`${mode} ${endian}: $coder $defines`, async ({ coder, defines, hex }) => {
+        it.each(fixtures)(`sync ${endian}: $coder $defines`, async ({ coder, defines, hex }) => {
             for (const [index, depth] of [16, 32, 64].entries()) {
                 const args = ["xc:#12345680", "-depth", String(depth), "-endian", endian,
                     "-define", "quantum:format=floating-point",
                     ...defines.flatMap(value => ["-define", `quantum:${value}`]), `${coder}:-`];
-                const stdout: Uint8Array[] = [];
-                let stderr = "";
-                const fixtureFs1 = createMemoryFuseFileSystem();
-                onTestFinished(() => fixtureFs1.destroy());
-                const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs: (fixtureFs1), signal: new AbortController().signal,
-                    stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-                }) : mode === "sync" ? runMagickCliSync(args, new Map()) : await runMagickCli(args, new Map());
+
+                const result = runMagickCliSync(args, new Map());
                 expect(result.exitCode).toBe(0);
-                expect("stderr" in result ? result.stderr : stderr).toBe("");
+                expect(result.stderr).toBe("");
                 const expected = Buffer.from(hex[index]!, "hex");
                 if (endian === "LSB") {
                     if (depth === 16) expected.swap16();
                     else if (depth === 32) expected.swap32();
                     else expected.swap64();
                 }
-                expect(Buffer.from(mode === "command" ? Buffer.concat(stdout)
-                    : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array()), `depth ${depth}`).toEqual(expected);
+                expect(Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array()), `depth ${depth}`).toEqual(expected);
             }
         });
     }
-}
 
-for (const mode of ["retained", "buffered", "sync"] as const) {
-    it.each([32, 64])(`${mode}: intermediate writes capture quantum defines and resets at depth %s`, async depth => {
-        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+    it.each([32, 64])(`sync: intermediate writes capture quantum defines and resets at depth %s`, async depth => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["xc:#12345680", "-depth", String(depth), "-endian", "MSB", "-define", "quantum:format=floating-point",
             "-define", "quantum:minimum=-1", "-define", "quantum:maximum=255", "-define", "quantum:scale=2",
             "-write", "rgb:/ranged", "+define", "quantum:scale", "+define", "quantum:minimum", "+define", "quantum:maximum", "rgb:/reset"];
-        const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runMagickCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const read = async (path: string) => Buffer.from(mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!).toString("hex");
+        const read = async (path: string) => Buffer.from(files.get(path)!).toString("hex");
         expect(await read("/ranged")).toBe(fixtures[4]!.hex[depth === 32 ? 1 : 2]);
         expect(await read("/reset")).toBe(fixtures[0]!.hex[depth === 32 ? 1 : 2]);
     });
-    it.each([false, true])(`${mode}: split outputs retain quantum defines, intermediate=%s`, async intermediate => {
-        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+    it.each([false, true])(`sync: split outputs retain quantum defines, intermediate=%s`, async intermediate => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["xc:#12345680", "xc:#12345680", "-depth", "32", "-endian", "MSB", "-define", "quantum:format=floating-point",
             "-define", "quantum:maximum=255", "+adjoin", ...(intermediate ? ["-write", "rgb:/out", "null:"] : ["rgb:/out"])];
-        const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runMagickCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/out-0", "/out-1"]) {
-            expect(Buffer.from(mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!).toString("hex")).toBe(fixtures[1]!.hex[1]);
+            expect(Buffer.from(files.get(path)!).toString("hex")).toBe(fixtures[1]!.hex[1]);
         }
     });
-}

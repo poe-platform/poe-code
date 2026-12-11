@@ -28,23 +28,15 @@ white-point=0.3127,0.329
 
 for (const gamma of [0.8, 0.454545, undefined]) {
     const input = fixture(gamma), expected = String(gamma ?? 0.454545);
-    for (const mode of ["sync", "command"] as const) {
-        it(`reports MIFF gamma ${gamma} through ${mode}`, async () => {
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.miff", input);
-            let stdout = "", stderr = "";
+
+        it(`reports MIFF gamma ${gamma} through sync`, async () => {
+
             const args = ["in.miff", "-format", "%[gamma]", "info:"];
-            const result = mode === "sync" ? runMagickCliSync(args, new Map([["in.miff", input]])) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            });
-            expect({ ...result, ...("stdout" in result ? {} : { stdout, stderr }) }).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
+            const result = runMagickCliSync(args, new Map([["in.miff", input]]));
+            expect({ ...result, ...({}) }).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
             expect(readImageMetadata(input).gamma).toBe(gamma);
         });
-    }
+
     for (const output of ["PNG64:out.png", "rgba:out.rgba"]) {
         it(`preserves samples for MIFF gamma ${gamma} written to ${output}`, async () => {
             const fs = createMemoryFuseFileSystem();

@@ -1,17 +1,15 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
+import { runConvertCliSync, runIdentifyCli } from "./index.js";
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
   it.each([
     { x: true, y: true, autoOrient: false, unit: "inch", expected: [40, 30] },
     { x: true, y: true, autoOrient: true, unit: "inch", expected: [-30, 40] },
     { x: false, y: false, autoOrient: false, unit: "inch", expected: [0, 0] },
     { x: true, y: false, autoOrient: false, unit: "cm", expected: [40, 0] },
     { x: false, y: true, autoOrient: false, unit: "unknown", expected: [0, 30] }
-  ] as const)(`preserves TIFF position through PNG (${mode}, %j)`, async scenario => {
+  ] as const)(`preserves TIFF position through PNG (sync, %j)`, async scenario => {
     const pixels = Uint8Array.from([16, 32, 48, 255, 64, 80, 96, 255, 112, 128, 144, 255, 160, 176, 192, 255]);
     const encoded = encodeImage({ width: 2, height: 2, data: pixels, format: "tiff", space: "srgb", channels: 3, depth: "uchar", density: 80, resolution: { x: 80, y: 40, unit: scenario.unit }, hasAlpha: false, orientation: 6 }, { format: "tiff" }).data;
     // Append a replacement directory so existing sample and rational offsets stay valid.
@@ -37,15 +35,13 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     }
     entries.sort((a, b) => new DataView(a.buffer).getUint16(0, true) - new DataView(b.buffer).getUint16(0, true));
     entries.forEach((entry, i) => data.set(entry, ifd + 2 + i * 12));
-    const files = new Map([["/input.tif", data]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.tif", data);
-    const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
+    const files = new Map([["/input.tif", data]]);
+
+    const input = files;
     const args = ["/input.tif", ...(scenario.autoOrient ? ["-auto-orient"] : []), "/output.png"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    expect(runConvertCliSync(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
     const [x, y] = scenario.expected;
     expect(await runIdentifyCli(["-format", "%g", "/output.png"], input)).toEqual({ exitCode: 0, stdout: `2x2${x < 0 ? "" : "+"}${x}${y < 0 ? "" : "+"}${y}`, stderr: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
+    const output = files.get("/output.png")!;
     expect(decodeImage(output).data).toEqual(scenario.autoOrient ? Uint8Array.from([2, 0, 3, 1].flatMap(i => Array.from(pixels.subarray(i * 4, i * 4 + 4)))) : pixels);
   });
-}

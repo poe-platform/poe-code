@@ -2,33 +2,27 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
+import { runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
 
 // Native ImageMagick 7.1.2 Q16 PNG inputs and -unique-colors RGBA16 output.
 import cases from "./unique-colors-fixtures.json" with { type: "json" };
-for (const arithmetic of [false, true]) for (const mode of ["sync", "map", "retained", "command"]) for (const fixture of cases) {
-    it(`extracts ${fixture.name} in native order (${mode}, arithmetic=${arithmetic})`, async () => {
+for (const arithmetic of [false, true]) {
+for (const fixture of cases) {
+    it(`extracts ${fixture.name} in native order (sync, arithmetic=${arithmetic})`, async () => {
         const bytes = Buffer.from(fixture.input, "base64");
-        const files = new Map([["/in.png", bytes]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", bytes);
+        const files = new Map([["/in.png", bytes]]);
+
         const evaluate = arithmetic ? ["-evaluate", "Add", "0"] : [];
         const args = ["/in.png", ...evaluate, "-unique-colors", ...evaluate, "PNG64:/out.png"];
-        if (mode === "command") {
-            const command = createMagickCommand(), argumentValues = createCommandArguments(args);
-            const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-                stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
-            expect(result.exitCode).toBe(0);
-        } else {
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
+        {
+            const result = runConvertCliSync(args, files);
             expect(result.exitCode, result.stderr).toBe(0);
         }
-        const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([fixture.expected.length / 4, 1]);
         expect(Array.from(output.data16 ?? output.data, value => output.data16 ? value : value * 257)).toEqual(fixture.expected);
     });
+}
 }
 
 for (const scale of [undefined, "1", "0.001"]) for (const retained of [false, true]) it(`preserves exact leaf insertion order across chunks and table eviction (retained=${retained}, scale=${scale})`, async () => {

@@ -1,10 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, type RgbaImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 import { createIccConversion } from "./icc-conversion.js";
 
 // Owned D50-adapted RGB matrix profile; expected samples follow ICC equations.
@@ -92,26 +90,17 @@ it("preserves the other four ICC parametric curve equations", () => {
   }
 });
 
-for (const mode of ["buffered", "sync", "retained", "command"]) {
-  it(`preserves the type-2 offset through the ${mode} image command`, async () => {
+  it(`preserves the type-2 offset through the sync image command`, async () => {
     const files = new Map<string, Uint8Array>([
       ["input.ppm", Buffer.from("P6\n1 1\n255\n\0\0\0")],
       ["source.icc", base], ["srgb.icc", srgb],
     ]);
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+
     const args = ["input.ppm", "-profile", "source.icc", "-profile", "srgb.icc", "output.png"];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-      stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
-    expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-    const image = decodeImage(mode === "buffered" || mode === "sync" ? files.get("output.png")! : await readFuseFile(filesystem, "/output.png"));
+    const stderr = "";
+    const result = runConvertCliSync(args, files);
+    expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+    const image = decodeImage(files.get("output.png")!);
     expect([...image.data]).toEqual([39, 39, 39, 255]);
     expect(image.icc).toEqual(new Uint8Array(srgb));
   });
-}

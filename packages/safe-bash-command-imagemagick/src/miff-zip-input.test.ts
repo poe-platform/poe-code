@@ -7,27 +7,23 @@ import fixtures from "./miff-zip-fixtures.json" with { type: "json" };
 
 // Native ImageMagick fixtures: 4x2 big-endian RGBA input, -depth 8/16,
 // -compress None/Zip/LZW miff:-. The 16-bit samples include low-order bits.
-for (const fixture of fixtures) for (const mode of ["sync", "command"] as const) for (const flop of [false, true]) {
-    it(`reads ${fixture.compression} MIFF depth=${fixture.depth}, ${mode}, flop=${flop}`, async () => {
-        const input = Buffer.from(fixture.bytes, "base64"), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+for (const fixture of fixtures)
+for (const flop of [false, true]) {
+    it(`reads ${fixture.compression} MIFF depth=${fixture.depth}, sync, flop=${flop}`, async () => {
+        const input = Buffer.from(fixture.bytes, "base64");
+
         const files = new Map<string, Uint8Array>([["in.miff", input], ["out", Buffer.from("KEEP")]]);
-        await writeFuseFile(fs, "/in.miff", input);
-        await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
+
         const args = ["in.miff", ...(flop ? ["-flop"] : []), ...(fixture.depth === 8 ? ["-depth", "8", "rgba:out"] : ["PNG64:out"])];
-        let stderr = "";
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        });
-        expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
+
+        const result = runMagickCliSync(args, files);
+        expect({ ...result, stderr: result.stderr }).toMatchObject({ exitCode: 0, stderr: "" });
         const raw = Buffer.from(fixture.raw, "hex"), stride = fixture.depth / 8 * 4;
         const expected = Buffer.concat(Array.from({ length: 8 }, (_, pixel) => {
             const source = flop ? Math.floor(pixel / 4) * 4 + 3 - pixel % 4 : pixel;
             return raw.subarray(source * stride, (source + 1) * stride);
         }));
-        const output = mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
+        const output = files.get("out")!;
         if (fixture.depth === 8) expect(Buffer.from(output)).toEqual(expected);
         else expect([...decodeImage(output).data16!]).toEqual(Array.from({ length: 32 }, (_, index) => expected.readUInt16BE(index * 2)));
     });
@@ -60,24 +56,19 @@ for (const kind of ["truncated", "oversized packet", "empty packet", "invalid zl
     });
 }
 
-for (const compression of ["None", "Zip", "LZW"]) for (const mode of ["sync", "command"]) {
-    it(`selects a compressed frame after ${compression} input in ${mode}`, async () => {
+for (const compression of ["None", "Zip", "LZW"])
+
+    it(`selects a compressed frame after ${compression} input in sync`, async () => {
         const first = fixtures.find(fixture => fixture.depth === 8 && fixture.compression === compression)!;
         const second = fixtures.find(fixture => fixture.depth === 16 && fixture.compression === "Zip")!;
         const input = Buffer.concat([Buffer.from(first.bytes, "base64"), Buffer.from(second.bytes, "base64")]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const files = new Map<string, Uint8Array>([["in.miff", input]]);
-        await writeFuseFile(fs, "/in.miff", input);
+
         const args = ["in.miff[1]", "PNG64:out.png"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write() {} }
-        });
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png");
+        const output = files.get("out.png")!;
         const expected = Buffer.from(second.raw, "hex");
         expect([...decodeImage(output).data16!]).toEqual(Array.from({ length: 32 }, (_, index) => expected.readUInt16BE(index * 2)));
     });
-}

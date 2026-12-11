@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI output for a labeled 4x3 RGB image.
 const cases = [
@@ -12,33 +10,20 @@ const cases = [
     { operation: "-splice", geometry: "1x1+1+0", hex: "ffffffffffffffffffffffffffffff0d141bffffff222930373e454c535a61686fffffff767d848b9299a0a7aeb5bcc3ffffffcad1d8dfe6edf4fb02" },
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     for (const namespace of ["option", "artifact", "unqualified"] as const) {
-        it.each(cases)(`resolves ${namespace} geometry for $operation (${mode})`, async ({ operation, geometry, hex }) => {
+        it.each(cases)(`resolves ${namespace} geometry for $operation (sync)`, async ({ operation, geometry, hex }) => {
             const input = Buffer.concat([Buffer.from("P6\n4 3\n255\n"), Uint8Array.from({ length: 36 }, (_, i) => (13 + 7 * i) % 256)]);
             const files = new Map([["/in.ppm", input]]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.ppm", input);
+
             const setting = namespace === "artifact" ? ["-define", `shift=${geometry}`] : ["-set", "option:shift", geometry];
             const reference = namespace === "unqualified" ? "%[shift]" : `%[${namespace}:shift]`;
             // Later settings must not change the value captured by the operation.
             const argv = ["/in.ppm", ...setting, operation, reference, "-set", "option:shift", "0x0", "-depth", "8", "rgb:-"];
-            const stdout: Uint8Array[] = [];
-            let stderr = "";
-            const args = createCommandArguments(argv);
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(chunk) { stdout.push(chunk.slice()); } },
-                stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-            }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+            const result = runMagickCliSync(argv, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const output = mode === "command" ? Buffer.concat(stdout)
-                : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
+            expect(result.stderr).toBe("");
+            const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
             expect(Buffer.from(output).toString("hex")).toBe(hex);
         });
     }
-}

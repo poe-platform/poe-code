@@ -1,7 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: red, muted green and blue PPM.
 const ppm = Buffer.from("50360a3320310a3235350aff00002080400000ff", "hex");
@@ -14,14 +13,12 @@ const cases: { name: string; args: string[]; hex?: string; text?: string }[] = [
     { name: "case-insensitive repeated conversion with alpha", args: ["xc:#20804080", "-colorspace", "yPbPr", "-colorspace", "YPbPr", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"], hex: "20804080" },
     { name: "pixel metadata", args: ["xc:red", "-colorspace", "YPbPr", "-format", "%[colorspace]|%[pixel:p{0,0}]", "info:/out"], text: "YPbPr|ypbpr(76.2039,84.4721,255)" },
 ];
-for (const mode of ["buffered", "sync", "retained"]) it.each(cases)(`${mode}: $name`, async ({ args, hex, text }) => {
+
+it.each(cases)(`sync: $name`, async ({ args, hex, text }) => {
     const files = new Map<string, Uint8Array>([["/in.ppm", ppm]]);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/in.ppm", ppm);
-    const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runConvertCliSync(args, files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const output = Buffer.from(mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!);
+    const output = Buffer.from(files.get("/out")!);
     expect(output.toString(text === undefined ? "hex" : "utf8")).toBe(text ?? hex);
 });

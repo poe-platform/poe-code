@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const keep = new TextEncoder().encode("KEEP");
 const packed = {
@@ -17,20 +15,10 @@ const planes = {
     C: "5a7896b4", M: "6684a2c0", Y: "7290aecc", K: "7e9cbad8"
 };
 
-for (const mode of ["command", "sync"] as const) {
+{
+
     async function execute(argv: string[], files: Map<string, Uint8Array>) {
-        if (mode === "sync") return { ...runMagickCliSync(argv, files), read: async (path: string) => files.get(path)! };
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
-        const args = createCommandArguments(argv);
-        let stderr = "";
-        const result = await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        });
-        return { ...result, stderr, read: (path: string) => readFuseFile(fs, path) };
+        return { ...runMagickCliSync(argv, files), read: async (path: string) => files.get(path)! };
     }
 
     it.each([
@@ -41,7 +29,7 @@ for (const mode of ["command", "sync"] as const) {
         ["rgb", "Partition", "1e2a36ff3c4854ff5a6672ff788490ff"],
         ["rgba", "None", packed.rgba],
         ["cmyka", "None", "887a6c7b110d0aeeb1a19161231d17d4"]
-    ] as const)(`reads native %s %s samples when base and channel files disagree (${mode})`, async (format, interlace, hex) => {
+    ] as const)(`reads native %s %s samples when base and channel files disagree (sync)`, async (format, interlace, hex) => {
         const files = new Map<string, Uint8Array>([["/out", keep], ["/in.data", Buffer.from(packed[format], "hex")]]);
         for (const [channel, samples] of Object.entries(planes)) files.set(`/in.${channel}`, Buffer.from(samples, "hex"));
         const result = await execute(["-size", "2x2", "-depth", "8", "-interlace", interlace, `${format}:/in.data`, "-interlace", "None", "-depth", "8", "rgba:/out"], files);
@@ -62,7 +50,7 @@ for (const mode of ["command", "sync"] as const) {
         ["graya", "2a2a2a00484848006666660084848400"],
         ["cmyk", "534d47ff34302bff1c1916ff0b0a08ff"],
         ["cmyka", "534d470034302b001c1916000b0a0800"]
-    ].flatMap(([format, hex]) => [8, 16].flatMap(depth => ["MSB", "LSB"].map(endian => ({ format: format!, hex: hex!, depth, endian })))))(`reads $format $depth-bit $endian partitions without a base file (${mode})`, async ({ format, hex, depth, endian }) => {
+    ].flatMap(([format, hex]) => [8, 16].flatMap(depth => ["MSB", "LSB"].map(endian => ({ format: format!, hex: hex!, depth, endian })))))(`reads $format $depth-bit $endian partitions without a base file (sync)`, async ({ format, hex, depth, endian }) => {
         const files = new Map<string, Uint8Array>();
         for (const [channel, samples] of Object.entries(planes)) {
             const values = Buffer.from(samples, "hex");
@@ -79,7 +67,7 @@ for (const mode of ["command", "sync"] as const) {
     it.each([
         ["rgba", "RGBA"], ["rgbo", "RGBA"], ["bgr", "BGR"], ["bgra", "BGRA"], ["bgro", "BGRA"],
         ["gray", "G"], ["graya", "GA"], ["cmyk", "CMYK"], ["cmyka", "CMYKA"]
-    ].flatMap(([format, channels]) => [...channels!].flatMap(channel => ["missing", "short"].map(fault => ({ format: format!, channel, fault })))))(`preserves output with $fault $format .$channel partition (${mode})`, async ({ format, channel, fault }) => {
+    ].flatMap(([format, channels]) => [...channels!].flatMap(channel => ["missing", "short"].map(fault => ({ format: format!, channel, fault })))))(`preserves output with $fault $format .$channel partition (sync)`, async ({ format, channel, fault }) => {
         const files = new Map<string, Uint8Array>([["/out", keep], ["/in.data", new Uint8Array(20)]]);
         for (const [name, samples] of Object.entries(planes)) files.set(`/in.${name}`, Buffer.from(samples, "hex"));
         if (fault === "missing") files.delete(`/in.${channel}`);

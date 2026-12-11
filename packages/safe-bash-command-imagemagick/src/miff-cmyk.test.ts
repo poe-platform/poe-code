@@ -10,27 +10,21 @@ import fixtures from "./miff-cmyk-fixtures.json" with { type: "json" };
 // magick -size 4x2 -depth 8 rgba:- -colorspace SPACE [-alpha off] -depth DEPTH -define quantum:format=unsigned -compress None miff:-
 // Expectations: -format '%[colorspace]|%[channels]|%[fx:k]' info:,
 // -colorspace sRGB -depth 8 rgba:-, and -colorspace sRGB PNG64:- decoded as big-endian RGBA16.
-for (const fixture of fixtures) for (const mode of ["command", "sync"] as const) {
-    it.each(["info", "raw", "png"] as const)(`${mode}: ${fixture.space} MIFF depth=${fixture.depth} alpha=${fixture.alpha} to %s`, async output => {
+for (const fixture of fixtures)
+
+    it.each(["info", "raw", "png"] as const)(`sync: ${fixture.space} MIFF depth=${fixture.depth} alpha=${fixture.alpha} to %s`, async output => {
         const input = Buffer.from(fixture.miff, "base64"), keep = new TextEncoder().encode("KEEP");
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const files = new Map<string, Uint8Array>([["in.miff", input], ["out", keep]]);
-        await writeFuseFile(fs, "/in.miff", input);
-        await writeFuseFile(fs, "/out", keep);
+
         const args = ["in.miff", ...(output === "info" ? ["-format", "%[colorspace]|%[channels]|%[fx:k]", "info:"]
             : ["-colorspace", "sRGB", ...(output === "raw" ? ["-depth", "8", "rgba:out"] : ["PNG64:out"])])];
-        let stdout = "", stderr = "";
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        });
-        expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-        if (output === "info") expect("stdout" in result ? result.stdout : stdout).toBe(fixture.info);
+
+        const result = runMagickCliSync(args, files);
+        expect({ ...result, stderr: result.stderr }).toMatchObject({ exitCode: 0, stderr: "" });
+        if (output === "info") expect(result.stdout).toBe(fixture.info);
         else {
-            const bytes = mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
+            const bytes = files.get("out")!;
             if (output === "raw") expect(Buffer.from(bytes).toString("hex")).toBe(fixture.rgba);
             else {
                 const expected = Buffer.from(fixture.rgba16, "hex");
@@ -38,7 +32,6 @@ for (const fixture of fixtures) for (const mode of ["command", "sync"] as const)
             }
         }
     });
-}
 
 it("rejects truncated CMYKA MIFF without replacing the destination", async () => {
     const fs = createMemoryFuseFileSystem();

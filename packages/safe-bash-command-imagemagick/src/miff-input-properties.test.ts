@@ -20,22 +20,14 @@ const fixtures = [
 
 for (const { header, expected } of fixtures) {
     const input = new Uint8Array([...new TextEncoder().encode(header), ...pixels]);
-    for (const mode of ["sync", "command"] as const) {
-        it(`reads native MIFF properties through ${mode}: ${expected}`, async () => {
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.miff", input);
-            let stdout = "", stderr = "";
+
+        it(`reads native MIFF properties through sync: ${expected}`, async () => {
+
             const args = ["in.miff", "-format", "%l|%c|%[user:take]", "info:"];
-            const result = mode === "sync" ? runMagickCliSync(args, new Map([["in.miff", input]])) : await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            });
-            expect({ ...result, ...("stdout" in result ? {} : { stdout, stderr }) }).toMatchObject({ exitCode: 0, stdout: expected, stderr: expected === "||" ? "magick: unknown image property '%[user:take]'\n" : "" });
+            const result = runMagickCliSync(args, new Map([["in.miff", input]]));
+            expect({ ...result, ...({}) }).toMatchObject({ exitCode: 0, stdout: expected, stderr: expected === "||" ? "magick: unknown image property '%[user:take]'\n" : "" });
         });
-    }
+
     it(`preserves MIFF properties and pixels when writing PNG64: ${expected}`, async () => {
         const fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());

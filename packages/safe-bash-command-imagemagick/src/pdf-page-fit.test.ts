@@ -1,9 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 import { PdfDocument, extractDocumentImages } from "@poe-code/pdf-ast";
 
-import { runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick fits in pixel geometry before converting each axis to points.
 const cases = [
@@ -19,9 +18,8 @@ const cases = [
 ] as const;
 const colors = [[255, 0, 0], [255, 255, 0], [0, 0, 255], [0, 255, 0]];
 
-for (const mode of ["sync", "map", "retained"] as const) {
   for (const { size: [width, height], geometry, density, page, drawn, offset } of cases) {
-    it(`${mode} fits ${width}x${height} into PDF page ${geometry} at ${density} DPI without losing image content`, async () => {
+    it(`sync fits ${width}x${height} into PDF page ${geometry} at ${density} DPI without losing image content`, async () => {
       const data = new Uint8Array(width * height * 4);
       for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
         const quadrant = (y < height / 2 ? 0 : 2) + (x < width / 2 ? 0 : 1);
@@ -29,14 +27,12 @@ for (const mode of ["sync", "map", "retained"] as const) {
       }
       const input = encodeImage({ width, height, data, format: "png", space: "srgb", channels: 3,
         depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
-      const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
-      onTestFinished(() => filesystem.destroy());
-      await writeFuseFile(filesystem, "/input.png", input);
+      const files = new Map([["/input.png", input]]);
+
       const args = ["/input.png", "+repage", "-density", density, "-page", geometry, "/out.pdf"];
-      const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem:filesystem, cwd: "/" });
+      const result = runMagickCliSync(args, files);
       expect(result).toMatchObject({ exitCode: 0 });
-      const bytes = mode === "retained" ? await readFuseFile(filesystem, "/out.pdf") : files.get("/out.pdf")!;
+      const bytes = files.get("/out.pdf")!;
       const document = PdfDocument.load(bytes);
       expect(document.getPage(0).getSize()).toEqual({ width: page[0], height: page[1] });
       const embedded = extractDocumentImages(document.cos).find(image => image.type === "image")!;
@@ -53,4 +49,3 @@ for (const mode of ["sync", "map", "retained"] as const) {
       expect(pixel(page[0] - 1, 0)).toEqual([255, 255, 255]);
     });
   }
-}

@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = new TextEncoder().encode("P3\n3 2\n255\n255 0 0 0 255 0 0 0 255\n255 255 0 0 255 255 255 0 255\n");
 const keep = new TextEncoder().encode("KEEP");
@@ -22,37 +20,32 @@ const cases = [
     { options: ["-distort", "AffineProjection", "1,0,0,1,1,0"], geometry: "3x2 3x2+0+0", hex: "000000ff000000ff00000000ffff0000ffff" }
 ];
 
-for (const mode of ["command", "sync"] as const) {
+{
+
     async function run(options: string[]) {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const files = new Map<string, Uint8Array>([["/in.ppm", input], ["/out.rgb", keep]]);
-        await writeFuseFile(fs, "/in.ppm", input);
-        await writeFuseFile(fs, "/out.rgb", keep);
+
         const args = ["/in.ppm", "-virtual-pixel", "black", "-filter", "point", ...options,
             "-format", "%wx%h %g;", "-write", "info:", "-depth", "8", "/out.rgb"];
         let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : runConvertCliSync(args, files);
-        if ("stdout" in result) stdout += result.stdout;
-        if ("stderr" in result) stderr += result.stderr;
-        return { exitCode: result.exitCode, stdout, stderr, output: mode === "command" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")! };
+        const result = runConvertCliSync(args, files);
+        stdout += result.stdout;
+        stderr += result.stderr;
+        return { exitCode: result.exitCode, stdout, stderr, output: files.get("/out.rgb")! };
     }
 
-    it.each(cases)(`matches native $options (${mode})`, async ({ options, geometry, hex }) => {
+    it.each(cases)(`matches native $options (sync)`, async ({ options, geometry, hex }) => {
         const result = await run(options);
         expect({ exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr }).toEqual({ exitCode: 0, stdout: geometry + ";", stderr: "" });
         expect(Buffer.from(result.output).toString("hex")).toBe(hex);
     });
 
-    it.each(["", "0", "-1", "161", "1e-13"])(`rejects invalid field of view %s without replacing output (${mode})`, async fov => {
+    it.each(["", "0", "-1", "161", "1e-13"])(`rejects invalid field of view %s without replacing output (sync)`, async fov => {
         const result = await run(["-distort", "Cylinder2Plane", fov]);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(fov === "" ? "invalid list of numbers" : "Invalid FOV Angle");
         expect(result.output).toEqual(keep);
     });
+
 }

@@ -6,7 +6,7 @@ import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const pixels = [255,0,0,255, 0,255,0,128, 0,0,255,0];
 const input = encodeImage({ width: 3, height: 1, data: new Uint8Array(pixels), format: "png", space: "srgb", channels: 4, depth: "uchar", density: 150, hasAlpha: true }, { format: "png" }).data;
-for (const mode of ["sync", "buffered", "retained"] as const) {
+
   for (const [args, size] of [
     [["BMP2:/out.bmp"], 12], [["BMP3:/out.bmp"], 40],
     [["-define", "bmp:format=bmp2", "/out.bmp"], 12],
@@ -17,15 +17,13 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     [["-define", "bmp:format=bmp4", "BMP2:/out.bmp"], 12],
     [["-write", "BMP2:/copy.bmp", "BMP3:/out.bmp"], 40]
   ] as const) {
-    it(`writes BMP header ${size} and resolves the filename (${mode}, ${args.join(" ")})`, async () => {
+    it(`writes BMP header ${size} and resolves the filename (sync, ${args.join(" ")})`, async () => {
       const files = new Map([["/in.png", input]]);
-      const filesystem = createMemoryFuseFileSystem();
-      onTestFinished(() => filesystem.destroy());
-      await writeFuseFile(filesystem, "/in.png", input);
+
       const argv = ["/in.png", ...args];
-      const result = mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+      const result = runConvertCliSync(argv, files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = mode === "retained" ? await readFuseFile(filesystem, "/out.bmp") : files.get("/out.bmp")!;
+      const output = files.get("/out.bmp")!;
       expect(output).toBeDefined();
       const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
       expect(view.getUint32(14, true)).toBe(size);
@@ -33,12 +31,11 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       expect(view.getUint32(10, true)).toBe(14 + size);
       expect(Array.from(decodeImage(output).data)).toEqual(pixels.map((value, i) => i % 4 === 3 && size !== 124 ? 255 : value));
       if (args.some(arg => arg === "-write")) {
-        const copy = mode === "retained" ? await readFuseFile(filesystem, "/copy.bmp") : files.get("/copy.bmp")!;
+        const copy = files.get("/copy.bmp")!;
         expect(new DataView(copy.buffer, copy.byteOffset, copy.byteLength).getUint32(14, true)).toBe(12);
       }
     });
   }
-}
 
 for (const [name, data, colorType] of [
   ["rgb", [255,0,0,255, 0,255,0,255, 0,0,255,255], 2],

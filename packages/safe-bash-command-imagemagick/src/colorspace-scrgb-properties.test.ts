@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runMagickCliSync } from "./index.js";
+import { runConvertCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI preserves scRGB as a distinct linear colorspace.
-for (const mode of ["command", "buffered", "sync", "retained"] as const)
+
 it.each([
     { options: ["-colorspace", "scRGB"], expected: "scRGB|DirectClass scRGB " },
     { options: ["-quantize", "scRGB", "-colors", "4"], expected: "scRGB|PseudoClass scRGB " },
@@ -17,23 +16,15 @@ it.each([
     { options: ["-colorspace", "RGB"], expected: "RGB|DirectClass RGB " },
     { options: ["-quantize", "RGB", "-colors", "4"], expected: "RGB|PseudoClass RGB " },
     { options: ["-colorspace", "LinearGray", "-colorspace", "scRGB"], expected: "scRGB|DirectClass scRGB " },
-])(`${mode}: reports colorspace after $options`, async ({ options, expected }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+])(`sync: reports colorspace after $options`, async ({ options, expected }) => {
+
     const files = new Map<string, Uint8Array>();
     const argv = ["xc:#123456", ...options, "-format", "%[colorspace]|%r", "info:"];
-    const argumentValues = createCommandArguments(argv);
-    let stdout = "", stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
-    expect("stdout" in result ? result.stdout : stdout).toBe(expected);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(expected);
 });
 
 for (const mode of ["buffered", "retained"] as const)

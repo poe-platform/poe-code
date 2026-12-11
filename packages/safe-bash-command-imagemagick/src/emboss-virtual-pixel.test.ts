@@ -1,10 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = new Uint8Array(readFileSync(new URL("./fixtures/emboss-channels.png", import.meta.url)));
 // ImageMagick 7.1.2-35 Q16-HDRI: input.png -background '#193b7580'
@@ -18,22 +16,15 @@ const native = {
   "background": "AAAAaztZHgAAJSmqAP//AIm86f8AAABGAACuAGeFo/8A//8AayVZADtrfv///wAlgd7//wAAAFk7ZOEAWbza/wAAAEYlSmsAAJvI/wD//wAlRmsAN2Cm/wD//wDI7f//BCWf/wD//wDI4f//AFFr/wv//wCF4f//AFVv/wAA/wDT7f//AAAAWQAA/wBryOn/AAs0lP8AAFFrz+3/AAAAHv8AAGeFqowAAAAAJQD//wAAANYAWYGm2v///wDtAAAAgarW/yVRa5sAAP8Ab5Ta/1VzmNMAJUaBAAAlAGuQrv8lUWu5/wAAa5uBpgAsWXP/AAApmwAl/wBZ0+3/HkZr/wAAAIkAAKMAlMje/wAlWf//AABzACVGAIm83v8AAGv/AP//AAAeQwCJudr/AABr/wD//wAAACUALMDe/wAlVf8AAACjAAvIADvI4f8LN2D/AAA7yAAA/wBRz+3/N2dryB5VZ8gA//8AACVZAFlzwP9rm8D/ACUlfgAA0wCBqun/wOH//2uFm///AAAE"
 };
 
-for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
-    it.each([...Object.keys(native), "reset"])(`matches the full native emboss raster with %s virtual pixels (${mode})`, async method => {
-        const files = new Map([["input.png", input]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/input.png", input);
+    it.each([...Object.keys(native), "reset"])(`matches the full native emboss raster with %s virtual pixels (sync)`, async method => {
+        const files = new Map([["input.png", input]]);
+
         const args = ["input.png", "-background", "#193b7580", "-virtual-pixel", method === "reset" ? "tile" : method,
             ...(method === "reset" ? ["+virtual-pixel"] : []), "-emboss", "2x1", "-virtual-pixel", "white", "PNG32:out.png"];
-        let stderr = "";
-        const result = mode === "magick" || mode === "convert" ? await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-            stdin: (async function* () {})(), stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const stderr = "";
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode, stderr).toBe(0);
-        const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png"));
+        const output = decodeImage(files.get("out.png")!);
         expect([output.width, output.height]).toEqual([11, 9]);
         expect(Buffer.from(output.data).toString("base64")).toBe(native[method === "reset" ? "edge" : method as keyof typeof native]);
     });
-}

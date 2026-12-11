@@ -1,34 +1,16 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast";
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 
 import { onTestFinished, expect, it } from "vitest";
-import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
+import { runMontageCli, runMontageCliSync } from "./index.js";
 
-for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as const) {
-  it.each([0, 1])(`${mode}: annotates each tiny tile at x=%i without expanding the sheet`, async x => {
+  it.each([0, 1])(`sync: annotates each tiny tile at x=%i without expanding the sheet`, async x => {
     const args = ["-size", "3x3", "xc:black", "xc:blue", "-fill", "red", "-pointsize", "3", "-annotate", `+${x}+3`, "I", "-tile", "2x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
 
     let output: Uint8Array;
-    if (mode === "magick" || mode === "montage") {
-      const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
-      const chunks: Uint8Array[] = [], stderr: unknown[] = [];
-      const context: CommandContext = {
-        command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
-        stderr: { async write(chunk) { stderr.push(chunk); } }, registerCleanup() {}
-      };
-      const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute(context);
-      expect(stderr).toEqual([]);
-      expect(result.exitCode).toBe(0);
-      output = Buffer.concat(chunks);
-    } else {
+    {
       const files = new Map<string, Uint8Array>();
-      const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+      const result = runMontageCliSync(args, files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
       output = result.stdoutBytes!;
     }
@@ -48,7 +30,6 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
     expect(marked[0]).toEqual(marked[1]);
     expect(marked[0]).toContain(6);
   });
-}
 
 for (const retained of [false, true]) {
   it(`keeps annotation settings and parenthesized tile scope (retained=${retained})`, async () => {

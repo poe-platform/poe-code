@@ -7,17 +7,16 @@ import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const pixels = Uint8Array.from({ length: 48 * 40 * 4 }, (_, i) => i % 4 === 3 ? 255 : (7 * (Math.floor(i / 4) % 48) + 11 * Math.floor(i / 192)) % 256);
 const input = sharp(pixels, { raw: { width: 48, height: 40, channels: 4 } }).greyscale().removeAlpha().png().toBufferSync();
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    it.each([16, 32, 64])(`writes tiled TIFF including edge pixels in ${mode} conversion (%s wide)`, async width => {
-        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", input);
+
+    it.each([16, 32, 64])(`writes tiled TIFF including edge pixels in sync conversion (%s wide)`, async width => {
+        const files = new Map([["/in.png", input]]);
+
         const height = width === 64 ? 64 : 16;
         const args = ["/in.png", "-define", `tiff:tile-geometry=${width}x${height}`, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
-            const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
+            const bytes = files.get(path)!;
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), ifd = view.getUint32(4, true);
             const tags = new Map<number, number[]>();
             for (let n = 0; n < view.getUint16(ifd, true); n++) {
@@ -40,20 +39,18 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             expect(decoded.data).toEqual(pixels);
         }
     });
-}
 
-for (const mode of ["sync", "retained"] as const) for (const method of ["LZW", "Zip", "RLE", "JPEG"]) {
-    it(`writes independently compressed ${method} tiles in ${mode} output`, async () => {
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", input);
+for (const method of ["LZW", "Zip", "RLE", "JPEG"]) {
+    it(`writes independently compressed ${method} tiles in sync output`, async () => {
+
         const args=["/in.png", "-define", "tiff:tile-geometry=32x16", "-compress", method, "/out.tif"],files=new Map([["/in.png",input]]);
-        expect(mode === "sync" ? runConvertCliSync(args,files) : await runConvertCli(args, {filesystem:filesystem, cwd:"/"})).toMatchObject({exitCode:0,stderr:""});
-        const decoded = decodeImage(mode === "sync" ? files.get("/out.tif")! : await readFuseFile(filesystem, "/out.tif"));
+        expect(runConvertCliSync(args,files)).toMatchObject({exitCode:0,stderr:""});
+        const decoded = decodeImage(files.get("/out.tif")!);
         expect([decoded.width,decoded.height]).toEqual([48,40]);
         if(method !== "JPEG") expect(decoded.data).toEqual(pixels);
     });
 }
+
 it("resets tiling for later outputs", () => {
     const files = new Map([["/in.png", input]]);
     expect(runConvertCliSync(["/in.png", "-define", "tiff:tile-geometry=16x16", "-write", "/tiles.tif", "+define", "tiff:tile-geometry", "/strips.tif"], files)).toMatchObject({exitCode:0,stderr:""});

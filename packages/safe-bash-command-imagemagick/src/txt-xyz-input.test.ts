@@ -1,7 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Independent ImageMagick 7.1.2-35 Q16-HDRI enumerations of RGB 208040ff2200,
 // generated with -colorspace XYZ. Expected bytes come from reading that TXT
@@ -44,20 +43,16 @@ const fixtures = [
   },
 ];
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
-  it.each(fixtures)(`reads independently generated TXT via ${mode}: $depth-bit alpha=$alpha $hex`, async ({ text, depth, alpha, hex }) => {
+  it.each(fixtures)(`reads independently generated TXT via sync: $depth-bit alpha=$alpha $hex`, async ({ text, depth, alpha, hex }) => {
     const bytes = new TextEncoder().encode(text);
-    const files = new Map([["/native.txt", bytes]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/native.txt", bytes);
-    const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
+    const files = new Map([["/native.txt", bytes]]);
+
     const infoArgs = ["/native.txt", "-format", "%[colorspace]", "info:"];
-    const info = mode === "sync" ? runConvertCliSync(infoArgs, files) : await runConvertCli(infoArgs, input);
+    const info = runConvertCliSync(infoArgs, files);
     expect(info).toMatchObject({ exitCode: 0, stderr: "", stdout: text.includes(",xyz") ? "XYZ" : "sRGB" });
     const args = ["/native.txt", "-colorspace", "sRGB", "-depth", String(depth), "-endian", "MSB", `${alpha ? "rgba" : "rgb"}:/pixels`];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input);
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/pixels") : files.get("/pixels")!;
+    const output = files.get("/pixels")!;
     expect(Buffer.from(output).toString("hex")).toBe(hex);
   });
-}

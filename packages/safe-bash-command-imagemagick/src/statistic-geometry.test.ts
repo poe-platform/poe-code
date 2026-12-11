@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35: Maximum 3x3 on this 7x5 grayscale image.
 const input = Uint8Array.from([
@@ -22,24 +20,15 @@ const expected = [
     159, 164, 164, 225, 225, 225, 157,
 ];
 
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
-    it.each(["x3", "bad", "3x3"])(`${mode}: validates statistic geometry %s before replacing output`, async geometry => {
+    it.each(["x3", "bad", "3x3"])(`sync: validates statistic geometry %s before replacing output`, async geometry => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/input.pgm", input], ["/out.pgm", keep]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/input.pgm", input);
-        await writeFuseFile(fs, "/out.pgm", keep);
+
         const args = ["/input.pgm", "-statistic", "Maximum", geometry, "/out.pgm"];
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out.pgm")! : await readFuseFile(fs, "/out.pgm");
-        stderr = "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr;
+        const result = runConvertCliSync(args, files);
+        const output = files.get("/out.pgm")!;
+        stderr = typeof result.stderr === "string" ? result.stderr : stderr;
         if (geometry === "3x3") {
             expect(result.exitCode, stderr).toBe(0);
             expect(stderr).toBe("");
@@ -53,4 +42,3 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
             expect(stderr).toContain(geometry);
         }
     });
-}

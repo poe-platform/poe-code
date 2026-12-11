@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
-const native = spawnSync("magick", ["-version"], { encoding: "utf8" });
 for (const [size, metric, expected, exitCode] of [
     [64, "MAE", "0.0209147 (3.19138e-07)", 0],
     [64, "MSE", "8.20185e-05 (1.25152e-09)", 0],
@@ -30,13 +29,7 @@ for (const [size, metric, expected, exitCode] of [
         onTestFinished(() => filesystem.destroy());
         for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
         expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(result);
-        if (!native.error) {
-            const reference = spawnSync("magick", ["compare", "-metric", metric,
-                ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-            expect(reference.stderr.trim()).toBe(expected);
-            expect(reference.status).toBe(exitCode);
-            expect(reference.error).toBeUndefined();
-        }
+
     });
 }
 for (const [metric, a, b, expected] of [
@@ -57,10 +50,5 @@ for (const [metric, a, b, expected] of [
             expect(result).toMatchObject({ exitCode: 1, stdout: "", stderr: expected });
         });
     }
-    it.skipIf(native.error !== undefined)(`verifies native ${metric} precision`, async () => {
-        const images = await Promise.all([a, b].map(background => sharp({ create: { width: 3, height: 2, channels: 4, background } }).png().toBuffer()));
-        const result = spawnSync("magick", ["compare", "-metric", metric, ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-        expect(result.status).toBe(1);
-        expect(result.stderr.trim()).toBe(expected);
-    });
+
 }

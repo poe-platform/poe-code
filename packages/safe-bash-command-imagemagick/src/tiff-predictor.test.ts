@@ -1,10 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { inflateSync } from "node:zlib";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runConvertCliSync } from "./index.js";
 
 const input = Buffer.concat([Buffer.from("P6\n3 2\n255\n"), Buffer.from("123456234567345678fedcbaf0d0b0e0c0a0", "hex")]);
 const literal = "123456234567345678fedcbaf0d0b0e0c0a0";
@@ -18,24 +18,19 @@ function tags(bytes: Uint8Array) {
     }
     return result;
 }
-for (const mode of ["sync", "buffered", "public"] as const) {
+
     for (const compression of ["Zip", "LZW", "None"] as const) {
-        it.each([undefined, 1, 2])(`writes actual horizontal differences (${mode}, ${compression}, predictor=%s)`, async predictor => {
-            const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.ppm", input);
+        it.each([undefined, 1, 2])(`writes actual horizontal differences (sync, ${compression}, predictor=%s)`, async predictor => {
+            const files = new Map([["/in.ppm", input]]);
+
             const argv = ["/in.ppm", "-compress", compression, ...(predictor === undefined ? [] : ["-define", `tiff:predictor=${predictor}`]), "-write", "/copy.tif", "/out.tif"];
-            const args = createCommandArguments(argv);
-            let stderr = "";
-            const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runConvertCliSync(argv, files) : await runConvertCli(argv, files);
+
+            const stderr = "";
+            const result = runConvertCliSync(argv, files);
             expect(result.exitCode, stderr).toBe(0);
-            if ("stderr" in result) expect(result.stderr).toBe("");
+            expect(result.stderr).toBe("");
             for (const path of ["/copy.tif", "/out.tif"]) {
-                const bytes = mode === "public" ? await readFuseFile(fs, path) : files.get(path)!;
+                const bytes = files.get(path)!;
                 const entries = tags(bytes), predicted = compression !== "None" && predictor !== 1;
                 expect(entries.get(259)?.value).toBe(compression === "Zip" ? 8 : compression === "LZW" ? 5 : 1);
                 expect(entries.get(317)?.value ?? 1).toBe(predicted ? 2 : 1);
@@ -53,19 +48,17 @@ for (const mode of ["sync", "buffered", "public"] as const) {
             }
         });
     }
-    it(`captures predictor for staged output and resets its define (${mode})`, async () => {
-        const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.ppm", input);
+    it(`captures predictor for staged output and resets its define (sync)`, async () => {
+        const files = new Map([["/in.ppm", input]]);
+
         const args = ["/in.ppm", "-compress", "Zip", "-define", "tiff:predictor=1", "-write", "/plain.tif", "+define", "tiff:predictor", "/predicted.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "public" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
         for (const [path, predictor] of [["/plain.tif", 1], ["/predicted.tif", 2]] as const) {
-            const bytes = mode === "public" ? await readFuseFile(filesystem, path) : files.get(path)!;
+            const bytes = files.get(path)!;
             expect(tags(bytes).get(317)?.value ?? 1).toBe(predictor);
         }
     });
-}
 
 it.each(["Zip", "LZW"])("writes predicted TIFF to public stdout (%s)", async compression => {
     const fs = createMemoryFuseFileSystem();

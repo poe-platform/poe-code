@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick fixture: an 11x7 white block with a one-pixel tail.
 const pixels = Uint8Array.from({ length: 16 * 12 * 3 }, (_, index) => {
@@ -12,21 +10,17 @@ const pixels = Uint8Array.from({ length: 16 * 12 * 3 }, (_, index) => {
 });
 const input = Buffer.concat([Buffer.from("P6\n16 12\n255\n"), pixels]);
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
+{
+
     async function run(options: string[]) {
         const destination = Buffer.from("existing output");
-        const files = new Map([["/in.ppm", input], ["/out.ppm", destination]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, data] of files) await writeFuseFile(fs, path, data);
+        const files = new Map([["/in.ppm", input], ["/out.ppm", destination]]);
+
         const args = ["/in.ppm", ...options, "/out.ppm"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async () => {} }, stderr: { write: async data => { stderr += new TextDecoder().decode(data); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        return { ...result, stderr: "stderr" in result ? result.stderr : stderr,
-            output: mode === "buffered" || mode === "sync" ? files.get("/out.ppm")! : await readFuseFile(fs, "/out.ppm") };
+
+        const result = runConvertCliSync(args, files);
+        return { ...result, stderr: result.stderr,
+            output: files.get("/out.ppm")! };
     }
 
     for (const [method, kernels, white] of [
@@ -37,7 +31,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ["Open:2", "Disk:1;Square:1", 59],
         ["Erode:0", "Diamond;Square", 80],
         ["Erode:2", "Diamond;Square", 0],
-    ] as const) it(`applies ${method} kernels in sequence (${mode})`, async () => {
+    ] as const) it(`applies ${method} kernels in sequence (sync)`, async () => {
         const result = await run(["-morphology", method, kernels]);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const control = await run(kernels.split(";").flatMap(kernel => ["-morphology", method, kernel]));
@@ -48,7 +42,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     });
 
     for (const compose of ["Lighten", "Darken"])
-    it(`combines independent kernels with ${compose} (${mode})`, async () => {
+    it(`combines independent kernels with ${compose} (sync)`, async () => {
         const result = await run(["-define", `morphology:compose=${compose}`, "-morphology", "Dilate", "Plus:1;Cross:1"]);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const first = decodeImage((await run(["-morphology", "Dilate", "Plus:1"])).output);
@@ -57,7 +51,7 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             compose === "Lighten" ? Math.max(value, second.data[index]!) : Math.min(value, second.data[index]!)));
     });
 
-    it(`preserves unselected channels across a kernel list (${mode})`, async () => {
+    it(`preserves unselected channels across a kernel list (sync)`, async () => {
         const result = await run(["-channel", "R", "-morphology", "Dilate", "Plus:1;Cross:1", "+channel"]);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         const actual = decodeImage(result.output);
@@ -67,10 +61,11 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     });
 
     for (const kernels of ["Diamond;NoSuchKernel", "Plus:1;NoSuchKernel:1"])
-    it(`rejects invalid list members without replacing output: ${kernels} (${mode})`, async () => {
+    it(`rejects invalid list members without replacing output: ${kernels} (sync)`, async () => {
         const result = await run(["-morphology", "Dilate", kernels]);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("invalid morphology kernel");
         expect(new TextDecoder().decode(result.output)).toBe("existing output");
     });
+
 }

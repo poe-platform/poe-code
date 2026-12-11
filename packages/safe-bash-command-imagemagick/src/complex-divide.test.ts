@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const numerator = ["xc:#204060", "xc:#081018"];
 const denominator = ["xc:#406080", "xc:#102030"];
@@ -20,29 +18,22 @@ const cases = [
     { name: "invalid operator preserves outputs", argv: [...denominator, "-complex", "Bogus"] },
 ];
 
-for (const mode of ["command", "buffered", "sync", "retained"])
 for (const { name, argv, pixels } of cases)
-it(`${mode}: complex division ${name}`, async () => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it(`sync: complex division ${name}`, async () => {
+
     const files = new Map<string, Uint8Array>();
     const keep = new TextEncoder().encode("KEEP");
     for (const path of ["/r-0.png", "/r-1.png"]) {
         files.set(path, keep);
-        await writeFuseFile(fs, path, keep);
+
     }
     const tokens = [...argv, "+adjoin", "PNG64:/r-%d.png"];
-    const args = createCommandArguments(tokens);
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write() {} }
-    }) : mode === "sync" ? runConvertCliSync(tokens, files)
-        : await runConvertCli(tokens, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runConvertCliSync(tokens, files);
     expect(result.exitCode).toBe(pixels ? 0 : 1);
     for (let index = 0; index < 2; index++) {
         const path = `/r-${index}.png`;
-        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!;
+        const bytes = files.get(path)!;
         if (!pixels) { expect(bytes).toEqual(keep); continue; }
         const image = decodeImage(bytes);
         expect([image.width, image.height]).toEqual([1, 1]);

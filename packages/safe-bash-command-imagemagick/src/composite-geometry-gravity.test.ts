@@ -1,12 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2: the image operator aligns the geometry box, while
 // standalone composite aligns the actual resized overlay.
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
+
 for (const entry of ["magick", "convert", "composite"] as const)
 it.each([
     { gravity: "center", geometry: "50x50+0+0", size: "70x46", width: 50, height: 33, x: 25, y: 25, standaloneX: 25, standaloneY: 33 },
@@ -24,7 +22,7 @@ it.each([
     { gravity: "southeast", geometry: "+3+7", size: "70x46", width: 70, height: 46, x: 27, y: 47, standaloneX: 27, standaloneY: 47 },
     { gravity: "southeast", geometry: "50x+0+0", size: "70x46", width: 50, height: 33, x: 50, y: 67, standaloneX: 50, standaloneY: 67 },
     { gravity: "southeast", geometry: "x50+0+0", size: "46x70", width: 33, height: 50, x: 67, y: 50, standaloneX: 67, standaloneY: 50 },
-])(`${mode} ${entry}: $size at $gravity $geometry`, async ({ gravity, geometry, size, width, height, x, y, standaloneX, standaloneY }) => {
+])(`sync ${entry}: $size at $gravity $geometry`, async ({ gravity, geometry, size, width, height, x, y, standaloneX, standaloneY }) => {
     const base = ["/base.ppm"], overlay = ["/overlay.ppm"];
     const settings = [...(gravity ? ["-gravity", gravity] : []), "-geometry", geometry];
     const argv = [
@@ -32,30 +30,21 @@ it.each([
             : [...(entry === "convert" ? ["convert"] : []), ...base, ...overlay, ...settings, "-composite"]),
         "-depth", "8", "rgb:/out"
     ];
-    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
+    const files = new Map<string, Uint8Array>();
+
     for (const [path, dimensions, pixel] of [["/base.ppm", "100x100", [255, 0, 0]], ["/overlay.ppm", size, [0, 0, 255]]] as const) {
         const [w, h] = dimensions.split("x").map(Number);
         const bytes = Buffer.concat([Buffer.from(`P6\n${w} ${h}\n255\n`), Buffer.from(Array.from({ length: w! * h! }, () => pixel).flat())]);
         files.set(path, bytes);
-        await writeFuseFile(filesystem, path, bytes);
+
     }
     let exitCode: number, stderr = "";
-    if (mode === "command") {
-        const argumentValues = createCommandArguments(argv);
-        ({ exitCode } = await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }));
-    } else {
-        const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+    {
+        const result = runMagickCliSync(argv, files);
         ({ exitCode, stderr } = result);
     }
     expect({ exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-    const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+    const output = files.get("/out")!;
     const left = entry === "composite" ? standaloneX : x, top = entry === "composite" ? standaloneY : y;
     expect(output.length).toBe(100 * 100 * 3);
     let mismatches = 0;

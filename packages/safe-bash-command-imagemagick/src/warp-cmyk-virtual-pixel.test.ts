@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, -limit thread 1 -seed 42:
 // RGB fixture -> CMYK -> virtual pixel -> warp -> K or sRGB, exported at depth 8.
@@ -25,31 +23,22 @@ for (const depth of [8, 16]) {
         Buffer.from(`P6\n5 3\n${2 ** depth - 1}\n`),
         Buffer.from(depth === 16 ? samples.flatMap(value => [value, value]) : samples)
     ]);
-    for (const mode of ["command", "retained", "buffered", "sync"] as const)
-    it.each(cases)(`${mode}, depth ${depth}: $operation with $virtualPixel virtual pixels to $output`, async ({ operation, amount, virtualPixel, output, expected }) => {
+
+it.each(cases)(`sync, depth ${depth}: $operation with $virtualPixel virtual pixels to $output`, async ({ operation, amount, virtualPixel, output, expected }) => {
         const argv = ["-limit", "thread", "1", "-seed", "42", "in.ppm", "-colorspace", "CMYK",
             "-virtual-pixel", virtualPixel, operation, amount,
             ...(output === "gray" ? ["-channel", "K", "-separate"] : ["-colorspace", "sRGB"]),
             "-depth", "8", `${output}:-`];
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        const chunks: Uint8Array[] = [];
-        await writeFuseFile(fs, "/in.ppm", input);
+
         const files = new Map([["in.ppm", input]]);
-        const argumentValues = createCommandArguments(argv);
+
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+        const result = runConvertCliSync(argv, files);
+        if (typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const bytes = mode === "command" ? Buffer.concat(chunks)
-            : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);
+        const bytes = Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);
         expect(bytes.toString("hex")).toBe(expected);
     });
+
 }

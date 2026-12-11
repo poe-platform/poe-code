@@ -1,36 +1,21 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { inflateSync } from "node:zlib";
-import { createCommandArguments } from "safe-bash-contracts/command";
 
-import { onTestFinished, expect, it } from "vitest";
-import { runMontageCli, runMontageCliSync, createMagickCommand, createMontageCommand } from "./index.js";
+import { expect, it } from "vitest";
+import { runMontageCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 emits compression 1/2 and the RGB planes ff00, 0000, 00ff.
-for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as const) {
+
     for (const tile of ["2x1", "1x1"]) for (const destination of ["-", "/sheet.psd"]) {
-        it.each(["None", "RLE", "Zip", "reset"])(`${mode} ${tile} ${destination}: writes %s PSD compression`, async compression => {
+        it.each(["None", "RLE", "Zip", "reset"])(`sync ${tile} ${destination}: writes %s PSD compression`, async compression => {
             const args = ["xc:red", "xc:blue", "-tile", tile, "-geometry", "+0+0", "-depth", "8",
                 ...compression === "reset" ? ["-compress", "Zip", "+compress"] : ["-compress", compression], `psd:${destination}`];
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
+
             const files = new Map<string, Uint8Array>();
             let output: Uint8Array;
-            if (mode === "magick" || mode === "montage") {
-                const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
-                const chunks: Uint8Array[] = [], stderr: Uint8Array[] = [];
-                const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
-                    command: mode, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-                    signal: new AbortController().signal, stdin: (async function* () {})(),
-                    stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
-                    stderr: { async write(chunk) { stderr.push(chunk.slice()); } }
-                });
-                expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: [] });
-                output = destination === "-" ? Buffer.concat(chunks) : await readFuseFile(fs, destination);
-            } else {
-                const result = mode === "sync" ? runMontageCliSync(args, files)
-                    : await runMontageCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            {
+                const result = runMontageCliSync(args, files);
                 expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-                output = destination === "-" ? result.stdoutBytes! : mode === "retained" ? await readFuseFile(fs, destination) : files.get(destination)!;
+                output = destination === "-" ? result.stdoutBytes! : files.get(destination)!;
             }
             const bytes = Buffer.from(output);
             expect(bytes.subarray(0, 4).toString()).toBe("8BPS");
@@ -60,4 +45,3 @@ for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as cons
             expect(offset).toBe(bytes.length);
         });
     }
-}

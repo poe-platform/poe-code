@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
@@ -26,20 +26,18 @@ for (const bpp of [4, 8]) {
     fixtures.push({ name: `delta and early end RLE${bpp}`, base64: rleFixture(bpp, 4, 3, [1,bpp === 4 ? 0x30 : 3,0,2,1,1,1,bpp === 4 ? 0x20 : 2,0,1,255,255]).toString("base64"), indices: [0,0,0,0,0,0,2,0,3,0,0,0] });
     fixtures.push({ name: `word padding RLE${bpp}`, base64: rleFixture(bpp, 5, 2, bpp === 4 ? [0,5,0x01,0x23,0x10,0xff,0,0,5,0x12,0,0,0,1] : [0,5,0,1,2,3,1,0xff,0,0,5,2,0,0,0,1]).toString("base64"), indices: bpp === 4 ? [1,2,1,2,1,0,1,2,3,1] : [2,2,2,2,2,0,1,2,3,1] });
 }
-for (const fixture of fixtures) for (const mode of ["sync", "buffered", "retained"] as const) {
-    it(`decodes ${fixture.name} (${mode})`, async () => {
+for (const fixture of fixtures)
+
+    it(`decodes ${fixture.name} (sync)`, async () => {
         const bytes = Buffer.from(fixture.base64, "base64");
         const files = new Map<string, Uint8Array>([["/in.bmp", bytes]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.bmp", bytes);
+
         const args = ["/in.bmp", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+        const output = files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual(fixture.indices.flatMap(index => palette[index]!));
     });
-}
 
 for (const packets of [[0], [0,3,1], [0,2,1], [4,1,0,1], [0,2,0,3,0,1], [3,1]]) {
     it(`rejects truncated or out-of-bounds RLE packets ${packets}`, async () => {

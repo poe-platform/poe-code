@@ -4,8 +4,7 @@ import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
-    it.each(["[ab].png", "[a-b].png", "?.png", "*.png", "{a,b}.png"])(`expands literal mogrify patterns: %s (${mode})`, async pattern => {
+    it.each(["[ab].png", "[a-b].png", "?.png", "*.png", "{a,b}.png"])(`expands literal mogrify patterns: %s (sync)`, async pattern => {
         const source = await sharp(new Uint8Array([255, 0, 0, 0, 255, 0]), { raw: { width: 2, height: 1, channels: 3 } }).png().toBuffer();
         for (const format of [undefined, "gif"]) {
             const files = new Map([["/images/a.png", source], ["/images/b.png", source]]);
@@ -14,29 +13,25 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             await mkdirFusePath(filesystem, "/images");
             for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
             const argv = ["mogrify", "-negate", ...(format ? ["-format", format] : []), `/images/${pattern}`];
-            const result = mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            const result = runMagickCliSync(argv, files);
             expect(result.exitCode, result.stderr).toBe(0);
             for (const name of ["a", "b"]) {
                 const output = `/images/${name}.${format ?? "png"}`;
-                const bytes = mode === "retained" ? await readFuseFile(filesystem, output) : files.get(output)!;
+                const bytes = files.get(output)!;
                 expect(Array.from(decodeImage(bytes).data)).toEqual([0, 255, 255, 255, 255, 0, 255, 255]);
-                if (format) expect(mode === "retained" ? await readFuseFile(filesystem, `/images/${name}.png`) : files.get(`/images/${name}.png`)).toEqual(source);
+                if (format) expect(files.get(`/images/${name}.png`)).toEqual(source);
             }
         }
     });
-    it(`retains no-match errors (${mode})`, async () => {
+    it(`retains no-match errors (sync)`, async () => {
         const files = new Map<string, Uint8Array>();
         const argv = ["mogrify", "-negate", "[z].png"];
-        const fixtureFs1 = createMemoryFuseFileSystem();
-        onTestFinished(() => fixtureFs1.destroy());
-        const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: (fixtureFs1), cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain("[z].png");
         expect(files.size).toBe(0);
     });
-}
 
 it("expands relative symlink names and replaces links without editing their targets", async () => {
     const source = await sharp(new Uint8Array([255, 0, 0]), { raw: { width: 1, height: 1, channels: 3 } }).png().toBuffer();

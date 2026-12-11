@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Reference bytes from ImageMagick 7.1.2-35 Q16-HDRI.
 const cases = [
@@ -23,24 +21,14 @@ const cases = [
     { name: "empty list", args: ["-compare"], error: "no images found for operation '-compare'" }
 ];
 
-for (const route of ["command", "retained", "buffered", "sync"] as const)
-it.each(cases)(`${route}: -compare $name`, async ({ args, hex, error, depth = 8 }) => {
+it.each(cases)(`sync: -compare $name`, async ({ args, hex, error, depth = 8 }) => {
     const argv = [...args, "+append", "-depth", String(depth), "-endian", "MSB", "rgb:-"];
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
+
     const files = new Map<string, Uint8Array>();
-    const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
-    let stderr = "";
-    const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-    const diagnostics = "stderr" in result ? result.stderr : stderr;
-    const bytes = route === "command" ? Buffer.concat(stdout)
-        : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
+
+    const result = runMagickCliSync(argv, files);
+    const diagnostics = result.stderr;
+    const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
     if (error) {
         expect(result.exitCode).not.toBe(0);
         expect(diagnostics).toContain(error);

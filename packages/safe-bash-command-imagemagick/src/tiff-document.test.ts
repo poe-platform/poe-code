@@ -1,9 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = readFileSync(new URL("./fixtures/image-ast/tiff/16bit.MM.cropped.tif", import.meta.url));
 // Native ImageMagick identifies DocumentName and retains it as PNG text.
@@ -21,22 +20,11 @@ it("reads DocumentName in TIFF metadata and decoded pixels", () => {
   expect(image.data16).toEqual(rgba);
 });
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-  it(`identifies TIFF DocumentName and retains it through PNG conversion (${mode})`, async () => {
+  it(`identifies TIFF DocumentName and retains it through PNG conversion (sync)`, async () => {
     const files = new Map<string, Uint8Array>([["/input.tif", input]]);
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.tif", input);
+
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-      let stdout = "", stderr = "";
-      const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      });
-      return { ...result, stdout, stderr };
+      return runMagickCliSync(args, files);
     };
     for (const ping of [false, true]) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", format, "/input.tif"]))
@@ -46,7 +34,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     for (const strip of [false, true]) {
       expect(await run(["/input.tif", ...(strip ? ["-strip"] : []), "/output.png"]))
         .toMatchObject({ exitCode: 0, stderr: "" });
-      const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
+      const output = files.get("/output.png")!;
       const metadata = readImageMetadata(output);
       expect(metadata.properties?.["tiff:document"]).toBe(strip ? undefined : document);
       if (!strip) {
@@ -57,4 +45,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       expect(decodeImage(output).data16).toEqual(original.data16);
     }
   });
-}

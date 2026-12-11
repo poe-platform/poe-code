@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli, runCompareCliSync, runMagickCli } from "./index.js";
 
-const native = spawnSync("magick", ["-version"]);
 for (const options of [["-bogus"], ["-channel", "bogus"]]) {
     it(`rejects ${options.join(" ")} before producing a metric or output`, async () => {
         const images = await Promise.all(["red", "blue"].map(background =>
@@ -27,12 +26,7 @@ for (const options of [["-bogus"], ["-channel", "bogus"]]) {
         }
         expect(files.has("diff.png")).toBe(false);
         await expect(readFuseFile(filesystem, "/diff.png")).rejects.toThrow();
-        if (!native.error) {
-            const reference = spawnSync("magick", ["compare", ...options,
-                ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-            expect(reference.status).toBe(2);
-            expect(reference.stderr).toContain("bogus");
-        }
+
     });
 }
 

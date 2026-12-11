@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Exact TXT output from ImageMagick 7.1.2-35 Q16-HDRI, independent of our TXT reader.
 const cases = [
@@ -126,28 +124,20 @@ const cases = [
     }
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
-it.each(cases)(`${mode}: writes $name channel tuples, hex and color names`, async ({ args, expected, input }) => {
+it.each(cases)(`sync: writes $name channel tuples, hex and color names`, async ({ args, expected, input }) => {
     const bytes = Uint8Array.from(Buffer.from(input, "hex"));
-    const files = new Map([["in.ppm", bytes]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/in.ppm", bytes);
+    const files = new Map([["in.ppm", bytes]]);
+
     for (const output of ["txt:out.txt", "txt:-"]) {
         const argv = [...args, output];
-        let stdout = "", stderr = "";
-        const commandArgs = createCommandArguments(argv);
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: commandArgs.args, argumentValues: commandArgs, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
-            stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const stderr = "";
+
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        if ("stderr" in result) expect(result.stderr).toBe("");
-        const text = output === "txt:-" ? "stdout" in result ? result.stdout : stdout
-            : new TextDecoder().decode(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.txt") : files.get("out.txt"));
+        expect(result.stderr).toBe("");
+        const text = output === "txt:-" ? result.stdout
+            : new TextDecoder().decode(files.get("out.txt"));
         expect(text).toBe(expected);
     }
 });

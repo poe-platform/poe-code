@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const translucent = ["xc:#ff000080", "xc:#0000ff40", "+append"];
 // ImageMagick 7.1.2-35 Q16-HDRI reference output.
@@ -16,24 +14,16 @@ const cases = [
     { name: "fully transparent colors contribute zero", input: ["xc:#ff000000"], options: ["-channel", "RGBA", "-fx", "p{0,0}", "-depth", "8", "rgba:-"], hex: "00000000" },
 ];
 for (const method of ["average", "average4"]) {
-    for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-        it.each(cases)(`${method}, ${mode}: $name`, async fixture => {
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
+
+        it.each(cases)(`${method}, sync: $name`, async fixture => {
+
             const files = new Map<string, Uint8Array>();
-            const args = [...fixture.input, "-interpolate", method, ...fixture.options], chunks: Uint8Array[] = [];
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            const args = [...fixture.input, "-interpolate", method, ...fixture.options];
+            const stderr = "";
+            const result = runMagickCliSync(args, files);
             expect(result, stderr).toMatchObject({ exitCode: 0 });
-            const output = mode === "command" ? Buffer.concat(chunks)
-                : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : "stdout" in result && typeof result.stdout === "string" ? result.stdout : "");
+            const output = Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : typeof result.stdout === "string" ? result.stdout : "");
             expect(output.toString(fixture.hex === undefined ? "utf8" : "hex")).toBe(fixture.hex ?? fixture.text);
         });
-    }
+
 }

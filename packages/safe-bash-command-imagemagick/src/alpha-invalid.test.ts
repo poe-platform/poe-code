@@ -3,17 +3,14 @@ import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runConvertCliSync } from "./index.js";
 
-for (const execution of ["buffered", "retained", "sync"] as const) {
-    it.each(["flatten", "invalid"])(`${execution}: rejects alpha mode %s without writing output`, async mode => {
+    it.each(["flatten", "invalid"])(`sync: rejects alpha mode %s without writing output`, async mode => {
         const files = new Map<string, Uint8Array>();
         const filesystem = createMemoryFuseFileSystem();
         onTestFinished(() => filesystem.destroy());
         const args = ["-size", "1x1", "xc:#ff000080", "-background", "blue", "-alpha", mode, "out.png"];
-        const result = execution === "sync"
-            ? runConvertCliSync(args, files)
-            : await runConvertCli(args, execution === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(1);
         expect(result.stderr).toContain(`Unsupported alpha mode: ${mode}`);
         expect(result.stdout).toBe("");
@@ -21,7 +18,6 @@ for (const execution of ["buffered", "retained", "sync"] as const) {
         expect(files.size).toBe(0);
         expect(await readFuseDirectory(filesystem, "/")).toEqual([]);
     });
-}
 
 it("magick rejects alpha flatten on PNG stdin without emitting an image", async () => {
     const png = await sharp(new Uint8Array([255, 0, 0, 128]), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();

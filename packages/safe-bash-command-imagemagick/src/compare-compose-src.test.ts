@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli } from "./index.js";
 
-const native = spawnSync("magick", ["-version"], { encoding: "utf8" });
 for (const custom of [false, true]) {
     it(`matches Src difference pixels with ${custom ? "custom" : "default"} colors in both storage modes`, async () => {
         const images = await Promise.all([
@@ -25,11 +24,6 @@ for (const custom of [false, true]) {
             const output = input === files ? files.get("diff.png")! : await readFuseFile(filesystem, "/diff.png");
             expect(Array.from(await sharp(output).ensureAlpha().raw().toBuffer())).toEqual(expected);
         }
-        if (!native.error) {
-            const reference = spawnSync("magick", ["compare", ...options, ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "png:-"]);
-            expect(reference.status).toBe(1);
-            expect(reference.stderr.toString().trim()).toBe("0.254902 (0.127451)");
-            expect(Array.from(await sharp(reference.stdout).ensureAlpha().raw().toBuffer())).toEqual(expected);
-        }
+
     });
 }

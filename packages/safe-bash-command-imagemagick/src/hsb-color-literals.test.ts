@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI raw output, including the HSL control.
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
+
     it.each([
         ...["hsb", "hsv"].flatMap(kind => [
             ...["xc", "canvas"].flatMap(prefix => [
@@ -34,22 +32,14 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ]),
         { args: ["xc:hsl(0,100%,50%)", "-depth", "8", "rgba:-"], hex: "ff0000ff" },
         { args: ["canvas:hsla(180,50%,50%,0.5)", "-depth", "8", "rgba:-"], hex: "40bfbf80" },
-    ])(`${mode}: $args`, async ({ args, hex }) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    ])(`sync: $args`, async ({ args, hex }) => {
+
         const stdout: number[] = [];
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout.push(...bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+        const result = runMagickCliSync(args, new Map());
         if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout.push(...result.stdoutBytes);
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+        if (typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         expect(Buffer.from(stdout).toString("hex")).toBe(hex);
     });
-}

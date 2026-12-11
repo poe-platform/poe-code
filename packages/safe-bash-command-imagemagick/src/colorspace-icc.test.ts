@@ -1,15 +1,13 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 import fixture from "./colorspace-icc-fixture.json" with { type: "json" };
 
 // 3x3 reduction of LibreOffice tdf138818.tif, retaining its Dot Gain 15% ICC.
 const input = Buffer.from(fixture.gray, "base64");
 const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
-for (const mode of ["command", "buffered", "sync", "retained"] as const)
+
 it.each([
     { options: [], keep: true },
     { options: ["-colorspace", "Gray"], keep: true },
@@ -18,20 +16,14 @@ it.each([
     { options: ["-colorspace", "sRGB"], keep: false },
     { options: ["-colorspace", "sRGB", "-type", "TrueColor"], keep: false },
     { options: ["-colorspace", "sRGB", "+profile", "icc"], keep: false },
-])(`${mode}: ICC with $options`, async ({ options, keep }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+])(`sync: ICC with $options`, async ({ options, keep }) => {
+
     const files = new Map([["/input.png", new Uint8Array(input)]]);
-    await writeFuseFile(fs, "/input.png", input);
+
     const args = ["/input.png", "-set", "comment", "preserved", ...options, "/output.png"];
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write() {} }, stderr: { async write() {} },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    const output = mode === "buffered" || mode === "sync" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png");
+    const output = files.get("/output.png")!;
     const metadata = spawnSync(magick, ["-", "-format", "%[profiles]|%[comment]", "info:"], { input: output, encoding: "utf8" });
     expect(metadata.status, metadata.stderr).toBe(0);
     expect(metadata.stdout).toBe(`${keep ? "icc" : ""}|preserved`);

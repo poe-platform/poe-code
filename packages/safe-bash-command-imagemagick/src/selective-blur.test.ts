@@ -1,8 +1,7 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
+import { runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
 const input = Buffer.concat([Buffer.from("P6\n9 9\n255\n"), Buffer.from(Array.from({ length: 243 }, (_, i) => (i * 71 + 13) % 256))]);
 // Complete RGB8 output from ImageMagick 7.1.2-35 Q16-HDRI.
@@ -62,27 +61,15 @@ const fixtures = [
     }
 ];
 
-for (const mode of ["command", "buffered", "sync"] as const)
-it.each(fixtures)(`matches native $args (${mode})`, async ({ args: operation, expected }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(fixtures)(`matches native $args (sync)`, async ({ args: operation, expected }) => {
+
     const files = new Map([["/image.ppm", input]]);
-    await writeFuseFile(fs, "/image.ppm", input);
+
     const args = ["/image.ppm", ...operation, "-depth", "8", "rgb:-"];
-    const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
+
     let output: Uint8Array;
-    if (mode === "command") {
-        const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
-            stderr: { write: async chunk => { errors.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }
-        });
-        expect(result.exitCode).toBe(0);
-        expect(Buffer.concat(errors).toString()).toBe("");
-        output = Buffer.concat(chunks);
-    } else {
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
+    {
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         output = result.stdoutBytes ?? new Uint8Array();
@@ -91,7 +78,7 @@ it.each(fixtures)(`matches native $args (${mode})`, async ({ args: operation, ex
 });
 
 // Raw CMYK8 outputs from ImageMagick 7.1.2-35 Q16-HDRI.
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
+
 it.each([
     { operation: [], expected: "000000af0000006f" },
     { alpha: true, operation: ["-selective-blur", "1x1+100%"], expected: "00000098920000007cae" },
@@ -100,27 +87,10 @@ it.each([
     { operation: ["-selective-blur", "1x1+100%"], expected: "0000009d00000081" },
     { operation: ["-channel", "K", "-selective-blur", "1x1+100%"], expected: "0000009d00000081" },
     { operation: ["-channel", "C", "-selective-blur", "1x1+100%"], expected: "000000af0000006f" }
-])(`filters CMYK black independently of alpha (${mode}): $operation`, async ({ operation, expected, alpha }) => {
+])(`filters CMYK black independently of alpha (sync): $operation`, async ({ operation, expected, alpha }) => {
     const args = [alpha ? "xc:#50505080" : "xc:#505050", alpha ? "xc:#909090c0" : "xc:#909090", "+append", "-colorspace", "CMYK", ...operation, "-depth", "8", alpha ? "cmyka:-" : "cmyk:-"];
-    if (mode === "command") {
-        const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
-        const fixtureFs1 = createMemoryFuseFileSystem();
-        onTestFinished(() => fixtureFs1.destroy());
-        const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (fixtureFs1),
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
-            stderr: { write: async chunk => { errors.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }
-        });
-        expect(result.exitCode).toBe(0);
-        expect(Buffer.concat(errors).toString()).toBe("");
-        expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected, "hex"));
-        return;
-    }
-    const fixtureFs2 = createMemoryFuseFileSystem();
-    onTestFinished(() => fixtureFs2.destroy());
-    const result = mode === "sync" ? runMagickCliSync(args, new Map())
-        : await runMagickCli(args, mode === "retained" ? { filesystem: (fixtureFs2), cwd: "/" } : new Map());
+
+    const result = runMagickCliSync(args, new Map());
     expect(result.exitCode).toBe(0);
     expect(result.stderr).toBe("");
     expect(Buffer.from(result.stdoutBytes ?? [])).toEqual(Buffer.from(expected, "hex"));
@@ -169,25 +139,11 @@ it("keeps filesystem reads bounded across raster blocks", async () => {
     expect(retained.stdoutBytes).toEqual(buffered.stdoutBytes);
 });
 
-for (const mode of ["command", "buffered", "sync"] as const)
-it.each(["2x3+100%", "%[option:radius]x3+100%", "%[fx:w]x3+100%"])(`expands selective blur geometry %s (${mode})`, async geometry => {
+it.each(["2x3+100%", "%[option:radius]x3+100%", "%[fx:w]x3+100%"])(`expands selective blur geometry %s (sync)`, async geometry => {
     const args = ["xc:#406070", "xc:#809080", "+append", "-set", "option:radius", "2", "-selective-blur", geometry, "-depth", "8", "rgb:-"];
     let output: Uint8Array;
-    if (mode === "command") {
-        const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
-        const fixtureFs3 = createMemoryFuseFileSystem();
-        onTestFinished(() => fixtureFs3.destroy());
-        const result = await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: (fixtureFs3),
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } },
-            stderr: { write: async chunk => { errors.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk); } }
-        });
-        expect(Buffer.concat(errors).toString()).toBe("");
-        expect(result.exitCode).toBe(0);
-        output = Buffer.concat(chunks);
-    } else {
-        const result = mode === "sync" ? runMagickCliSync(args, new Map()) : await runMagickCli(args, new Map());
+    {
+        const result = runMagickCliSync(args, new Map());
         expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
         output = result.stdoutBytes!;

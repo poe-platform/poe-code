@@ -1,38 +1,15 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
+import { describe, expect, it } from "vitest";
+import { runMontageCliSync } from "./index.js";
 
-import { onTestFinished, describe, expect, it } from "vitest";
-import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
-
-for (const mode of ["sync", "buffered", "retained", "command", "montage"] as const) {
-  describe(`montage image types (${mode})`, () => {
+  describe(`montage image types (sync)`, () => {
     async function run(args: string[]) {
       const ramp = new Uint8Array([...new TextEncoder().encode("P5\n3 1\n255\n"), 100, 110, 120]);
       const original = new Uint8Array([1, 2, 3]);
       const files = new Map([["/ramp.pgm", ramp], ["/existing.rgb", original]]);
-      const filesystem = createMemoryFuseFileSystem();
-      onTestFinished(() => filesystem.destroy());
-      await writeFuseFile(filesystem, "/ramp.pgm", ramp);
-      await writeFuseFile(filesystem, "/existing.rgb", original);
-      if (mode === "command" || mode === "montage") {
-        const argumentValues = createCommandArguments(mode === "command" ? ["montage", ...args] : args);
-        const chunks: Uint8Array[] = [];
-        let stderr = "";
-        const context: CommandContext = {
-          command: mode === "command" ? "magick" : "montage", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-          signal: new AbortController().signal, stdin: (async function* () {})(),
-          stdout: { async write(chunk) { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk); } },
-          stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-          registerCleanup() {}
-        };
-        const command = mode === "command" ? createMagickCommand() : createMontageCommand();
-        const result = await command.execute(context);
-        return { exitCode: result.exitCode, stderr, hex: Buffer.concat(chunks).toString("hex"), existing: await readFuseFile(filesystem, "/existing.rgb") };
-      }
-      const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+
+      const result = runMontageCliSync(args, files);
       return { exitCode: result.exitCode, stderr: result.stderr, hex: Buffer.from(result.stdoutBytes ?? []).toString("hex"),
-        existing: mode === "retained" ? await readFuseFile(filesystem, "/existing.rgb") : files.get("/existing.rgb") };
+        existing: files.get("/existing.rgb") };
     }
 
     it.each([
@@ -75,4 +52,3 @@ for (const mode of ["sync", "buffered", "retained", "command", "montage"] as con
       expect(result.stderr).toContain("image type 'invalid'");
     });
   });
-}

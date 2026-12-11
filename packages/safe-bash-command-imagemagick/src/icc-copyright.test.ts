@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 
-import { runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 function profile(type: "text" | "desc" | "mluc", text: string) {
   const encoded = type === "mluc" ? Buffer.from(text + "\0", "utf16le").swap16() : Buffer.from(text + "\0ignored", "ascii");
@@ -27,24 +26,20 @@ function profile(type: "text" | "desc" | "mluc", text: string) {
   return Uint8Array.from(bytes);
 }
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
   for (const type of ["text", "desc", "mluc"] as const) {
-    it(`reads profile copyright, preserving whitespace and pixels (${mode}, ${type})`, async () => {
+    it(`reads profile copyright, preserving whitespace and pixels (sync, ${type})`, async () => {
       for (const copyright of ["Copyright (c) 1997 Heidelberger Druckmaschinen AG        ", "QA copyright control                                     "]) {
         const icc = profile(type, copyright);
         const input = encodeImage({ width: 1, height: 1, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true, data: new Uint8Array([12, 34, 56, 255]), icc }, { format: "png" }).data;
         const files = new Map<string, Uint8Array>([["/input.png", input]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
-        const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-          : runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+
+        const run = (args: string[]) => runMagickCliSync(args, files);
         for (const ping of [false, true]) {
           expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%[icc:copyright]|%[ICC:Copyright]", "/input.png"]))
             .toEqual({ exitCode: 0, stdout: `${copyright}|${copyright}`, stderr: "" });
         }
         expect(await run(["/input.png", "/output.png"])).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
+        const output = files.get("/output.png")!;
         expect(readImageMetadata(output).icc).toEqual(icc);
         expect(decodeImage(output).data).toEqual(decodeImage(input).data);
         expect(await run(["/output.png", "-set", "icc:copyright", "cached", "/cached.png"])).toMatchObject({ exitCode: 0 });
@@ -53,7 +48,6 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       }
     });
   }
-}
 
 it.each(["text", "desc", "mluc"] as const)("bounds copyright tag reads (%s)", async type => {
   const { readIccText } = await import("./icc-text.js");

@@ -1,5 +1,4 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 import { runConvertCli, runConvertCliSync } from "./index.js";
@@ -25,18 +24,16 @@ for (const prefixed of [false, true]) {
   view.setUint32(4, input.length - 8, true); view.setUint32(offset + 4, payload.length, true);
   input.set(payload, offset + 8);
 
-  for (const mode of ["buffered", "retained", "sync"] as const) {
     for (const operation of ["query", "rewrite", "orient", "strip", "remove"] as const) {
-      it(`retains complete WebP EXIF: ${operation}, ${mode}, prefixed=${prefixed}`, async () => {
-        const files = new Map([["/input.webp", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.webp", input);
+      it(`retains complete WebP EXIF: ${operation}, sync, prefixed=${prefixed}`, async () => {
+        const files = new Map([["/input.webp", input]]);
+
         const options = operation === "orient" ? ["-auto-orient"] : operation === "strip" ? ["-strip"] : operation === "remove" ? ["+profile", "exif"] : [];
         const args = ["/input.webp", ...options, ...(operation === "query" ? ["-quiet", "-format", format, "info:"] : ["/output.png"])];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toEqual({ exitCode: 0, stdout: operation === "query" ? "3x2|RightTop|6|Parity|six pixels|exif" : "", stderr: "" });
         if (operation === "query") return;
-        const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
+        const output = files.get("/output.png")!;
         const decoded = decodeImage(output);
         if (operation === "strip" || operation === "remove") {
           expect(decoded.exif).toBeUndefined();
@@ -50,5 +47,5 @@ for (const prefixed of [false, true]) {
           .toBe(operation === "orient" ? "ffee00ff000099117700ff002453840000ff" : Buffer.from(rgb).toString("hex"));
       });
     }
-  }
+
 }

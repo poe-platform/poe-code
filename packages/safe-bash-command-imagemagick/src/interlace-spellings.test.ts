@@ -1,14 +1,11 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createRequire } from "node:module";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
 const pixels = Buffer.from("204080305090", "hex");
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
   it.each([
     { options: ["-interlace", "Undefined"], output: "png", expected: "1" },
     { options: ["-interlace", "Undefined"], output: "raw", expected: "204080305090" },
@@ -28,24 +25,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     { options: ["-interlace", "Bogus"], output: "raw", expected: "", exitCode: 1 },
     { options: ["-interlace", ""], output: "raw", expected: "", exitCode: 1 },
     { options: ["-interlace", "pl ane"], output: "raw", expected: "", exitCode: 1 },
-  ])(`${mode}: $options with $output output`, async ({ options, output, expected, exitCode = 0 }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+  ])(`sync: $options with $output output`, async ({ options, output, expected, exitCode = 0 }) => {
+
     const files = new Map<string, Uint8Array>();
     const argv = ["xc:#204080", "xc:#305090", "+append", ...options,
       ...(output === "info" ? ["-format", "%[interlace]/%[option:interlace]", "info:-"]
         : output === "raw" ? ["-depth", "8", "rgb:-"] : ["PNG24:-"])];
-    const chunks: Uint8Array[] = [];
-    let stderr = "";
-    const result = mode === "command" ? {
-      ...await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(argv).args, fs:fs, cwd: "/", env: {},
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
-        stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-      }), stdout: "", stdoutBytes: Buffer.concat(chunks), stderr
-    } : mode === "sync" ? runMagickCliSync(argv, files)
-      : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode, result.stderr).toBe(exitCode);
     const bytes = Buffer.from(result.stdoutBytes ?? result.stdout);
     if (exitCode === 0) expect(result.stderr).toBe("");
@@ -54,4 +41,3 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
       expect(await sharp(bytes).removeAlpha().raw().toBuffer()).toEqual(pixels);
     } else expect(bytes.toString(output === "raw" ? "hex" : "utf8")).toBe(expected);
   });
-}

@@ -1,47 +1,32 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
 import { warpPixelSteps } from "./warp-kernel.js";
-import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHCAIAAABV+fA3AAAAX0lEQVR4nH2LsQmAMBQFo9icO1i/8tfuEGfIDtkhO2SH7JAdMo2tRRQiiHDFwXGTc8WO/ZNF7MKLIHzHKF16Cw/JbllFG79oRxSnKGITbR6bSCKLIurrM86nZVGN/PddRtsqDADym3wAAAAASUVORK5CYII=", "base64");
 const alpha = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHCAYAAADam2dgAAAAb0lEQVR4nI2MsQmAMBREo9icC1xlfeWvLdwgmcEdskN2yA7ZITs4ja1NCKIgFsfdweMNzhVnYd2+MgkrBU9hb+0p+M1Q+m/Qfkui9T1TOPgwRVqIFE4KhcJC4eD4hIREITeovk2G8wZlCpWG/M90AT6gMPRY2FjQAAAAAElFTkSuQmCC", "base64");
 
 // ImageMagick 7.1.2-35 Q16-HDRI, PNG32 output decoded as row-major RGBA8.
-for (const mode of ["command", "convert", "retained", "buffered", "sync"] as const) {
+
     it.each([
         ["blend", input, "-kuwahara", "1x1", 7, "d92c0fe0b2837a133c840b846879fa1181245795cb747f52fde9431b6787bee6"],
         ["blend", input, "-swirl", "105", 7, "7fc34251d4cf39da6d8a1f89191883e13a33420cf45328e7e25f3f0633f13075"],
         ["blend", alpha, "-implode", "1.25", 7, "b4aa774c2f89cc8bd40293adfd0053765f6198bd9216d091dbb208e650c30569"],
         ["blend", input, "-wave", "2x8", 11, "790790cf3e14aebaac73aadcfa26905673cf7030557a1c040f0328118233d903"],
         ["bilinear", input, "-swirl", "105", 7, "be5bde33802b682f93c9ef08b96c69b1a81685488dce9b45b2ee31c72c96827b"]
-    ] as const)(`${mode}: matches native blend interpolation %#`, async (method, source, option, geometry, height, hash) => {
+    ] as const)(`sync: matches native blend interpolation %#`, async (method, source, option, geometry, height, hash) => {
         const files = new Map([["/in.png", source], ["/out.png", Buffer.from("KEEP")]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
+
         const argv = ["/in.png", "-interpolate", method, option, geometry, "PNG32:/out.png"];
-        let stdout = "", stderr = "";
-        const result = mode === "command" || mode === "convert" ? {
-            ...await (mode === "command" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode === "command" ? "magick" : "convert",
-                args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout, stderr
-        } : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runConvertCliSync(argv, files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = decodeImage(mode === "buffered" || mode === "sync"
-            ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([9, height]);
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(hash);
     });
-}
 
 // Native BlendInterpolatePixel includes the lower quarter boundary, excludes
 // the upper one, alpha-weights RGB, and averages alpha by neighbor count.

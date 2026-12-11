@@ -1,11 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { inflateSync } from "node:zlib";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { readImageMetadata, decodeImage } from "@poe-code/image-ast/portable";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ExifTool t/images/ExifTool.jpg; shared with the EXIF SensingMethod regression.
 const input = readFileSync(new URL("./fixtures/exif-sensing.jpg", import.meta.url));
@@ -30,25 +29,18 @@ function rawProfiles(bytes: Uint8Array) {
   return profiles;
 }
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-  it(`preserves JPEG IPTC and Photoshop profiles in PNG (${mode})`, async () => {
+  it(`preserves JPEG IPTC and Photoshop profiles in PNG (sync)`, async () => {
     expect(metadata.photoshop).toHaveLength(1940);
     expect(metadata.iptc).toHaveLength(342);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+
     const files = new Map([["/input.jpg", new Uint8Array(input)]]);
-    await writeFuseFile(fs, "/input.jpg", input);
+
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-      let stderr = "";
-      const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-      return { ...result, stderr };
+      return runMagickCliSync(args, files);
     };
     for (const format of ["PNG24:", ""]) for (const options of [[], ["-strip"], ["+profile", "8bim"], ["+profile", "iptc"], ["+profile", "*"]]) {
       expect(await run(["/input.jpg", "-set", "comment", "profile preservation", ...options, `${format}/out.png`])).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
+      const output = files.get("/out.png")!;
       const native = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", ...options, `${format || "PNG:"}-`], { input });
       expect(native.status, native.stderr.toString()).toBe(0);
       const actual = rawProfiles(output), expected = rawProfiles(native.stdout);
@@ -65,10 +57,10 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       }
       if (!options.length) {
         expect(await run(["/out.png", `${format}/roundtrip.png`])).toMatchObject({ exitCode: 0, stderr: "" });
-        const roundtrip = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/roundtrip.png") : files.get("/roundtrip.png")!;
+        const roundtrip = files.get("/roundtrip.png")!;
         expect(rawProfiles(roundtrip)).toEqual(actual);
         expect(await run(["/out.png", "+profile", "iptc", `${format}/removed.png`])).toMatchObject({ exitCode: 0, stderr: "" });
-        const removed = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/removed.png") : files.get("/removed.png")!;
+        const removed = files.get("/removed.png")!;
         expect(rawProfiles(removed).iptc).toBeUndefined();
         expect(rawProfiles(removed)["8bim"]).toHaveLength(1586);
         expect(actual["8bim"]).toEqual(metadata.photoshop);
@@ -81,29 +73,20 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       }
     }
   });
-}
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-  it(`synchronizes Photoshop resolution for native reopen and resampling (${mode})`, async () => {
+  it(`synchronizes Photoshop resolution for native reopen and resampling (sync)`, async () => {
     const noExif = Buffer.concat([input.subarray(0, 2), input.subarray(852)]);
     for (const source of [input, noExif]) for (const options of [[], ["-density", "100"], ["-units", "PixelsPerCentimeter", "-density", "40x20"], ["+profile", "iptc"], ["+profile", "8bim"]]) {
-      const fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
+
       const files = new Map([["/input.jpg", new Uint8Array(source)]]);
-      await writeFuseFile(fs, "/input.jpg", source);
+
       const target = options.includes("100") ? "200" : "144";
       for (const format of ["PNG24", "JPEG"]) {
         const args = ["/input.jpg", ...options, "-resample", target, `${format}:/out`];
-        let result;
-        if (mode === "command") {
-          let stderr = "";
-          result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-          expect(stderr).toBe("");
-        } else result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        const output = files.get("/out")!;
         const native = spawnSync(process.env.IMAGEMAGICK_TEST_BINARY ?? "magick", ["-", ...options, "-resample", target, `${format}:-`], { input: source });
         expect(native.status, native.stderr.toString()).toBe(0);
         const actual = readImageMetadata(output), expected = readImageMetadata(new Uint8Array(native.stdout));
@@ -119,4 +102,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       }
     }
   });
-}

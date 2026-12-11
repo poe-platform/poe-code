@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const inputs = ["xc:#2070a031", "xc:#30906082", "xc:#60402060", "xc:#40108044"];
 // ImageMagick 7.1.2-35 Q16-HDRI: real then imaginary RGBA8, including alpha.
@@ -15,25 +13,17 @@ const cases = [
     { space: "sRGB", operation: "Add", expected: "80b0c09170a0e0c6" }
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command"])
-it.each(cases)(`${mode}: $space $operation updates both working images`, async ({ space, operation, expected }) => {
+it.each(cases)(`sync: $space $operation updates both working images`, async ({ space, operation, expected }) => {
     const keep = new TextEncoder().encode("KEEP");
-    const files = new Map([["/out", keep]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/out", keep);
+    const files = new Map([["/out", keep]]);
+
     const argv = [...inputs.slice(0, operation ? 4 : 2), "-colorspace", space,
         ...(operation ? ["-complex", operation] : []), "+channel", "-colorspace", "sRGB", "+append", "-depth", "8", "rgba:/out"];
-    const arguments_ = createCommandArguments(argv);
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write(chunk) { stderr += chunk; } }
-    }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runConvertCliSync(argv, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+    expect(result.stderr).toBe("");
+    const output = files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });
 

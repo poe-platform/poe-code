@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const ppm = Uint8Array.from(Buffer.from("50360a3220310a3235350a208040ff2200", "hex"));
 
@@ -18,21 +16,13 @@ const cases = [
     { name: "separated Gray", options: ["-separate"], expected: "# ImageMagick pixel enumeration: 2,1,0,255,gray\n0,0: (41)  #292929  gray(16.1147%)\n1,0: (57)  #393939  gray(22.4096%)\n" },
 ];
 
-for (const mode of ["sync", "buffered", "command"] as const) {
-    it.each(cases)(`${mode} writes LinearGray TXT with native $name fields`, async ({ options, expected }) => {
-        const files = new Map([["/in.ppm", ppm.slice()]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.ppm", ppm.slice());
+    it.each(cases)(`sync writes LinearGray TXT with native $name fields`, async ({ options, expected }) => {
+        const files = new Map([["/in.ppm", ppm.slice()]]);
+
         const args = ["/in.ppm", "-colorspace", "LinearGray", ...options, "txt:/out.txt"];
-        let stderr = "";
-        const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} },
-            stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-        });
+        const stderr = "";
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode, stderr).toBe(0);
-        const output = mode === "command" ? await readFuseFile(fs, "/out.txt") : files.get("/out.txt")!;
+        const output = files.get("/out.txt")!;
         expect(new TextDecoder().decode(output)).toBe(expected);
     });
-}

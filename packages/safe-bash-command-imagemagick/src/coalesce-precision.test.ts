@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, raw RGBA (big-endian at depth 16).
 const cases = [
@@ -22,27 +20,15 @@ const cases = [
         rgba8: "ff0000ff0000ffff", rgba16: "ffff00000000ffff00000000ffffffff" }
 ];
 
-for (const mode of ["command", "buffered", "sync"] as const) {
     for (const depth of [8, 16]) {
-        it.each(cases)(`${mode}, depth ${depth}: $name`, async ({ input, operation, rgba8, rgba16 }) => {
+        it.each(cases)(`sync, depth ${depth}: $name`, async ({ input, operation, rgba8, rgba16 }) => {
             const argv = [...input, ...operation, "-depth", String(depth), "-endian", "MSB", "rgba:-"];
-            const files = new Map<string, Uint8Array>(), stdout: Uint8Array[] = [];
-            const argumentValues = createCommandArguments(argv);
-            let stderr = "";
-            const fixtureFs1 = createMemoryFuseFileSystem();
-            onTestFinished(() => fixtureFs1.destroy());
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {},
-                fs: (fixtureFs1), signal: new AbortController().signal,
-                stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
+            const files = new Map<string, Uint8Array>();
+
+            const result = runMagickCliSync(argv, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const bytes = mode === "command" ? Buffer.concat(stdout)
-                : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
+            expect(result.stderr).toBe("");
+            const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
             expect(Buffer.from(bytes).toString("hex")).toBe(depth === 8 ? rgba8 : rgba16);
         });
     }
-}

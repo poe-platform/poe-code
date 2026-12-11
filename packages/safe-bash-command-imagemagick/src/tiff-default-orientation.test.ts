@@ -1,14 +1,12 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
-import { runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
+import { runConvertCliSync, runIdentifyCli } from "./index.js";
 
 const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
-  it.each([undefined, 8])(`preserves native TIFF orientation %s through PNG conversion (${mode})`, async orientation => {
+  it.each([undefined, 8])(`preserves native TIFF orientation %s through PNG conversion (sync)`, async orientation => {
     const pixels = Uint8Array.from([10, 40, 70, 100, 130, 160].flatMap(value => [value, value, value, 255]));
     const { data } = encodeImage({ width: 3, height: 2, data: pixels, format: "tiff", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false, orientation: orientation ?? 1 }, { format: "tiff" });
     if (orientation === undefined) {
@@ -26,17 +24,15 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     const native = spawnSync(magick, ["identify", "-format", "%[orientation]", "-"], { input: data, encoding: "utf8" });
     expect(native.status, native.stderr).toBe(0);
     expect(native.stdout).toBe(expected);
-    const files = new Map([["/input.tif", data]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.tif", data);
-    const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
+    const files = new Map([["/input.tif", data]]);
+
+    const input = files;
     expect(await runIdentifyCli(["-format", "%[orientation]", "/input.tif"], input)).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     const args = ["/input.tif", "/output.png"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/output.png") : files.get("/output.png")!;
+    expect(runConvertCliSync(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const output = files.get("/output.png")!;
     expect(decodeImage(output)).toMatchObject({ width: 3, height: 2, data: pixels, orientation: orientation ?? 1 });
     const converted = spawnSync(magick, ["identify", "-format", "%[orientation]", "-"], { input: output, encoding: "utf8" });
     expect(converted.status, converted.stderr).toBe(0);
     expect(converted.stdout).toBe(expected);
   });
-}

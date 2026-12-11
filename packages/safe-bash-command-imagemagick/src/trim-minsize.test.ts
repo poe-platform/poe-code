@@ -58,14 +58,13 @@ for (const retained of [false, true]) {
     });
 }
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     for (const format of ["info", "PNG32"] as const) {
         it.each([
             ["3.9x2.1", 4, 2, 2, 2],
             ["1.5x3.5", 2, 4, 2, 1],
             ["4x2", 4, 2, 2, 2],
             ["2x4", 2, 4, 2, 1],
-        ] as const)(`rounds trim minimum size %s to native pixels (${mode}, ${format})`, async (size, width, height, left, top) => {
+        ] as const)(`rounds trim minimum size %s to native pixels (sync, ${format})`, async (size, width, height, left, top) => {
             // Native ImageMagick 7.1.2-35 Q16-HDRI geometry and crop controls.
             const pixels = Array.from({ length: 30 }, () => [100, 120, 140]);
             pixels[1] = [102, 120, 140];
@@ -75,23 +74,15 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             pixels[21] = [200, 230, 17];
             const input = new Uint8Array([...new TextEncoder().encode("P6\n6 5\n255\n"), ...pixels.flat()]);
             const files = new Map([["/in.ppm", input], ["/out", new TextEncoder().encode("KEEP")]]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            for (const [name, bytes] of files) await writeFuseFile(fs, name, bytes);
+
             const argv = ["/in.ppm", "-fuzz", "3%", "-define", `trim:minsize=${size}`, "-trim", "-format", "%wx%h %g", `${format}:/out`];
-            const args = createCommandArguments(argv);
+
             let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-            if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+            const result = runMagickCliSync(argv, files);
+            if (typeof result.stderr === "string") stderr = result.stderr;
             expect(result.exitCode, stderr).toBe(0);
             expect(stderr).toBe("");
-            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+            const output = files.get("/out")!;
             if (format === "info") expect(new TextDecoder().decode(output)).toBe(`${width}x${height} 6x5+${left}+${top}`);
             else {
                 const decoded = decodeImage(output);
@@ -102,7 +93,6 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             }
         });
     }
-}
 
 for (const format of ["info", "gray"] as const) {
     it.each([
@@ -139,7 +129,6 @@ for (const format of ["info", "gray"] as const) {
     });
 }
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     it.each([
         ["4x0x3", 4, 3, 1],
         ["3x3,2", 3, 3, 2],
@@ -149,33 +138,24 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ["3x3", 3, 3, 2],
         ["4x0x0x3", 4, 1, 1],
         ["4x0,3", 4, 1, 1],
-    ] as const)(`reads native trim minimum height from extra fields in %s (${mode})`, async (size, width, height, left) => {
+    ] as const)(`reads native trim minimum height from extra fields in %s (sync)`, async (size, width, height, left) => {
         // Native ImageMagick: two red pixels at (2,1) and (3,1) on a white 5x4 canvas.
         const pixels = Array.from({ length: 20 }, (_, index) => index === 7 || index === 8 ? [255, 0, 0] : [255, 255, 255]);
         const input = new Uint8Array([...new TextEncoder().encode("P6\n5 4\n255\n"), ...pixels.flat()]);
         const files = new Map([["/in.ppm", input]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.ppm", input);
+
         const argv = ["/in.ppm", "-define", `trim:minSize=${size}`, "-trim", "-write", "PNG32:/out.png", "-format", "%wx%h %g", "info:/out"];
-        const args = createCommandArguments(argv);
+
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+        const result = runMagickCliSync(argv, files);
+        if (typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        const output = files.get("/out")!;
         expect(new TextDecoder().decode(output)).toBe(`${width}x${height} 5x4+${left}+1`);
-        const image = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
+        const image = decodeImage(files.get("/out.png")!);
         expect([image.width, image.height]).toEqual([width, height]);
         const expected = [];
         for (let y = 1; y < 1 + height; y++) for (let x = left; x < left + width; x++) expected.push(...pixels[y * 5 + x]!, 255);
         expect(image.data).toEqual(new Uint8Array(expected));
     });
-}

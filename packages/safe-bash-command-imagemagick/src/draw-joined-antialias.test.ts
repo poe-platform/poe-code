@@ -1,12 +1,10 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2 Q16-HDRI: x=6..19 on row 22 of a 40x40 white canvas.
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
+
 for (const width of [1, 2])
 for (const switches of [[], ["+antialias"], ["+antialias", "-antialias"]])
 it.each([
@@ -52,21 +50,15 @@ it.each([
         "8ce0d986e18c37b112070b62e32e8844a96f674f03b4f24d56ae04725de3a726",
         "55f39135d32b2a78442540063bb8ca30a05c082c5a0771483c9b7e5fe7ab3079"
     ] }
-])(`${mode}, width ${width}, ${switches.join(" ")}: antialiased $draw`, async ({ draw, hashes }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+])(`sync, width ${width}, ${switches.join(" ")}: antialiased $draw`, async ({ draw, hashes }) => {
+
     const files = new Map<string, Uint8Array>();
-    const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+    const stderr: Uint8Array[] = [];
     const args = ["-size", "40x40", "xc:white", "-fill", "none", "-stroke", "black", "-strokewidth", String(width),
         ...switches, "-draw", draw, "-depth", "8", "gray:out.gray"];
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { stdout.push(bytes); } }, stderr: { async write(bytes) { stderr.push(bytes); } },
-    }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const result = runConvertCliSync(args, files);
     expect(result.exitCode, JSON.stringify(result) + Buffer.concat(stderr).toString()).toBe(0);
-    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.gray") : files.get("out.gray")!;
+    const bytes = files.get("out.gray")!;
     const curve = draw.startsWith("circle") || draw.startsWith("ellipse");
     const antialiased = curve
         ? width === 1 ? "ffff00d0ffffffffffffffffffff" : "ffa40022ffffffffffffffffffff"

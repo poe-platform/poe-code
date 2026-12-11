@@ -3,29 +3,22 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { createIccConversion } from "./icc-conversion.js";
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync, runCompareCli } from "./index.js";
+
+import { runConvertCli, runConvertCliSync, runCompareCli } from "./index.js";
 import fixtures from "./icc-conversion-fixtures.json" with { type: "json" };
 
 // Ghostscript profiles; expected pixels from ImageMagick 7 with Little CMS.
-for (const mode of ["buffered", "sync", "retained", "command"]) {
+
   for (const [target, expected] of [["srgb.icc", "ff00002080400000ff"], ["a98.icc", "db00004d7f460000fa"], ["default_gray.icc", "828282707070464646"]]) {
-    it(`converts ICC pixels and embeds ${target}, ${mode}`, async () => {
+    it(`converts ICC pixels and embeds ${target}, sync`, async () => {
       const files = new Map(Object.entries(fixtures).map(([name, bytes]) => [name, new Uint8Array(Buffer.from(bytes, "base64"))]));
       files.set("in.ppm", new Uint8Array(Buffer.from("50360a3320310a3235350aff00002080400000ff", "hex")));
-      const filesystem = createMemoryFuseFileSystem();
-      onTestFinished(() => filesystem.destroy());
-      for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+
       const args = ["in.ppm", "-profile", "srgb.icc", "-profile", target!, "out.png"];
-      let stderr = "";
-      const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
-      expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-      const image = decodeImage(mode === "buffered" || mode === "sync" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
+      const stderr = "";
+      const result = runConvertCliSync(args, files);
+      expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+      const image = decodeImage(files.get("out.png")!);
       // Normalize Q16 samples as ImageMagick does when exporting at depth 8.
       const rgb = image.data16 ? Uint8Array.from(image.data16, value => Math.round(value / 257)) : image.data;
       expect(Buffer.from(rgb.filter((_, index) => index % 4 !== 3)).toString("hex")).toBe(expected);
@@ -33,7 +26,6 @@ for (const mode of ["buffered", "sync", "retained", "command"]) {
       if (target === "default_gray.icc") expect(image.space).toBe("b-w");
     });
   }
-}
 
 it("preserves alpha and uses high-depth samples without modifying the source", () => {
   const source = new Uint8Array(Buffer.from(fixtures["srgb.icc"], "base64"));

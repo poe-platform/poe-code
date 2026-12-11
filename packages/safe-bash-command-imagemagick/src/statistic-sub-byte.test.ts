@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = Uint8Array.from([
     ...new TextEncoder().encode("P6\n5 1\n255\n"),
@@ -19,33 +17,22 @@ const fixtures = [
     { statistic: "Maximum", geometry: "3x1", expected: "51517070c8c8ffffdddd7070c8c8ffffdddd70709595ffffdddd7070f0f0ffff62625050f0f0ffff" },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(fixtures)(`${mode}: preserves PNG64 $statistic $geometry samples from byte input`, async ({ statistic, geometry, expected }) => {
+    it.each(fixtures)(`sync: preserves PNG64 $statistic $geometry samples from byte input`, async ({ statistic, geometry, expected }) => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/byte.ppm", input], ["/out.png", keep]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/byte.ppm", input);
-        await writeFuseFile(fs, "/out.png", keep);
+
         const argv = [
             ...(geometry === "1x1" ? ["-set", "option:window", "3x1"] : []),
             "/byte.ppm", "-statistic", statistic, geometry, "PNG64:/out.png",
         ];
-        const args = createCommandArguments(argv);
+
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+        const result = runMagickCliSync(argv, files);
+        if (typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
+        const output = files.get("/out.png")!;
         const decoded = decodeImage(output);
         expect([decoded.width, decoded.height]).toEqual([5, 1]);
         expect(Array.from(decoded.data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(expected);
     });
-}

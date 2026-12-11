@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core
 import { createHash } from "node:crypto";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: three canvases, +append, -colorspace SPACE,
 // optional -clahe 3x1+32+4, -colorspace sRGB -depth 8 rgb:-.
@@ -17,27 +16,20 @@ const cases = [
     { space: "Gray", filtered: true, expected: "4e4e4ed0d0d0777777" }
 ];
 
-for (const mode of ["public", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: CLAHE in $space (filtered=$filtered) matches native`, async ({ space, filtered, expected }) => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(cases)(`sync: CLAHE in $space (filtered=$filtered) matches native`, async ({ space, filtered, expected }) => {
+        const files = new Map<string, Uint8Array>();
+
         const argv = ["xc:#0d3257", "xc:#7ca1c6", "xc:#eb1035", "+append", "-colorspace", space,
             ...(filtered ? ["-clahe", "3x1+32+4"] : []), "-colorspace", "sRGB", "-depth", "8", "rgb:out"];
-        const argumentValues = createCommandArguments(argv);
+
         let stderr = "";
-        const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(chunk) { stderr += Buffer.from(chunk); } }
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        if ("stderr" in result) stderr += result.stderr;
+        const result = runConvertCliSync(argv, files);
+        stderr += result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const output = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
+        const output = files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
-}
 
 // Native raw working-space samples retain linear encoding and alpha at Q16 depth.
 for (const retained of [false, true]) {

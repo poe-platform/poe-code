@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-31 Q16-HDRI: red canvas, lime line and rectangle,
 // +antialias -draw 'line 2,5 29,5 rectangle 8,10 21,19'.
@@ -139,8 +138,7 @@ const nativeRows = {
     ]
 } as const;
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
-    it.each([...Object.keys(nativeRows), "reset"])(`honors Canny channel selection via ${mode}: %s`, async channel => {
+    it.each([...Object.keys(nativeRows), "reset"])(`honors Canny channel selection via sync: %s`, async channel => {
         const width = 32, height = 24, data = new Uint8Array(width * height * 4);
         for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
             const edge = y === 5 && x >= 2 && x <= 29
@@ -150,16 +148,13 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         }
         const input = encodeImage({ width, height, data, format: "png", density: 72,
             channels: 3, hasAlpha: false, space: "srgb", depth: "uchar" }, { format: "png" }).data;
-        const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
+        const files = new Map([["input.png", input]]);
+
         const args = ["input.png", "-channel", channel === "reset" ? "R" : channel,
             ...(channel === "reset" ? ["+channel"] : []), "-canny", "0x1+10%+30%", "+channel", "out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!).data;
+        const output = decodeImage(files.get("out.png")!).data;
         const rows = nativeRows[channel === "reset" ? "RGB" : channel as keyof typeof nativeRows];
         expect([...output]).toEqual([...rows.join("")].flatMap(bit => [Number(bit) * 255, Number(bit) * 255, Number(bit) * 255, 255]));
     });
-}

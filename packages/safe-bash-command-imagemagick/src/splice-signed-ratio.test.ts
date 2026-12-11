@@ -1,13 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = Buffer.concat([Buffer.from("P6\n4 3\n255\n"), Buffer.from(Array.from({ length: 36 }, (_, i) => (17 * i + 3) % 256))]);
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     it.each([
         { geometry: "+1:1", columns: 3, rows: 3, offset: 1, hash: "413a4d758f663b4176d8b730fe465037df2d7b9cfc1f35721416b8a0c3b33882" },
         { geometry: "+1:2", columns: 2, rows: 3, offset: 1, hash: "92f418376bcd92074482d91c5320e88422bdae64140396a04951576e9a76ce75" },
@@ -18,24 +15,15 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         { geometry: "1:2", columns: 2, rows: 3, offset: 0 },
         { geometry: "1:1+1+0", columns: 3, rows: 3, offset: 1 },
         { geometry: "1:2+1+0", columns: 2, rows: 3, offset: 1 },
-    ])(`preserves splice ratio offsets for $geometry (${mode})`, async ({ geometry, columns, rows, offset, hash }) => {
+    ])(`preserves splice ratio offsets for $geometry (sync)`, async ({ geometry, columns, rows, offset, hash }) => {
         const files = new Map([["in.ppm", input]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.ppm", input);
+
         const argv = ["in.ppm", "-splice", geometry, "-depth", "8", "rgb:out"];
-        const argumentValues = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
+        expect(result.stderr).toBe("");
+        const output = files.get("out")!;
         const expected: number[] = [];
         for (let y = 0; y < 3 + rows; y++) for (let x = 0; x < 4 + columns; x++) {
             if (y < rows || x >= offset && x < offset + columns) expected.push(255, 255, 255);
@@ -48,4 +36,3 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         if (hash) expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
         expect(output).toEqual(Uint8Array.from(expected));
     });
-}

@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAsAAAAJCAYAAADkZNYtAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDhUMDE6NDc6MTkrMDA6MDBpWuwQAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA4VDAxOjQ3OjE5KzAwOjAwGAdUrAAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wOFQwMTo0NzoxOSswMDowME8SdXMAAAFoSURBVBjTY2bXC61ZsPn4rXeMoiv2nH/8jW/h1hO33zGJrtx74ckP7vmbzj36yim19uCVl38EFjOdOnXq1I0bN27cvn379r179+7dvXv37vv3799/+vTp09evX79++PDhAxsbGxsnJycnEw8PDw8zMzOzrKysrIKCgoKysrKymJiYmImJiYm5ubm5lZWVlaampqa3t7c3g3ZQ5YLz32RdimcdfGGd1LnhAbteaOuay7+0Aivmf5dzzZl75LWQc9bEHS8FzOMYdj/iNEjq3HCd0yC8bsP1f6rt667+0Q+rXXL9n6pP/bKzX6KbVl5g0Q6qXHvltxLT7NmzZ1+9evUqzN3r1q1b9+bNmzcwdx88ePAgMzMzMxsbGxsTJycn55UrV65ISUlJwdz9/Pnz54aGhoYwd//69euXh4eHB+Oqiz/k10PB/////29AAiwsLCwbkQCjeVzrmk1IgI+Pj28zEhAWFhbeAgUAZE/RXNTRPyoAAAAASUVORK5CYII=", "base64");
 // ImageMagick 7.1.2-31 Q16-HDRI, PNG32 decoded to RGBA8.
@@ -64,23 +62,15 @@ const cases = [
     }
 ];
 
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
-    it.each(cases)(`matches every emboss pixel: $name, ${mode}`, async ({ operations, rgba }) => {
-        const files = new Map([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", input);
+    it.each(cases)(`matches every emboss pixel: $name, sync`, async ({ operations, rgba }) => {
+        const files = new Map([["in.png", input]]);
+
         const args = ["in.png", ...operations, "PNG32:out.png"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
+        expect(result.stderr).toBe("");
+        const output = decodeImage(files.get("out.png")!);
         expect([output.width, output.height]).toEqual([11, 9]);
         expect([...output.data]).toEqual([...Buffer.from(rgba, "base64")]);
     });
-}

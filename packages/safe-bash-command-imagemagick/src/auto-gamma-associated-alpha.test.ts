@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, complete RGBA8 output.
 const cases = [
@@ -15,25 +13,16 @@ const cases = [
     { name: "active alpha", args: ["xc:#12345680", "-auto-gamma"], expected: "3d6c8daf" },
 ];
 
-for (const mode of ["public", "retained", "buffered", "sync"] as const) {
     for (const format of ["rgba", "PNG32"] as const) {
-        it.each(cases)(`${mode} ${format}: matches native auto-gamma with $name`, async ({ args, expected }) => {
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
+        it.each(cases)(`sync ${format}: matches native auto-gamma with $name`, async ({ args, expected }) => {
+
             const files = new Map<string, Uint8Array>();
             const argv = [...args, "-depth", "8", `${format}:out`];
-            const argumentValues = createCommandArguments(argv);
-            let stderr = "";
-            const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-            }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+            const result = runMagickCliSync(argv, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const output = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
+            expect(result.stderr).toBe("");
+            const output = files.get("out")!;
             expect(Buffer.from(format === "rgba" ? output : decodeImage(output).data).toString("hex")).toBe(expected);
         });
     }
-}

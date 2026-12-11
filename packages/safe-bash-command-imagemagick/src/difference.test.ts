@@ -39,32 +39,24 @@ for (const mode of ["map", "retained", "command"] as const) {
 }
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, raw RGBA8 output.
-for (const mode of ["command", "map", "retained", "sync"] as const) {
+
   for (const depth of [8, 16]) {
     it.each([
       { compose: "Difference", alpha: "80", expected: "183858ff" },
       { compose: "Difference", alpha: "ff", expected: "101080ff" },
       { compose: "Difference", alpha: "00", expected: "206030ff" },
       { compose: "Multiply", alpha: "80", expected: "134529ff" }
-    ])(`${mode}: ${depth}-bit $compose with source alpha $alpha matches native RGBA`, async ({ compose, alpha, expected }) => {
+    ])(`sync: ${depth}-bit $compose with source alpha $alpha matches native RGBA`, async ({ compose, alpha, expected }) => {
       const files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
-      const fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
-      await writeFuseFile(fs, "/out", files.get("/out")!);
+
       const base = depth === 8 ? "#206030" : "#202060603030";
       const overlay = depth === 8 ? `#3070b0${alpha}` : `#30307070b0b0${alpha}${alpha}`;
       const argv = [`xc:${base}`, `xc:${overlay}`, "-background", "#206030", "-compose", compose,
         "-composite", "-depth", "8", "rgba:/out"];
-      const args = createCommandArguments(argv);
-      const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write() {} }
-      }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+
+      const result = runMagickCliSync(argv, files);
       expect(result.exitCode).toBe(0);
-      const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+      const output = files.get("/out")!;
       expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
   }
-}

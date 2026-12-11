@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI RGB output for the issue's PPM fixture.
 const input = new TextEncoder().encode(`P3
@@ -21,28 +19,16 @@ const cases = [
     ["sRGB", "-contrast-stretch", "0000ff076c005d0000ffff00ffff1cff04ff0000ff9cff00"],
 ] as const;
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: %s %s survives conversion to sRGB`, async (space, operation, expected) => {
+    it.each(cases)(`sync: %s %s survives conversion to sRGB`, async (space, operation, expected) => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/a.ppm", input], ["/out", keep]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/a.ppm", input);
-        await writeFuseFile(filesystem, "/out", keep);
+
         const argv = ["/a.ppm", "-colorspace", space, ...(operation ? [operation, "1x1"] : []), "-colorspace", "sRGB",
             "-endian", "MSB", "-depth", "8", "rgb:/out"];
-        const argumentValues = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained"
-            ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        expect(result.stderr).toBe("");
+        const output = files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
-}

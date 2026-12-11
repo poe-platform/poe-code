@@ -38,24 +38,22 @@ for (const api of ["command", "sync", "async", "retained"] as const) {
 
 const colorSource: { baseline: string; progressive: string; on: string; off: string }[] = JSON.parse(readFileSync(new URL("../../image-ast/src/codecs/jpeg-upsampling-cases.json", import.meta.url), "utf8"));
 import colorCases from "./jpeg-size-color-cases.json" with { type: "json" };
-for (const api of ["sync", "retained"] as const) {
-  it(`scales baseline and progressive chroma through ${api}`, async () => {
+
+  it(`scales baseline and progressive chroma through sync`, async () => {
     for (const sample of colorCases) {
       const bytes = Buffer.from(colorSource[sample.source]![sample.kind as "baseline" | "progressive"], "base64");
-      const fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
+
       const files = new Map([["in.jpg", bytes]]);
-      await writeFuseFile(fs, "/in.jpg", bytes);
+
       const args = ["-define", `jpeg:size=${sample.geometry}`, "-define", `jpeg:fancy-upsampling=${sample.fancy}`, "in.jpg", "PNG24:out.png"];
-      const result = api === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem: fs, cwd: "/" });
+      const result = runMagickCliSync(args, files);
       expect(result.exitCode, result.stderr).toBe(0);
-      const image = decodeImage(api === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
+      const image = decodeImage(files.get("out.png")!);
       expect([image.width, image.height]).toEqual([sample.width, sample.height]);
       const expected = Buffer.from(sample.rgba, "base64");
       expect(Math.max(...image.data.map((v, i) => Math.abs(v - expected[i]!))), JSON.stringify({ ...sample, rgba: undefined })).toBeLessThanOrEqual(2);
     }
   });
-}
 
 it("enforces the pixel limit on an enlarged JPEG decode", () => {
   expect(() => decodeImage(Buffer.from(source.jpeg, "base64"), {

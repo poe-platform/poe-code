@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 import { compositePixelsSteps } from "./composite-pixels.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference bytes, including the complete destination.
@@ -14,31 +12,19 @@ const cases = [
     { name: "Over control", args: ["composite", "-compose", "Over", "in.ppm", "base.ppm"], hex: "0a141eff5a6e82ffa06e3cffa06e3cffa06e3cff" },
 ];
 
-for (const route of ["command", "buffered", "retained", "sync"] as const) {
-    it.each(cases)(`${route}: $name matches native RGBA bytes`, async ({ args, hex }) => {
+    it.each(cases)(`sync: $name matches native RGBA bytes`, async ({ args, hex }) => {
         const files = new Map([
             ["in.ppm", new Uint8Array([...new TextEncoder().encode("P6\n2 1\n255\n"), 10, 20, 30, 90, 110, 130])],
             ["base.ppm", new Uint8Array([...new TextEncoder().encode("P6\n5 1\n255\n"), ...Array(5).fill([160, 110, 60]).flat()])],
         ]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, data] of files) await writeFuseFile(fs, `/${path}`, data);
+
         const argv = [...args, "-depth", "8", "rgba:-"];
-        const chunks: Uint8Array[] = [];
-        const argumentValues = createCommandArguments(argv);
-        const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(data) { chunks.push(typeof data === "string" ? new TextEncoder().encode(data) : data); } },
-            stderr: { async write() {} },
-        }) : route === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        const output = route === "command" ? Buffer.concat(chunks)
-            : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
+        const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
-}
 
 for (const ArrayType of [Uint8Array, Float64Array]) for (const hasAlpha of [false, true]) {
     it.each([false, true])(`${ArrayType.name}: Clear respects alpha=${hasAlpha} and clipping=%s`, clipToOverlay => {

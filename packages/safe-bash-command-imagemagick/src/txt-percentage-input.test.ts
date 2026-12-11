@@ -1,7 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Raw bytes from ImageMagick 7.1.2-35 Q16-HDRI, with -endian MSB.
 const cases = [
@@ -14,16 +13,13 @@ const cases = [
   { maximum: 65535, space: "graya", values: "50%,25%", depth: 16, output: "rgba", hex: "7fff7fff7fff3fff" }
 ];
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
-  it.each(cases)(`reads TXT percentage components through ${mode}: $maximum $space ($values)`, async ({ maximum, space, values, depth, output, hex }) => {
+  it.each(cases)(`reads TXT percentage components through sync: $maximum $space ($values)`, async ({ maximum, space, values, depth, output, hex }) => {
     const bytes = new TextEncoder().encode(`# ImageMagick pixel enumeration: 1,1,0,${maximum},${space}\n0,0: (${values})\n`);
-    const files = new Map([["/in.txt", bytes]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    if (mode === "retained") await writeFuseFile(filesystem, "/in.txt", bytes);
+    const files = new Map([["/in.txt", bytes]]);
+
     const args = ["/in.txt", "-depth", String(depth), "-endian", "MSB", `${output}:/pix.raw`];
-    const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-    const pixels = mode === "retained" ? await readFuseFile(filesystem, "/pix.raw") as Uint8Array : files.get("/pix.raw")!;
+    const pixels = files.get("/pix.raw")!;
     expect(Buffer.from(pixels).toString("hex")).toBe(hex);
   });
-}

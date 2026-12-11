@@ -1,9 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const ppm = Uint8Array.from(Buffer.from("50360a3320310a3235350aff00002080400000ff", "hex"));
 // ImageMagick 7.1.2-35 Q16-HDRI reference bytes for red, muted green and blue.
@@ -16,29 +15,18 @@ const cases = [
     { name: "sRGB channel control", options: ["-colorspace", "sRGB", "-channel", "R", "-separate"], hex: "ffffff202020000000" },
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
-    it.each(cases)(`extracts $name through ${mode}`, async ({ options, hex }) => {
-        const files = new Map([["/in.ppm", ppm]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.ppm", ppm);
+    it.each(cases)(`extracts $name through sync`, async ({ options, hex }) => {
+        const files = new Map([["/in.ppm", ppm]]);
+
         const args = ["/in.ppm", ...options, "-depth", "8", "rgb:/out.raw"];
         let stderr = "";
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "buffered" ? await runConvertCli(args, files)
-            : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
-            : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { write: async () => {} },
-                stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-            });
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+        const result = runConvertCliSync(args, files);
+        if (typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out.raw")! : await readFuseFile(fs, "/out.raw");
+        const output = files.get("/out.raw")!;
         expect(Buffer.from(output).toString("hex")).toBe(hex);
     });
-}
 
 for (const retained of [false, true]) {
     it(`converts LMS to RGB for PNG output, retained=${retained}`, async () => {

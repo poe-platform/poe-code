@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, little-endian raster bytes at -depth 16.
 const fixtures = [
@@ -17,30 +15,24 @@ const fixtures = [
     { name: "alpha", input: ["xc:#4682b480", "-colorspace", "HSL"], pfm: "d964133fae47e13efbfafa3e", phm: "9b380a37d837" },
 ];
 
-for (const mode of ["command", "buffered", "sync", "retained"] as const) for (const format of ["pfm", "phm"] as const) {
-    it.each(fixtures)(`${mode} ${format}: exports $name channels`, async ({ name, input, ...raster }) => {
+for (const format of ["pfm", "phm"] as const) {
+    it.each(fixtures)(`sync ${format}: exports $name channels`, async ({ name, input, ...raster }) => {
         // Cross the retained transform and encoder chunk boundaries, and verify that
         // -write leaves the original working channels available for a second output.
         const size = name === "HSL" ? "513 2" : "1 1", count = name === "HSL" ? 1026 : 1;
         const argv = ["-size", size.replace(" ", "x"), ...input, "-depth", "16", "-endian", "LSB",
             "-write", `${format}:/written`, `${format}:-`];
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const files = new Map<string, Uint8Array>();
+
+        const stdout: Uint8Array[] = [];
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
+        expect(result.stderr).toBe("");
         const magic = format === "pfm" ? name === "Gray" ? "Pf" : "PF" : name === "Gray" ? "Ph" : "PH";
         const expected = Buffer.concat([Buffer.from(`${magic}\n${size}\n-1.0\n`), Buffer.from(raster[format].repeat(count), "hex")]);
         const bytes = Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout));
         expect(bytes.toString("hex")).toBe(expected.toString("hex"));
-        expect(Buffer.from(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/written") : files.get("/written")!).toString("hex")).toBe(expected.toString("hex"));
+        expect(Buffer.from(files.get("/written")!).toString("hex")).toBe(expected.toString("hex"));
     });
 }

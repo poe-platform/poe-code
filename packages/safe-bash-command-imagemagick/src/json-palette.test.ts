@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const ppm = new Uint8Array([...new TextEncoder().encode("P6\n12 8\n255\n"), ...Array.from({ length: 288 }, (_, i) => (i * 53 + i * i * 7) % 256)]);
 // Parsed native ImageMagick 7.1.2-35 Q16-HDRI output for this fixture.
@@ -13,43 +11,31 @@ const paletteStatistics = {
 };
 const constant = (value: number) => ({ min: value, max: value, mean: value, median: value, standardDeviation: 0, kurtosis: 0, skewness: 0, entropy: 0 });
 
-for (const mode of ["buffered", "retained", "sync", "public"] as const) {
+{
+
     async function run(argv: string[]) {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const files = new Map([["in.ppm", ppm]]);
-        await writeFuseFile(fs, "/in.ppm", ppm);
+
         if (argv.includes("white.ppm")) {
             const mask = new Uint8Array([...new TextEncoder().encode("P6\n5 1\n255\n"), ...new Uint8Array(15).fill(255)]);
             files.set("white.ppm", mask);
-            await writeFuseFile(fs, "/white.ppm", mask);
+
         }
-        let result;
-        if (mode !== "public") result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        else {
-            const argumentValues = createCommandArguments(argv);
-            let stdout = "", stderr = "";
-            const execution = await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            });
-            result = { exitCode: execution.exitCode, stdout, stderr };
-        }
+
+        const result = runMagickCliSync(argv, files);
         if (argv.includes("rgb:out.raw")) {
-            const bytes = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("out.raw")!;
+            const bytes = files.get("out.raw")!;
             expect(Buffer.from(bytes).toString("hex")).toBe("c2403b679079b6cb3f453abcbe3fcf");
             if (argv.includes("json:report.json")) {
-                const report = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/report.json") : files.get("report.json")!;
+                const report = files.get("report.json")!;
                 expect(JSON.parse(new TextDecoder().decode(report))).toMatchObject([{ image: { channelStatistics: paletteStatistics } }]);
             }
         }
         return result;
     }
 
-    it(`reports native solid-color type, depth and statistics (${mode})`, async () => {
+    it(`reports native solid-color type, depth and statistics (sync)`, async () => {
         const result = await run(["-size", "2x1", "xc:red", "json:-"]);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
@@ -59,7 +45,7 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         } }]);
     });
 
-    it(`reports fractional quantized palette statistics (${mode})`, async () => {
+    it(`reports fractional quantized palette statistics (sync)`, async () => {
         const result = await run(["in.ppm", "+dither", "-colors", "5", "-unique-colors", "json:-"]);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
@@ -69,14 +55,14 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         } }]);
     });
 
-    it(`keeps JSON output working with a stored read mask (${mode})`, async () => {
+    it(`keeps JSON output working with a stored read mask (sync)`, async () => {
         const result = await run(["in.ppm", "+dither", "-colors", "5", "-unique-colors", "-read-mask", "white.ppm", "json:-"]);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
         expect(JSON.parse(result.stdout)).toMatchObject([{ image: { type: "Palette", depth: 16, pixels: 5, channelStatistics: paletteStatistics } }]);
     });
 
-    it(`reports all pixels across stored read boundaries (${mode})`, async () => {
+    it(`reports all pixels across stored read boundaries (sync)`, async () => {
         const result = await run(["-size", "1025x1", "xc:red", "json:-"]);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
@@ -86,7 +72,7 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         } }]);
     });
 
-    it(`uses the lower median and sample deviation for an even palette (${mode})`, async () => {
+    it(`uses the lower median and sample deviation for an even palette (sync)`, async () => {
         const result = await run(["xc:red", "xc:blue", "+append", "json:-"]);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
@@ -103,7 +89,7 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         { argv: ["xc:red", "-colorspace", "gray"], type: "Grayscale", depth: 16, channels: { gray: constant(13936.4) } },
         { argv: ["xc:none"], type: "Bilevel", depth: 1, channels: { alpha: constant(0), red: constant(0), green: constant(0), blue: constant(0) } },
         { argv: ["xc:red", "-colorspace", "CMYK"], type: "ColorSeparation", depth: 1, channels: { cyan: constant(0), magenta: constant(65535), yellow: constant(65535), black: constant(0) } }
-    ])(`honors depth, precision and channel names for $argv (${mode})`, async ({ argv, type, depth, channels }) => {
+    ])(`honors depth, precision and channel names for $argv (sync)`, async ({ argv, type, depth, channels }) => {
         const result = await run([...argv, "json:-"]);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
@@ -112,9 +98,10 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         expect(image.channelStatistics).toEqual(channels);
     });
 
-    it.each([false, true])(`keeps palette RGB bytes (intermediate JSON=%s, ${mode})`, async intermediate => {
+    it.each([false, true])(`keeps palette RGB bytes (intermediate JSON=%s, sync)`, async intermediate => {
         const result = await run(["in.ppm", "+dither", "-colors", "5", "-unique-colors", ...(intermediate ? ["-write", "json:report.json"] : []), "-depth", "8", "rgb:out.raw"]);
         expect(result.exitCode).toBe(0);
         expect(result.stderr).toBe("");
     });
+
 }

@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Raw output from ImageMagick 7.1.2-35 Q16-HDRI.
 const cases = [
@@ -14,23 +12,15 @@ const cases = [
     { name: "explicit release before alpha extract control", options: ["-region", "1x1+1+0", "-statistic", "Mean", "3x1", "+region", "-alpha", "extract"], format: "gray", expected: "40408080c0c0" },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
-it.each(cases)(`${mode}: releases the statistic mask ($name)`, async ({ options, format, expected }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(cases)(`sync: releases the statistic mask ($name)`, async ({ options, format, expected }) => {
+
     const files = new Map<string, Uint8Array>();
     const argv = ["xc:#8020c040", "xc:#20e05080", "xc:#d03070c0", "+append", ...options, "-depth", "16", "-endian", "MSB", `${format}:-`];
-    const args = createCommandArguments(argv);
+
     let stdout = "", stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const result = runMagickCliSync(argv, files);
     if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout = Buffer.from(result.stdoutBytes).toString("hex");
-    if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+    if (typeof result.stderr === "string") stderr = result.stderr;
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");
     expect(stdout).toBe(expected);

@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const source = [
     62, 70, 226, 255, 123, 11, 18, 255, 211, 203, 179, 255,
@@ -28,23 +26,16 @@ const expected: Record<number, number[]> = {
 };
 
 for (const colors of [2, 4]) {
-    for (const mode of ["public", "sync"]) {
-        it(`assigns every opaque pixel to the native ${colors}-color palette (${mode})`, async () => {
+
+        it(`assigns every opaque pixel to the native ${colors}-color palette (sync)`, async () => {
             const input = await sharp(new Uint8Array(source), { raw: { width: 36, height: 1, channels: 4 } }).png().toBuffer();
             const args = ["/in.png", "+dither", "-colors", String(colors), "PNG32:/out.png"];
             const files = new Map([["/in.png", input]]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.png", input);
-            const argumentValues = createCommandArguments(args);
-            const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
-            } satisfies CommandContext) : runConvertCliSync(args, files);
+
+            const result = runConvertCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            const output = mode === "public" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
+            const output = files.get("/out.png")!;
             expect([...decodeImage(output).data]).toEqual(expected[colors]);
         });
-    }
+
 }

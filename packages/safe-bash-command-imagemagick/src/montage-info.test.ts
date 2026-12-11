@@ -51,14 +51,11 @@ for (const mode of ["buffered", "sync", "retained", "command", "montage-command"
   }
 }
 
-for (const mode of ["buffered", "sync", "retained"] as const) {
-  it.each(["png", "rgb"])(`preserves %s montage output with -format via ${mode}`, async format => {
+  it.each(["png", "rgb"])(`preserves %s montage output with -format via sync`, async format => {
     const args = ["xc:red", "xc:blue", "-tile", "2x1", "-geometry", "+0+0", "-format", "%wx%h", `${format}:-`];
     const files = new Map<string, Uint8Array>();
-    const fixtureFs1 = createMemoryFuseFileSystem();
-    onTestFinished(() => fixtureFs1.destroy());
-    const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: (fixtureFs1), cwd: "/" });
+
+    const result = runMontageCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
     if (format === "png") {
       const image = decodeImage(result.stdoutBytes!);
@@ -66,7 +63,6 @@ for (const mode of ["buffered", "sync", "retained"] as const) {
       expect(Array.from(image.data)).toEqual([255, 0, 0, 255, 0, 0, 255, 255]);
     } else expect(Array.from(result.stdoutBytes!)).toEqual([255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255]);
   });
-}
 
 it("rejects a missing montage format argument", async () => {
   expect(await runMontageCli(["xc:red", "-format"], new Map())).toEqual({

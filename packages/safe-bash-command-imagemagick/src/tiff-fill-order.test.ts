@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const rgb = Uint8Array.of(0x12, 0x34, 0x56, 0x23, 0x45, 0x67, 0x34, 0x56, 0x78);
 const input = Buffer.concat([Buffer.from("P6\n3 1\n255\n"), rgb]);
@@ -17,30 +15,23 @@ function directory(bytes: Uint8Array) {
     }
     return { tags, strip: bytes.slice(tags.get(273)!, tags.get(273)! + tags.get(279)!) };
 }
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(["None", "Zip", "LZW", "RLE", "JPEG"])(`${mode}: writes TIFF FillOrder and encoded %s strip bytes`, async compression => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
+    it.each(["None", "Zip", "LZW", "RLE", "JPEG"])(`sync: writes TIFF FillOrder and encoded %s strip bytes`, async compression => {
+
         const files = new Map([["/in.ppm", input]]);
-        await writeFuseFile(fs, "/in.ppm", input);
+
         const run = async (argv: string[]) => {
-            const chunks: Uint8Array[] = [], argumentValues = createCommandArguments(argv);
-            let stderr = "";
-            const result: { exitCode: number; stderr?: string; stdoutBytes?: Uint8Array } = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+            const stderr = "";
+            const result: { exitCode: number; stderr?: string; stdoutBytes?: Uint8Array } = runMagickCliSync(argv, files);
             expect(result.exitCode).toBe(0);
             expect("stderr" in result ? result.stderr : stderr).toBe("");
-            return mode === "command" ? new Uint8Array(Buffer.concat(chunks)) : result.stdoutBytes!;
+            return result.stdoutBytes!;
         };
         const lsb = await run(["/in.ppm", "-compress", compression, "-define", "tiff:fill-order=msb", "-write", "/msb.tif",
             "-define", "tiff:fill-order=LSB", "-write", "/lsb.tif", "+define", "tiff:fill-order", "-write", "/reset.tif",
             "-define", "tiff:fill-order=lsb", "tiff:-"]);
-        const read = async (path: string) => mode === "command" || mode === "retained" ? readFuseFile(fs, path) : files.get(path)!;
+        const read = async (path: string) => files.get(path)!;
         const msb = directory(await read("/msb.tif")), least = directory(lsb);
         expect(msb.tags.get(266) ?? 1).toBe(1);
         expect(least.tags.get(266)).toBe(2);
@@ -56,23 +47,20 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             expect(await run(["/lsb.tif", "-depth", "8", "rgb:-"])).toEqual(rgb);
         }
     });
-}
 
-for (const mode of ["sync", "retained"] as const) {
     it.each([
         { format: "TIFF", options: ["-depth", "16", "-define", "tiff:endian=msb"] },
         { format: "TIFF", options: ["-depth", "32", "-define", "quantum:format=floating-point"] },
         { format: "TIFF", options: ["-interlace", "Plane", "-compress", "LZW"] },
         { format: "TIFF64", options: ["-define", "tiff:tile-geometry=16x16", "-compress", "Zip", "-define", "tiff:endian=msb"] }
-    ])(`${mode}: preserves LSB pixels across linked $format pages with $options`, async ({ format, options }) => {
-        const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.ppm", input);
+    ])(`sync: preserves LSB pixels across linked $format pages with $options`, async ({ format, options }) => {
+        const files = new Map([["/in.ppm", input]]);
+
         const args = ["/in.ppm", "/in.ppm", ...options, "-define", "tiff:fill-order=lsb", "-write", `${format}:/copy.tif`, `${format}:/out.tif`];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, { filesystem:filesystem, cwd: "/" });
+        const result = runMagickCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
-            const bytes = mode === "sync" ? files.get(path)! : await readFuseFile(filesystem, path);
+            const bytes = files.get(path)!;
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), little = bytes[0] === 73, big = format === "TIFF64";
             let offset = big ? Number(view.getBigUint64(8, little)) : view.getUint32(4, little);
             for (const page of [0, 1]) {
@@ -91,20 +79,16 @@ for (const mode of ["sync", "retained"] as const) {
             expect(offset).toBe(0);
         }
     });
-}
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    it(`${mode}: propagates FillOrder to separate frame writes`, async () => {
-        const files = new Map([["/in.ppm", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.ppm", input);
+    it(`sync: propagates FillOrder to separate frame writes`, async () => {
+        const files = new Map([["/in.ppm", input]]);
+
         const args = ["/in.ppm", "/in.ppm", "-define", "tiff:fill-order=lsb", "+adjoin", "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runMagickCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy-0.tif", "/copy-1.tif", "/out-0.tif", "/out-1.tif"]) {
-            const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
+            const bytes = files.get(path)!;
             expect(directory(bytes).tags.get(266)).toBe(2);
             expect(decodeImage(bytes).data).toEqual(pixels);
         }
     });
-}

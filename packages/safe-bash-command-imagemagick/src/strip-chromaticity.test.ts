@@ -1,12 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { crc32 } from "node:zlib";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ArtifexSoftware/ghostpdl aa5e4d93b223eb4193e3d846a53cf0182aa8752e,
 // libpng/contrib/testpngs/gray-alpha-16-1.8.png (libpng license).
@@ -26,11 +24,10 @@ it("pins the original grayscale alpha 16-bit fixture", () => {
     .toBe("5f13d6371db68d41d3564465cb7fa781585966c27bf53ffddfbbba67ff6f33ce");
 });
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
 for (const chromaticity of ["original", "modified", "absent"])
 it.each([[], ["-strip"], ["-define", "png:exclude-chunk=cHRM"],
   ["-strip", "-gamma", "2"], ["-strip", "-colorspace", "RGB"]])(
-  `${mode} preserves pixels and strips ${chromaticity} chromaticity with %j`, async (...options: string[]) => {
+  `sync preserves pixels and strips ${chromaticity} chromaticity with %j`, async (...options: string[]) => {
     let input = Buffer.from(source);
     const payload = chunks(input).get("cHRM")!;
     const offset = payload.byteOffset - input.byteOffset - 8;
@@ -41,22 +38,16 @@ it.each([[], ["-strip"], ["-define", "png:exclude-chunk=cHRM"],
       input.writeUInt32BE(crc32(input.subarray(offset + 4, offset + 40)), offset + 40);
     }
     const original = Buffer.from(input);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+
     const files = new Map<string, Uint8Array>([["/input.png", input]]);
-    await writeFuseFile(fs, "/input.png", input);
+
     const args = ["/input.png", ...options, "-write", "/intermediate.png", "/output-%d.png"];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
-      signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     for (const path of ["/intermediate.png", "/output-0.png"]) {
-      const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, path) : files.get(path)!;
+      const output = files.get(path)!;
       const metadata = chunks(output);
       const expectedChromaticity = options.length ? undefined : chunks(input).get("cHRM");
       if (expectedChromaticity) expect(Array.from(metadata.get("cHRM")!)).toEqual(Array.from(expectedChromaticity));

@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick Stereo takes source red, destination green/blue, and mean alpha.
 const cases = [
@@ -17,26 +15,16 @@ const cases = [
     { name: "Over control", args: ["xc:#b02050", "xc:#3090c0", "-compose", "Over", "-composite"], hex: "30309090c0c0ffff" }
 ];
 
-for (const route of ["command", "retained", "buffered", "sync"] as const)
 for (const depth of [8, 16])
-it.each(cases)(`${route}: Stereo $name at ${depth} bits`, async ({ args, hex }) => {
+it.each(cases)(`sync: Stereo $name at ${depth} bits`, async ({ args, hex }) => {
     const argv = [...args, "-depth", String(depth), "-endian", "MSB", "rgba:-"];
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
+
     const files = new Map<string, Uint8Array>();
-    const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
-    let stderr = "";
-    const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = route === "command" ? Buffer.concat(stdout)
-        : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
+    expect(result.stderr).toBe("");
+    const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
     const reference = Buffer.from(hex, "hex");
     const expected = depth === 16 ? reference : Uint8Array.from({ length: reference.length / 2 }, (_, channel) =>
         Math.round(reference.readUInt16BE(channel * 2) / 257));

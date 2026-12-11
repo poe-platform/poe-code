@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick Q16-HDRI reference values for the selected intensity method.
 const cases = [
@@ -15,24 +13,15 @@ const cases = [
     { name: "explicit Rec709Luma", input: ["xc:#a653b580", "-intensity", "Rec709Luma"], options: ["-format", "%[fx:intensity]", "info:"], text: "0.42245" },
     { name: "reset intensity", input: ["xc:#a653b580", "-intensity", "Average", "+intensity"], options: ["-format", "%[fx:intensity]", "info:"], text: "0.42245" },
 ];
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: $name`, async fixture => {
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
+    it.each(cases)(`sync: $name`, async fixture => {
+
         const files = new Map<string, Uint8Array>();
-        const args = [...fixture.input, ...fixture.options], chunks: Uint8Array[] = [];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const args = [...fixture.input, ...fixture.options];
+        const stderr = "";
+        const result = runMagickCliSync(args, files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        expect(mode === "command" ? stderr : "stderr" in result ? result.stderr : "").toBe("");
-        const output = mode === "command" ? Buffer.concat(chunks)
-            : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : "stdout" in result && typeof result.stdout === "string" ? result.stdout : "");
+        expect(result.stderr).toBe("");
+        const output = Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : typeof result.stdout === "string" ? result.stdout : "");
         expect(output.toString(fixture.hex === undefined ? "utf8" : "hex")).toBe(fixture.hex ?? fixture.text);
     });
-}

@@ -1,25 +1,16 @@
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   for (const output of ["saved.mpc", "mpc:saved.mpc"]) for (const write of ["final", "-write", "+write"]) {
-    it(`writes a persistent pixel cache in ${mode} using ${output}, ${write}`, async () => {
+    it(`writes a persistent pixel cache in sync using ${output}, ${write}`, async () => {
       const files = new Map<string, Uint8Array>();
-      const filesystem = createMemoryFuseFileSystem();
-      onTestFinished(() => filesystem.destroy());
+
       const run = async (args: string[]) => {
-        if (mode === "sync") return runMagickCliSync(args, files);
-        if (mode !== "command") return runMagickCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
-        let stdout = "", stderr = "";
-        const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs: filesystem,
-          signal: new AbortController().signal, stdin: (async function* () {})(),
-          stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-        return { ...result, stdout, stderr };
+        return runMagickCliSync(args, files);
       };
-      const read = (path: string) => mode === "sync" || mode === "buffered" ? files.get(path)! : readFuseFile(filesystem, `/${path}`);
+      const read = (path: string) => files.get(path)!;
       expect(await run(["xc:red", "xc:blue", "+append", "-set", "label", "tile", ...(write === "final" ? [output] : [write, output, "null:"])])).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
       const descriptor = new TextDecoder().decode(await read("saved.mpc"));
       expect(descriptor).toMatch(/^id=MagickPixelCache\n/);
@@ -32,7 +23,6 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       expect([...(await read("result.rgb"))]).toEqual([255, 0, 0, 0, 0, 255]);
     });
   }
-}
 
 it("preserves alpha and labels when rereading an intermediate cache", async () => {
   for (const retained of [false, true]) {

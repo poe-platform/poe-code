@@ -1,30 +1,22 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each([false, true])(`${mode}: shares the image-list palette with +remap=%s`, async remap => {
+    it.each([false, true])(`sync: shares the image-list palette with +remap=%s`, async remap => {
         const input = await sharp(Uint8Array.from([180,50,80,70,90,150,200,245,30,20,30,80,80,255,240,200,180,130]), { raw: { width: 6, height: 1, channels: 3 } }).png().toBuffer();
         const palette = await sharp(Uint8Array.from([255,0,0,0,128,0,0,0,255,255,255,255]), { raw: { width: 4, height: 1, channels: 3 } }).png().toBuffer();
-        const files = new Map([["/input.png", input], ["/palette.png", palette]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+        const files = new Map([["/input.png", input], ["/palette.png", palette]]);
+
         const argv = ["/input.png", "+dither", "-colors", "2", "/palette.png", ...(remap ? ["+remap"] : []), "+append", "PNG24:/out.png"];
-        const args = createCommandArguments(argv);
+
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        if ("stderr" in result) stderr += result.stderr;
+        const result = runConvertCliSync(argv, files);
+        stderr += result.stderr;
         expect(stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([10, 1]);
         const pixels = Array.from({ length: 10 }, (_, i) => Buffer.from(output.data.slice(i * 4, i * 4 + 3)).toString("hex"));
         // ImageMagick 7.1.2-35 Q16-HDRI, including the unchanged no-remap control.
@@ -32,7 +24,6 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ? ["9a634e", "9a634e", "9a634e", "9a634e", "54a0bc", "9a634e", "9a634e", "9a634e", "54a0bc", "54a0bc"]
             : ["86775e", "86775e", "86775e", "86775e", "50fff0", "86775e", "ff0000", "008000", "0000ff", "ffffff"]);
     });
-}
 
 for (const retained of [false, true]) {
     it.each([

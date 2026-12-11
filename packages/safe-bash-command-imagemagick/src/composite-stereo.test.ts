@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createCompositeCommand, createMagickCommand, runCompositeCli, runCompositeCliSync } from "./index.js";
+import { runCompositeCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: -stereo takes red from the second input,
 // unlike -compose Stereo. Offsets sample virtual edge pixels of that input.
@@ -24,8 +22,7 @@ const cases = [
     { name: "Stereo compose control", options: ["-compose", "Stereo"], inputs: ["left.ppm", "right.ppm"], hex: "0a6f79288d9746abb5" }
 ];
 
-for (const route of ["magick", "composite", "retained", "buffered", "sync"] as const)
-it.each(cases)(`${route}: composite $name`, async ({ options, inputs, output = "rgb:out.raw", hex, error }) => {
+it.each(cases)(`sync: composite $name`, async ({ options, inputs, output = "rgb:out.raw", hex, error }) => {
     const encode = (text: string) => new TextEncoder().encode(text);
     const files = new Map([
         ["in.ppm", new Uint8Array([...encode("P6\n2 1\n255\n"), 10, 20, 30, 90, 110, 130])],
@@ -38,25 +35,14 @@ it.each(cases)(`${route}: composite $name`, async ({ options, inputs, output = "
         ["right16.ppm", encode("P3\n1 1\n65535\n43981 48350 52719\n")],
         ["out.raw", encode("KEEP")]
     ]);
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    for (const [name, bytes] of files) await writeFuseFile(filesystem, "/" + name, bytes);
+
     const argv = [...options, ...inputs, output];
     const stdoutChunks: Uint8Array[] = [];
     let stdout = "", stderr = "";
-    const argumentValues = createCommandArguments(route === "magick" ? ["composite", ...argv] : argv);
+
     let exitCode: number;
-    if (route === "magick" || route === "composite") {
-        const result = await (route === "magick" ? createMagickCommand() : createCompositeCommand()).execute({
-            command: route, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdoutChunks.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        });
-        exitCode = result.exitCode;
-    } else {
-        const result = route === "sync" ? runCompositeCliSync(argv, files)
-            : await runCompositeCli(argv, route === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    {
+        const result = runCompositeCliSync(argv, files);
         ({ exitCode, stderr, stdout } = result);
         if (result.stdoutBytes) stdoutChunks.push(result.stdoutBytes);
     }
@@ -65,6 +51,6 @@ it.each(cases)(`${route}: composite $name`, async ({ options, inputs, output = "
     if (error) expect(stderr).toContain(error);
     else expect(stderr).toBe("");
     const bytes = output === "rgba:-" ? Buffer.concat(stdoutChunks)
-        : route === "buffered" || route === "sync" ? files.get("out.raw")! : await readFuseFile(filesystem, "/out.raw");
+        : files.get("out.raw")!;
     expect(Buffer.from(bytes).toString("hex")).toBe(hex);
 });

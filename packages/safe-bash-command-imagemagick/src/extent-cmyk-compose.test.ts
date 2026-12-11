@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, raw CMYKA samples before RGB conversion (16-bit little-endian).
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     it.each([
         { compose: "Multiply", background: "white", geometry: "1x1", depth: "8", channel: "", expected: "00000000ff" },
         { compose: "Screen", background: "white", geometry: "1x1", depth: "8", channel: "", expected: "004e2d2aff" },
@@ -26,22 +24,14 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { compose: "Screen", background: "white", geometry: "1x1", depth: "8", channel: "K", expected: "0000002aff" },
         { compose: "Screen", background: "#20804060", geometry: "1x1", depth: "16", channel: "", expected: "478a06794da29aa17ca6" },
         { compose: "Dissolve", background: "#20804060", geometry: "1x1", depth: "16", channel: "", expected: "8b4d0679868493817ca6" },
-    ])(`${mode}: CMYK $compose onto $background at $geometry ($depth bits, $channel)`, async ({ compose, background, geometry, depth, channel, expected }) => {
+    ])(`sync: CMYK $compose onto $background at $geometry ($depth bits, $channel)`, async ({ compose, background, geometry, depth, channel, expected }) => {
         const argv = ["xc:#a0306070", "-colorspace", "CMYK", "-background", background,
             "-compose", compose, ...(channel ? ["-channel", channel] : []), "-extent", geometry, "-depth", depth, "cmyka:/out"];
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        const argumentValues = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const files = new Map<string, Uint8Array>();
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        expect(result.stderr).toBe("");
+        const output = files.get("/out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
-}

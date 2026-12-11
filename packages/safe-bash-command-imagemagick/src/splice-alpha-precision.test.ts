@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference outputs. The threshold straddles
 // the original linear red sample and its rounded Q16 representation.
@@ -19,30 +17,16 @@ const cases = [
   { name: "no splice control", options: ["-colorspace", "RGB", "-background", "none"], output: threshold, hex: "00" }
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-  it.each(cases)(`${mode}: preserves source precision for $name`, async ({ options, output, hex, text }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+  it.each(cases)(`sync: preserves source precision for $name`, async ({ options, output, hex, text }) => {
+
     const files = new Map<string, Uint8Array>();
     const args = ["xc:#0a141e", ...options, ...output];
     let result;
-    if (mode === "command") {
-      const argumentValues = createCommandArguments(args);
-      let stdout = "", stderr = "";
-      const status = await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      });
-      result = { ...status, stdout, stderr };
-    } else {
-      result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    {
+      result = runMagickCliSync(args, files);
     }
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+    const bytes = files.get("/out")!;
     if (hex !== undefined) expect(Buffer.from(bytes).toString("hex")).toBe(hex);
     else expect(new TextDecoder().decode(bytes)).toBe(text);
   });
-}

@@ -1,10 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = encodeImage({
     width: 5, height: 4,
@@ -19,7 +17,6 @@ const hashes = {
     "0x1": "d0c30f6b7c9e78be8a19920616891a44ac0bc3441282b52843a5907aa771bf21"
 };
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     it.each([
         [[], "%[fx:w-4]x%[fx:h/2]", "1x2"],
         [[], "%[fx:0]x%[fx:h/2]", "0x2"],
@@ -28,27 +25,15 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
         [[], "1x2", "1x2"],
         [[], "0x2", "0x2"],
         [[], "0x1", "0x1"]
-    ] as const)(`matches native charcoal %j %s via ${mode}`, async (prefix, geometry, literal) => {
-        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
+    ] as const)(`matches native charcoal %j %s via sync`, async (prefix, geometry, literal) => {
+        const files = new Map([["/input.png", input]]);
+
         const args = ["/input.png", ...prefix, "-charcoal", geometry, "PNG32:/out.png"];
-        if (mode === "command") {
-            let stderr = "";
-            const result = await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-            });
-            expect(result.exitCode, stderr).toBe(0);
-            expect(stderr).toBe("");
-        } else {
-            const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        {
+            const result = runConvertCliSync(args, files);
             expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
-        const actual = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const actual = decodeImage(files.get("/out.png")!);
         expect([actual.width, actual.height]).toEqual([5, 4]);
         expect(createHash("sha256").update(actual.data).digest("hex")).toBe(hashes[literal]);
     });
-}

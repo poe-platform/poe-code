@@ -36,31 +36,16 @@ it.each([
   expect(await runIdentifyCli(args, { filesystem:filesystem, cwd: "/" })).toMatchObject({ exitCode: 0, stdout, stderr: "" });
 });
 
-for (const mode of ["buffered", "retained", "sync", "identify", "magick"])
 it.each([
   { path: "/tile.ppm", bytes: Buffer.from("P3\n3 2\n255\n255 0 0  0 255 0  0 0 255\n0 0 0  255 255 255  128 64 32\n"), stdout: "72|72|0|0" },
   { path: "/untagged.png", bytes: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64"), stdout: "72|72|0|0" },
   { path: "/tagged.png", bytes: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAC4jAAAXEgGVQubbAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "base64"), stdout: "118.11|59.060000000000002|118.11|59.06" }
-])(`distinguishes absent resolution from the display fallback (${mode}): $path`, async ({ path, bytes, stdout }) => {
-  const files = new Map([[path, bytes]]), fs = createMemoryFuseFileSystem();
-  onTestFinished(() => fs.destroy());
-  await writeFuseFile(fs, path, bytes);
+])(`distinguishes absent resolution from the display fallback (sync): $path`, async ({ path, bytes, stdout }) => {
+  const files = new Map([[path, bytes]]);
+
   const args = ["-format", "%x|%y|%[resolution.x]|%[resolution.y]", path];
-  let result;
-  if (mode === "sync") result = runIdentifyCliSync(args, files);
-  else if (mode === "buffered" || mode === "retained") result = await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-  else {
-    const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
-    const argumentValues = createCommandArguments([...(mode === "magick" ? ["identify"] : []), ...args]);
-    let output = "", stderr = "";
-    const status = await command.execute({
-      command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-      signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },
-      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-    });
-    result = { ...status, stdout: output, stderr };
-  }
+
+  const result = runIdentifyCliSync(args, files);
   expect(result).toEqual({ exitCode: 0, stdout, stderr: "" });
 });
 

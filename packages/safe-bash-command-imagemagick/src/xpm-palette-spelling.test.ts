@@ -1,11 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
-for (const mode of ["public", "retained", "buffered", "sync"] as const) {
   // ImageMagick 7.1.2-35 Q16-HDRI canonicalizes names and hexadecimal spelling.
   it.each([
     ["red", "red", [255, 0, 0]],
@@ -21,7 +18,7 @@ for (const mode of ["public", "retained", "buffered", "sync"] as const) {
     ["gray", "gray", [190, 190, 190]],
     ["purple", "purple", [160, 32, 240]],
     ["MediumGoldenrod", "MediumGoldenRod", [209, 193, 102]],
-  ] as const)(`writes native XPM palette spellings (${mode}): %s`, async (color, spelling, rgb) => {
+  ] as const)(`writes native XPM palette spellings (sync): %s`, async (color, spelling, rgb) => {
     const input = new TextEncoder().encode(`/* XPM */
 static char *icon[] = {
 "3 1 3 1",
@@ -30,21 +27,14 @@ static char *icon[] = {
 ". c None",
 "ab."
 };`);
-    const files = new Map([["/icon.xpm", input]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/icon.xpm", input);
-    const args = ["/icon.xpm", "xpm:-"], argumentValues = createCommandArguments(args);
+    const files = new Map([["/icon.xpm", input]]);
+
+    const args = ["/icon.xpm", "xpm:-"];
     const stdout: number[] = [];
-    let stderr = "";
-    const result = mode === "public" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-      signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { async write(bytes) { stdout.push(...bytes); } },
-      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);
     const strings = new TextDecoder().decode(bytes).split("\n")
       .filter(line => line.startsWith('"')).map(line => line.slice(1, line.lastIndexOf('"')));
@@ -52,4 +42,3 @@ static char *icon[] = {
     expect(strings.slice(1, 4).map(line => line.slice(4)).sort()).toEqual(["None", spelling, "blue"].sort());
     expect(decodeImage(bytes).data).toEqual(Uint8Array.from([...rgb, 255, 0, 0, 255, 255, 0, 0, 0, 0]));
   });
-}

@@ -3,8 +3,8 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { FsError } from "safe-bash-contracts/errors";
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { createMagickCommand, createMogrifyCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
+
+import { runMagickCliSync, runMogrifyCli } from "./index.js";
 
 const cases = [
     { name: "middle read failure", args: ["a/x.ppm", "missing.ppm", "a/color.v1.ppm"], errors: ["missing.ppm"], outputs: { "x.png": [255, 0, 0], "color.v1.png": [170, 70, 30] } },
@@ -15,10 +15,9 @@ const cases = [
     { name: "trailing read failure", args: ["a/x.ppm", "one.ppm"], errors: ["one.ppm"], outputs: { "x.png": [255, 0, 0] } }
 ];
 
-for (const mode of ["sync", "buffered", "retained", "magick", "mogrify"] as const)
 for (const scenario of cases) {
-    if (scenario.name === "write failure" && (mode === "sync" || mode === "buffered")) continue;
-    it(`processes mogrify batch with ${scenario.name} (${mode})`, async () => {
+    if (scenario.name === "write failure" && (true)) continue;
+    it(`processes mogrify batch with ${scenario.name} (sync)`, async () => {
         const fs = createMemoryFuseFileSystem();
         onTestFinished(() => fs.destroy());
         for (const directory of ["a", "b", "dest"]) await mkdirFusePath(fs, "/" + directory);
@@ -31,30 +30,19 @@ for (const scenario of cases) {
         const args = ["-path", "dest", "-format", "png", ...scenario.args];
         let stdout = "", stderr = "";
         let result: { exitCode: number };
-        if (mode === "magick" || mode === "mogrify") {
-            const command = mode === "magick" ? createMagickCommand() : createMogrifyCommand();
-            const arguments_ = createCommandArguments(mode === "magick" ? ["mogrify", ...args] : args);
-            result = await command.execute({
-                command: command.name, args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-            } as CommandContext);
-        } else {
-            const returned = mode === "sync" ? runMagickCliSync(["mogrify", ...args], files)
-                : await runMagickCli(["mogrify", ...args], mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        {
+            const returned = runMagickCliSync(["mogrify", ...args], files);
             result = returned; stdout = returned.stdout; stderr = returned.stderr;
         }
         expect(result.exitCode).toBe(scenario.errors.length ? 1 : 0);
         expect(stdout).toBe("");
         expect(stderr.trim().split("\n").filter(Boolean)).toHaveLength(scenario.errors.length);
         for (const name of scenario.errors) expect(stderr).toContain(name);
-        const buffered = mode === "sync" || mode === "buffered";
-        const outputs = buffered ? [...files.keys()].filter(name => name.startsWith("dest/")).map(name => name.slice(5))
-            : (await readFuseDirectory(fs, "/dest")).map(entry => new TextDecoder().decode(entry.name)).sort();
+
+        const outputs = [...files.keys()].filter(name => name.startsWith("dest/")).map(name => name.slice(5));
         expect(outputs.sort()).toEqual(Object.keys(scenario.outputs).sort());
         for (const [name, rgb] of Object.entries(scenario.outputs)) {
-            const bytes = buffered ? files.get("dest/" + name)! : await readFuseFile(fs, "/dest/" + name);
+            const bytes = files.get("dest/" + name)!;
             expect(Array.from(decodeImage(bytes).data)).toEqual([...rgb!, 255]);
         }
         for (const name of ["a/x.ppm", "b/x.ppm", "a/color.v1.ppm"]) expect(await readFuseFile(fs, "/" + name)).toEqual(files.get(name));

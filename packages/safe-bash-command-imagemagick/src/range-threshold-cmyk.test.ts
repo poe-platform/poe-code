@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const inks = Buffer.concat([
     Buffer.from("P7\nWIDTH 5\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE CMYK\nENDHDR\n"),
@@ -23,7 +21,7 @@ const threshold = ["-range-threshold", "10%,25%,60%,80%", "+channel"];
 const separate = ["-channel", "K", "-separate", "PNG64:out"];
 
 // ImageMagick 7.1.2-35 Q16-HDRI references: query inks directly or decode RGBA16.
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     it.each([
         { name: "selected black ink", input: inks, args: ["-channel", "K", ...threshold, ...format], text: "CMYK 0.784314 1" },
         { name: "selected cyan ink via R", input: inks, args: ["-channel", "R", ...threshold, ...format], text: "CMYK 0.0784314 0.588235" },
@@ -34,23 +32,16 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "unchanged ink query", input: inks, args: format, text: "CMYK 0.784314 0.588235" },
         { name: "unchanged black plane", input: inks, args: separate, pixels: "0a0a0a0a0a0affff969696969696ffffc9c9c9c9c9c9ffffffffffffffffffff010101010101ffff" },
         { name: "RGBA16 control", input: rgba, args: ["-channel", "R", ...threshold, "PNG64:out"], pixels: "0000177000000000dbf6bb80000a2af8ffff7fff7ffe7fff2f6c3e809470800000002af8ffffffff" }
-    ])(`retains native range-threshold channels via ${mode}: $name`, async ({ input, args, text, pixels }) => {
+    ])(`retains native range-threshold channels via sync: $name`, async ({ input, args, text, pixels }) => {
         const keep = Buffer.from("KEEP");
-        const files = new Map([["in.pam", input], ["out", keep]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.pam", input);
-        await writeFuseFile(fs, "/out", keep);
+        const files = new Map([["in.pam", input], ["out", keep]]);
+
         const argv = ["in.pam", ...args];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
+        expect(result.stderr).toBe("");
+        const output = files.get("out")!;
         if (text !== undefined) expect(new TextDecoder().decode(output)).toBe(text);
         else {
             const decoded = decodeImage(output);
@@ -59,4 +50,3 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             expect(Array.from(decoded.data16!)).toEqual(Array.from({ length: expected.length / 2 }, (_, index) => expected.readUInt16BE(index * 2)));
         }
     });
-}

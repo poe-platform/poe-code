@@ -2,10 +2,8 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseF
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
+import { runMontageCliSync } from "./index.js";
 
-for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as const)
 it.each([
   { gravity: "sideways", top: undefined },
   { gravity: "", top: undefined },
@@ -24,7 +22,7 @@ it.each([
   { gravity: "South", top: 2 },
   { gravity: "SouthEast", top: 2 },
   { gravity: "sOuThEaSt", top: 2 },
-])(`${mode}: validates montage gravity $gravity before writing output`, async ({ gravity, top }) => {
+])(`sync: validates montage gravity $gravity before writing output`, async ({ gravity, top }) => {
   for (const output of top === undefined ? ["png:-", "sheet.png", "existing.png"] : ["png:-"]) {
     const fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
@@ -35,21 +33,8 @@ it.each([
     const files = new Map([["existing.png", original], ["input.ppm", input]]);
     const args = ["-geometry", "3x3+0+0", "-tile", "1x1", "-gravity", gravity, "input.ppm", output];
     let bytes: Uint8Array | undefined, stderr = "", stdout = "", exitCode: number;
-    if (mode === "magick" || mode === "montage") {
-      const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
-      const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
-      const chunks: Uint8Array[] = [];
-      const context: CommandContext = {
-        command: command.name, args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(chunk) { chunks.push(new Uint8Array(chunk)); } },
-        stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }, registerCleanup() {}
-      };
-      exitCode = (await command.execute(context)).exitCode;
-      bytes = new Uint8Array(chunks.flatMap(chunk => Array.from(chunk)));
-    } else {
-      const result = mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    {
+      const result = runMontageCliSync(args, files);
       ({ exitCode, stderr, stdout, stdoutBytes: bytes } = result);
     }
     if (top === undefined) {

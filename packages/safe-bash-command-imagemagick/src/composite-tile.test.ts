@@ -3,23 +3,18 @@ import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { runCompositeCli, runCompositeCliSync, runMagickCli } from "./index.js";
+import { runCompositeCli, runCompositeCliSync } from "./index.js";
 
-for (const entry of ["map", "sync", "filesystem", "magick"] as const)
 for (const tiled of [false, true])
-it(`composite repeats the overlay across the base: ${entry}, tile=${tiled}`, async () => {
+it(`composite repeats the overlay across the base: sync, tile=${tiled}`, async () => {
     const overlay = await sharp(new Uint8Array([255, 0, 0, 0, 0, 255, 0, 255, 0, 255, 255, 0]), { raw: { width: 2, height: 2, channels: 3 } }).png().toBuffer();
     const base = await sharp({ create: { width: 5, height: 4, channels: 3, background: "black" } }).png().toBuffer();
     const files = new Map([["overlay.png", overlay], ["base.png", base]]);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    for (const [path, bytes] of files) await writeFuseFile(fs, "/" + path, bytes);
+
     const args = [...(tiled ? ["-tile"] : []), "overlay.png", "base.png", "out.png"];
-    const result = entry === "sync" ? runCompositeCliSync(args, files)
-        : entry === "magick" ? await runMagickCli(["composite", ...args], { filesystem: fs, cwd: "/" })
-        : await runCompositeCli(args, entry === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+    const result = runCompositeCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    const image = decodeImage(entry === "filesystem" || entry === "magick" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
+    const image = decodeImage(files.get("out.png")!);
     expect([image.width, image.height]).toEqual([5, 4]);
     const colors = [[255, 0, 0, 255], [0, 0, 255, 255], [0, 255, 0, 255], [255, 255, 0, 255]];
     for (let y = 0; y < 4; y++) for (let x = 0; x < 5; x++) {

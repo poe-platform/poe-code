@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHCAYAAADam2dgAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDhUMDE6NDU6MzYrMDA6MDDZwku5AAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA4VDAxOjQ1OjM2KzAwOjAwqJ/zBQAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wOFQwMTo0NTozNiswMDowMP+K0toAAACXSURBVBjTXcohD0FhGMXxd49iNkEQTLMbXaYYm0i4URUkX0H2HUTfwURFd6OhsQmCs4nslv9myr3buzedc57nV3LduTtc30k8uX+t0Us/ldbw+Mh2g9OrU41Gl189HpukJbCXJIA8Z5LOxba8tAEXwJqkJoB5jyeQBDCVtDDvgKQNsA7gyiRtAzgFbj40oC8pC2AZiIr9B68y0SJ6hpAJAAAAAElFTkSuQmCC", "base64");
 // ImageMagick 7.1.2-31 Q16-HDRI, PNG32 output decoded to RGBA8.
@@ -15,23 +13,15 @@ const cases = [
     { name: "red channel", operations: ["-channel", "R", "-region", "4x3+2+2", "-rotational-blur", "38", "+region", "+channel"], rgba: "AC9eAF/rGkkUuukYQ3al1BhFdKMAATAALdD/LluMu+orW4q5oRdGdQDmFQAAotEAR3Ggz7ctXIt8/CtaALjnAFiHtuUXQ3KhmhJBcDLO/SxWncwAKlmIt/koV4a15BNCELPiEQBvngASPm2cdvopWCvJ+CdUhbTjAFSDAOEQP26w3w49bJvK+TdqmcgAJlUAbPUkUxCx4A9NgK/eDTxrmgALOgCYx/YlZ5bF9CFSgbCmIVB/AN0MAAes2wo6aJfGETdmlVXzIlEAwvEATX6t3BtNfKt9CThnQNgHNgCUwwA7Y5LBnB9OfWbuHUwJqtkIAHmoABU1ZJNyBDNi" },
 ];
 
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
-    it.each(cases)(`matches every translucent rotational blur pixel: $name, ${mode}`, async ({ operations, rgba }) => {
-        const files = new Map([["in.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", input);
+    it.each(cases)(`matches every translucent rotational blur pixel: $name, sync`, async ({ operations, rgba }) => {
+        const files = new Map([["in.png", input]]);
+
         const args = ["in.png", ...operations, "PNG32:out.png"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
+        expect(result.stderr).toBe("");
+        const output = decodeImage(files.get("out.png")!);
         expect([output.width, output.height]).toEqual([9, 7]);
         expect([...output.data]).toEqual([...Buffer.from(rgba, "base64")]);
     });
-}

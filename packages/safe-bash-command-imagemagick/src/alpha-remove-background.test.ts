@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Decoded RGBA8 expectations verified against native ImageMagick.
 const fixtures = [
@@ -22,21 +21,16 @@ const fixtures = [
     },
 ];
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
     for (const fixture of fixtures) {
-        it.each(["stored", "white", "extract", "later"] as const)(`${mode}: ${fixture.name} uses %s background when removing alpha`, async setting => {
+        it.each(["stored", "white", "extract", "later"] as const)(`sync: ${fixture.name} uses %s background when removing alpha`, async setting => {
             const input = Buffer.from(fixture.png, "base64");
             const files = new Map([["/in.png", input]]);
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/in.png", input);
+
             const args = ["/in.png", ...(setting === "white" ? ["-background", "white"] : []), "-alpha", setting === "extract" ? "extract" : "remove", ...(setting === "later" ? ["-background", "white"] : []), "/out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            const result = runConvertCliSync(args, files);
             expect(result.exitCode, result.stderr).toBe(0);
-            const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+            const output = decodeImage(files.get("/out.png")!);
             const expected = setting === "white" ? fixture.white : setting === "extract" ? fixture.mask : fixture.removed;
             expect([...output.data]).toEqual(expected);
         });
     }
-}

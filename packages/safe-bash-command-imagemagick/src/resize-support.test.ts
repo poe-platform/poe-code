@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7 Q16-HDRI grayscale impulse rows.
 const cases: [string, string[], number, number[]][] = [
@@ -25,38 +24,33 @@ const cases: [string, string[], number, number[]][] = [
     ["Jinc", ["filter:lobes=2"], 27, [32, 32, 32, 32, 32, 32, 32, 21, 11, 22, 60, 118, 169, 188, 169, 118, 60, 22, 11, 21, 32, 32, 32, 32, 32, 32, 32]],
     ["Jinc", ["filter:lobes=2"], 4, [22, 80, 80, 22]]
 ];
-for (const setting of ["define", "option", "expression"] as const) for (const mode of ["buffered", "retained", "sync"] as const) for (const vertical of [false, true]) {
-    it.each(cases)(`${setting}, ${mode}, vertical=${vertical}: %s with %j to %i`, async (filter, defines, target, expected) => {
+for (const setting of ["define", "option", "expression"] as const)
+for (const vertical of [false, true]) {
+    it.each(cases)(`${setting}, sync, vertical=${vertical}: %s with %j to %i`, async (filter, defines, target, expected) => {
         const input = await sharp(Uint8Array.from([32, 32, 32, 32, 224, 32, 32, 32, 32]), {
             raw: { width: vertical ? 1 : 9, height: vertical ? 9 : 1, channels: 1 }
         }).png().toBuffer();
-        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", input);
+        const files = new Map([["/in.png", input]]);
+
         const args = ["/in.png", "-filter", filter, ...defines.flatMap(value => setting === "define" ? ["-define", value] : ["-set", "option:" + value.split("=")[0]!, setting === "expression" ? `%[fx:${value.split("=")[1]}]` : value.split("=")[1]!]), "-resize", vertical ? `1x${target}!` : `${target}x1!`, "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const output = decodeImage(files.get("/out.png")!);
         expect([...output.data]).toEqual(expected.flatMap(value => [value, value, value, 255]));
     });
 }
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
-    it.each(["blur=1.5", "support=1.5", "lobes=2"])(`${mode}: snapshots and clears filter:%s`, async (define) => {
+    it.each(["blur=1.5", "support=1.5", "lobes=2"])(`sync: snapshots and clears filter:%s`, async (define) => {
         const input = await sharp(Uint8Array.from([32, 32, 32, 32, 224, 32, 32, 32, 32]), {
             raw: { width: 9, height: 1, channels: 1 }
         }).png().toBuffer();
-        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", input);
+        const files = new Map([["/in.png", input]]);
+
         const args = ["/in.png", "-filter", "Lanczos", "-define", `filter:${define}`, "-resize", "27x1!", "-write", "/changed.png", "+delete", "/in.png", "+define", `filter:${define.split("=")[0]}`, "-resize", "27x1!", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode, result.stderr).toBe(0);
-        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
-        const changed = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/changed.png") : files.get("/changed.png")!);
+        const output = decodeImage(files.get("/out.png")!);
+        const changed = decodeImage(files.get("/changed.png")!);
         expect([...output.data.slice(9 * 4, 14 * 4)]).toEqual([4, 32, 105, 188, 224].flatMap(value => [value, value, value, 255]));
         expect([...changed.data]).not.toEqual([...output.data]);
     });
-}

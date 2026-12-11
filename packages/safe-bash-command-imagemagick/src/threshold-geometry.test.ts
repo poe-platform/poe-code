@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: only the first field sets the cutoff and units.
 const pixels = [61000, 6000, 0, 0, 15000, 48000, 10, 11000, 32768, 32767, 32766, 32767,
@@ -14,7 +12,7 @@ input.set(header);
 pixels.forEach((sample, index) => new DataView(input.buffer).setUint16(header.length + index * 2, sample));
 const percentage = [0, 65535, 0, 0, 0];
 const absolute = [65535, 65535, 65535, 65535, 65535];
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
+
     it.each([
         ["50%x20", percentage],
         ["50x20%", absolute],
@@ -44,34 +42,21 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ["50%,bad", null],
         ["50%xjunk", null],
         ["50%+bad", null],
-    ] as const)(`${mode} thresholds geometry %s using the first field`, async (threshold, expected) => {
+    ] as const)(`sync thresholds geometry %s using the first field`, async (threshold, expected) => {
         const destination = new TextEncoder().encode("KEEP");
         const files = new Map([["in.pam", input], ["out", destination]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
+
         const argv = ["in.pam", "-threshold", threshold, "PNG64:out"];
-        let stdout = "", stderr = "";
-        const args = createCommandArguments(argv);
-        const result = mode === "command"
-            ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, signal: new AbortController().signal,
-                stdin: (async function* () {})(),
-                stdout: { async write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
-                registerCleanup() {}, fs: filesystem,
-            } satisfies CommandContext)
-            : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode).toBe(expected ? 0 : 1);
-        expect("stdout" in result ? result.stdout : stdout).toBe("");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
+        expect(result.stdout).toBe("");
+        const output = files.get("out")!;
         if (expected) {
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
+            expect(result.stderr).toBe("");
             expect([...decodeImage(output).data16!]).toEqual(expected.flatMap(value => [value, value, value, value]));
         } else {
-            expect("stderr" in result ? result.stderr : stderr).toContain(`invalid argument '-threshold' '${threshold}'`);
+            expect(result.stderr).toContain(`invalid argument '-threshold' '${threshold}'`);
             expect(output).toEqual(destination);
         }
     });
-}

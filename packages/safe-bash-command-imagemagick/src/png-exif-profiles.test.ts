@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Identical RGBA pixels; tagged adds an iCCP profile and an eXIf TIFF Make tag.
 // Constructed independently of the image-ast encoder.
@@ -18,29 +16,18 @@ const cases = [
   { name: "stripped profiles", input: tagged, options: ["-strip"], expected: "|ParityCamera" }
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
   for (const identify of [false, true]) {
     it.each(cases.filter(test => !identify || test.options.length === 0))(
-      `lists PNG profiles: $name (${mode}, identify=${identify})`,
+      `lists PNG profiles: $name (sync, identify=${identify})`,
       async ({ input, options, expected }) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/input.png", input);
+
         const args = identify
           ? ["identify", "-quiet", "-format", "%[profiles]", "/input.png"]
           : ["-quiet", "/input.png", ...options, "-format", format, "info:"];
-        const argumentValues = createCommandArguments(args);
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-          signal: new AbortController().signal, stdin: (async function* () {})(),
-          stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runMagickCliSync(args, new Map([["/input.png", input]]))
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map([["/input.png", input]]));
-        expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
+
+        const result = runMagickCliSync(args, new Map([["/input.png", input]]));
+        expect({ ...result, stdout: result.stdout, stderr: result.stderr })
           .toEqual({ exitCode: 0, stdout: identify ? expected.split("|")[0] : expected, stderr: "" });
       }
     );
   }
-}

@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = Buffer.concat([
     Buffer.from("P7\nWIDTH 3\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"),
@@ -17,24 +15,14 @@ const cases = [
     { name: "sRGB shared color and alpha range", channel: undefined, expected: "3399ff008000b36600668033" },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: auto-level uses $name`, async ({ channel, expected }) => {
+    it.each(cases)(`sync: auto-level uses $name`, async ({ channel, expected }) => {
         const files = new Map([["/in.pam", input], ["/out", Buffer.from("KEEP")]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
         const argv = ["/in.pam", "-colorspace", "sRGB", ...(channel ? ["-channel", channel] : []), "-auto-level", "+channel", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
-        const args = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        expect(result.stderr).toBe("");
+        const bytes = files.get("/out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
-}

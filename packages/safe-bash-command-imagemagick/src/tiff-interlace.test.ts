@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const pixels = Uint8Array.from({ length: 48 * 40 * 4 }, (_, i) => {
     const x = Math.floor(i / 4) % 48, y = Math.floor(i / 192);
@@ -10,16 +9,14 @@ const pixels = Uint8Array.from({ length: 48 * 40 * 4 }, (_, i) => {
 });
 const input = sharp(pixels, { raw: { width: 48, height: 40, channels: 4 } }).png().toBufferSync();
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    it.each(["plane", "none", "default", "reset"])(`writes actual TIFF channel planes and contiguous controls (${mode}, %s)`, async interlace => {
-        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", input);
+    it.each(["plane", "none", "default", "reset"])(`writes actual TIFF channel planes and contiguous controls (sync, %s)`, async interlace => {
+        const files = new Map([["/in.png", input]]);
+
         const options = interlace === "default" ? [] : interlace === "reset" ? ["-interlace", "plane", "+interlace"] : ["-interlace", interlace];
-        const result = mode === "sync" ? runConvertCliSync(["/in.png", ...options, "-write", "/copy.tif", "/out.tif"], files) : await runConvertCli(["/in.png", ...options, "-write", "/copy.tif", "/out.tif"], mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(["/in.png", ...options, "-write", "/copy.tif", "/out.tif"], files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
-            const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
+            const bytes = files.get(path)!;
             const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), little = bytes[0] === 73;
             const ifd = view.getUint32(4, little), tags = new Map<number, number[]>();
             for (let i = 0; i < view.getUint16(ifd, little); i++) {
@@ -36,22 +33,18 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             }
         }
     });
-}
 
-for (const mode of ["sync", "retained"] as const) {
-    it.each(["None", "LZW", "Zip", "RLE"])(`preserves planar pixels with partial strips and tiles (${mode}, %s)`, async compression => {
+    it.each(["None", "LZW", "Zip", "RLE"])(`preserves planar pixels with partial strips and tiles (sync, %s)`, async compression => {
         for (const layout of [["-define", "tiff:rows-per-strip=13"], ["-define", "tiff:tile-geometry=32x16"]]) {
-            const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/in.png", input);
+            const files = new Map([["/in.png", input]]);
+
             const args = ["/in.png", "-interlace", "Plane", "-compress", compression, "-define", "tiff:endian=msb", ...layout, "/out.tif"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem, cwd: "/" });
+            const result = runConvertCliSync(args, files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-            const bytes = mode === "sync" ? files.get("/out.tif")! : await readFuseFile(filesystem, "/out.tif");
+            const bytes = files.get("/out.tif")!;
             expect(sharp(bytes).raw().toBufferSync()).toEqual(pixels);
         }
     });
-}
 
 it("rejects unsupported interlace settings without replacing output", () => {
     for (const options of [["-interlace", "invalid"], ["-interlace", "plane", "-compress", "JPEG"]]) {

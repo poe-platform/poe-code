@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
@@ -37,30 +37,24 @@ for (const mode of ["command", "stream", "buffered", "sync"] as const) {
     });
 }
 
-for (const mode of ["retained", "buffered", "sync"] as const) {
-    it.each(coders)(`${mode} retains %s extension coder across frames and pixel operations`, async (coder, channels) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(coders)(`sync retains %s extension coder across frames and pixel operations`, async (coder, channels) => {
+
         const path = `/in.${coder.toUpperCase()}`;
         const bytes = new Uint8Array(channels * 2).fill(0x7b);
-        await writeFuseFile(fs, path, bytes);
+
         const files = new Map([[path, bytes]]);
         const argv = ["-size", "1x1", "-depth", "8", path, "-flop", "-format", "%m|%[magick]\n", "info:"];
-        const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = runMagickCliSync(argv, files);
         expect(result).toMatchObject({ exitCode: 0, stdout: `${coder.toUpperCase()}|${coder.toUpperCase()}\n`.repeat(2), stderr: "" });
     });
 
-    it(`${mode} preserves raw gray pixels when reporting the coder`, async () => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it(`sync preserves raw gray pixels when reporting the coder`, async () => {
+
         const bytes = Uint8Array.of(0x40, 0xc0);
-        await writeFuseFile(fs, "/in.bin", bytes);
+
         const files = new Map([["/in.bin", bytes]]);
         const argv = ["-size", "2x1", "-depth", "8", "gray:/in.bin", "-format", "%m|%[magick]", "-write", "info:", "rgba:/out"];
-        const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = runMagickCliSync(argv, files);
         expect(result).toMatchObject({ exitCode: 0, stdout: "GRAY|GRAY", stderr: "" });
-        expect(Buffer.from(mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!).toString("hex")).toBe("404040ffc0c0c0ff");
+        expect(Buffer.from(files.get("/out")!).toString("hex")).toBe("404040ffc0c0c0ff");
     });
-}

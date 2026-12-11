@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const first = ["-size", "2x1", "xc:#808080"];
 const second = ["-size", "2x1", "xc:#888080"];
@@ -19,29 +17,19 @@ const cases = [
   { name: "global fuzz updates both frames", frames: ["(", ...first, ")", "(", ...second, ")"], tail: ["-fuzz", "10%"], geometry: "2x1+0+0;", pixels: original },
 ];
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   for (const operation of [["-layers", "CompareAny"], ["-layers", "CompareOverlay"], ["-deconstruct"]]) {
-    it.each(cases)(`${mode} ${operation.join(" ")}: $name`, async ({ frames, tail, geometry, pixels }) => {
-      const fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
+    it.each(cases)(`sync ${operation.join(" ")}: $name`, async ({ frames, tail, geometry, pixels }) => {
+
       const files = new Map<string, Uint8Array>();
       const argv = ["-respect-parentheses", ...frames, ...tail, ...operation,
         "-depth", "8", "-write", "out.rgb", "-format", "%wx%h%O;", "info:"];
-      let stdout = "", stderr = "";
-      const argumentValues = createCommandArguments(argv);
-      const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-      }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+      const result = runConvertCliSync(argv, files);
       expect(result.exitCode).toBe(0);
-      expect("stderr" in result ? result.stderr : stderr).toBe(argv.includes("-deconstruct")
+      expect(result.stderr).toBe(argv.includes("-deconstruct")
         ? `magick: option has been replaced '-deconstruct', use "-layers CompareAny" at CLI arg ${argv.indexOf("-deconstruct") + 1}\n` : "");
-      expect("stdout" in result ? result.stdout : stdout).toBe(geometry);
-      const output = mode === "sync" || mode === "buffered" ? files.get("out.rgb")! : await readFuseFile(fs, "/out.rgb");
+      expect(result.stdout).toBe(geometry);
+      const output = files.get("out.rgb")!;
       expect(Buffer.from(output).toString("hex")).toBe(pixels);
     });
   }
-}

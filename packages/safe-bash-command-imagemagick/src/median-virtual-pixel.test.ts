@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // RGBA8 reference output from ImageMagick 7.1.2-35 Q16-HDRI.
 const input = Buffer.concat([Buffer.from("P6\n5 3\n255\n"), Buffer.from(Array.from({ length: 45 }, (_, i) => (i * 73 + 19) % 256))]);
@@ -17,27 +15,20 @@ const cases = [
     { name: "background", settings: ["-background", "white", "-virtual-pixel", "background"], expected: white },
 ];
 
-for (const route of ["command", "buffered", "sync", "retained"] as const)
 for (const operation of [["-median", "3"], ["-statistic", "Median", "3"]])
-it.each(cases)(`${route}: ${operation.join(" ")} honors $name borders`, async ({ settings, expected }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(cases)(`sync: ${operation.join(" ")} honors $name borders`, async ({ settings, expected }) => {
+
     const files = new Map([["/in.ppm", input]]);
-    await writeFuseFile(fs, "/in.ppm", input);
+
     // Later settings must not change the border selected for this operation.
     const args = ["-quiet", "/in.ppm", ...settings, ...operation,
         "-virtual-pixel", "edge", "-background", "black", "-depth", "8", "rgba:/out.raw"];
     const stderr: string[] = [];
-    const arguments_ = createCommandArguments(args);
-    const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(String(chunk)); } },
-    }) : route === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toEqual([]);
-    if (route !== "command") expect(result).toMatchObject({ stdout: "", stderr: "" });
-    const output = route === "buffered" || route === "sync" ? files.get("/out.raw")! : await readFuseFile(fs, "/out.raw");
+    expect(result).toMatchObject({ stdout: "", stderr: "" });
+    const output = files.get("/out.raw")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

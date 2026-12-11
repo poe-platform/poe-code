@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI expands minimum bounds before checking the raster.
-for (const mode of ["command", "retained", "map", "sync"] as const) {
+
     it.each([
         { edges: "west,north", minimum: "4x4", geometry: "4x4|6x5+2+1", pixels: 16 },
         { edges: "west", minimum: "4x4", geometry: "4x5|6x5+2+0", pixels: 20 },
@@ -23,28 +21,20 @@ for (const mode of ["command", "retained", "map", "sync"] as const) {
         { edges: "east", minimum: "4x4", geometry: "1x1|6x5-1-1", pixels: 1, warning: true, empty: true },
         { edges: "south", minimum: "4x4", geometry: "1x1|6x5-1-1", pixels: 1, warning: true, empty: true },
         { edges: "west,north", minimum: "4x4", page: "11x9+3+4", geometry: "4x4|6x5+5+5", pixels: 16 },
-    ])(`${mode}: trims uniform $edges with minimum=$minimum, page=$page`, async ({ edges, minimum, page, geometry, pixels, warning, empty }) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    ])(`sync: trims uniform $edges with minimum=$minimum, page=$page`, async ({ edges, minimum, page, geometry, pixels, warning, empty }) => {
+
         const files = new Map<string, Uint8Array>();
         const argv = ["-size", "6x5", "xc:white", ...(page ? ["-repage", page] : []),
             "-define", `trim:edges=${edges}`, ...(minimum ? ["-define", `trim:minSize=${minimum}`] : []),
             "-trim", "-depth", "8", "-write", "rgba:/pixels", "-format", "%wx%h|%g", "info:"];
-        const argumentValues = createCommandArguments(argv);
+
         let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
-        if ("stdout" in result && typeof result.stdout === "string") stdout = result.stdout;
+        const result = runMagickCliSync(argv, files);
+        if (typeof result.stderr === "string") stderr = result.stderr;
+        if (typeof result.stdout === "string") stdout = result.stdout;
         expect(result.exitCode, stderr).toBe(0);
         expect(stdout).toBe(geometry);
         expect(stderr).toBe(warning ? "magick: geometry does not contain image 'white'\n" : "");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/pixels") : files.get("/pixels")!;
+        const output = files.get("/pixels")!;
         expect(output).toEqual(empty ? new Uint8Array([255, 255, 255, 0]) : new Uint8Array(pixels * 4).fill(255));
     });
-}

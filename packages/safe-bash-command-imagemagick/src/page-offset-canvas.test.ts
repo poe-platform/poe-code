@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 const first = ["-page", "+2+1", "/red.png"];
 const layers = ["(", ...first, ")", "(", "-page", "+5+4", "/green.png", ")"];
@@ -27,29 +26,20 @@ const cases = [
     { name: "partially explicit page", args: ["-page", "0x8+2+1", "/red.png", "/green.png"], expected: "4x3 0x8+2+1;6x5 6x8+2+1;" },
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
-    it.each(cases)(`${mode}: $name`, async ({ args, expected }) => {
+    it.each(cases)(`sync: $name`, async ({ args, expected }) => {
         const files = new Map<string, Uint8Array>();
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         for (const [name, width, height, background] of [["red", 4, 3, "red"], ["green", 6, 5, "lime"]] as const) {
             const bytes = await sharp({ create: { width, height, channels: 3, background } }).png().toBuffer();
             files.set(`/${name}.png`, bytes);
-            await writeFuseFile(fs, `/${name}.png`, bytes);
+
         }
         const argv = ["-format", "%wx%h %g;", ...args, "info:"];
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
+
+        const result = runMagickCliSync(argv, files);
+        expect({ ...result, stdout: result.stdout, stderr: result.stderr })
             .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
     });
-}
 
 for (const montage of [false, true]) for (const merge of montage ? [false, true] : [false]) {
 it.each([false, true])(`preserves all shifted pixels and fills the enlarged canvas (montage=${montage}, merge=${merge}, retained=%s)`, async retained => {

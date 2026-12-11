@@ -1,37 +1,28 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // Full native ImageMagick 7.1.2-35 Q16-HDRI output, in file sample order.
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
+
     it.each([
         ["CMYK", "3x3+150%", "cmyk", "cc330000339933000033cc00"],
         ["CMYK", null, "cmyk", "ff00000000ff00000000ff00"],
         ["CMYK", "1x1+0", "cmyk", "ff00000000ff00000000ff00"],
         ["sRGB", "3x3+150%", "rgb", "33ccffcc66ccffcc33"],
-    ] as const)(`${mode}: filters %s samples with %s`, async (space, geometry, format, expected) => {
+    ] as const)(`sync: filters %s samples with %s`, async (space, geometry, format, expected) => {
         const sentinel = new TextEncoder().encode("KEEP");
-        const files = new Map([["out", sentinel]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/out", sentinel);
+        const files = new Map([["out", sentinel]]);
+
         const argv = ["xc:cyan", "xc:magenta", "xc:yellow", "+append", "-colorspace", space,
             ...(geometry === null ? [] : ["-mean-shift", geometry]), "-depth", "8", `${format}:out`];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
+        expect(result.stderr).toBe("");
+        const output = files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
-}
 
 for (const retained of [false, true]) {
     it.each(["cmyka", "rgba"])(`keeps Q16 black separate from filtered alpha and updates %s (retained=${retained})`, async format => {

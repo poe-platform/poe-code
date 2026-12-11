@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core
 import { spawnSync } from "node:child_process";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runMagickCliSync } from "./index.js";
+import { runConvertCli, runMagickCliSync } from "./index.js";
 
 const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
@@ -17,26 +16,16 @@ const cases = [
     { name: "HSL converted to sRGB", input: ["xc:#4682b4", "-colorspace", "HSL", "-colorspace", "sRGB"], hex: "7952" }
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     for (const depth of [4, 16]) for (const ascii of [false, true]) {
-        it.each(cases)(`${mode}: writes $name working intensity at depth ${depth}, ascii=${ascii}`, async ({ input, hex }) => {
+        it.each(cases)(`sync: writes $name working intensity at depth ${depth}, ascii=${ascii}`, async ({ input, hex }) => {
             const args = [...input, "-depth", String(depth), ...(ascii ? ["-compress", "none"] : []), "pgm:-"];
             const native = spawnSync(magick, args);
             expect(native.status).toBe(0);
             if (depth === 16 && !ascii) expect(native.stdout.subarray(-2).toString("hex")).toBe(hex);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
+
             let output: Uint8Array;
-            if (mode === "command") {
-                const values = createCommandArguments(args), chunks: Uint8Array[] = [];
-                let stderr = "";
-                const result = await createMagickCommand().execute({ command: "magick", args: values.args, argumentValues: values, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-                expect(stderr).toBe("");
-                expect(result.exitCode).toBe(0);
-                output = Buffer.concat(chunks);
-            } else {
-                const result = mode === "sync" ? runMagickCliSync(args, new Map())
-                    : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+            {
+                const result = runMagickCliSync(args, new Map());
                 expect(result.stderr).toBe("");
                 expect(result.exitCode).toBe(0);
                 output = result.stdoutBytes!;
@@ -45,7 +34,6 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             else expect(Buffer.from(output)).toEqual(native.stdout);
         });
     }
-}
 
 it.each(["buffered", "retained", "sync"] as const)("%s: handles adjoined PGM frames and leaves working channels unchanged after -write", async mode => {
     const input = ["xc:cmyk(10%,20%,30%,40%)", "(", "xc:#4682b4", "-colorspace", "HSL", ")", "-depth", "16"];

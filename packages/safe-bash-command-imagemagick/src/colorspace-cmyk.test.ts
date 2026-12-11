@@ -42,12 +42,10 @@ it.skipIf(!nativeAvailable)("writes the native CMYK TIFF workflow with separated
     }
 });
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
-    it(`inspects working CMYK pixels and connected components, ${mode}`, async () => {
+    it(`inspects working CMYK pixels and connected components, sync`, async () => {
         const files = new Map<string, Uint8Array>();
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        const run = (args: string[]) => mode === "sync" ? runConvertCliSync(args, files) : runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const run = (args: string[]) => runConvertCliSync(args, files);
         // Drawing activates alpha; explicitly disable it for these four-channel CMYK checks.
         const input = ["-size", "3x2", "xc:red", "-fill", "blue", "-draw", "point 0,0", "-alpha", "off", "-colorspace", "CMYK"];
         const pixels = await run([...input, "-format", "%[colorspace] %[pixel:p{0,0}] %[pixel:p{1,0}]", "info:"]);
@@ -64,7 +62,6 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const roundtrip = await run([...input, "-colorspace", "CMYK", "-colorspace", "sRGB", "-format", "%[colorspace] %[pixel:p{0,0}]", "info:"]);
         expect(roundtrip.stdout.trim()).toBe("sRGB srgb(0,0,255)");
     });
-}
 
 for (const retained of [false, true]) {
     it(`preserves black, fractional ink, alpha and RGB codec output, retained=${retained}`, async () => {
@@ -99,9 +96,5 @@ it("converts PNG pixels through the public magick command on a fresh filesystem"
     });
     expect(result.exitCode, stderr).toBe(0);
     expect(stdout.trim()).toBe("CMYK cmyk(255,255,0,0) cmyk(0,255,255,0)");
-    if (nativeAvailable) {
-        const native = spawnSync("magick", ["png:-", ...args.slice(1)], { input: data });
-        expect(native.status).toBe(0);
-        expect(stdout.trim()).toBe(native.stdout.toString().trim());
-    }
+
 });

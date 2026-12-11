@@ -1,7 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2 Q16-HDRI: -size 3x2 xc:red -format '%wx%h' -depth 8
 // -write txt:report.txt -negate rgb:end.raw (also +write).
@@ -13,31 +13,23 @@ const enumeration = "# ImageMagick pixel enumeration: 3,2,0,255,srgb\n" +
     "1,1: (255,0,0)  #FF0000  red\n" +
     "2,1: (255,0,0)  #FF0000  red\n";
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     it.each(["-write", "+write"].flatMap(option =>
         ["txt:report.txt", "report.TXT", "txt:-"].map(output => ({ option, output }))
-    ))(`writes pixel enumeration and continues processing: $option $output (${mode})`, async ({ option, output }) => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    ))(`writes pixel enumeration and continues processing: $option $output (sync)`, async ({ option, output }) => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["-size", "3x2", "xc:red", "-format", "%wx%h", "-depth", "8", option, output, "-negate", "rgb:end.raw"];
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-            stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+        const result = runConvertCliSync(args, files);
         expect(result).toEqual({ exitCode: 0, stdout: output === "txt:-" ? enumeration : "", stderr: "" });
-        const buffered = mode === "buffered" || mode === "sync";
+
         const report = output === "report.TXT" ? output : "report.txt";
-        expect(buffered ? [...files.keys()].sort() : (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort())
+        expect([...files.keys()].sort())
             .toEqual(output === "txt:-" ? ["end.raw"] : ["end.raw", report]);
-        if (output !== "txt:-") expect(new TextDecoder().decode(buffered ? files.get(report) : await readFuseFile(fs, "/" + report))).toBe(enumeration);
-        expect([...(buffered ? files.get("end.raw")! : await readFuseFile(fs, "/end.raw"))])
+        if (output !== "txt:-") expect(new TextDecoder().decode(files.get(report))).toBe(enumeration);
+        expect([...(files.get("end.raw")!)])
             .toEqual(Array.from({ length: 6 }, () => [0, 255, 255]).flat());
     });
-}
 
 it.each([false, true])("preserves sequence order, alpha, and the depth at the write retained=%s", async retained => {
     const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();

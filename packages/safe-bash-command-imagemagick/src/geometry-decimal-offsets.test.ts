@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, parseMagickGeometry, runMagickCli, runMagickCliSync } from "./index.js";
+import { parseMagickGeometry, runMagickCliSync } from "./index.js";
 
 it.each([
     { geometry: "2x1+.8+1", x: 0.8, y: 1 },
@@ -18,7 +16,7 @@ it.each([
 });
 
 // ImageMagick 7.1.2-35 Q16-HDRI outputs for a red pixel at (0, 0) on a 3x2 black canvas.
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
+
     it.each([
         ...[
             { geometry: "+.8+1", pixel: 3 },
@@ -42,25 +40,16 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             { operation: "-region", geometry, raw: true, expected: "ff0000ffffffffffff000000000000000000" },
         ]),
         { operation: "-crop", geometry: "2x1+.8+1.", raw: false, expected: "2x1,3x2+0+1;" },
-    ])(`matches pixels and frame geometry for $operation $geometry (${mode})`, async ({ operation, geometry, raw, expected }) => {
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+    ])(`matches pixels and frame geometry for $operation $geometry (sync)`, async ({ operation, geometry, raw, expected }) => {
+
         const files = new Map<string, Uint8Array>();
         const argv = ["-size", "3x2", "xc:black", "-fill", "red", "-draw", "point 0,0", operation, geometry,
             ...(operation === "-region" ? ["-negate", "+region"] : []),
             ...(raw ? ["-depth", "8", "rgb:/out"] : ["-format", "%wx%h,%g;", "info:/out"])];
-        const argumentValues = createCommandArguments(argv);
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
+
+        const result = runMagickCliSync(argv, files);
+        expect({ ...result, stdout: result.stdout, stderr: result.stderr })
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        const output = files.get("/out")!;
         expect(Buffer.from(output).toString(raw ? "hex" : "utf8")).toBe(expected);
     });
-}

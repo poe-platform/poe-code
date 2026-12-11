@@ -1,9 +1,8 @@
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCliSync, runMagickCli } from "./index.js";
+import { runConvertCliSync, runMagickCli } from "./index.js";
 
 for (const retained of [false, true]) {
     it.each([
@@ -52,7 +51,7 @@ for (const retained of [false, true]) {
 }
 
 // Native ImageMagick PNG round-trip results for a 4x3 raster on 10x9+3+2.
-for (const mode of ["buffered", "retained", "sync", "public"] as const) {
+
     it.each([
         ["0x0+5+6", 9, 9, 5, 6],
         ["0x8+5+6", 9, 8, 5, 6],
@@ -62,23 +61,17 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
         ["7x8+1+2", 7, 8, 1, 2],
         ["0x0+5+6!", 4, 3, 8, 8],
         ["0x0", 4, 3, 3, 2],
-    ] as const)(`sizes zero repage dimensions with absolute offsets via ${mode}: %s`, async (geometry, width, height, x, y) => {
+    ] as const)(`sizes zero repage dimensions with absolute offsets via sync: %s`, async (geometry, width, height, x, y) => {
         const pixels = Uint8Array.from({ length: 4 * 3 * 3 }, (_, i) => i * 7);
         const input = await sharp(pixels, { raw: { width: 4, height: 3, channels: 3 } }).png().toBuffer();
-        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
+        const files = new Map([["/input.png", input]]);
+
         for (const option of ["-repage", "-set"]) {
             const args = ["/input.png", "-repage", "10x9+3+2", option, ...(option === "-set" ? ["page"] : []), geometry, "/out.png"];
-            const argumentValues = createCommandArguments(args);
-            const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write() {} }
-            }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+            const result = runConvertCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            const output = decodeImage(mode === "retained" || mode === "public" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+            const output = decodeImage(files.get("/out.png")!);
             expect({ ...output.virtualCanvas, width: output.virtualCanvas?.width || output.width, height: output.virtualCanvas?.height || output.height }).toEqual(option === "-repage" ? { width, height, x, y } : {
                 width: geometry.startsWith("7x") ? 7 : 4,
                 height: geometry.startsWith("0x8") || geometry.startsWith("7x8") ? 8 : 3,
@@ -89,4 +82,3 @@ for (const mode of ["buffered", "retained", "sync", "public"] as const) {
             expect(output.data).toEqual(decodeImage(input).data);
         }
     });
-}

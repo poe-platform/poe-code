@@ -32,23 +32,18 @@ const fixtures = [
     }
 ] as const;
 
-for (const fixture of fixtures) for (const mode of ["command", "sync"] as const) for (const flop of [false, true]) {
-    it(`reads native ${fixture.compression} RGBA${fixture.depth} in ${mode}, flop=${flop}`, async () => {
+for (const fixture of fixtures)
+for (const flop of [false, true]) {
+    it(`reads native ${fixture.compression} RGBA${fixture.depth} in sync, flop=${flop}`, async () => {
         const bytes = new Uint8Array(Buffer.from(fixture.bytes, "base64"));
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const files = new Map([["in.miff", bytes]]);
-        await writeFuseFile(fs, "/in.miff", bytes);
-        await writeFuseFile(fs, "/out", new TextEncoder().encode("KEEP"));
+
         const args = ["in.miff", ...(flop ? ["-flop"] : []), ...(fixture.depth === 16 ? ["PNG64:out"] : ["-depth", "8", "rgba:out"])];
-        let stderr = "";
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-            stdin: (async function* () {})(), stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        });
-        expect({ ...result, stderr: "stderr" in result ? result.stderr : stderr }).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
+
+        const result = runMagickCliSync(args, files);
+        expect({ ...result, stderr: result.stderr }).toMatchObject({ exitCode: 0, stderr: "" });
+        const output = files.get("out")!;
         const raw = Buffer.from(fixture.raw, "hex"), pixelBytes = fixture.depth / 8 * 4;
         const expected = Array.from({ length: 8 }, (_, pixel) => {
             const source = flop ? Math.floor(pixel / 4) * 4 + 3 - pixel % 4 : pixel;

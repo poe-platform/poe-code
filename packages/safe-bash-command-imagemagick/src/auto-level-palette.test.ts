@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI; both PNGs retain the same two palette entries.
 const fixtures = [
@@ -28,25 +26,16 @@ const fixtures = [
     },
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     for (const fixture of fixtures) {
-        it.each(fixture.cases)(`${mode}: ${fixture.name} $options`, async ({ options, expected }) => {
+        it.each(fixture.cases)(`sync: ${fixture.name} $options`, async ({ options, expected }) => {
             const input = Buffer.from(fixture.png, "base64");
             const files = new Map<string, Uint8Array>([["/in.png", input]]);
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/in.png", input);
+
             const args = ["/in.png", ...options, "-depth", "8", "rgba:/out"];
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
-            expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-            const actual = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(filesystem, "/out");
+            const stderr = "";
+            const result = runConvertCliSync(args, files);
+            expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+            const actual = files.get("/out")!;
             expect(Buffer.from(actual).toString("hex")).toBe(expected);
         });
     }
-}

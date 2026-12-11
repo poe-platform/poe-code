@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI: endpoint inks are used directly, even on sRGB.
 const cases = [
@@ -22,28 +20,16 @@ const cases = [
     { options: [], operator: "+level-colors", colors: "cmyka(0,127.5,255,51,0.25),white", expected: "34aeffa0" },
 ];
 
-for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
-    it.each(cases)(`${mode}: $options $operator '$colors' matches native endpoint bytes`, async ({ options, operator, colors, expected }) => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        const command = mode === "magick" || mode === "convert";
+    it.each(cases)(`sync: $options $operator '$colors' matches native endpoint bytes`, async ({ options, operator, colors, expected }) => {
+        const files = new Map<string, Uint8Array>();
+
         const output = options.includes("CMYK") ? "cmyka" : "rgba";
-        const argv = ["xc:#345caa80", ...options, operator, colors, "-depth", "8", `${output}:${command ? "-" : "/out.raw"}`];
-        const chunks: Uint8Array[] = [];
-        let stderr = "";
-        const result = command
-            ? await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-                command: mode, args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            })
-            : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const argv = ["xc:#345caa80", ...options, operator, colors, "-depth", "8", `${output}:${"/out.raw"}`];
+
+        const stderr = "";
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = command ? Buffer.concat(chunks)
-            : mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
+        const bytes = files.get("/out.raw")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
-}

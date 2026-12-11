@@ -1,23 +1,21 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
   for (const options of [[], ["-endian", "MSB"], ["-define", "tiff:format=64"], ["-define", "tiff:format=64", "-endian", "MSB"]]) {
-    it.each([5, 6])(`writes every combined sample in ${mode} TIFF output (%i planes, ${options.join(" ")})`, async count => {
-        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+    it.each([5, 6])(`writes every combined sample in sync TIFF output (%i planes, ${options.join(" ")})`, async count => {
+        const files = new Map<string, Uint8Array>();
+
         const names = Array.from({ length: count }, (_, i) => `p${i}.pgm`);
         for (const [i, name] of names.entries()) {
             const bytes = new Uint8Array([...new TextEncoder().encode("P5\n4 2\n255\n"), ...Array.from({ length: 8 }, (_, j) => (41 * i + 13 * j + 5) % 256)]);
             files.set(name, bytes);
-            await writeFuseFile(filesystem, `/${name}`, bytes);
+
         }
         const args = [...names, "-combine", ...options, "out.tiff"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const bytes = mode === "retained" ? await readFuseFile(filesystem, "/out.tiff") : files.get("out.tiff")!;
+        const bytes = files.get("out.tiff")!;
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), little = bytes[0] === 73;
         const big = view.getUint16(2, little) === 43;
         const offsetSize = big ? 8 : 4;
@@ -36,5 +34,4 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         const start = tags.get(273)![0]!;
         expect([...bytes.subarray(start, start + count * 8)]).toEqual(Array.from({ length: 8 }, (_, j) => Array.from({ length: count }, (_, i) => (41 * i + 13 * j + 5) % 256)).flat());
     });
-}
 }

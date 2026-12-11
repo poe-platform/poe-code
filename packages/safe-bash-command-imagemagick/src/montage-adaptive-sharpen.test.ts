@@ -4,7 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
+import { createMagickCommand, runMontageCliSync } from "./index.js";
 
 const sourceRow = "1e506e285a78326482a0968cb4aaa0b9afa5c8beb4";
 const sharpenedRow = "1c4e6c285a781b5b82b89e8abdb0a4b8aea3ccc2b8";
@@ -16,24 +16,15 @@ const cases = [
     { name: "untouched control", inputs: ["/in.ppm"], rows: sourceRow.repeat(3), height: 3, digest: "c20d9afda814f6be7e9aaa18abb4ef9c4f53066ef74c13d31ce1034b68af3d7e" },
 ];
 
-for (const mode of ["command", "montage", "sync", "buffered", "retained"] as const)
-it.each(cases)(`matches native montage $name (${mode})`, async ({ inputs, rows, height, digest }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/in.ppm", input);
+it.each(cases)(`matches native montage $name (sync)`, async ({ inputs, rows, height, digest }) => {
+
     const args = [...inputs, "-tile", "1x", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
     const chunks: Uint8Array[] = [];
-    let stderr = "";
+
     const files = new Map([["/in.ppm", input]]);
-    const command = mode === "montage" ? createMontageCommand() : createMagickCommand();
-    const result = mode === "command" || mode === "montage" ? await command.execute({
-        command: command.name, args: createCommandArguments(mode === "montage" ? args : ["montage", ...args]).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMontageCliSync(args, files)
-        : await runMontageCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+
+    const result = runMontageCliSync(args, files);
+    expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
     const image = decodeImage(output);

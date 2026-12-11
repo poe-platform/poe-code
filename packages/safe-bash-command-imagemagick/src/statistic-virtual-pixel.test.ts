@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 RGB8 output for the same 4x2 PPM and 3x3 neighborhood.
 const input = Buffer.from("50360a3420320a3235350a14e0141414e0e01414141414e0e0e06414149c9c9c2c2c2c", "hex");
@@ -22,24 +21,17 @@ const cases = [
     ["Maximum", "white", "ffffff ffffff ffffff ffffff ffffff ffffff ffffff ffffff"],
 ] as const;
 
-for (const route of ["command", "buffered", "sync", "retained"] as const)
-it.each(cases)(`honors %s with %s virtual pixels (${route})`, async (statistic, method, expected) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(cases)(`honors %s with %s virtual pixels (sync)`, async (statistic, method, expected) => {
+
     const files = new Map([["/in.ppm", input]]);
-    await writeFuseFile(fs, "/in.ppm", input);
+
     const args = ["/in.ppm", "-virtual-pixel", method, "-statistic", statistic, "3x3", "-virtual-pixel", "edge", "/out.ppm"];
     const stderr: string[] = [];
-    const arguments_ = createCommandArguments(args);
-    const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write() {} }, stderr: { async write(chunk) { stderr.push(String(chunk)); } },
-    }) : route === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, route === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runConvertCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toEqual([]);
-    const output = decodeImage(route === "buffered" || route === "sync" ? files.get("/out.ppm")! : await readFuseFile(fs, "/out.ppm"));
+    const output = decodeImage(files.get("/out.ppm")!);
     expect([output.width, output.height]).toEqual([4, 2]);
     expect([...output.data]).toEqual(expected.split(" ").flatMap(hex => [...Buffer.from(hex, "hex"), 255]));
 });

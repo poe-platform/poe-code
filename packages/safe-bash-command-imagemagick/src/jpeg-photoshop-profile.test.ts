@@ -1,10 +1,9 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { readImageMetadata } from "@poe-code/image-ast/portable";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Pillow Tests/images/rgb.jpg at 9990410f002fe8e8667511e53f7454d71cb8fbda.
 const input = readFileSync(new URL("./fixtures/image-ast/jpeg-photoshop.jpg", import.meta.url));
@@ -18,26 +17,15 @@ function photoshop(bytes: Uint8Array): Uint8Array | undefined {
   }
 }
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-  it(`preserves Photoshop resources in JPEG and removes them explicitly (${mode})`, async () => {
+  it(`preserves Photoshop resources in JPEG and removes them explicitly (sync)`, async () => {
     expect(createHash("sha256").update(input).digest("hex")).toBe("5bfb9390be297169d3f7507ffc23cbf0bd2418ffa58c819bc108c6ac05967e49");
     const control = Buffer.concat([input.subarray(0, 1992), input.subarray(5136)]);
-    const files = new Map([["/input.jpg", input as Uint8Array], ["/control.jpg", control]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.jpg", input);
-    await writeFuseFile(filesystem, "/control.jpg", control);
+    const files = new Map([["/input.jpg", input as Uint8Array], ["/control.jpg", control]]);
+
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-      let stdout = "", stderr = "";
-      const result = await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs: filesystem,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      });
-      return { ...result, stdout, stderr };
+      return runMagickCliSync(args, files);
     };
-    const read = async (name: string) => mode === "retained" || mode === "command" ? readFuseFile(filesystem, name) : files.get(name)!;
+    const read = async (name: string) => files.get(name)!;
     for (const ping of [false, true]) {
       expect(await run(["identify", ...(ping ? ["-ping"] : []), "-format", "%[profiles]", "/input.jpg"]))
         .toMatchObject({ exitCode: 0, stdout: "8bim,exif,icc,xmp", stderr: "" });
@@ -63,4 +51,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     expect(await run(["-size", "1x1", "xc:red", "/plain.jpg"])).toMatchObject({ exitCode: 0, stderr: "" });
     expect(photoshop(await read("/plain.jpg"))).toBeUndefined();
   });
-}

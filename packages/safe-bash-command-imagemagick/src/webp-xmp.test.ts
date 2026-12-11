@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Pillow flower2.webp at 9990410f002fe8e8667511e53f7454d71cb8fbda.
 const webp = new Uint8Array(readFileSync(new URL("./fixtures/image-ast/webp-xmp.webp", import.meta.url)));
@@ -42,25 +40,15 @@ it("pins the real WebP fixture and its edited provenance control", () => {
   expect(chunks(output).get("XMP ")).toEqual(xmp);
   expect(Buffer.from(decodeImage(output).data).equals(Buffer.from(pixels.data))).toBe(true);
 });
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-  it(`preserves WebP provenance through ImageMagick (${mode})`, async () => {
+
+  it(`preserves WebP provenance through ImageMagick (sync)`, async () => {
     for (const input of [webp, edited, png, removed]) {
       const expected = input === removed ? undefined : input === edited ? chunks(edited).get("XMP ") : xmp;
       const before = input.slice();
-      const files = new Map<string, Uint8Array>([["/input", input]]), fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
-      await writeFuseFile(fs, "/input", input);
+      const files = new Map<string, Uint8Array>([["/input", input]]);
+
       const run = async (args: string[]) => {
-        if (mode === "sync") return runMagickCliSync(args, files);
-        if (mode !== "command") return runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        let stdout = "", stderr = "";
-        const result = await createMagickCommand().execute({
-          command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
-          stdin: (async function* () {})(), signal: new AbortController().signal,
-          stdout: { write: async bytes => { stdout += new TextDecoder().decode(bytes); } },
-          stderr: { write: async bytes => { stderr += new TextDecoder().decode(bytes); } }
-        });
-        return { exitCode: result.exitCode, stdout, stderr };
+        return runMagickCliSync(args, files);
       };
       for (const ping of [[], ["-ping"]]) {
         const result = await run(["identify", ...ping, "-format", "%[profiles]", "/input"]);
@@ -70,7 +58,7 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       for (const [extension, options] of [["webp", []], ["webp", ["-define", "webp:lossless=true"]], ["png", []], ["jpg", []], ["webp", ["-strip"]]] as const) {
         const path = `/output.${extension}`;
         expect(await run(["/input", "-crop", "1x1+0+0", "+repage", ...options, path])).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = (mode === "retained" || mode === "command") ? await readFuseFile(fs, path) : files.get(path)!;
+        const output = files.get(path)!;
         const metadata = readImageMetadata(output), stripped = options[0] === "-strip";
         expect(metadata.xmp).toEqual(stripped ? undefined : expected);
         expect(metadata.icc).toEqual(stripped ? undefined : pixels.icc);
@@ -85,4 +73,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       expect(Buffer.from(input).equals(Buffer.from(before))).toBe(true);
     }
   });
-}

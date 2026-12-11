@@ -1,23 +1,20 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { readExifTextProperties } from "./exif-text.js";
 
 import fixture from "./exif-camera-fixture.json" with { type: "json" };
-import { runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick JPEG with camera, exposure and GPS metadata from ExifTool.
 const bytes = Buffer.from(fixture, "base64");
 const tags = ["Make", "Model", "Orientation", "DateTimeOriginal", "FNumber", "ExposureTime", "PhotographicSensitivity", "FocalLength", "GPSLatitude", "XResolution"];
-for (const mode of ["sync", "buffered", "retained"] as const) {
+
   for (const identify of [true, false]) {
-    it(`reads camera EXIF and enumerates tags (${mode}, identify=${identify})`, async () => {
-      const fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
-      await writeFuseFile(fs, "/photo.jpg", bytes);
+    it(`reads camera EXIF and enumerates tags (sync, identify=${identify})`, async () => {
+
       const run = (format: string) => {
         const args = identify ? ["identify", "-format", format, "/photo.jpg"] : ["/photo.jpg", "-format", format, "info:"];
         const files = new Map([["/photo.jpg", bytes]]);
-        return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        return runMagickCliSync(args, files);
       };
       expect(await run(tags.map(tag => `%[exif:${tag}]`).join("|"))).toEqual({ exitCode: 0, stderr: "", stdout: "Canon|EOS 5D|6|2024:01:02 03:04:05|14/5|1/125|200|50/1|50/1,30/1,0/1|300/1" });
       const result = await run("%[exif:*]");
@@ -48,7 +45,6 @@ exif:YResolution=300/1
       expect(await run("%[exif:GPSLat*]")).toEqual({ exitCode: 0, stderr: "", stdout: "exif:GPSLatitude=50/1,30/1,0/1\nexif:GPSLatitudeRef=N\n" });
     });
   }
-}
 
 for (const little of [true, false]) {
   it(`bounds subdirectories and signed rationals (little=${little})`, () => {

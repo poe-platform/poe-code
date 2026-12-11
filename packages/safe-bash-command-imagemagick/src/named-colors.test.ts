@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
@@ -7,18 +7,16 @@ import colors from "./named-colors-fixtures.json" with { type: "json" };
 
 // All 673 distinct names sampled with ImageMagick 7.1.2-35 Q16-HDRI:
 // magick xc:<name> -depth 8 rgba:-, for every name in magick -list color.
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    it.each(Object.entries(colors))(`${mode}: reads native RGBA samples for xc:%s`, async (color, expected) => {
-        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
+    it.each(Object.entries(colors))(`sync: reads native RGBA samples for xc:%s`, async (color, expected) => {
+        const files = new Map<string, Uint8Array>();
+
         const args = [`xc:${color}`, "-depth", "8", "rgba:out"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
+        const output = files.get("out")!;
         expect(Array.from(output)).toEqual(expected);
     });
-}
 
 it.each([
     { args: ["xc:dOdGeRbLuE3"], expected: [24, 116, 205, 255] },

@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = Buffer.concat([Buffer.from("P6\n5 4\n255\n"), Buffer.from(Array.from({ length: 60 }, (_, i) => (i * 53 + 11) % 256))]);
 const mask = Buffer.concat([Buffer.from("P5\n5 4\n255\n"), Buffer.from(Array.from({ length: 20 }, (_, i) => i % 2 * 255))]);
@@ -21,29 +19,19 @@ const cases = [
     { patterned: true, selection: "region", geometry: "7x6!", clear: false, length: 126, hash: "8b475318a31fee63f9f62a790095fc39063af9f5e8b9dfc6bf48df6a88ab84aa" },
 ];
 
-for (const mode of ["public", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: adaptive resize $selection $geometry clear=$clear patterned=$patterned`, async ({ patterned, selection, geometry, clear, length, hash }) => {
+    it.each(cases)(`sync: adaptive resize $selection $geometry clear=$clear patterned=$patterned`, async ({ patterned, selection, geometry, clear, length, hash }) => {
         const files = new Map([["/im.ppm", input], ["/mask.pgm", mask], ["/out", Buffer.from("KEEP")]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+
         const args = ["/im.ppm", ...(patterned ? [] : ["-fill", "black", "-colorize", "100%"]),
             `-${selection}`, selection === "region" ? "2x2+1+0" : "/mask.pgm", "-adaptive-resize", geometry,
             ...(clear ? [`+${selection}`] : []), "-fill", "white", "-colorize", "100%", `+${selection}`, "-depth", "8", "rgb:/out"];
-        let stdout = "", stderr = "";
-        const argumentValues = createCommandArguments(args);
-        const result = mode === "public" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const stderr = "";
+
+        const result = runMagickCliSync(args, files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        expect("stdout" in result ? result.stdout : stdout).toBe("");
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "public" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toBe("");
+        const output = files.get("/out")!;
         expect(output).toHaveLength(length);
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });
-}

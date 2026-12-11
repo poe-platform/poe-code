@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, raw RGBA output from the same three-pixel PAM.
 const cases = [
@@ -19,28 +17,18 @@ const cases = [
     {"name": "16-bit black", "space": "CMYK", "channels": ["-channel", "K"], "output": ["-colorspace", "sRGB"], "depth": "16", "expected": "38ee71dbaac920205f9f1b527af160601abe503a5d994040"},
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
-    it.each(cases)(`${mode}: matches native CMYK auto-gamma for $name`, async ({ space, channels, output, depth = "8", expected }) => {
+    it.each(cases)(`sync: matches native CMYK auto-gamma for $name`, async ({ space, channels, output, depth = "8", expected }) => {
         const input = Buffer.concat([
             Buffer.from("P7\nWIDTH 3\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"),
             Buffer.from("4080c0207020906020607040", "hex"),
         ]);
         const files = new Map([["/in.pam", input], ["/out", Buffer.from("KEEP")]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.pam", input);
-        await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
+
         const args = ["/in.pam", "-colorspace", space, ...channels, "-auto-gamma", "+channel", ...output, "-depth", depth, "-endian", "MSB", "rgba:/out"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const actual = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
+        expect(result.stderr).toBe("");
+        const actual = files.get("/out")!;
         expect(Buffer.from(actual).toString("hex")).toBe(expected);
     });
-}

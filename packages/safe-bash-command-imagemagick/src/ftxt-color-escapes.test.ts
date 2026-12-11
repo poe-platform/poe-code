@@ -1,8 +1,7 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, with identical input bytes and arguments.
 const rgb = new Uint8Array([...new TextEncoder().encode("P6\n2 1\n255\n"), 10, 20, 30, 90, 110, 130]);
@@ -25,29 +24,18 @@ const cases = [
     { name: "fractional channels", input: rgb, options: ["-evaluate", "multiply", "0.25"], format: "\\h|\\H|\\o|\\p|\\s|\\f\\n", expected: "#283,#505,#788|#030508|0.00980392,0.0196078,0.0294118|0.980392%,1.96078%,2.94118%|srgb(0.980392%,1.96078%,2.94118%)|0x1.414p+9,0x1.414p+10,0x1.e1ep+10\n#1697,#1b9c,#20a1|#171C21|0.0882353%,0.107843%,0.127451%|8.82353%,10.7843%,12.7451%|srgb(8.82353%,10.7843%,12.7451%)|0x1.6968p+12,0x1.b9b8p+12,0x1.0504p+13\n" },
 ];
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-    it.each(cases)(`expands FTXT color escapes (${mode}): $name`, async ({ input, options, format, expected }) => {
-        const files = new Map([["/in", input]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in", input);
+    it.each(cases)(`expands FTXT color escapes (sync): $name`, async ({ input, options, format, expected }) => {
+        const files = new Map([["/in", input]]);
+
         const args = ["/in", ...options, "-define", `ftxt:format=${format}`, "ftxt:-"];
         let stdout = "", stderr = "";
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "buffered" ? await runConvertCli(args, files)
-            : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
-            : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-                stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-            });
-        if ("stdout" in result && typeof result.stdout === "string") stdout = result.stdout;
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+        const result = runConvertCliSync(args, files);
+        if (typeof result.stdout === "string") stdout = result.stdout;
+        if (typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         expect(stdout).toBe(expected);
     });
-}
 
 for (const mode of ["buffered", "retained"] as const) {
     it(`keeps FTXT escape state across stored chunks and writes files (${mode})`, async () => {

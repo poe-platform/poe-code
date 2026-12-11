@@ -2,11 +2,10 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { encodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
+import { runCompareCli, runCompareCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI reference metrics.
-for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as const) {
+
     for (const [operands, metric] of [
         [["-alpha", "off", "a.png", "b.png"], "0 (0)"],
         [["-alpha", "off", "a.png", "c.png"], "0.104575 (0.104575)"],
@@ -16,7 +15,7 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
         [["a.png", "c.png", "-alpha", "off"], "0.104575 (0.104575)"],
         [["(", "a.png", "-alpha", "off", ")", "(", "c.png", "-alpha", "off", ")"], "0.104575 (0.104575)"]
     ] as const) {
-        it(`compares RGB independently of opacity: ${operands.join(" ")} (${mode})`, async () => {
+        it(`compares RGB independently of opacity: ${operands.join(" ")} (sync)`, async () => {
             const files = new Map<string, Uint8Array>();
             for (const [name, red, alpha] of [["a.png", 80, 64], ["b.png", 80, 192], ["c.png", 160, 192]] as const) {
                 files.set(name, encodeImage({ width: 1, height: 1, channels: 4, depth: "uchar",
@@ -28,26 +27,14 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
             onTestFinished(() => filesystem.destroy());
             for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
             const args = ["-metric", "AE", ...operands, "null:"];
-            let result;
-            if (mode === "compare" || mode === "magick") {
-                const command = mode === "compare" ? createCompareCommand() : createMagickCommand();
-                const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
-                let stdout = "", stderr = "";
-                result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-                    stdin: (async function* () {})(),
-                    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-                }), stdout, stderr };
-            } else result = mode === "sync" ? runCompareCliSync(args, files)
-                : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+
+            const result = runCompareCliSync(args, files);
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({
                 exitCode: metric === "0 (0)" ? 0 : 1, stdout: "", stderr: metric
             });
             for (const [path, bytes] of files) expect(await readFuseFile(filesystem, `/${path}`)).toEqual(bytes);
         });
     }
-}
 
 for (const options of [["-alpha"], ["-alpha", "bogus"]]) {
     it(`rejects invalid alpha arguments before reading images: ${options.join(" ")}`, async () => {

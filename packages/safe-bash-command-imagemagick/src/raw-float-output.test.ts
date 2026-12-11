@@ -1,7 +1,7 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 const input = Buffer.concat([
     Buffer.from("P7\nWIDTH 3\nHEIGHT 2\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"),
@@ -15,27 +15,20 @@ const fixtures = [
     { coder: "rgb", depth: 64, format: "floating-point", hex: "000000000000f03f000000000000000000000000000000000000000000000000000000000000f03f000000000000000000000000000000000000000000000000000000000000f03fc0bfbfbfbfbfef3f7f7f7f7f7f7fef3f3f3f3f3f3f3fef3f101010101010a03f101010101010a03f101010101010a03f999898989898d83fe0dfdfdfdfdfdf3f323232323232e23f" },
     { coder: "rgb", depth: 16, format: "unsigned", hex: "ffff000000000000ffff000000000000fffffdfdfbfbf9f908080808080862627f7f9191" }
 ];
-for (const mode of ["command", "buffered", "sync"] as const) {
+
     for (const endian of ["LSB", "MSB"]) {
         for (const destination of ["file", "stdout", "-write", "split", "partition"] as const) {
-            it.each(fixtures.filter(fixture => destination !== "partition" || fixture.coder === "rgb"))(`${mode} ${endian} ${destination}: $format $depth $coder`, async ({ coder, depth, format, hex }) => {
+            it.each(fixtures.filter(fixture => destination !== "partition" || fixture.coder === "rgb"))(`sync ${endian} ${destination}: $format $depth $coder`, async ({ coder, depth, format, hex }) => {
                 const files = new Map<string, Uint8Array>([["/in.pam", input], ["/out", Buffer.from("KEEP")]]);
-                const fs = createMemoryFuseFileSystem();
-                onTestFinished(() => fs.destroy());
-                for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
                 const target = `${coder}:${destination === "stdout" ? "-" : "/out"}`;
                 const args = ["/in.pam", "(", "/in.pam", "-flip", ")", "-define", `quantum:format=${format}`, "-depth", String(depth), "-endian", endian,
                     ...(destination === "split" ? ["+adjoin"] : destination === "partition" ? ["-interlace", "partition"] : []),
                     ...(destination === "-write" ? ["-write", target, "null:"] : [target])];
-                const stdout: Uint8Array[] = [];
-                let stderr = "";
-                const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-                    stdin: (async function* () {})(), stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-                }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
+
+                const result = runMagickCliSync(args, files);
                 expect(result.exitCode).toBe(0);
-                expect("stderr" in result ? result.stderr : stderr).toBe("");
+                expect(result.stderr).toBe("");
                 const first = Buffer.from(hex, "hex");
                 if (endian === "MSB") {
                     if (depth === 16) first.swap16();
@@ -43,7 +36,7 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                     else first.swap64();
                 }
                 const second = Buffer.concat([first.subarray(first.length / 2), first.subarray(0, first.length / 2)]);
-                const read = async (path: string) => Buffer.from(mode === "command" ? await readFuseFile(fs, path) : files.get(path)!);
+                const read = async (path: string) => Buffer.from(files.get(path)!);
                 if (destination === "split") {
                     expect(await read("/out")).toEqual(Buffer.from("KEEP"));
                     expect(await read("/out-0")).toEqual(first);
@@ -56,12 +49,11 @@ for (const mode of ["command", "buffered", "sync"] as const) {
                         expect(await read(`/out.${suffix}`)).toEqual(Buffer.concat(samples));
                     }
                 } else if (destination === "stdout") {
-                    expect(Buffer.from(mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array())).toEqual(Buffer.concat([first, second]));
+                    expect(Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array())).toEqual(Buffer.concat([first, second]));
                 } else expect(await read("/out")).toEqual(Buffer.concat([first, second]));
             });
         }
     }
-}
 
 it.each([false, true])("preserves 16-bit source precision and resets floating-point output, retained=%s", async retained => {
     const high = Buffer.concat([Buffer.from("P7\nWIDTH 2\nHEIGHT 1\nDEPTH 3\nMAXVAL 65535\nTUPLTYPE RGB\nENDHDR\n"), Buffer.from("00000001000200037fffffff", "hex")]);

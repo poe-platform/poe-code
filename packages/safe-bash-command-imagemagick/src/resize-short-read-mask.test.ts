@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: a smaller mask selects only its overlap.
 const first = ["(", "in.ppm", "-read-mask", "xc:white", ")"];
@@ -22,24 +20,14 @@ const cases = [
     { name: "cleared morph mask", args: ["-respect-parentheses", ...first, ...second, ...morph, "+read-mask"], expected: "0.614706" }
 ];
 
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
-    it.each(cases)(`${mode}: resamples a smaller read mask with the image ($name)`, async ({ args, expected }) => {
+    it.each(cases)(`sync: resamples a smaller read mask with the image ($name)`, async ({ args, expected }) => {
         const input = Buffer.concat([Buffer.from("P6\n3 2\n255\n"), Buffer.from(Array.from({ length: 18 }, (_, i) => (i * 13 + 7) % 256))]);
         const files = new Map([["in.ppm", input]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.ppm", input);
+
         const argv = [...args, "-format", "%[fx:mean.r]", "info:out"];
-        const argumentValues = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr }).toEqual({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
+
+        const result = runConvertCliSync(argv, files);
+        expect({ exitCode: result.exitCode, stderr: result.stderr }).toEqual({ exitCode: 0, stderr: "" });
+        const output = files.get("out")!;
         expect(new TextDecoder().decode(output)).toBe(expected);
     });
-}

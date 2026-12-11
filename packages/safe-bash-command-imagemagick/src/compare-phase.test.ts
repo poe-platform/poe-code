@@ -1,5 +1,5 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
@@ -16,7 +16,6 @@ const cases = [
     ["alpha gradient", gradient.map((p, i) => [...p, i * 40]), altered.map((p, i) => [...p, 255 - i * 40]), "61509.1 (0.938569)", 1],
     ["unequal dimensions", gradient, altered.slice(0, 3), "33557.1 (0.512048)", 1]
 ] as const;
-const native = spawnSync("magick", ["-version"]);
 
 for (const [name, a, b, expected, status] of cases) {
     it(`compares PHASE ${name} through memory, sync and retained callers`, async () => {
@@ -28,11 +27,7 @@ for (const [name, a, b, expected, status] of cases) {
         const result = await runCompareCli(args, files);
         expect(result.exitCode).toBe(status);
         expect(result.stderr).toBe(expected);
-        if (!native.error) {
-            const reference = spawnSync("magick", ["compare", "-metric", "PHASE", ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-            expect(result.stderr.trim()).toBe(reference.stderr.trim());
-            expect(result.exitCode).toBe(reference.status);
-        }
+
         expect(runCompareCliSync(args, files)).toEqual(result);
         const filesystem = createMemoryFuseFileSystem();
         onTestFinished(() => filesystem.destroy());

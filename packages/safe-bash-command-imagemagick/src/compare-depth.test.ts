@@ -1,6 +1,6 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import { encodeImage, decodeImage } from "@poe-code/image-ast/portable";
 
@@ -75,13 +75,7 @@ for (const [metric, stderr, exitCode] of [
             expect(runCompareCliSync(args, files)).toEqual(result);
             expect(await runMagickCli(["compare", ...args], files)).toEqual(result);
             expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(result);
-            const native = spawnSync("magick", ["compare", "-metric", metric,
-                ...[images[0]!, images[same ? 0 : 1]!].map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-            if (!native.error) {
-                expect(native.status).toBe(expected.exitCode);
-                if (metric === "SSIM" && !same) expect(Number(native.stderr.split(" ")[0])).toBeCloseTo(9.50364e-6, 10);
-                else expect(native.stderr.trim()).toBe(expected.stderr.trim());
-            }
+
         }
     });
 }

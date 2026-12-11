@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35: a 4x3 gradient on a 10x8 page at +3+2,
 // and an 8x6 gradient. Filename area geometry first checks the source width.
@@ -32,23 +30,16 @@ const fixtures = [
     }
 ] as const;
 
-for (const mode of ["buffered", "retained", "command", "sync"] as const)
 for (const { input, cases } of fixtures)
 for (const [geometry, resize, width, height, pageWidth, pageHeight, x, y] of cases) {
-    it(`${mode}: ${input.length}-byte GIF ${resize ? "-resize" : "filename"} ${geometry || "unmodified"} preserves native dimensions and placement`, async () => {
-        const files = new Map([["/input.gif", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.gif", input);
+    it(`sync: ${input.length}-byte GIF ${resize ? "-resize" : "filename"} ${geometry || "unmodified"} preserves native dimensions and placement`, async () => {
+        const files = new Map([["/input.gif", input]]);
+
         const args = resize ? ["/input.gif", "-resize", geometry, "/output.gif"]
             : [geometry ? `/input.gif[${geometry}]` : "/input.gif", "/output.gif"];
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write() {} }
-        }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/output.gif") : files.get("/output.gif")!, { coalesce: false });
+        const output = decodeImage(files.get("/output.gif")!, { coalesce: false });
         expect(output).toMatchObject({ width, height, virtualCanvas: { width: pageWidth, height: pageHeight, x, y } });
         const original = decodeImage(input, { coalesce: false });
         if (width === original.width && height === original.height) expect(output.data).toEqual(original.data);

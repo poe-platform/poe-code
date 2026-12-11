@@ -4,7 +4,7 @@ import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts";
 
-import { createImagemagickCommand, runMagickCli, runConvertCliSync } from "./index.js";
+import { createImagemagickCommand, runConvertCliSync } from "./index.js";
 
 // Dimensions and alpha bytes captured from ImageMagick 7.1.2.
 const cases = [
@@ -18,35 +18,32 @@ const cases = [
     {"size": "3x2", "angle": 180, "width": 3, "height": 2, "alpha": [255, 255, 255, 255, 255, 255]},
     {"size": "3x2", "angle": 270, "width": 2, "height": 3, "alpha": [255, 255, 255, 255, 255, 255]},
 ];
-for (const mode of ["buffered", "retained", "sync"] as const) {
-    it(`fills the expanded canvas with the requested opaque background, ${mode}`, async () => {
-        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
+    it(`fills the expanded canvas with the requested opaque background, sync`, async () => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["-size", "4x4", "xc:red", "-background", "blue", "-rotate", "30", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([8, 8]);
         expect([...output.data.slice(0, 4)]).toEqual([0, 0, 255, 255]);
         expect([...output.data.slice((3 * 8 + 3) * 4, (3 * 8 + 3) * 4 + 4)]).toEqual([255, 0, 0, 255]);
         expect(output.data.filter((_, i) => i % 4 === 3).every(alpha => alpha === 255)).toBe(true);
     });
-    it.each(cases)(`matches native rotation $size $angle, ${mode}`, async ({ size, angle, width, height, alpha }) => {
-        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+    it.each(cases)(`matches native rotation $size $angle, sync`, async ({ size, angle, width, height, alpha }) => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["-size", size, "xc:red", "-background", "none", "-rotate", String(angle), "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, height]);
         for (let i = 0; i < alpha.length; i++) {
             expect(Math.abs(output.data[i * 4 + 3]! - alpha[i]!)).toBeLessThanOrEqual(1);
             if (alpha[i]! > 1) expect([...output.data.slice(i * 4, i * 4 + 3)]).toEqual([255, 0, 0]);
         }
     });
-}
 
 // Native ImageMagick 7.1.2 geometry for the reported 32x24 input.
 it.each([

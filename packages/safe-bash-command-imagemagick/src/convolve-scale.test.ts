@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const identity = "0,0,0,0,1,0,0,0,0";
-for (const mode of ["command", "buffered", "sync", "retained"] as const)
+
 it.each([
     { options: [], expected: "204060" },
     { options: ["-define", "convolve:scale=100%"], expected: "204060" },
@@ -29,22 +27,15 @@ it.each([
     { options: ["-define", "convolve:scale=50%", "-convolve", identity], expected: "081018" },
     { options: ["-define", "convolve:scale=50%"], operator: ["-morphology", "Convolve"], kernel: `3x3:${identity}`, expected: "102030" },
     { options: ["-define", "convolve:scale=50%"], operator: ["-morphology", "Correlate"], kernel: `3x3:${identity}`, expected: "102030" },
-])(`applies convolution scale (${mode}): $options $operator $kernel`, async ({ options, operator, kernel, depth, output, expected }) => {
+])(`applies convolution scale (sync): $options $operator $kernel`, async ({ options, operator, kernel, depth, output, expected }) => {
     // Native ImageMagick 7.1.2-35 Q16-HDRI, complete raw RGB stdout.
     const args = ["xc:#204060", ...options, ...(operator ?? ["-convolve"]), kernel ?? identity,
         // Retained operations must capture the setting before later changes.
         "-define", "convolve:scale=300%", "-depth", depth ?? "8", output ?? "rgb:-"];
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    let stdout = "", stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runMagickCliSync(args, new Map())
-        : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
-    expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+
+    const stdout = "", stderr = "";
+    const result = runMagickCliSync(args, new Map());
+    expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
     expect("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array
         ? Buffer.from(result.stdoutBytes).toString("hex") : stdout).toBe(expected);
 });

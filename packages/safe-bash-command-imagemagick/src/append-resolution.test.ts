@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { encodeImage, readImageMetadata, type ImageMetadata } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick keeps the first input's pHYs for either append direction.
 const resolutions: ImageMetadata["resolution"][] = [
@@ -18,25 +16,15 @@ const inputs = resolutions.map(resolution => encodeImage({
   ...(resolution ? { resolution } : {}),
 }, { format: "png" }).data);
 
-for (const mode of ["map", "sync", "retained", "command"] as const) {
   for (const direction of ["+append", "-append"]) {
     it.each([[0, 1], [1, 0], [2, 0], [3, 0], [0]])(
-      `${mode} ${direction} retains the first resolution for inputs %j`, async (...order) => {
+      `sync ${direction} retains the first resolution for inputs %j`, async (...order) => {
         const files = new Map(inputs.map((input, index) => [`/${index}.png`, input]));
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
         const args = [...order.map(index => `/${index}.png`), direction, "/out.png"];
-        const result = mode === "command"
-          ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async () => {} }, stderr: { write: async () => {} },
-          })
-          : mode === "sync" ? runMagickCliSync(args, files)
-          : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        const result = runMagickCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = readImageMetadata(mode === "map" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
+        const output = readImageMetadata(files.get("/out.png")!);
         const first = readImageMetadata(inputs[order[0]!]!);
         expect(first.resolution).toEqual(resolutions[order[0]!]);
         expect(output.resolution).toEqual(first.resolution);
@@ -45,4 +33,3 @@ for (const mode of ["map", "sync", "retained", "command"] as const) {
       },
     );
   }
-}

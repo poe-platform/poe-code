@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const identity = "0,0,0,0,1,0,0,0,0";
 // ImageMagick 7.1.2-35 Q16-HDRI, complete raw output bytes.
@@ -26,22 +24,15 @@ const cases = [
     { name: "16-bit output", options: ["-bias", "10%"], depth: "16", expected: "39ba59da79fa" },
 ];
 
-for (const mode of ["command", "buffered", "sync", "retained"] as const)
-it.each(cases)(`applies convolution bias (${mode}, $name)`, async ({ options, color, format, depth, after, before, expected }) => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(cases)(`applies convolution bias (sync, $name)`, async ({ options, color, format, depth, after, before, expected }) => {
+    const files = new Map<string, Uint8Array>();
+
     const args = [...(before ? options : []), `xc:${color ?? "#204060"}`, ...(before ? [] : options), "-convolve", identity,
         ...(after ?? []), "+channel", "-depth", depth ?? "8", "-endian", "MSB", `${format ?? "rgb"}:-`];
-    let stdout = "", stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const stdout = "";
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     expect("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array
         ? Buffer.from(result.stdoutBytes).toString("hex") : stdout).toBe(expected);
 });

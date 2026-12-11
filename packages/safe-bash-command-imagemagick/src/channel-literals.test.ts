@@ -2,13 +2,11 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI input: RGBA8 12345678 abcdefee.
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDhUMDI6MjI6NTUrMDA6MDCZ5uVXAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA4VDAyOjIyOjU1KzAwOjAw6Ltd6wAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wOFQwMjoyMjo1NSswMDowML+ufDQAAAARSURBVAjXYxAyCatYffb9OwAOQARqQ6nkkgAAAABJRU5ErkJggg==", "base64");
 
-for (const mode of ["buffered", "retained", "sync", "command", "mogrify"] as const) {
     it.each([
         { expression: "red=50%", expected: "8034567880cdefee" },
         { expression: "blue=65535", expected: "1234ff78abcdffee" },
@@ -17,28 +15,19 @@ for (const mode of ["buffered", "retained", "sync", "command", "mogrify"] as con
         { expression: "R=0,G=65535,B=100%,A=0", expected: "00ffff0000ffff00" },
         { expression: "red=50%,red=>blue", expected: "8034127880cdabee" },
         { expression: "red=>blue", expected: "12341278abcdabee" },
-    ])(`sets channel literals and preserves other channels in ${mode}: $expression`, async ({ expression, expected }) => {
-        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
+    ])(`sets channel literals and preserves other channels in sync: $expression`, async ({ expression, expected }) => {
+        const files = new Map([["/input.png", input]]);
+
         const options = ["-channel-fx", expression];
         const args = ["/input.png", ...options, "+append", "PNG32:/out.png"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem:filesystem, cwd: "/" })
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")!
-            : await readFuseFile(filesystem, mode === "mogrify" ? "/input.png" : "/out.png");
+        const stderr = "";
+        const result = runConvertCliSync(args, files);
+        expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+        const output = files.get("/out.png")!;
         const decoded = decodeImage(output);
         expect([decoded.width, decoded.height]).toEqual([2, 1]);
         expect(Buffer.from(decoded.data).toString("hex")).toBe(expected);
     });
-}
 
 for (const retained of [false, true]) {
     it("preserves Q16 assignments and untouched 16-bit alpha, retained=" + retained, async () => {

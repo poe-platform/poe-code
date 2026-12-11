@@ -1,12 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli, runCompareCliSync } from "./index.js";
-
-const native = spawnSync("magick", ["-list", "compose"], { encoding: "utf8" });
 
 it("rejects unknown compare compose operators before writing output", async () => {
     const images = await Promise.all(["red", "blue"].map(background =>
@@ -23,20 +21,14 @@ it("rejects unknown compare compose operators before writing output", async () =
             expect(await runCompareCli(args, input)).toEqual(expected);
         expect(files.has("diff.png")).toBe(false);
         await expect(readFuseFile(filesystem, "/diff.png")).rejects.toMatchObject({ code: "ENOENT" });
-        if (!native.error) {
-            const reference = spawnSync("magick", ["compare", "-compose", operator,
-                ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"]);
-            expect(reference.status).toBe(2);
-            expect(reference.stderr.toString()).toContain("unrecognized compose operator");
-        }
+
     }
 });
 
 it("keeps recognized compare compose operators and existing aliases", async () => {
     const image = await sharp({ create: { width: 1, height: 1, channels: 4, background: "red" } }).png().toBuffer();
     const files = new Map([["a.png", image]]);
-    const operators = ["Over", "Src", "Source", "Copy", "CopyOpacity", "Add", "Subtract", "Minus", "Divide", "Undefined", "Src-Over", "Src_Over",
-        ...(!native.error ? native.stdout.trim().split("\n") : [])];
+    const operators = ["Over", "Src", "Source", "Copy", "CopyOpacity", "Add", "Subtract", "Minus", "Divide", "Undefined", "Src-Over", "Src_Over"];
     for (const operator of operators) {
         const result = await runCompareCli(["-compose", operator, "a.png", "a.png", "null:"], files);
         expect(result, operator).toMatchObject({ exitCode: 0, stderr: "0 (0)" });

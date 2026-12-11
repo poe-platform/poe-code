@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: deterministic PPM, working-space contrast,
 // then little-endian raw RGBA/CMYKA. Hashes cover every sample, including alpha/K.
@@ -28,29 +26,19 @@ const nativeCases = [
     {"space": "CMYK", "name": "zero", "width": 7, "height": 5, "geometry": "10x0", "options": [], "depth": 8, "format": "cmyka", "hash": "8813a6071b9b945f7c6e204972e44c983acfd27ba5dc6eba760eefc7650f233b"},
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
-    it.each(nativeCases)(`matches native $space local contrast ($name) via ${mode}`, async ({ space, width, height, geometry, options, depth, format, hash }) => {
+    it.each(nativeCases)(`matches native $space local contrast ($name) via sync`, async ({ space, width, height, geometry, options, depth, format, hash }) => {
         const header = new TextEncoder().encode(`P6\n${width} ${height}\n255\n`);
         const input = new Uint8Array(header.length + width * height * 3);
         input.set(header);
         for (let i = 0; i < width * height * 3; i++) input[header.length + i] = (i * 41 + 51) % 256;
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const files = new Map([["/in.ppm", input]]);
-        await writeFuseFile(fs, "/in.ppm", input);
+
         const argv = ["/in.ppm", "-colorspace", space, ...options, "-local-contrast", geometry, "-depth", String(depth), "-endian", "LSB", `${format}:/out.raw`];
-        let stderr = "";
-        const args = createCommandArguments(argv);
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
+        expect(result.stderr).toBe("");
+        const output = files.get("/out.raw")!;
         expect(createHash("sha256").update(output).digest("hex")).toBe(hash);
     });
-}

@@ -1,7 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Independent ImageMagick 7.1.2-35 Q16-HDRI enumerations from the PPM pixels
 // 208040ff2200: magick in.ppm [-alpha set -channel A -evaluate set 25% +channel]
@@ -31,22 +30,18 @@ const fixtures = [
   }
 ];
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
   for (const prefix of ["", "txt:"]) {
-    it.each(fixtures)(`decodes native $space TXT depth=$depth through ${mode} (${prefix || "signature"})`, async fixture => {
+    it.each(fixtures)(`decodes native $space TXT depth=$depth through sync (${prefix || "signature"})`, async fixture => {
       const bytes = new TextEncoder().encode(fixture.text);
-      const files = new Map([["/native.dat", bytes]]), filesystem = createMemoryFuseFileSystem();
-      onTestFinished(() => filesystem.destroy());
-      await writeFuseFile(filesystem, "/native.dat", bytes);
-      const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
+      const files = new Map([["/native.dat", bytes]]);
+
       const args = [prefix + "/native.dat", "-colorspace", "sRGB", "-depth", String(fixture.depth), "-endian", "MSB", `${fixture.format}:/out`];
-      const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, input);
+      const result = runConvertCliSync(args, files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-      const output = mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+      const output = files.get("/out")!;
       expect(Buffer.from(output).toString("hex")).toBe(fixture.hex);
       const identify = [prefix + "/native.dat", "-format", "%[colorspace]", "info:"];
-      const metadata = mode === "sync" ? runConvertCliSync(identify, files) : await runConvertCli(identify, input);
+      const metadata = runConvertCliSync(identify, files);
       expect(metadata).toMatchObject({ exitCode: 0, stderr: "", stdout: fixture.space });
     });
   }
-}

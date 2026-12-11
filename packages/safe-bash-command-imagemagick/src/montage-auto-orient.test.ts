@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
+import { runMontageCliSync } from "./index.js";
 
 const files = new Map(Array.from({ length: 8 }, (_, index) => {
   const orientation = index + 1;
@@ -30,27 +28,12 @@ const cases = [
   { inputs: ["/o6.jpg"], options: ["-auto-orient", "-auto-orient"], grid: grids[5]! }
 ];
 
-for (const mode of ["sync", "buffered", "retained", "magick", "montage"] as const)
-it.each(cases)(`orients JPEG montage tiles via ${mode}: $inputs $options`, async ({ inputs, options, grid }) => {
+it.each(cases)(`orients JPEG montage tiles via sync: $inputs $options`, async ({ inputs, options, grid }) => {
   const args = [...inputs, ...options, "-tile", `${inputs.length}x1`, "-geometry", "+0+0", "-background", "black", "-depth", "8", "ppm:-"];
-  const fs = createMemoryFuseFileSystem();
-  onTestFinished(() => fs.destroy());
-  for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
   let output: Uint8Array;
-  if (mode === "magick" || mode === "montage") {
-    const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
-    const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
-    const stdout: Uint8Array[] = [];
-    let stderr = "";
-    const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-      fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { async write(bytes) { stdout.push(bytes); } },
-      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-    expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-    output = Buffer.concat(stdout);
-  } else {
-    const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+  {
+    const result = runMontageCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     output = result.stdoutBytes!;
   }

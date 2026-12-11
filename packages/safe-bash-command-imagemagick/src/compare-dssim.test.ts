@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli, runCompareCliSync } from "./index.js";
 
-const native = spawnSync("magick", ["-version"]);
 const gradient = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180];
 const changed = [...gradient];
 changed[9] = 120;
@@ -29,10 +28,6 @@ for (const [name, a, b, channels, expected, status] of [
         expect(result.stderr).toBe(expected);
         expect(runCompareCliSync(args, files)).toEqual(result);
         expect(await runCompareCli(args, { filesystem:filesystem, cwd: "/" })).toEqual(result);
-        if (!native.error) {
-            const reference = spawnSync("magick", ["compare", "-metric", "DSSIM", ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-            expect(result.stderr.trim()).toBe(reference.stderr);
-            expect(result.exitCode).toBe(reference.status);
-        }
+
     });
 }

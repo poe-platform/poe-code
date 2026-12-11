@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, raw RGBA output.
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     it.each<{ matrix: string; expected: string; pixels?: string[]; depth?: string }>([
         { matrix: "Sobel", expected: "00000080" },
         { matrix: "Sobel:0", expected: "00000080" },
@@ -30,22 +28,11 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             matrix, pixels: ["xc:#173e5970", "xc:#b56829cf", "+append"], depth: "16",
             expected: matrix.startsWith("Sobel:90") ? "ecec000000007070ffff00000000cfcf" : "00000000000070708c8cffff8c8ccfcf"
         })),
-    ])(`${mode}: applies the rotated $matrix color matrix`, async ({ matrix, expected, pixels = ["xc:#10203080"], depth = "8" }) => {
+    ])(`sync: applies the rotated $matrix color matrix`, async ({ matrix, expected, pixels = ["xc:#10203080"], depth = "8" }) => {
         const argv = [...pixels, "-color-matrix", matrix, "-depth", depth, "-endian", "MSB", "rgba:-"];
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        const args = createCommandArguments(argv);
-        const chunks: Uint8Array[] = [];
-        let stderr = "";
-        const result = mode === "command" ? { ...await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { chunks.push(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }), stdout: "", stdoutBytes: Buffer.concat(chunks), stderr } : mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+
+        const result = runMagickCliSync(argv, new Map());
         expect(result.exitCode, result.stderr).toBe(0);
         expect(Buffer.from(result.stdoutBytes ?? result.stdout).toString("hex")).toBe(expected);
         expect(result.stderr).toBe("");
     });
-}

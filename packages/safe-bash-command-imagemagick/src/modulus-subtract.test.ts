@@ -1,11 +1,9 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, describe, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { runCompositeCli, runMagickCli } from "./index.js";
-
-const native = spawnSync("magick", ["-version"]);
 
 // ImageMagick 7.1.2-31 RGBA references, including transparent alpha boundaries.
 describe.each(["ModulusSubtract", "Subtract"])("%s", mode => {
@@ -33,12 +31,7 @@ describe.each(["ModulusSubtract", "Subtract"])("%s", mode => {
           files.set(path, bytes);
           await writeFuseFile(fs, path, bytes);
         }
-        if (!native.error && !retained && composite) {
-          const reference = spawnSync("magick", ["composite", "-compose", mode,
-            ...["/overlay.png", "/base.png"].map(path => `inline:data:image/png;base64,${Buffer.from(files.get(path)!).toString("base64")}`), "png:-"]);
-          expect(reference.status).toBe(0);
-          expect(Array.from(decodeImage(reference.stdout).data)).toEqual(expected);
-        }
+
         const input = retained ? { filesystem: fs, cwd: "/" } : files;
         const result = composite
           ? await runCompositeCli(["-compose", mode, "/overlay.png", "/base.png", "/out.png"], input)

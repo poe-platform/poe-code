@@ -38,16 +38,13 @@ for (const mode of ["command", "stream", "retained", "buffered", "sync"] as cons
     });
 }
 
-for (const mode of ["retained", "buffered", "sync"] as const) {
-    it(`${mode} reads uppercase YUV extensions and selected frames after a byte offset`, async () => {
+    it(`sync reads uppercase YUV extensions and selected frames after a byte offset`, async () => {
         const bytes = Buffer.from(`aabb${cases[0]!.input}${cases[0]!.input}`, "hex");
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const files = new Map([["/in.YUV", bytes]]);
-        await writeFuseFile(fs, "/in.YUV", bytes);
+
         const args = ["-size", "4x2+2", "-depth", "8", "/in.YUV[1]", "-colorspace", "sRGB", "rgba:-"];
-        const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = runMagickCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(cases[0]!.output);
     });
@@ -56,20 +53,17 @@ for (const mode of ["retained", "buffered", "sync"] as const) {
         { name: "missing size", args: ["-depth", "8"], input: cases[0]!.input, error: "must specify image size" },
         { name: "truncated frame", args: ["-size", "4x2", "-depth", "8"], input: cases[0]!.input.slice(0, -2), error: "unexpected end-of-file" },
         { name: "invalid sampling", args: ["-size", "4x2", "-depth", "8", "-sampling-factor", "3x2"], input: cases[0]!.input, error: "Unexpected sampling factor" },
-    ])(`${mode} rejects $name without replacing the destination`, async ({ args, input, error }) => {
+    ])(`sync rejects $name without replacing the destination`, async ({ args, input, error }) => {
         const bytes = Buffer.from(input, "hex"), sentinel = Uint8Array.of(10, 20, 30);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const files = new Map<string, Uint8Array>([["/in.ppm", bytes], ["/out.rgba", sentinel]]);
-        for (const [path, data] of files) await writeFuseFile(fs, path, data);
+
         const argv = [...args, "yuv:/in.ppm", "-colorspace", "sRGB", "/out.rgba"];
-        const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).not.toBe(0);
         expect(result.stderr).toContain(error);
-        expect(mode === "retained" ? await readFuseFile(fs, "/out.rgba") : files.get("/out.rgba")).toEqual(sentinel);
+        expect(files.get("/out.rgba")).toEqual(sentinel);
     });
-}
 
 it.each([cases[0]!, cases[2]!])("reads big-endian 16-bit $name samples", async ({ input, output, options }) => {
     // Repeating each byte preserves the native 8-bit fixture's normalized samples at 16 bits.

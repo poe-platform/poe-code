@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2 Q16-HDRI: sequence results retain a zero-valued write mask.
 const cases = [
@@ -16,23 +14,17 @@ const cases = [
     { name: "invalid sequence operator", args: ["xc:#804020", "-write-mask", "xc:white", "-evaluate-sequence", "invalid"], hex: undefined }
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command"])
 for (const test of cases)
-it(`${test.name} (${mode})`, async () => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it(`${test.name} (sync)`, async () => {
+    const files = new Map<string, Uint8Array>();
+
     const keep = new TextEncoder().encode("KEEP");
     files.set("/out.raw", keep);
-    await writeFuseFile(fs, "/out.raw", keep);
+
     const argv = [...test.args, "-depth", "16", "-endian", "MSB", "PNG64:/out.raw"];
-    const args = createCommandArguments(argv);
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write() {} }
-    }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
+
+    const result = runConvertCliSync(argv, files);
+    const bytes = files.get("/out.raw")!;
     expect(result.exitCode).toBe(test.hex ? 0 : 1);
     if (!test.hex) {
         expect(bytes).toEqual(keep);

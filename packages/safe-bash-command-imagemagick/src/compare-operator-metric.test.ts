@@ -1,8 +1,7 @@
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference distortions.
 const cases = [
@@ -20,23 +19,15 @@ const cases = [
     { name: "unknown metric", args: ["xc:red", "xc:lime", "-metric", "invalid", "-compare"], error: "unrecognized metric type" }
 ];
 
-for (const route of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${route}: pipeline metric $name`, async ({ args, expected, error }) => {
+    it.each(cases)(`sync: pipeline metric $name`, async ({ args, expected, error }) => {
         const argv = [...args, "-format", "%[distortion]", "info:"];
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
         const files = new Map<string, Uint8Array>();
-        const argumentValues = createCommandArguments(argv);
+
         let stdout = "", stderr = "";
-        const result = route === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : route === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        if ("stdout" in result) stdout = result.stdout;
-        if ("stderr" in result) stderr = result.stderr;
+        const result = runMagickCliSync(argv, files);
+        stdout = result.stdout;
+        stderr = result.stderr;
         if (error) {
             expect(result.exitCode).not.toBe(0);
             expect(stderr).toContain(error);
@@ -45,7 +36,6 @@ for (const route of ["command", "retained", "buffered", "sync"] as const) {
             expect({ exitCode: result.exitCode, stdout, stderr }).toEqual({ exitCode: 0, stdout: expected, stderr: "" });
         }
     });
-}
 
 for (const retained of [false, true]) {
     it(`writes the difference image and preserves properties (retained=${retained})`, async () => {

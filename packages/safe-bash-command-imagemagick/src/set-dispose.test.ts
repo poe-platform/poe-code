@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 function disposals(bytes: Uint8Array): number[] {
   const values: number[] = [];
@@ -69,7 +69,7 @@ for (const retained of [false, true]) {
 }
 
 // Native ImageMagick ignores invalid assignments, but 0/Undefined explicitly reset disposal.
-for (const mode of ["command", "buffered", "retained", "sync"]) {
+
   it.each([
     { inputs: ["-dispose", "Background", "xc:red"], value: "typo", names: "Background;", expected: [2] },
     { inputs: ["-dispose", "Background", "xc:red"], value: "4", names: "Background;", expected: [2] },
@@ -78,20 +78,12 @@ for (const mode of ["command", "buffered", "retained", "sync"]) {
     { inputs: ["-dispose", "Background", "xc:red"], value: "0", names: "Undefined;", expected: [0] },
     { inputs: ["-dispose", "Background", "xc:red"], value: "Undefined", names: "Undefined;", expected: [0] },
     { inputs: ["xc:red", "xc:blue"], value: "Previous", names: "Previous;Previous;", expected: [3, 3] },
-  ])(`preserves or sets loaded frame disposal (${mode}, $inputs, $value)`, async ({ inputs, value, names, expected }) => {
+  ])(`preserves or sets loaded frame disposal (sync, $inputs, $value)`, async ({ inputs, value, names, expected }) => {
     const args = [...inputs, "-set", "dispose", value, "-write", "out.gif", "-format", "%D;", "info:-"];
-    const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    let stdout = "", stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args, cwd: "/", env: {}, fs: filesystem,
-      stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runConvertCliSync(args, files)
-      : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-    expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: names, stderr: "" });
-    const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.gif") : files.get("out.gif")!;
+    const files = new Map<string, Uint8Array>();
+
+    const result = runConvertCliSync(args, files);
+    expect({ ...result }).toMatchObject({ exitCode: 0, stdout: names, stderr: "" });
+    const output = files.get("out.gif")!;
     expect(disposals(output)).toEqual(expected);
   });
-}

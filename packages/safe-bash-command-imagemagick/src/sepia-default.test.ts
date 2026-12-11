@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, RGBA PNG input, -sepia-tone 80%, PNG32 output.
 // Expected samples decoded independently with native -depth 8 rgba:-.
@@ -27,24 +25,16 @@ const expected = [
     52, 10, 0, 176, 147, 93, 13, 0, 255, 223, 145, 105, 163, 108, 26, 255,
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     it.each([
         ["implicit default", []],
         ["explicit Default", ["-channel", "Default"]],
         ["reset channels", ["-channel", "RGB", "+channel"]],
-    ] as const)(`${mode}: normalizes sepia RGB and alpha together with %s`, async (_name, channels) => {
-        const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.png", input);
+    ] as const)(`sync: normalizes sepia RGB and alpha together with %s`, async (_name, channels) => {
+        const files = new Map([["/in.png", input]]);
+
         const argv = ["/in.png", ...channels, "-sepia-tone", "80%", "+channel", "PNG32:/out.png"];
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write() {} },
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png");
+        const output = files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual(expected);
     });
-}

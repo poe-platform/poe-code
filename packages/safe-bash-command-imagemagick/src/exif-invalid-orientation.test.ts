@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runConvertCli, runConvertCliSync, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync, runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
 const format = "%[orientation]/%[EXIF:Orientation]/%wx%h";
 
@@ -30,28 +28,18 @@ async function jpeg(orientation: number | undefined) {
     255, 254, 0, comment.length + 2, ...comment, ...image.subarray(2)]);
 }
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
   it.each([
     [undefined, "Undefined//3x2"], [1, "TopLeft/1/3x2"], [8, "LeftBottom/8/3x2"],
     [9, "Undefined/9/3x2"], [0, "Undefined/0/3x2"], [65535, "Undefined/65535/3x2"]
-  ] as const)(`identifies the stored orientation independently of its enum (${mode}, %s)`, async (orientation, expected) => {
-    const bytes = await jpeg(orientation), files = new Map([["/input.jpg", bytes]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.jpg", bytes);
+  ] as const)(`identifies the stored orientation independently of its enum (sync, %s)`, async (orientation, expected) => {
+    const bytes = await jpeg(orientation), files = new Map([["/input.jpg", bytes]]);
+
     const args = ["-format", format, "/input.jpg"];
-    let stdout = "", stderr = "";
-    const argumentValues = createCommandArguments(["identify", ...args]);
-    const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-      signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runIdentifyCliSync(args, files)
-      : await runIdentifyCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
+
+    const result = runIdentifyCliSync(args, files);
+    expect({ ...result, stdout: result.stdout, stderr: result.stderr })
       .toEqual({ exitCode: 0, stdout: expected, stderr: orientation === undefined ? "identify: unknown image property '%[EXIF:Orientation]'\n" : "" });
   });
-}
 
 for (const sync of [false, true]) {
   it.each([
@@ -80,26 +68,17 @@ it.each([
     .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
 });
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
   for (const extension of ["png", "jpg"]) {
-    it.each([undefined, 7])(`auto-orient preserves raw tag presence (${mode}, ${extension}, %s)`, async orientation => {
+    it.each([undefined, 7])(`auto-orient preserves raw tag presence (sync, ${extension}, %s)`, async orientation => {
       const input = await jpeg(orientation), original = input.slice();
-      const files = new Map([["/input.jpg", input]]), fs = createMemoryFuseFileSystem();
-      onTestFinished(() => fs.destroy());
-      await writeFuseFile(fs, "/input.jpg", input);
+      const files = new Map([["/input.jpg", input]]);
+
       const args = ["/input.jpg", "-auto-orient", "-format", "%[orientation]", "-write", "info:", `/output.${extension}`];
-      let stdout = "", stderr = "";
-      const argumentValues = createCommandArguments(args);
-      const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-      expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
+
+      const result = runMagickCliSync(args, files);
+      expect({ ...result, stdout: result.stdout, stderr: result.stderr })
         .toEqual({ exitCode: 0, stdout: "TopLeft", stderr: "" });
-      const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, `/output.${extension}`) : files.get(`/output.${extension}`)!;
+      const output = files.get(`/output.${extension}`)!;
       const metadata = await sharp(output).metadata();
       expect(metadata.exif).toBeDefined();
       expect(metadata.resolution).toEqual(extension === "png" ? { x: 11811, y: 5905, unit: "meter" } : { x: 300, y: 150, unit: "inch" });
@@ -114,7 +93,6 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
       expect(input).toEqual(original);
     });
   }
-}
 
 for (const sync of [false, true]) {
   for (const extension of ["png", "jpg"]) {

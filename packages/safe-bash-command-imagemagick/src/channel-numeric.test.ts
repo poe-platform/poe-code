@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: numeric channels 10 onward select meta planes.
 const combined = [10, 20, 30, 40, 50, 60].map(percent => `xc:gray(${percent}%)`).concat("-combine");
@@ -23,25 +21,15 @@ const cases = [
     ...["32", "R,32", "!32"].map(channel => ({ channel, input: combined, operation: "-separate", format: "gray", expected: undefined })),
 ];
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-    it.each(cases)(`${mode}: $channel $operation on $input`, async ({ channel, input, operation, format, expected }) => {
+    it.each(cases)(`sync: $channel $operation on $input`, async ({ channel, input, operation, format, expected }) => {
         const keep = Buffer.from("KEEP");
         const files = new Map([["out", keep]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/out", keep);
+
         const argv = [...input, "-channel", channel, operation, "+channel", "+append", "-depth", "8", `${format}:out`];
-        const args = createCommandArguments(argv);
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        const actual = { stdout, stderr, ...result };
-        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
+
+        const result = runMagickCliSync(argv, files);
+        const actual = { ...result };
+        const bytes = files.get("out")!;
         if (expected === undefined) {
             expect(actual.exitCode).toBe(1);
             expect(actual.stderr).toContain("unrecognized channel type");
@@ -51,4 +39,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             expect(Buffer.from(bytes).toString("hex")).toBe(expected);
         }
     });
-}

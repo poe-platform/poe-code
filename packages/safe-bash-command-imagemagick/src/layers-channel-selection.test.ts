@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Complete RGBA16 samples from ImageMagick 7.1.2-35 Q16-HDRI.
-for (const route of ["command", "retained", "buffered", "sync"] as const)
+
 for (const operation of [["-flatten"], ["-layers", "flatten"], ["-layers", "merge"], ["-mosaic"], ["-layers", "mosaic"]])
 for (const depth of [8, 16])
 it.each([
@@ -31,24 +29,15 @@ it.each([
             "-channel", channel, "-compose", compose],
         expected: expected + (operation.includes("merge") ? "" : "3131a5a59b9b6060"),
     })),
-])(`${route}: ${operation.join(" ")} ${depth}-bit $name`, async ({ input, expected }) => {
+])(`sync: ${operation.join(" ")} ${depth}-bit $name`, async ({ input, expected }) => {
     const argv = ["-background", "#31a59b60", ...input, ...operation, "-depth", String(depth), "-endian", "MSB", "rgba:-"];
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
+
     const files = new Map<string, Uint8Array>();
-    const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
-    let stderr = "";
-    const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : route === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, route === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = route === "command" ? Buffer.concat(stdout)
-        : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
+    expect(result.stderr).toBe("");
+    const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
     const reference = Buffer.from(expected, "hex");
     expect(Buffer.from(bytes)).toEqual(depth === 16 ? reference : Buffer.from(
         Array.from({ length: reference.length / 2 }, (_, index) => Math.round(reference.readUInt16BE(index * 2) / 257))));

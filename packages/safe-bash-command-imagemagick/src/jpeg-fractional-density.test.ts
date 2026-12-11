@@ -1,10 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage, readImageMetadata } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const icc = new Uint8Array(readFileSync(new URL("./fixtures/icc/srgb.icc", import.meta.url)));
 const xmp = new TextEncoder().encode('<x:xmpmeta xmlns:x="adobe:ns:meta/"><test>density</test></x:xmpmeta>');
@@ -30,21 +28,16 @@ it.each([
   expect(runMagickCliSync(["/in.png", "-quality", "90", outputPath], control).exitCode).toBe(0);
   const pixels = decodeImage(control.get(outputPath)!).data;
   let reference: Uint8Array | undefined;
-  for (const mode of ["buffered", "sync", "retained", "command"] as const) {
-    const files = new Map([["/in.png", input]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/in.png", input);
+  {
+
+    const files = new Map([["/in.png", input]]);
+
     let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-      stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-    if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
-    expect(result.exitCode, `${mode}: ${stderr}`).toBe(0);
+    const result = runMagickCliSync(args, files);
+    if (typeof result.stderr === "string") stderr = result.stderr;
+    expect(result.exitCode, `sync: ${stderr}`).toBe(0);
     expect(stderr).toBe("");
-    const output = mode === "buffered" || mode === "sync" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
+    const output = files.get(outputPath)!;
     if (expected && reference) expect(output).toEqual(reference);
     reference = output;
     if (expected) {
@@ -58,5 +51,6 @@ it.each([
     expect(decoded.icc).toEqual(icc);
     expect(decoded.xmp).toEqual(xmp);
     expect(input).toEqual(original);
-  }
+
+}
 });

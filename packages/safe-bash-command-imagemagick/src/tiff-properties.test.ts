@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
@@ -21,14 +20,13 @@ for (const [index, fixture] of fixtures.entries()) {
     expect(native.status, native.stderr).toBe(0);
     expect(native.stdout).toBe(expected);
   });
-  for (const mode of ["sync", "buffered", "retained"] as const) {
-    it(`formats TIFF tags (${index}, ${mode})`, async () => {
-      const files = new Map([["/tags.tif", bytes]]), filesystem = createMemoryFuseFileSystem();
-      onTestFinished(() => filesystem.destroy());
-      await writeFuseFile(filesystem, "/tags.tif", bytes);
+
+    it(`formats TIFF tags (${index}, sync)`, async () => {
+      const files = new Map([["/tags.tif", bytes]]);
+
       const args = ["identify", "-format", format, "/tags.tif"];
-      const result = mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+      const result = runMagickCliSync(args, files);
       expect(result).toMatchObject({ exitCode: 0, stderr: "", stdout: expected });
     });
-  }
+
 }

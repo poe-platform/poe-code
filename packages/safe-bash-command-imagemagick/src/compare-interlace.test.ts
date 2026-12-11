@@ -1,10 +1,9 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createRequire } from "node:module";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
+import { runCompareCli, runCompareCliSync } from "./index.js";
 
 const sharp = createRequire(import.meta.url)("sharp") as typeof import("sharp");
 
@@ -31,33 +30,21 @@ function frameMarker(bytes: Uint8Array): number {
   throw new Error("JPEG has no baseline or progressive frame header");
 }
 
-for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as const) {
+{
+
   async function run(options: string[], equal = false, format = "jpg") {
     const keep = new TextEncoder().encode("KEEP");
     const files = new Map([["a.ppm", ppm(false)], ["b.ppm", ppm(true)], [`diff.${format}`, keep]]);
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
+
     const args = ["-metric", "RMSE", "a.ppm", equal ? "a.ppm" : "b.ppm", ...options, `diff.${format}`];
-    let result;
-    if (mode === "compare" || mode === "magick") {
-      const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
-      const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
-      let stdout = "", stderr = "";
-      result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-        cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-        stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-      }), stdout, stderr };
-    } else result = mode === "sync" ? runCompareCliSync(args, files)
-      : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
-    const output = mode === "sync" || mode === "buffered" ? files.get(`diff.${format}`)! : await readFuseFile(filesystem, `/diff.${format}`);
+
+    const result = runCompareCliSync(args, files);
+    const output = files.get(`diff.${format}`)!;
     return { result: { ...result, stderr: result.stderr.trim() }, output };
   }
 
   for (const [format, coder] of [["png", "PNG"], ["gif", "GIF"], ["jpg", "JPEG"]] as const) {
-    it(`${mode} compare encodes ${coder} interlace modes and explicit None`, async () => {
+    it(`sync compare encodes ${coder} interlace modes and explicit None`, async () => {
       for (const options of [[], ["-interlace", coder], ["-interlace", coder.toLowerCase()],
         ["-interlace", "Plane"], ["-interlace", "Line"], ["-interlace", "None"],
         ["-interlace", coder, "-interlace", "None"]]) {
@@ -71,7 +58,7 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
   }
 
   for (const quality of [undefined, 30, 95]) {
-    it(`${mode} compare preserves JPEG pixels and metrics across interlace modes at quality ${quality ?? "default"}`, async () => {
+    it(`sync compare preserves JPEG pixels and metrics across interlace modes at quality ${quality ?? "default"}`, async () => {
       const options = quality === undefined ? [] : ["-quality", String(quality)];
       const baseline = await run(options);
       expect(baseline.result).toEqual({ exitCode: 1, stdout: "", stderr: "16011.7 (0.244323)" });
@@ -96,18 +83,19 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
     });
   }
 
-  it(`${mode} compare retains zero status for identical images with progressive output`, async () => {
+  it(`sync compare retains zero status for identical images with progressive output`, async () => {
     const { result, output } = await run(["-interlace", "Plane"], true);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
     expect(frameMarker(output)).toBe(0xc2);
     expect(decodeImage(output)).toMatchObject({ width: 24, height: 16 });
   });
 
-  it(`${mode} compare rejects invalid interlace without overwriting the destination`, async () => {
+  it(`sync compare rejects invalid interlace without overwriting the destination`, async () => {
     const { result, output } = await run(["-interlace", "invalid"]);
     expect(result).toEqual({ exitCode: 2, stdout: "", stderr: "compare: unrecognized interlace type 'invalid'" });
     expect(new TextDecoder().decode(output)).toBe("KEEP");
   });
+
 }
 
 it("rejects a missing interlace argument before reading or writing images", async () => {

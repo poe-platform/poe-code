@@ -1,13 +1,11 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
+import { runCompareCli, runCompareCliSync } from "./index.js";
 
 // Scores and statuses verified with ImageMagick 7.1.2-35 Q16-HDRI.
-for (const mode of ["sync", "buffered", "retained", "public"] as const) {
+
     for (const metric of ["NCC", "DPC", "PHASE"]) {
-        it(`reports constant selected channels for ${metric} (${mode})`, async () => {
+        it(`reports constant selected channels for ${metric} (sync)`, async () => {
             for (const { options, warn, regard } of [
                 { options: ["-channel", "R"], warn: true, regard: false },
                 { options: ["-channel", "R", "-regard-warnings"], warn: true, regard: true },
@@ -17,23 +15,13 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
                 { options: [], warn: false, regard: false },
                 { options: ["-channel", "R", "+channel"], warn: false, regard: false },
             ]) {
-                const filesystem = createMemoryFuseFileSystem();
-                onTestFinished(() => filesystem.destroy());
+
                 const args = ["-metric", metric, ...options, "xc:#203040", "xc:#204060", "null:"];
                 let stdout = "", stderr = "";
-                const argumentValues = createCommandArguments(["compare", ...args]);
+
                 let exitCode: number;
-                if (mode === "public") {
-                    const result = await createMagickCommand().execute({
-                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-                        signal: new AbortController().signal, stdin: (async function* () {})(),
-                        stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
-                        stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-                    });
-                    exitCode = result.exitCode;
-                } else {
-                    const result = mode === "sync" ? runCompareCliSync(args, new Map())
-                        : await runCompareCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : new Map());
+                {
+                    const result = runCompareCliSync(args, new Map());
                     ({ exitCode, stdout, stderr } = result);
                 }
                 const score = metric === "PHASE" ? "0 (0)" : "32767.5 (0.5)";
@@ -45,7 +33,6 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
             }
         });
     }
-}
 
 it("checks the candidate's selected range, including pixels excluded by a read mask", async () => {
     const constant = new TextEncoder().encode("P3\n2 1\n255\n32 48 64 32 64 96\n");

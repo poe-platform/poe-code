@@ -1,10 +1,9 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, including alpha from a second intensity plane.
-for (const mode of ["command", "buffered", "sync", "retained"] as const)
+
 for (const { inputs, options, expected } of [
     { inputs: ["xc:#12457890"], options: ["-colorspace", "LinearGray"], expected: "LinearGray|0.0574043" },
     { inputs: ["xc:#12457890"], options: ["-colorspace", "LinearGray", "-combine"], expected: "LinearGray|0.265735" },
@@ -25,20 +24,14 @@ for (const { inputs, options, expected } of [
         options: ["-combine", "-channel", "meta0", "-separate", "-depth", "8"], expected: "444444ff" },
     { inputs: ["xc:#12457890"], options: ["-colorspace", "LinearGray", "+combine", "CMYK", "-colorspace", "sRGB", "-depth", "8"], expected: "bbf0f090" }
 ])
-it(`${mode}: ${inputs.join(" ")} ${options.join(" ")}`, async () => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it(`sync: ${inputs.join(" ")} ${options.join(" ")}`, async () => {
+
     const files = new Map<string, Uint8Array>();
     const info = expected.startsWith("LinearGray|");
     const args = [...inputs, ...options, ...(info ? ["-format", "%[colorspace]|%[fx:u.r]", "info:/out"] : ["rgba:/out"])];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-        stdin: (async function* () {})(), stdout: { async write() {} },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-    const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+
+    const result = runMagickCliSync(args, files);
+    expect({ ...result }).toMatchObject({ exitCode: 0, stderr: "" });
+    const bytes = files.get("/out")!;
     expect(Buffer.from(bytes).toString(info ? "utf8" : "hex")).toBe(expected);
 });

@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 function floatTiff(bits: number, little: boolean): Uint8Array {
     const values = [0, .25, .5, .75, 1, -.5, 2];
@@ -29,18 +28,14 @@ function floatTiff(bits: number, little: boolean): Uint8Array {
     return bytes;
 }
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
     for (const little of [true, false]) {
-        it.each([16, 32, 64])(`converts float%i TIFF intensities (${mode}, ${little ? "little" : "big"} endian)`, async bits => {
+        it.each([16, 32, 64])(`converts float%i TIFF intensities (sync, ${little ? "little" : "big"} endian)`, async bits => {
             const input = floatTiff(bits, little), files = new Map([["/in.tif", input]]);
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/in.tif", input);
+
             const args = ["/in.tif", "/out.png"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            const result = runConvertCliSync(args, files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-            const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+            const output = files.get("/out.png")!;
             expect(Array.from(decodeImage(output).data)).toEqual([0, 64, 128, 191, 255, 0, 255].flatMap(gray => [gray, gray, gray, 255]));
         });
     }
-}

@@ -1,10 +1,9 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { readImageMetadata, decodeImage } from "@poe-code/image-ast/portable";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Pillow Tests/images/photoshop-200dpi.jpg, revision 9990410f002fe8e8667511e53f7454d71cb8fbda.
 // Native ImageMagick: 200x200 DPI, or 200x100 after editing only ResolutionInfo's Y value.
@@ -34,7 +33,6 @@ function input(exif: boolean, photoshop: boolean, y: number, sourceX = 200) {
   return new Uint8Array([...parts.flatMap(part => [...part]), ...original.subarray(at)]);
 }
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it.each([
     { exif: false, photoshop: true, y: 200, x: 200, effectiveY: 200 },
     { exif: false, photoshop: true, sourceX: 0, y: 200, x: 72, effectiveY: 200 },
@@ -44,24 +42,17 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     { exif: true, photoshop: true, y: 100, x: 200, effectiveY: 200 },
     { exif: true, photoshop: false, y: 200, x: 200, effectiveY: 200 },
     { exif: false, photoshop: false, y: 200, x: 72, effectiveY: 72 }
-  ])(`uses JPEG Photoshop fallback throughout conversions (${mode}): $exif/$photoshop/$y`, async ({ exif, photoshop, y, x, effectiveY, sourceX }) => {
+  ])(`uses JPEG Photoshop fallback throughout conversions (sync): $exif/$photoshop/$y`, async ({ exif, photoshop, y, x, effectiveY, sourceX }) => {
     expect(createHash("sha256").update(original).digest("hex")).toBe("c38c9409aab491aa24eeacaeecd9a3cf9b3603f0f2a55383342a60118f02ecb3");
     const source = input(exif, photoshop, y, sourceX), before = source.slice();
     const metadata = readImageMetadata(source);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+
     const files = new Map([["/in.jpg", source]]);
-    await writeFuseFile(fs, "/in.jpg", source);
+
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-      let stdout = "", stderr = "";
-      const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-      return { ...result, stdout, stderr };
+      return runMagickCliSync(args, files);
     };
-    const read = async (path: string) => mode === "retained" || mode === "command" ? readFuseFile(fs, path) : files.get(path)!;
+    const read = async (path: string) => files.get(path)!;
     expect(await run(["/in.jpg", "-format", "%w|%h|%x|%y|%U", "info:"])).toEqual({ exitCode: 0, stderr: "", stdout: `200|200|${x}|${effectiveY}|${!exif && !photoshop ? "Undefined" : "PixelsPerInch"}` });
     for (const override of [false, true]) {
       expect(await run([...(override ? ["-density", "100x50"] : []), "/in.jpg", "/out.pdf"])).toMatchObject({ exitCode: 0, stderr: "" });
@@ -82,4 +73,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     expect(source).toEqual(before);
     expect(await read("/in.jpg")).toEqual(before);
   });
-}

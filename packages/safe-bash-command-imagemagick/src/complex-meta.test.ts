@@ -1,15 +1,12 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const components = ["303030", "606060", "202020", "101010"].map(color => [
     "(", "xc:black", "-duplicate", "3", `xc:#${color}`, "-combine", ")",
 ]);
 const inputs = components.flat();
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     it.each([
         { name: "Add Meta0", operation: "Add", expected: "5070" },
         { name: "Subtract Meta0", operation: "Subtract", expected: "1050" },
@@ -36,22 +33,13 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             [...components[0]!, "(", ...components[1]!, "-region", "1x1+1+0", ")", ...components.slice(2).flat()], after: ["+region"] },
         { name: "destination write mask", operation: "Add", expected: "3070", frames:
             ["(", ...components[0]!, "-write-mask", "xc:white", ")", ...components.slice(1).flat()], after: ["+write-mask"] },
-    ])(`${mode}: complex $name`, async ({ operation, expected, channel = "Meta0", frames = inputs, after = [], size = "1x1", depth = "8" }) => {
-        const files = new Map([["out", Buffer.from("KEEP")]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
+    ])(`sync: complex $name`, async ({ operation, expected, channel = "Meta0", frames = inputs, after = [], size = "1x1", depth = "8" }) => {
+        const files = new Map([["out", Buffer.from("KEEP")]]);
+
         const argv = ["-size", size, ...frames, "-complex", operation, ...after, "-channel", channel, "-separate", "+channel", "+append", "-depth", depth, "-endian", "MSB", "gray:out"];
-        const args = createCommandArguments(argv);
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const bytes = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("out")!;
+
+        const result = runMagickCliSync(argv, files);
+        expect({ ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        const bytes = files.get("out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
-}

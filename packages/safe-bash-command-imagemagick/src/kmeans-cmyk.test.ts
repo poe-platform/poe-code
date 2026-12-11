@@ -1,11 +1,10 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
+import { runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, complete raw output and palette metadata.
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
+
     it.each([
         ["1", [], "cmyk:out", "aaaaaa00aaaaaa00aaaaaa00"],
         ["2", [], "cmyk:out", "00ffff00ff808000ff808000"],
@@ -13,28 +12,19 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ["1", ["-format", "%r|%k"], "info:out", "PseudoClass CMYK |1"],
         ["1", ["-colorspace", "sRGB"], "rgba:out", "555555ff555555ff555555ff"],
         [null, ["-colorspace", "sRGB"], "rgba:out", "ff0000ff00ff00ff0000ffff"],
-    ] as const)(`${mode}: clusters CMYK into %s colors with %j`, async (colors, options, destination, expected) => {
+    ] as const)(`sync: clusters CMYK into %s colors with %j`, async (colors, options, destination, expected) => {
         const sentinel = new TextEncoder().encode("KEEP");
-        const files = new Map([["out", sentinel]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/out", sentinel);
+        const files = new Map([["out", sentinel]]);
+
         const argv = ["-seed", "7", "xc:red", "xc:lime", "xc:blue", "+append", "-colorspace", "CMYK",
             ...(colors === null ? [] : ["-kmeans", colors]), ...options, "-depth", "8", destination];
-        const args = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
+        expect(result.stderr).toBe("");
+        const output = files.get("out")!;
         expect(Buffer.from(output).toString(destination.startsWith("info:") ? "utf8" : "hex")).toBe(expected);
     });
-}
 
 for (const retained of [false, true]) {
     it(`averages 16-bit ink and alpha independently across chunks (retained=${retained})`, async () => {

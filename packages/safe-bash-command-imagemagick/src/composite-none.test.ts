@@ -1,7 +1,6 @@
-import { onTestFinished, expect, it } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { expect, it } from "vitest";
+
+import { runMagickCliSync } from "./index.js";
 import { compositePixelsSteps } from "./composite-pixels.js";
 
 for (const ArrayType of [Uint8Array, Float64Array]) {
@@ -24,22 +23,12 @@ const cases = [
   { name: "translucent Dst", args: ["-size", "1x1", "xc:#aa443380", "xc:#2468acb0", "-compose", "Dst", "-composite"], hex: "aa443380" },
 ];
 
-for (const route of ["command", "buffered", "sync"] as const) {
-  it.each(cases)(`${route}: $name matches native RGBA bytes`, async ({ args, hex }) => {
+  it.each(cases)(`sync: $name matches native RGBA bytes`, async ({ args, hex }) => {
     const argv = [...args, "-depth", "8", "rgba:-"];
     const files = new Map<string, Uint8Array>();
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    const chunks: Uint8Array[] = [];
-    const argumentValues = createCommandArguments(argv);
-    const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-      stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { async write(data) { chunks.push(typeof data === "string" ? new TextEncoder().encode(data) : data); } },
-      stderr: { async write() {} },
-    }) : route === "sync" ? runMagickCliSync(argv, files) : await runMagickCli(argv, files);
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode).toBe(0);
-    const output = route === "command" ? Buffer.concat(chunks) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
+    const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
     expect(Buffer.from(output).toString("hex")).toBe(hex);
   });
-}

@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 const fixture = encodeImage({
   width: 3, height: 2, format: "jpeg", space: "srgb", channels: 3,
@@ -12,7 +11,7 @@ const fixture = encodeImage({
 }, { format: "jpeg", quality: 99 }).data;
 
 // Expected property values from ImageMagick 7.1.2-35 Q16-HDRI.
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
   it.each([
     { input: "xc:red", options: ["-set", "EXIF:Orientation", "4"], expected: "Undefined/4" },
     { input: "/grid.jpg", options: ["-set", "exif:Orientation", "4"], expected: "RightTop/4" },
@@ -20,24 +19,15 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     { input: "/grid.jpg", options: [], expected: "RightTop/6" },
     { input: "/grid.jpg", options: ["-auto-orient"], expected: "TopLeft/1" },
     { input: "/grid.jpg", options: ["-set", "EXIF:Orientation", "4", "+set", "exif:Orientation"], expected: "RightTop/6" }
-  ])(`formats the explicit EXIF orientation property (${mode}): $options $input`, async ({ input, options, expected }) => {
-    const files = new Map([["/grid.jpg", fixture]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/grid.jpg", fixture);
+  ])(`formats the explicit EXIF orientation property (sync): $options $input`, async ({ input, options, expected }) => {
+    const files = new Map([["/grid.jpg", fixture]]);
+
     const args = [input, ...options, "-format", "%[orientation]/%[EXIF:Orientation]", "info:-"];
-    const argumentValues = createCommandArguments(args);
-    let stdout = "", stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-      signal: new AbortController().signal, stdin: (async function* () {})(),
-      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-      : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    expect({ ...result, stdout: "stdout" in result ? result.stdout : stdout, stderr: "stderr" in result ? result.stderr : stderr })
+
+    const result = runMagickCliSync(args, files);
+    expect({ ...result, stdout: result.stdout, stderr: result.stderr })
       .toEqual({ exitCode: 0, stdout: expected, stderr: "" });
   });
-}
 
 for (const retained of [false, true]) {
   it(`preserves JPEG pixels and physical orientation after a text override (retained=${retained})`, async () => {

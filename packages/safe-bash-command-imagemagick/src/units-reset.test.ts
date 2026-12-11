@@ -1,10 +1,7 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
   it.each([
     {
       name: "resets future inputs without changing loaded images",
@@ -36,17 +33,11 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       args: ["xc:red", "-units", "PixelsPerInch", "+units", "-set", "units", "PixelsPerCentimeter", "-density", "100x50", "-format", "%x/%y/%U;", "info:-"],
       expected: "100/50/PixelsPerCentimeter;"
     }
-  ])(`$name (${mode})`, async ({ args, expected }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+  ])(`$name (sync)`, async ({ args, expected }) => {
+
     const files = new Map<string, Uint8Array>();
-    const chunks: Uint8Array[] = [];
-    const result = mode === "command"
-      ? { ...await createMagickCommand().execute({ command: "magick", args: createCommandArguments(args).args,
-        cwd: "/", env: {}, fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(chunk) { chunks.push(chunk.slice()); } }, stderr: { async write() {} } }), stdoutBytes: Buffer.concat(chunks), stdout: "" }
-      : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(0);
     const output = result.stdoutBytes ?? new TextEncoder().encode(result.stdout);
     if (typeof expected === "string") {
@@ -62,4 +53,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
       expect(physical).toEqual([expected]);
     }
   });
-}

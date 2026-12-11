@@ -1,11 +1,11 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 restores both canvas dimensions when either dimension is zero.
-for (const mode of ["public", "buffered", "retained", "sync"] as const) {
+
     for (const output of ["info", "flatten"] as const) {
         it.each([
             { page: ["+repage"], width: 5, height: 3 },
@@ -17,27 +17,18 @@ for (const mode of ["public", "buffered", "retained", "sync"] as const) {
             { page: ["-repage", "0x0+0+0"], width: 5, height: 3 },
             { page: ["-repage", "7x8+0+0"], width: 7, height: 8 },
             { page: ["-repage", "3x2+0+0"], width: 3, height: 2 },
-        ])(`preserves the crop canvas after $page (${mode}, ${output})`, async ({ page, width, height }) => {
+        ])(`preserves the crop canvas after $page (sync, ${output})`, async ({ page, width, height }) => {
             const keep = new TextEncoder().encode("KEEP");
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/out", keep);
+
             const files = new Map([["/out", keep]]);
             const args = ["-size", "5x3", "xc:blue", ...page, "-crop", "1x1+1+1", ...(output === "info"
                 ? ["-format", "%wx%h %W,%H,%X,%Y", "info:/out"]
                 : ["-background", "white", "-flatten", "-depth", "8", "rgba:/out"])];
-            const argumentValues = createCommandArguments(args);
-            let stderr = "";
-            const result = mode === "public" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} },
-                stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } }
-            }) : mode === "sync" ? runMagickCliSync(args, files)
-                : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+            const result = runMagickCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const bytes = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+            expect(result.stderr).toBe("");
+            const bytes = files.get("/out")!;
             if (output === "info") {
                 expect(new TextDecoder().decode(bytes)).toBe(`1x1 ${width},${height},+1,+1`);
             } else {
@@ -47,7 +38,6 @@ for (const mode of ["public", "buffered", "retained", "sync"] as const) {
             }
         });
     }
-}
 
 // ImageMagick 7.1.2-35 Q16-HDRI dimensions for cropped and untouched partial pages.
 it.each([

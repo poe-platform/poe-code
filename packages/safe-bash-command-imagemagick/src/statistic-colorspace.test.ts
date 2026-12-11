@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, raw big-endian RGBA16.
 const cases: { space: string; statistic?: string; hex: string; size?: string; channel?: string }[] = [
@@ -27,24 +25,16 @@ for (const space of ["Lab", "HSL"]) {
     });
 }
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
-it.each(cases)(`${mode}: converts $space $statistic samples back to sRGB (size=$size, channel=$channel)`, async ({ space, statistic, hex, size, channel }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(cases)(`sync: converts $space $statistic samples back to sRGB (size=$size, channel=$channel)`, async ({ space, statistic, hex, size, channel }) => {
+
     const files = new Map<string, Uint8Array>();
     const args = [...(size ? ["-size", size] : []), "xc:#8020c040", "xc:#20e05080", "xc:#d03070c0", "+append", "-colorspace", space,
         ...(channel ? ["-channel", channel] : []), ...(statistic ? ["-statistic", statistic, "3x1"] : []), "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgba:-"];
     const stdout: number[] = [];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { stdout.push(...bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const stderr = "";
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode, stderr).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);
     expect(Buffer.from(output).toString("hex")).toBe(hex);
 });

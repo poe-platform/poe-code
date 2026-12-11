@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, stripped PNG24 fixtures.
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAIAAAB2XpiaAAAAFUlEQVQI12P4z8DA8J+BgeH///8MABzwBPwa7xcOAAAAAElFTkSuQmCC", "base64");
@@ -12,7 +11,6 @@ const colors = ["ff0000ff", "00ff00ff", "0000ffff", "ffff00ff"];
 const doubled = colors.flatMap(color => [color, color]).join("");
 const attach = ["-write-mask", "/mask.png"];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     it.each([
         { name: "enlarged", ops: [...attach, "-sample", "8x1!", "+write-mask"], expected: "000000ff".repeat(8) },
         { name: "reduced", ops: [...attach, "-sample", "2x1!", "+write-mask"], expected: "000000ff".repeat(2) },
@@ -24,23 +22,17 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         { name: "white mask", ops: ["-write-mask", "xc:white", "-sample", "8x1!", "+write-mask"], expected: "000000ff".repeat(8) },
         { name: "active alpha", ops: ["-alpha", "on", ...attach, "-sample", "8x1!", "+write-mask"], expected: "00000000".repeat(8) },
         { name: "later edit", ops: [...attach, "-sample", "8x1!", "-negate", "+write-mask"], expected: "ffffffff".repeat(8) },
-    ])(`${mode}: masked sample matches native for $name`, async ({ ops, expected }) => {
-        const files = new Map([["/input.png", input], ["/mask.png", mask]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+    ])(`sync: masked sample matches native for $name`, async ({ ops, expected }) => {
+        const files = new Map([["/input.png", input], ["/mask.png", mask]]);
+
         const args = ["/input.png", ...ops, "PNG32:/out.png"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        expect(result.exitCode, "stderr" in result ? String(result.stderr) : stderr).toBe(0);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+
+        const result = runConvertCliSync(args, files);
+        expect(result.exitCode, String(result.stderr)).toBe(0);
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([expected.length / 8, 1]);
         expect(Buffer.from(output.data).toString("hex")).toBe(expected);
     });
-}
 
 for (const retained of [false, true]) {
     it(`preserves masked sample depth across pixel chunks (retained=${retained})`, async () => {

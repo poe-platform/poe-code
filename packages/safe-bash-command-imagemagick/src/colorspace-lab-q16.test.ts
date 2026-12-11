@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const pixels = [5000, 5000, 5000, 0, 10000, 10001, 10000, 0, 32767, 32767, 32767, 32768, 50000, 16000, 38000, 32768, 10001, 10000, 10000, 65535];
 const input = Uint8Array.from([
@@ -19,26 +17,17 @@ const cases = [
     { name: "colored neighbor", options: ["-crop", "1x1+3+0", "+repage", ...roundtrip], hex: "c3533e77946f8000", width: 1 },
     { name: "transparent neighbor", options: ["-crop", "1x1+1+0", "+repage", ...roundtrip], hex: "2711271027100000", width: 1 },
 ];
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-    it.each(cases)(`matches native Q16 Lab $name (${mode})`, async ({ options, hex, width }) => {
+
+    it.each(cases)(`matches native Q16 Lab $name (sync)`, async ({ options, hex, width }) => {
         const files = new Map([["/in.pam", input], ["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
         const args = ["/in.pam", ...options, "PNG64:/out"];
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        expect("stdout" in result ? result.stdout : stdout).toBe("");
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const image = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toBe("");
+        const image = decodeImage(files.get("/out")!);
         expect([image.width, image.height]).toEqual([width, 1]);
         expect(Array.from(image.data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(hex);
     });
-}

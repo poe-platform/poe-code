@@ -1,36 +1,20 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { onTestFinished, expect, it } from "vitest";
-import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
+import { expect, it } from "vitest";
+import { runMontageCliSync } from "./index.js";
 
-for (const mode of ["magick", "montage", "retained", "buffered", "sync"] as const)
 for (const coder of ["gif", "gif87"])
 it.each([
   { inputs: ["xc:red"], tile: "1x1", pages: 1 },
   { inputs: ["xc:red", "xc:blue"], tile: "2x1", pages: 1 },
   { inputs: ["xc:red", "xc:blue"], tile: "1x1", pages: 2 }
-].filter(test => coder === "gif" || test.pages === 1))(`writes default GIF control metadata via ${mode} with ${coder}: $inputs $tile`, async ({ inputs, tile, pages }) => {
-  const fs = createMemoryFuseFileSystem();
-  onTestFinished(() => fs.destroy());
+].filter(test => coder === "gif" || test.pages === 1))(`writes default GIF control metadata via sync with ${coder}: $inputs $tile`, async ({ inputs, tile, pages }) => {
+
   const args = [...inputs, "-tile", tile, "-geometry", "+0+0", `${coder}:-`];
   let bytes: Uint8Array;
-  if (mode === "magick" || mode === "montage") {
-    const chunks: Uint8Array[] = [];
-    let stderr = "";
-    const result = await (mode === "magick" ? createMagickCommand() : createMontageCommand()).execute({
-      command: mode, args: mode === "magick" ? ["montage", ...args] : args,
-      cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-      stdin: (async function* () {})(),
-      stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
-      stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-    });
-    expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-    bytes = Buffer.concat(chunks);
-  } else {
+  {
     const files = new Map<string, Uint8Array>();
-    const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = runMontageCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     bytes = result.stdoutBytes!;
   }

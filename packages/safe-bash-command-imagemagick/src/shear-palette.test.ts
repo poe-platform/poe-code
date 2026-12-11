@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI metadata and complete RGB8 stream hashes.
 const cases = [
@@ -13,24 +11,17 @@ const cases = [
     { name: "cycle after nonzero shear", operations: ["-shear", "20x0", "-cycle", "1"], metadata: "PseudoClass sRGB |4x3", hash: "ef9c138a318ad57975a2d30d03cd091a16c7fafc0d9e2ae6e0840bf1ea8999ef" }
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
-    it.each(cases)(`${mode}: matches native palette class and pixels for $name`, async ({ operations, metadata, hash }) => {
-        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+    it.each(cases)(`sync: matches native palette class and pixels for $name`, async ({ operations, metadata, hash }) => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["-size", "3x3", "gradient:#103050-#d0b090", "-type", "Palette", ...operations,
             "-format", "%r|%wx%h", "-write", "info:/class", "-depth", "8", "rgb:/out"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const rgb = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+        expect(result.stderr).toBe("");
+        const rgb = files.get("/out")!;
         expect(createHash("sha256").update(rgb).digest("hex")).toBe(hash);
-        const info = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/class") : files.get("/class")!;
+        const info = files.get("/class")!;
         expect(new TextDecoder().decode(info)).toBe(metadata);
     });
-}

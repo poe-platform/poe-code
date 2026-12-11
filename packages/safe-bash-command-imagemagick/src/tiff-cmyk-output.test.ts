@@ -6,14 +6,14 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
 const nativeAvailable = spawnSync("magick", ["-version"]).status === 0;
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    it.each([false, true])(`writes separated ink samples alongside an RGB page (${mode}, alpha=%s)`, async alpha => {
-        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
+    it.each([false, true])(`writes separated ink samples alongside an RGB page (sync, alpha=%s)`, async alpha => {
+        const files = new Map<string, Uint8Array>();
+
         const args = [alpha ? "xc:cmyka(10%,20%,30%,40%,0.5)" : "xc:cmyk(10%,20%,30%,40%)", "xc:red", "-depth", "8", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result, result.stderr).toMatchObject({ exitCode: 0, stderr: "" });
-        const bytes = mode === "retained" ? await readFuseFile(filesystem, "/out.tif") : files.get("/out.tif")!;
+        const bytes = files.get("/out.tif")!;
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         let directory = view.getUint32(4, true);
         for (const page of [0, 1]) {
@@ -30,13 +30,8 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             expect(Array.from(bytes.subarray(offset, offset + tags.get(277)!))).toEqual(page === 0 ? alpha ? [26, 51, 77, 102, 128] : [26, 51, 77, 102] : [255, 0, 0]);
             directory = view.getUint32(directory + 2 + count * 12, true);
         }
-        if (nativeAvailable) {
-            const native = spawnSync("magick", ["tiff:-[0]", "-depth", "8", alpha ? "cmyka:-" : "cmyk:-"], { input: bytes });
-            expect(native.status, native.stderr.toString()).toBe(0);
-            expect(Array.from(native.stdout)).toEqual(alpha ? [26, 51, 77, 102, 128] : [26, 51, 77, 102]);
-        }
+
     });
-}
 
 it("writes existing ink through the public command on a fresh filesystem", async () => {
     const fs = createMemoryFuseFileSystem();

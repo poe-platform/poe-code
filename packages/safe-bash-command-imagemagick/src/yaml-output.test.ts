@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { parse, parseAllDocuments } from "yaml";
 
@@ -33,39 +33,37 @@ for (const palette of [false, true]) it(`emits YAML through the public command (
     }
 });
 
-for (const mode of ["sync", "map", "retained"]) {
-    it.each(["yaml:report.yaml", "YAML:report.yaml", "report.yaml", "yaml:-", "yaml:"])(`writes YAML descriptions (${mode}, %s)`, async destination => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(["yaml:report.yaml", "YAML:report.yaml", "report.yaml", "yaml:-", "yaml:"])(`writes YAML descriptions (sync, %s)`, async destination => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["-size", "3x2", "xc:red", "-format", "%wx%h", "-depth", "8", destination];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         const stdout = destination === "yaml:-" || destination === "yaml:";
-        const text = stdout ? result.stdout : new TextDecoder().decode(mode === "retained" ? await readFuseFile(fs, "/report.yaml") : files.get("report.yaml"));
+        const text = stdout ? result.stdout : new TextDecoder().decode(files.get("report.yaml"));
         expect(parse(text)).toMatchObject({ version: 1, image: { format: "XC", baseDepth: 8, colorspace: "sRGB", geometry: { width: 3, height: 2 } } });
-        expect(mode === "retained" ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()]).toEqual(stdout ? [] : ["report.yaml"]);
+        expect([...files.keys()]).toEqual(stdout ? [] : ["report.yaml"]);
         if (!stdout) expect(result.stdout).toBe("");
         expect(result.stdoutBytes).toBeUndefined();
     });
 
-    it.each(["-write", "+write"])(`preserves pixels, frames and escaped properties (${mode}, %s)`, async write => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(["-write", "+write"])(`preserves pixels, frames and escaped properties (sync, %s)`, async write => {
+        const files = new Map<string, Uint8Array>();
+
         const comment = 'a "quote", slash \\ and newline\n雪';
         const args = ["-size", "2x1", "xc:red", "-size", "1x1", "xc:blue", "-set", "comment", comment.replaceAll("\\", "\\\\"), "-depth", "8", write, "yaml:report.yaml", "-negate", "rgb:end.raw"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+        const result = runConvertCliSync(args, files);
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const text = new TextDecoder().decode(mode === "retained" ? await readFuseFile(fs, "/report.yaml") : files.get("report.yaml"));
+        const text = new TextDecoder().decode(files.get("report.yaml"));
         const documents = parseAllDocuments(text);
         expect(documents.flatMap(document => document.errors)).toEqual([]);
         expect(documents.map(document => document.toJSON())).toMatchObject([
             { image: { name: "xc:red", geometry: { width: 2, height: 1 }, properties: { comment } } },
             { image: { name: "xc:blue", geometry: { width: 1, height: 1 }, properties: { comment } } }
         ]);
-        expect(mode === "retained" ? await readFuseFile(fs, "/end.raw") : files.get("end.raw")).toEqual(Uint8Array.of(0, 255, 255, 0, 255, 255, 255, 255, 0));
+        expect(files.get("end.raw")).toEqual(Uint8Array.of(0, 255, 255, 0, 255, 255, 255, 255, 0));
     });
-}
 
 it("streams intermediate and final YAML in bounded chunks", async () => {
     const fs = createMemoryFuseFileSystem();

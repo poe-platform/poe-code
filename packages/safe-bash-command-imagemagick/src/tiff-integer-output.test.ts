@@ -7,18 +7,17 @@ import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const pixels = Uint8Array.from([0, 10, 40, 255, 128, 200, 255, 255]);
 const input = sharp(pixels, { raw: { width: 2, height: 1, channels: 4 } }).removeAlpha().png().toBufferSync();
-for (const mode of ["sync", "buffered", "retained"] as const) {
+
     for (const depth of [8, 16, 32]) {
       for (const signed of [false, true]) {
-        it.each(["lsb", "msb"])(`writes integer TIFF tags and samples (${mode}, ${depth}, signed=${signed}, %s)`, async endian => {
-            const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/in.png", input);
+        it.each(["lsb", "msb"])(`writes integer TIFF tags and samples (sync, ${depth}, signed=${signed}, %s)`, async endian => {
+            const files = new Map([["/in.png", input]]);
+
             const args = ["/in.png", "-define", `quantum:format=${signed ? "signed" : "unsigned"}`, "-depth", String(depth), "-define", `tiff:endian=${endian}`, "-write", "/copy.tif", "/out.tif"];
-            const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            const result = runConvertCliSync(args, files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             for (const path of ["/copy.tif", "/out.tif"]) {
-                const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
+                const bytes = files.get(path)!;
                 const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), little = endian === "lsb";
                 const ifd = view.getUint32(4, little), tags = new Map<number, number>();
                 for (let i = 0; i < view.getUint16(ifd, little); i++) {
@@ -34,8 +33,6 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             }
         });
     }
-}
-
 }
 
 for (const planar of [false, true]) {

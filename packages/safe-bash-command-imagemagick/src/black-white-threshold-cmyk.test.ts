@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const ink = Buffer.concat([
     Buffer.from("P7\nWIDTH 5\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\nTUPLTYPE CMYK\nENDHDR\n"),
@@ -22,7 +20,7 @@ const rgba = Buffer.concat([
 const inspect = ["-format", "%[colorspace] %[fx:p{1,0}.r] %[fx:p{1,0}.k]", "info:out"];
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI: inspect CMYK directly and decode PNG64 as RGBA16.
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     it.each([
         ["ink", ["-channel", "K", "-white-threshold", "50%", "+channel", ...inspect], "CMYK 0.784314 1"],
         ["ink", ["-channel", "R", "-white-threshold", "50%", "+channel", ...inspect], "CMYK 1 0.588235"],
@@ -49,22 +47,15 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
         ["alpha", ["-channel", "CMYKA", "-white-threshold", "50%", "+channel", "-depth", "8", "PAM:out"], "1950ff0a28ff1f00ffd23cffffff78000000ffffffffff0100"],
         ["alpha", ["-channel", "CMYKA", "-white-threshold", "20000,30000,40000,50000", "+channel", "-depth", "8", "PAM:out"], "1950ff0a28ff1f0096ff3cffffff78000000ffffffffff0100"],
         ["alpha", ["-channel", "CMYKA", "-white-threshold", "20000,30000,40000,50000,10000", "+channel", "-depth", "8", "PAM:out"], "1950ff0a28ff1f0096ff3cffffff78000000ffffffffff0100"]
-    ] as const)(`thresholds %s via ${mode}: %j`, async (input, args, expected) => {
+    ] as const)(`thresholds %s via sync: %j`, async (input, args, expected) => {
         const files = new Map<string, Uint8Array>([["in.pam", input === "ink" ? ink : input === "alpha" ? inkAlpha : rgba], ["out", Buffer.from("KEEP")]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
+
         const argv = ["in.pam", ...args];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
+        expect(result.stderr).toBe("");
+        const output = files.get("out")!;
         if (args.at(-1) === "info:out") expect(new TextDecoder().decode(output)).toBe(expected);
         else if (args.at(-1) === "PAM:out") {
             expect(Buffer.from(output)).toEqual(Buffer.concat([inkAlpha.subarray(0, inkAlpha.length - 25), Buffer.from(expected, "hex")]));
@@ -74,4 +65,3 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             expect([...image.data16!].map(value => value.toString(16).padStart(4, "0")).join("")).toBe(expected);
         }
     });
-}

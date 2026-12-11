@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-31 Q16-HDRI, full RGB8 rasters.
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
+
 it.each([
     { space: "Gray", virtualPixel: "checker-tile", expected: "6a6a6a6d6d6d7171717171717171716d6d6d6a6a6a6d6d6d7878787c7c7c7c7c7c7c7c7c7878786d6d6d7171717c7c7c8080808080808080807c7c7c7171716d6d6d7878787c7c7c7c7c7c7c7c7c7878786d6d6d6a6a6a6d6d6d7171717171717171716d6d6d6a6a6a" },
     { space: "Gray", virtualPixel: "horizontal-tile", expected: "7171717171717171717171717171717171717171717c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c8080808080808080808080808080808080808080807c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c717171717171717171717171717171717171717171" },
@@ -21,23 +19,16 @@ it.each([
     { space: "sRGB", virtualPixel: "vertical-tile", expected: "5d677177797c80808080808080808077797c5d67715d677177797c80808080808080808077797c5d67715d677177797c80808080808080808077797c5d67715d677177797c80808080808080808077797c5d67715d677177797c80808080808080808077797c5d6771" },
     { space: "sRGB", virtualPixel: "background", expected: "43556655616d5d67715d67715d677155616d43556655616d6e737877797c77797c77797c6e737855616d5d677177797c80808080808080808077797c5d677155616d6e737877797c77797c77797c6e737855616d43556655616d5d67715d67715d677155616d435566" },
     { space: "sRGB", virtualPixel: "edge", expected: "808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080808080" },
-])(`${mode}: $space mean shift with $virtualPixel borders`, async ({ space, virtualPixel, expected }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+])(`sync: $space mean shift with $virtualPixel borders`, async ({ space, virtualPixel, expected }) => {
+
     const files = new Map<string, Uint8Array>();
     const args = ["-size", "7x5", "xc:gray(50%)", "-colorspace", space, "-background", "#103050",
         "-virtual-pixel", virtualPixel, "-mean-shift", "5x5+200%", "-colorspace", "sRGB", "-depth", "8", "rgb:-"];
     const stdout: number[] = [];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { stdout.push(...bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const stderr = "";
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode, stderr).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

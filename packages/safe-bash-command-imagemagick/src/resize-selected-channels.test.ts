@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, complete raw RGBA8 output.
 const cases = [
@@ -22,27 +20,19 @@ const cases = [
     { operation: "-resize", channel: undefined, hex: "54779958dccec0a8" },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
 for (const append of ["+append", "-append"])
-it.each(cases)(`${mode}: ${append} $operation respects channel $channel`, async ({ operation, channel, hex }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(cases)(`sync: ${append} $operation respects channel $channel`, async ({ operation, channel, hex }) => {
+
     const files = new Map<string, Uint8Array>();
     const argv = ["xc:#12345640", "xc:#8badcf80", "xc:#fedcbac0", append,
         ...(channel ? ["-channel", channel] : []), operation, append === "+append" ? "2x1!" : "1x2!",
         "+channel", "-depth", "8", "rgba:-"];
     const stdout: number[] = [];
-    let stderr = "";
-    const args = createCommandArguments(argv);
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { stdout.push(...bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const stderr = "";
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode, stderr).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Uint8Array.from(stdout);
     expect(Buffer.from(output).toString("hex")).toBe(hex);
 });

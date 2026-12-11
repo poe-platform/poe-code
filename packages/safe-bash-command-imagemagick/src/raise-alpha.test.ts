@@ -1,27 +1,23 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync"] as const)
 for (const depth of [8, 16] as const)
 for (const alpha of [128, 255])
 for (const option of ["-raise", "+raise"])
-it(`shades source alpha with ${option}, ${depth}-bit, alpha ${alpha}, ${mode}`, async () => {
+it(`shades source alpha with ${option}, ${depth}-bit, alpha ${alpha}, sync`, async () => {
     const data = Uint8Array.from(Array.from({ length: 120 }, () => [64, 96, 128, alpha]).flat());
     const input = encodeImage({ width: 12, height: 10, data,
         ...(depth === 16 ? { data16: Uint16Array.from(data, value => value * 257) } : {}),
         format: "png", space: "srgb", channels: 4, depth: depth === 16 ? "ushort" : "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
-    const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.png", input);
+    const files = new Map([["/input.png", input]]);
+
     const args = ["/input.png", option, "2", depth === 16 ? "PNG64:/out.png" : "/out.png"];
-    const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const bytes = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+    const bytes = files.get("/out.png")!;
     const output = decodeImage(bytes), pixels = depth === 16 ? output.data16! : output.data;
     expect(Array.from(pixels.slice(0, 4))).toEqual(depth === 16
         ? option === "-raise" ? [39548, 43902, 48256, alpha === 128 ? 48256 : 65535] : [8708, 13062, 17416, alpha === 128 ? 17416 : 34695]

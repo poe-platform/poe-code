@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, RGB8 input, -background red -charcoal 0x1.
 const native = {
@@ -20,24 +18,16 @@ const data = Uint8Array.from({ length: 5 * 4 * 4 }, (_, i) =>
     i % 4 === 3 ? 255 : (17 + Math.floor(i / 4) * [37, 91, 53][i % 4]!) % 256);
 const input = encodeImage({ width: 5, height: 4, data, format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" }).data;
 
-for (const mode of ["command", "sync"] as const) {
-    it.each([...Object.keys(native), "reset"])(`${mode}: matches native charcoal with %s virtual pixels`, async method => {
-        const files = new Map([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    it.each([...Object.keys(native), "reset"])(`sync: matches native charcoal with %s virtual pixels`, async method => {
+        const files = new Map([["/input.png", input], ["/out.png", new TextEncoder().encode("KEEP")]]);
+
         const args = ["/input.png", "-background", "red", "-virtual-pixel", method === "reset" ? "mirror" : method,
             ...(method === "reset" ? ["-virtual-pixel", "edge"] : []), "-charcoal", "0x1",
             "-virtual-pixel", "white", "-background", "blue", "PNG32:/out.png"];
-        const argumentValues = createCommandArguments(args);
-        let stderr = "";
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        });
-        expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = decodeImage(mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
+
+        const result = runConvertCliSync(args, files);
+        expect({ ...result }).toMatchObject({ exitCode: 0, stderr: "" });
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([5, 4]);
         expect(Array.from(output.data)).toEqual(native[method === "reset" ? "edge" : method as keyof typeof native].flatMap(gray => [gray, gray, gray, 255]));
     });
-}

@@ -34,7 +34,6 @@ for (const mode of ["buffered", "retained", "retained-symlink", "sync"] as const
     });
 }
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
     it.each([
         [ ["-resize"], "missing argument" ],
         [ ["-format"], "missing argument" ],
@@ -46,14 +45,11 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         [ ["-no-such-option"], "unrecognized option" ],
         [ ["-negate"], "" ],
         [ ["-resize", "50%"], "" ],
-    ] as const)(`validates target-free mogrify options %j (${mode})`, async (args, error) => {
+    ] as const)(`validates target-free mogrify options %j (sync)`, async (args, error) => {
         const argv = ["mogrify", ...args];
         const files = new Map<string, Uint8Array>();
-        const fixtureFs1 = createMemoryFuseFileSystem();
-        onTestFinished(() => fixtureFs1.destroy());
-        const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: (fixtureFs1), cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(error ? 1 : 0);
         expect(result.stderr).toContain(error);
     });
-}

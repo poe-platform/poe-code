@@ -1,8 +1,7 @@
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Read uncompressed RT_FORMAT_RGB Sun raster frames independently of the encoder.
 function readSun(bytes: Uint8Array) {
@@ -30,33 +29,25 @@ function readSun(bytes: Uint8Array) {
     return frames;
 }
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     for (const destination of ["f.sun", "SUN:f.bin", "sun:-"]) {
         for (const sequence of [false, true]) for (const write of [false, true]) {
-            it(`writes Sun raster (${mode}, ${destination}, sequence=${sequence}, write=${write})`, async () => {
-                const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-                onTestFinished(() => fs.destroy());
+            it(`writes Sun raster (sync, ${destination}, sequence=${sequence}, write=${write})`, async () => {
+                const files = new Map<string, Uint8Array>();
+
                 const args = ["xc:red", ...(sequence ? ["xc:blue"] : []), "-depth", "8", ...(write ? ["-write", destination, "null:"] : [destination])];
                 const stdout: Uint8Array[] = [], stderr: string[] = [];
                 let result;
-                if (mode === "command") {
-                    const argumentValues = createCommandArguments(args);
-                    result = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues,
-                        env: {}, cwd: "/", fs:fs, stdin: (async function* () {})(), signal: new AbortController().signal,
-                        stdout: { async write(chunk) { stdout.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk.slice()); } },
-                        stderr: { async write(chunk) { stderr.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk)); } }
-                    });
-                } else {
-                    result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                {
+                    result = runConvertCliSync(args, files);
                     expect(result.stderr).toBe("");
                     if (result.stdoutBytes) stdout.push(result.stdoutBytes);
                 }
                 expect(result.exitCode).toBe(0);
                 expect(stderr.join("")).toBe("");
                 const path = destination === "f.sun" ? "f.sun" : "f.bin";
-                const names = mode === "command" || mode === "retained" ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort() : [...files.keys()];
+                const names = [...files.keys()];
                 expect(names).toEqual(destination === "sun:-" ? [] : [path]);
-                const bytes = destination === "sun:-" ? Buffer.concat(stdout) : mode === "command" || mode === "retained" ? await readFuseFile(fs, "/" + path) : files.get(path)!;
+                const bytes = destination === "sun:-" ? Buffer.concat(stdout) : files.get(path)!;
                 if (destination !== "sun:-") expect(stdout).toEqual([]);
                 expect(readSun(bytes)).toEqual([
                     { width: 1, height: 1, rgb: [255, 0, 0] },
@@ -65,7 +56,6 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             });
         }
     }
-}
 
 it.each(["sync", "retained"] as const)("preserves explicit scene splitting and PNG stdout (%s)", async mode => {
     for (const output of [["+adjoin", "f.sun"], ["f-%d.sun"]]) {

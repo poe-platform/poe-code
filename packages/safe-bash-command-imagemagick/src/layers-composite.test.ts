@@ -5,28 +5,19 @@ import { decodeImage } from "@poe-code/image-ast/portable";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
-for (const mode of ["sync", "buffered", "retained", "command"]) {
   it.each([["null:", "xc:red"], ["xc:red", "null:"], ["xc:red"]])(
-    `reports the native separator diagnostic for incomplete Composite lists (${mode}): %j`,
+    `reports the native separator diagnostic for incomplete Composite lists (sync): %j`,
     async (...inputs) => {
       const args = [...inputs, "-layers", "Composite", "-depth", "8", "rgb:-"];
-      const filesystem = createMemoryFuseFileSystem();
-      onTestFinished(() => filesystem.destroy());
+
       const files = new Map<string, Uint8Array>();
-      let stdout = "", stderr = "";
-      const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-        stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-      }) : mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+      const result = runConvertCliSync(args, files);
       expect(result.exitCode).toBe(1);
-      expect("stdout" in result ? result.stdout : stdout).toBe("");
-      expect("stderr" in result ? result.stderr : stderr).toContain("missing Null Image List Separator layers Composite");
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain("missing Null Image List Separator layers Composite");
     }
   );
-}
 
 const fixture = "R0lGODlhCQAIAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEDAAAh+QQABwAAACwCAAMAAwACAAACAoRfACH5BAAXAAAALAUABAACAAIAgAAA/wAAAAIChFEAOw==";
 

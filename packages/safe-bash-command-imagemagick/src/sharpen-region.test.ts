@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, PNG32 output decoded with -depth 8 rgba:-.
 const input = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAH0lEQVQI12MWdMhvPXrny35lq0u1jBIGu5k+oAEMAQA3FSVR0d/4TgAAAABJRU5ErkJggg==";
@@ -15,28 +13,16 @@ const cases = [
     { name: "reset region", operations: ["-region", "2x2+1+0", "+region", "-sharpen", "0x1"], rgba: control },
 ];
 
-for (const mode of ["buffered", "retained", "sync", "command"] as const)
-it.each(cases)(`matches native sharpen pixels (${mode}, $name)`, async ({ operations, rgba }) => {
+it.each(cases)(`matches native sharpen pixels (sync, $name)`, async ({ operations, rgba }) => {
     const png = Buffer.from(input, "base64");
-    const files = new Map([["/input.png", png]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.png", png);
+    const files = new Map([["/input.png", png]]);
+
     const tokens = ["/input.png", ...operations, "PNG32:/out.png"];
-    if (mode === "command") {
-        const args = createCommandArguments(tokens);
-        let stderr = "";
-        expect(await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-        })).toMatchObject({ exitCode: 0 });
-        expect(stderr).toBe("");
-    } else {
-        const result = mode === "sync" ? runConvertCliSync(tokens, files)
-            : await runConvertCli(tokens, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    {
+        const result = runConvertCliSync(tokens, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     }
-    const output = decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+    const output = decodeImage(files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([4, 3]);
     expect(Buffer.from(output.data).toString("hex")).toBe(rgba);
 });

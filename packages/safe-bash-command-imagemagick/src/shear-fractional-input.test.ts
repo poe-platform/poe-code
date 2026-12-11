@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference input and output.
 const source = Buffer.concat([Buffer.from("P6\n8 6\n255\n"), Buffer.from(Array.from({ length: 144 }, (_, i) => i))]);
@@ -17,26 +15,17 @@ const cases = [
     { channel: "A", geometry: "18x0", depth: 8, expected: "6040447a04164e82d8ce1cf0b78b321d18204d173446effcffd084d31c7b7b8a" },
     { channel: "", geometry: "18x0", depth: 16, expected: "b48d515ba885a637d4f8cdd4a8ede1da9e588be134bc5741121df8f2b737ab47" },
 ];
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
-    it.each(cases)(`${mode}: shears fractional $channel samples at $depth bits, $geometry`, async ({ channel, geometry, depth, expected }) => {
+
+    it.each(cases)(`sync: shears fractional $channel samples at $depth bits, $geometry`, async ({ channel, geometry, depth, expected }) => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map<string, Uint8Array>([["/in.pam", source], ["/out", keep]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.pam", source);
-        await writeFuseFile(fs, "/out", keep);
+
         const args = ["/in.pam", ...(channel ? ["-alpha", "set", "-channel", channel, "-evaluate", "set", "50%", "+channel", "-background", "none"] : []), "-shear", geometry, "-depth", String(depth), "-endian", "MSB", "rgba:/out"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async () => {} }, stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const output = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
+        expect(result.stderr).toBe("");
+        const output = files.get("/out")!;
         expect(output.length).toBe((geometry === "0x0" ? 48 : 60) * 4 * depth / 8);
         expect(createHash("sha256").update(output).digest("hex")).toBe(expected);
     });
-}

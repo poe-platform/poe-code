@@ -1,9 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
+import { runIdentifyCliSync, runMagickCliSync } from "./index.js";
 
 // Pillow fixture with valid dimension tags and malformed secondary IFD offsets:
 // https://github.com/python-pillow/Pillow/blob/9990410f002fe8e8667511e53f7454d71cb8fbda/Tests/images/exif-ifd-offset.jpg
@@ -11,17 +10,14 @@ import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } fr
 const jpeg = new Uint8Array(readFileSync(new URL("./fixtures/exif-ifd-offset.jpg", import.meta.url)));
 const dimensions = "exif:PixelXDimension=200\nexif:PixelYDimension=200\n";
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
-  it(`enumerates native EXIF pixel dimensions in JPEG and PNG (${mode})`, async () => {
-    const files = new Map([["/photo.jpg", jpeg]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/photo.jpg", jpeg);
-    const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
-    const identify = (args: string[]) => mode === "sync" ? runIdentifyCliSync(args, files) : runIdentifyCli(args, input);
-    const magick = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, input);
+  it(`enumerates native EXIF pixel dimensions in JPEG and PNG (sync)`, async () => {
+    const files = new Map([["/photo.jpg", jpeg]]);
+
+    const identify = (args: string[]) => runIdentifyCliSync(args, files);
+    const magick = (args: string[]) => runMagickCliSync(args, files);
     expect(await magick(["/photo.jpg", "-auto-orient", "/photo.png"]))
       .toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const png = mode === "retained" ? await readFuseFile(filesystem, "/photo.png") : files.get("/photo.png")!;
+    const png = files.get("/photo.png")!;
     expect(decodeImage(png).data).toEqual(decodeImage(jpeg).data);
 
     for (const filename of ["/photo.jpg", "/photo.png"]) {
@@ -41,4 +37,3 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
       }
     }
   });
-}

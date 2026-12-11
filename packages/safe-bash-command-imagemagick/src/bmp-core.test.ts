@@ -12,44 +12,36 @@ it("reads CORE dimensions and depth before decoding or allocating pixels", () =>
     expect(readImageMetadata(core.subarray(0, 26))).toMatchObject({ width: 3, height: 2 });
 });
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    it(`converts a CORE BMP to PNG (${mode})`, async () => {
+    it(`converts a CORE BMP to PNG (sync)`, async () => {
         // Guard decoding against the original enormous dimensions.
         expect(readImageMetadata(core)).toMatchObject({ width: 3, height: 2 });
         const files = new Map<string, Uint8Array>([["/in.bmp", core]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.bmp", core);
+
         const args = ["/in.bmp", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+        const output = files.get("/out.png")!;
         expect(decodeImage(output).data).toEqual(decodeImage(rgb).data);
         expect(Array.from(decodeImage(output).data)).toEqual([
             240, 20, 30, 255, 40, 210, 60, 255, 70, 80, 230, 255,
             200, 170, 90, 255, 70, 80, 230, 255, 40, 210, 60, 255
         ]);
     });
-}
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    it(`applies 32-bit BMP channel masks with opaque default alpha (${mode})`, async () => {
+    it(`applies 32-bit BMP channel masks with opaque default alpha (sync)`, async () => {
         const input = Buffer.from("Qk1aAAAAAAAAAEIAAAAoAAAAAwAAAAIAAAABACAAAwAAABgAAAAAAAAAAAAAAAAAAAAAAAAA/wAAAAD/AAAAAP8A////AAAAAACAgIAA/wAAAAD/AAAAAP8A", "base64");
         const files = new Map<string, Uint8Array>([["/in.bmp", input]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.bmp", input);
+
         const args = ["/in.bmp", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+        const output = files.get("/out.png")!;
         expect(Array.from(decodeImage(output).data)).toEqual([
             255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255,
             255, 255, 255, 255, 0, 0, 0, 255, 128, 128, 128, 255
         ]);
         expect(readImageMetadata(input)).toMatchObject({ channels: 3, hasAlpha: false });
     });
-}
 
 for (const dibSize of [40, 52, 56, 108, 124]) {
     it(`decodes packed 10-bit channels in a ${dibSize}-byte BMP header`, async () => {

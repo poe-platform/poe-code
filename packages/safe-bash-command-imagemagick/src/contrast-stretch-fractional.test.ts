@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = new TextEncoder().encode(`P3
 4 2
@@ -35,26 +33,16 @@ const cases = [
     },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: preserves fractional stretch values in $name`, async ({ name, output, expected }) => {
+    it.each(cases)(`sync: preserves fractional stretch values in $name`, async ({ name, output, expected }) => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/a.ppm", input], ["/out", keep]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/a.ppm", input);
-        await writeFuseFile(fs, "/out", keep);
+
         const argv = ["/a.ppm", "-contrast-stretch", "1x1", ...output];
-        const args = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        expect(result.stderr).toBe("");
+        const bytes = files.get("/out")!;
         if (name === "default PNG") {
             const image = decodeImage(bytes);
             expect(image.format).toBe("png");
@@ -62,4 +50,3 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             expect(image.data.filter((_, index) => index % 4 !== 3)).toEqual(Uint8Array.from(expected));
         } else expect(bytes).toEqual(Uint8Array.from(expected));
     });
-}

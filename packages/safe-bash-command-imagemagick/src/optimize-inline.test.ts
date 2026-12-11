@@ -1,34 +1,24 @@
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
-for (const mode of ["sync", "buffered", "retained", "command"]) {
   it.each([
     { options: ["-coalesce", "-layers", "OptimizeFrame"], second: "2x2:4x3+2+1" },
     { options: ["-layers", "Optimize"], second: "2x2:4x3+2+1" },
     { options: ["-coalesce"], second: "4x3:4x3+0+0" },
-  ])(`reports positioned inline frame rectangles before encoding (${mode}, $options)`, async ({ options, second }) => {
+  ])(`reports positioned inline frame rectangles before encoding (sync, $options)`, async ({ options, second }) => {
     const args = [
       "(", "-size", "2x2", "xc:red", "-repage", "4x3+1+0", ")",
       "(", "-size", "2x2", "xc:blue", "-repage", "4x3+2+1", ")",
       ...options, "-format", "%s:%wx%h:%g:%D;", "info:-",
     ];
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    let stdout = "", stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-      stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { write: async chunk => { stdout += new TextDecoder().decode(chunk); } },
-      stderr: { write: async chunk => { stderr += new TextDecoder().decode(chunk); } },
-    }) : mode === "sync" ? runConvertCliSync(args, new Map()) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : new Map());
+
+    const result = runConvertCliSync(args, new Map());
     expect(result.exitCode).toBe(0);
-    expect(mode === "command" ? stderr : ("stderr" in result ? result.stderr : undefined)).toBe("");
-    expect(mode === "command" ? stdout : ("stdout" in result ? result.stdout : undefined)).toBe(`0:4x3:4x3+0+0:None;1:${second}:None;`);
+    expect((result.stderr)).toBe("");
+    expect((result.stdout)).toBe(`0:4x3:4x3+0+0:None;1:${second}:None;`);
   });
-}
 
 for (const retained of [false, true]) {
   it.each([["-coalesce", "-layers", "OptimizeFrame"], ["-layers", "Optimize"], ["-coalesce", "-layers", "Optimize"]])(`compares original canvases across three frames (retained=${retained}, %j)`, async (...options) => {

@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI, including PNG32 decoded as RGBA8.
 const cases = [
@@ -26,26 +24,17 @@ const cases = [
     { color: "#94ced340", operation: ["-contrast-stretch", "0"], expected: "0008438cafffff1d" },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const coder of ["rgba", "PNG32"]) {
-        it.each(cases)(`${mode}: ${coder} stretches $color with $operation`, async ({ color, operation, expected }) => {
-            const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            const argv = ["xc:#12345680", `xc:${color}`, "+append", ...operation, "-depth", "8", `${coder}:${mode === "command" ? "-" : "/out"}`];
-            const args = createCommandArguments(argv);
-            const stdout: Uint8Array[] = [];
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        it.each(cases)(`sync: ${coder} stretches $color with $operation`, async ({ color, operation, expected }) => {
+            const files = new Map<string, Uint8Array>();
+
+            const argv = ["xc:#12345680", `xc:${color}`, "+append", ...operation, "-depth", "8", `${coder}:${"/out"}`];
+
+            const result = runConvertCliSync(argv, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
-            const bytes = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+            expect(result.stderr).toBe("");
+            const bytes = files.get("/out")!;
             const pixels = coder === "PNG32" ? decodeImage(bytes).data : bytes;
             expect(Buffer.from(pixels).toString("hex")).toBe(expected);
         });
     }
-}

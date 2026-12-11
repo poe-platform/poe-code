@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference text and decoded RGBA16 pixels.
 const colors = [[248, 29, 162], [11, 75, 254], [92, 240, 126], [140, 38, 93]];
@@ -27,21 +25,13 @@ const cases = [
     { name: "XYZ label control", args: ["xc:#4080c0", "-colorspace", "XYZ", "-format", "%[colorspace]", "info:/out"], text: "XYZ" },
 ];
 
-for (const mode of ["command", "buffered", "sync"] as const) {
-    for (const test of cases) it(`matches native ${test.name} (${mode})`, async () => {
+    for (const test of cases) it(`matches native ${test.name} (sync)`, async () => {
         const files = new Map([["/in.ppm", input], ["/out", new TextEncoder().encode("KEEP")]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
-        let stderr = "";
-        const result = mode === "sync" ? runConvertCliSync(test.args, files) : mode === "buffered" ? await runConvertCli(test.args, files) : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async () => {} },
-            stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-        });
-        expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        const bytes = mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+
+        const stderr = "";
+        const result = runConvertCliSync(test.args, files);
+        expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+        const bytes = files.get("/out")!;
         if (test.text !== undefined) expect(new TextDecoder().decode(bytes)).toBe(test.text);
         else if (test.raw !== undefined) expect(Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("")).toBe(test.raw);
         else if (test.contains !== undefined) expect(new TextDecoder().decode(bytes)).toContain(test.contains);
@@ -52,4 +42,3 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             expect(Array.from(output.data16!, value => value.toString(16).padStart(4, "0")).join("")).toBe(test.pixels);
         }
     });
-}

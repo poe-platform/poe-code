@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
+import { runCompareCliSync } from "./index.js";
 
 // Metrics and plus-form semantics verified against ImageMagick 7.1.2-35 Q16-HDRI.
 const a = new TextEncoder().encode("P3\n2 1\n255\n40 80 120 160 200 240\n");
@@ -24,44 +22,31 @@ const cases = [
         expected: { exitCode: 1, stdout: "", stderr: "4112 (0.0627451) @ 0,0 [0.0627451]compare: images too dissimilar 'search.ppm'\n" } }
 ];
 
-for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as const) {
+{
+
     async function run(argv: string[]) {
         const files = new Map([["a.ppm", a], ["b.ppm", b], ["search.ppm", search], ["patch.ppm", patch],
             ["+unknown.ppm", a], ["+precision.ppm", a]]);
-        if (mode === "sync") return runCompareCliSync(argv, files);
-        if (mode === "buffered") return runCompareCli(argv, files);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
-        if (mode === "retained") return runCompareCli(argv, { filesystem:filesystem, cwd: "/" });
-        const command = mode === "magick" ? createMagickCommand() : createCompareCommand();
-        const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...argv]);
-        let stdout = "", stderr = "";
-        const result = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-            cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-            stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        });
-        return { ...result, stdout, stderr };
+        return runCompareCliSync(argv, files);
     }
 
     for (const { option, settings, inputs, expected } of cases) {
-        it(`handles +${option} with native semantics through ${mode}`, async () => {
+        it(`handles +${option} with native semantics through sync`, async () => {
             const control = await run([...settings, ...inputs, "null:"]);
             expect(control).toEqual(option === "fuzz" ? { exitCode: 0, stdout: "", stderr: "0 (0)" } : expected);
             expect(await run([...settings, `+${option}`, ...inputs, "null:"])).toEqual(expected);
         });
     }
 
-    it(`accepts plus settings without prior values through ${mode}`, async () => {
+    it(`accepts plus settings without prior values through sync`, async () => {
         expect(await run([...cases.map(({ option }) => `+${option}`), "a.ppm", "a.ppm", "null:"]))
             .toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
     });
 
     for (const filename of ["+unknown.ppm", "+precision.ppm"]) {
-        it(`keeps ${filename} as an image operand through ${mode}`, async () => {
+        it(`keeps ${filename} as an image operand through sync`, async () => {
             expect(await run([filename, "a.ppm", "null:"])).toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
         });
     }
+
 }

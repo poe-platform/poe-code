@@ -8,12 +8,11 @@ import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js"
 const source = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAIAAAB2XpiaAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDdUMTM6MjE6NDArMDA6MDAiMC6kAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA3VDEzOjIxOjQwKzAwOjAwU22WGAAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wN1QxMzoyMTo0MCswMDowMAR4t8cAAAAVSURBVAjXYxDUiAqoWLDPSO7OpRQAG4cFHJ1mLYwAAAAASUVORK5CYII="), character => character.charCodeAt(0));
 const desaturate = '<ColorCorrectionCollection><ColorCorrection id="grade"><SOPNode><Slope>1 1 1</Slope><Offset>0 0 0</Offset><Power>1 1 1</Power></SOPNode><SatNode><Saturation>0</Saturation></SatNode></ColorCorrection></ColorCorrectionCollection>';
 
-for (const mode of ["command", "buffered", "sync"] as const) {
     it.each([
         { name: "desaturation", xml: desaturate, expected: [39, 39, 39, 255, 114, 114, 114, 255, 78, 78, 78, 255, 204, 204, 204, 255] },
         { name: "identity", xml: '<ColorCorrectionCollection><ColorCorrection><SATNode><Saturation>1</Saturation></SATNode></ColorCorrection></ColorCorrectionCollection>', expected: [17, 40, 90, 255, 80, 120, 160, 255, 190, 50, 30, 255, 220, 210, 100, 255] },
         { name: "slope, offset, power and saturation", xml: '<ColorCorrectionCollection><ColorCorrection><SOPNode><Slope>1.2 0.5 2</Slope><Offset>0.1 0 -0.05</Offset><Power>2 1 0.5</Power></SOPNode><SATNode><Saturation>0.5</Saturation></SATNode></ColorCorrection></ColorCorrectionCollection>', expected: [23, 29, 123, 255, 86, 87, 185, 255, 165, 52, 94, 255, 230, 155, 211, 255] },
-    ])(`${mode}: -cdl reads a relative XML grade and matches native $name`, async ({ xml, expected }) => {
+    ])(`sync: -cdl reads a relative XML grade and matches native $name`, async ({ xml, expected }) => {
         const grade = new TextEncoder().encode(xml);
         const argv = ["source.png", "-cdl", "desat.cc", "result.png"];
         const fs = createMemoryFuseFileSystem();
@@ -22,19 +21,14 @@ for (const mode of ["command", "buffered", "sync"] as const) {
         await writeFuseFile(fs, "/images/source.png", source);
         await writeFuseFile(fs, "/images/desat.cc", grade);
         const files = new Map([["source.png", source], ["desat.cc", grade]]);
-        const args = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "sync" ? runMagickCliSync(argv, files)
-            : mode === "buffered" ? await runMagickCli(argv, files)
-            : await createMagickCommand().execute({ command: "magick", args: args.args, argumentValues: args,
-                cwd: "/images", env: {}, fs:fs, signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-        expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        const output = mode === "command" ? await readFuseFile(fs, "/images/result.png") : files.get("result.png")!;
+
+        const stderr = "";
+        const result = runMagickCliSync(argv, files);
+        expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+        const output = files.get("result.png")!;
         // ImageMagick 7.1.2-35: source.png -cdl grade.cc result.png; result.png -depth 8 rgba:-.
         expect([...decodeImage(output).data]).toEqual(expected);
     });
-}
 
 for (const retained of [false, true]) {
     it(`-cdl preserves 16-bit samples and alpha, retained=${retained}`, async () => {

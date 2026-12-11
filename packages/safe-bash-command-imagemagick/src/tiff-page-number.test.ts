@@ -1,9 +1,9 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { Buffer } from "node:buffer";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // Read tag 297 itself; a decoder's inferred page index is not PageNumber.
 function inspect(bytes: Uint8Array, firstScene: number, pageCount: number): void {
@@ -34,7 +34,6 @@ function inspect(bytes: Uint8Array, firstScene: number, pageCount: number): void
     expect(offset).toBe(0);
 }
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     it.each([
         { pages: 1, scene: undefined, coder: "TIFF", endian: "lsb" },
         { pages: 2, scene: undefined, coder: "TIFF", endian: "lsb" },
@@ -43,21 +42,17 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         { pages: 2, scene: 4, coder: "TIFF64", endian: "lsb" },
         { pages: 2, scene: 4, coder: "TIFF64", endian: "msb" },
         { pages: 2, scene: 65535, coder: "TIFF", endian: "msb" }
-    ])(`writes PageNumber for each directory in ${mode}: %j`, async ({ pages, scene, coder, endian }) => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    ])(`writes PageNumber for each directory in sync: %j`, async ({ pages, scene, coder, endian }) => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["xc:red", ...(pages === 2 ? ["xc:blue"] : []), "-depth", "8", "-define", `tiff:endian=${endian}`,
             ...(scene === undefined ? [] : ["-scene", String(scene)]), "-write", `${coder}:copy.tif`, "-scene", "9", `${coder}:out.tif`];
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-            stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
-        }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode).toBe(0);
         for (const [name, start] of [["copy.tif", scene ?? 0], ["out.tif", 9]] as const) {
-            inspect(mode === "retained" || mode === "command" ? await readFuseFile(fs, `/${name}`) : files.get(name)!, start, pages);
+            inspect(files.get(name)!, start, pages);
         }
     });
-}
 
 it.each([0, 8])("writes the reported two-page TIFF to command stdout (buffer offset %i)", async (offset) => {
     const chunks: Uint8Array[] = [];

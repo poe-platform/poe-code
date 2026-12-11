@@ -1,11 +1,9 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+import { getImageProperty, readImageMetadata } from "@poe-code/image-ast";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts";
 import { createMagickCommand, runConvertCli } from "./index.js";
-
-const magick = process.env.IMAGEMAGICK_TEST_BINARY ?? "magick";
 
 // Native ImageMagick images with an embedded Display P3 ICC profile.
 const inputs = {
@@ -35,15 +33,7 @@ for (const mode of ["buffered", "retained", "command"]) {
             .toEqual({ exitCode: 0, stdout: "", stderr: "" });
         }
         const output = mode === "buffered" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-        const native = spawnSync(magick, ["identify", "-quiet", "-format", "%[profiles]", "-"], { input: output, encoding: "utf8" });
-        expect(native.status, native.stderr).toBe(0);
-        expect(native.stdout).toBe(strip ? "" : "icc");
-        if (!strip) {
-          const original = spawnSync(magick, ["-", "icc:-"], { input });
-          const preserved = spawnSync(magick, ["-", "icc:-"], { input: output });
-          expect(preserved.status).toBe(0);
-          expect(preserved.stdout).toEqual(original.stdout);
-        }
+        expect(readImageMetadata(output).icc).toEqual(strip ? undefined : readImageMetadata(input).icc);
       });
     }
   }
@@ -52,7 +42,7 @@ for (const mode of ["buffered", "retained", "command"]) {
 for (const mode of ["buffered", "retained", "command"]) {
   for (const extension of ["png", "jpg"]) {
     it.each(["attach", "remove", "keep", "all"])(`explicit ICC %s, ${mode}, ${extension}`, async operation => {
-      const profile = spawnSync(magick, ["-", "icc:-"], { input: inputs.png }).stdout;
+      const profile = readImageMetadata(inputs.png).icc!;
       const fs = createMemoryFuseFileSystem();
       onTestFinished(() => fs.destroy());
       const files = new Map([["/input", new Uint8Array(inputs.png)], ["/color.icc", new Uint8Array(profile)]]);
@@ -73,10 +63,9 @@ for (const mode of ["buffered", "retained", "command"]) {
           .toEqual({ exitCode: 0, stdout: "", stderr: "" });
       }
       const output = mode === "buffered" ? files.get(outputPath)! : await readFuseFile(fs, outputPath);
-      const native = spawnSync(magick, ["identify", "-quiet", "-format", "%[profiles]|%[comment]", "-"], { input: output, encoding: "utf8" });
-      expect(native.status, native.stderr).toBe(0);
-      expect(native.stdout).toBe(`${operation === "attach" || operation === "keep" ? "icc" : ""}|keep me`);
-      if (operation === "attach") expect(spawnSync(magick, ["-", "icc:-"], { input: output }).stdout).toEqual(profile);
+      const metadata = readImageMetadata(output);
+      expect(metadata.icc).toEqual(operation === "attach" || operation === "keep" ? profile : undefined);
+      expect(getImageProperty(metadata.properties, "comment")).toBe("keep me");
     });
   }
 }

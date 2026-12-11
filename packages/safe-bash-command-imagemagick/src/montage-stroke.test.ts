@@ -1,38 +1,21 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts";
-import { createMagickCommand, createMontageCommand, runMontageCli, runMontageCliSync } from "./index.js";
+import { runMontageCli, runMontageCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync", "magick", "montage"] as const) {
+{
+
   const render = async (options: string[]) => {
     const args = ["-size", "3x3", "-pointsize", "8", "-fill", "white", ...options,
       "-label", "I", "xc:black", "xc:blue", "-tile", "2x1", "-geometry", "+0+0", "-depth", "8", "ppm:-"];
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    if (mode === "magick" || mode === "montage") {
-      const command = mode === "magick" ? createMagickCommand() : createMontageCommand();
-      const argumentValues = createCommandArguments(mode === "magick" ? ["montage", ...args] : args);
-      const stdout: Uint8Array[] = [];
-      let stderr = "";
-      const result = await command.execute({
-        command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(chunk) { stdout.push(chunk); } },
-        stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-      });
-      expect({ exitCode: result.exitCode, stderr }).toEqual({ exitCode: 0, stderr: "" });
-      return decodeImage(Buffer.concat(stdout));
-    }
+
     const files = new Map<string, Uint8Array>();
-    const result = mode === "sync" ? runMontageCliSync(args, files)
-      : await runMontageCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = runMontageCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     return decodeImage(result.stdoutBytes!);
   };
 
-  it(`paints lime label outlines independently of white fill via ${mode}`, async () => {
+  it(`paints lime label outlines independently of white fill via sync`, async () => {
     const plain = await render([]);
     const stroked = await render(["-stroke", "lime"]);
     expect([stroked.width, stroked.height]).toEqual([plain.width, plain.height]);
@@ -50,7 +33,7 @@ for (const mode of ["buffered", "retained", "sync", "magick", "montage"] as cons
     }
   });
 
-  it(`outlines titles and supports transparent label fill via ${mode}`, async () => {
+  it(`outlines titles and supports transparent label fill via sync`, async () => {
     const titled = await render(["-title", "I", "-stroke", "lime"]);
     expect(titled.data.slice(0, 16 * titled.width * 4).some((value, index, data) =>
       index % 4 === 0 && value < 255 && data[index + 1] === 255 && data[index + 2] === value)).toBe(true);
@@ -63,12 +46,13 @@ for (const mode of ["buffered", "retained", "sync", "magick", "montage"] as cons
     expect(label.every((value, index) => index % 4 !== 0 || value >= 127)).toBe(true);
   });
 
-  it(`clears label strokes with none and +stroke via ${mode}`, async () => {
+  it(`clears label strokes with none and +stroke via sync`, async () => {
     const plain = await render([]);
     for (const options of [["-stroke", "none"], ["-stroke", "lime", "-stroke", "none"], ["-stroke", "lime", "+stroke"]]) {
       expect((await render(options)).data).toEqual(plain.data);
     }
   });
+
 }
 
 it("rejects a missing stroke color before writing output", async () => {

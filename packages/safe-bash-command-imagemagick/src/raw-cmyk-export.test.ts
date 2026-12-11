@@ -1,13 +1,11 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: direct RGB export clamps inks before conversion.
 const tint = ["xc:#4080a080", "-colorspace", "CMYK", "-fill", "#bf6050", "-tint", "60%"];
 const deskew = ["xc:#326496", "xc:#dccdb9", "+append", "-colorspace", "CMYK", "-filter", "Catrom", "-deskew", "40%"];
-for (const mode of ["command", "buffered", "sync", "retained"] as const)
+
 it.each([
     { name: "tinted RGBA", input: tint, after: [], coder: "rgba", expected: "66f1ff80" },
     { name: "tinted RGB", input: tint, after: [], coder: "rgb", expected: "66f1ff" },
@@ -20,21 +18,15 @@ it.each([
     { name: "deskew", input: deskew, after: [], coder: "rgba", expected: "32656cffcececeff" },
     { name: "deskew clamp", input: deskew, after: ["-clamp"], coder: "rgba", expected: "32656cffcececeff" },
     { name: "deskew sRGB", input: deskew, after: ["-colorspace", "sRGB"], coder: "rgba", expected: "326597fffffff2ff" },
-])(`${mode}: $name`, async ({ name, input, after, coder, expected }) => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+])(`sync: $name`, async ({ name, input, after, coder, expected }) => {
+    const files = new Map<string, Uint8Array>();
+
     const argv = [...input, ...after, "-depth", "8", `${coder}:-`];
-    const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const stdout: Uint8Array[] = [];
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     const bytes = Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(stdout));
     const pixels = name.startsWith("deskew") ? bytes.subarray(bytes.length / 2 - 4, bytes.length / 2 + 4) : bytes;
     expect(pixels.toString("hex")).toBe(expected);

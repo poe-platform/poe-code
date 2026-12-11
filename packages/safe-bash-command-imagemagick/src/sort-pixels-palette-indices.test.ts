@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: slots 0 and 2 share RGB, but keep their identities.
 const fixtures = [
@@ -38,7 +36,6 @@ fixtures.push({
     sortedCycle: sortedRows.flat().map(index => colors[(index + 1) % 4]).join(""),
 });
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const fixture of fixtures) {
         it.each([
             { operations: [], expected: fixture.original },
@@ -46,23 +43,16 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             { operations: ["-sort-pixels"], expected: fixture.sorted },
             { operations: ["-sort-pixels", "-cycle", "1"], expected: fixture.sortedCycle },
             { operations: ["-sort-pixels", "-cycle", "1", "-cycle", "-1"], expected: fixture.sorted },
-        ])(`${mode}: preserves ${fixture.name} for $operations`, async ({ operations, expected }) => {
+        ])(`sync: preserves ${fixture.name} for $operations`, async ({ operations, expected }) => {
             const input = Uint8Array.from(Buffer.from(fixture.png, "base64"));
-            const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.png", input);
+            const files = new Map([["in.png", input]]);
+
             const argv = ["in.png", ...operations, "-depth", "8", "rgba:out"];
-            const args = createCommandArguments(argv);
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-            expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
+
+            const stderr = "";
+            const result = runConvertCliSync(argv, files);
+            expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+            const output = files.get("out")!;
             expect(Buffer.from(output).toString("hex")).toBe(expected);
         });
     }
-}

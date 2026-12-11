@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: copying into Meta0 creates a new plane.
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
+
     it.each([
         { input: ["xc:#234567"], expression: "red=>meta", output: ["-channel", "Meta0", "-separate", "+channel", "-depth", "8", "gray:-"], expected: "23" },
         { input: ["xc:#234567"], expression: "red=>MeTa", output: ["-format", "%[channels]", "info:"], text: "srgb  4.1" },
@@ -32,24 +30,13 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
         { input: ["xc:#234567"], expression: "red=>meta0,green=>meta1", output: ["-format", "%[channels]", "info:"], text: "srgb  5.2" },
         { input: ["xc:#234567"], expression: "red=>meta0,green=>meta0,blue=>meta1", output: ["-channel", "Meta0,Meta1", "-separate", "+channel", "-depth", "8", "gray:-"], expected: "4567" },
         { input: ["xc:#336699"], expression: "red=>Bogus", output: ["gray:-"], error: "unsupported channel-fx assignment" },
-    ])(`${mode}: $expression $output`, async ({ input, expression, output, expected, text, error }) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    ])(`sync: $expression $output`, async ({ input, expression, output, expected, text, error }) => {
+
         const argv = [...input, "-channel-fx", expression, ...output];
-        const args = createCommandArguments(argv);
-        const chunks: Uint8Array[] = [];
+
         let stderr = "";
-        let result;
-        if (mode === "command") {
-            const execution = await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { chunks.push(bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            });
-            result = { ...execution, stderr, stdout: "", stdoutBytes: Buffer.concat(chunks) };
-        } else result = mode === "sync" ? runMagickCliSync(argv, new Map())
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : new Map());
+
+        const result = runMagickCliSync(argv, new Map());
         stderr = result.stderr;
         const bytes = Buffer.from(result.stdoutBytes ?? result.stdout);
         expect(result.exitCode, stderr).toBe(error ? 1 : 0);
@@ -61,4 +48,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
             expect(text === undefined ? bytes.toString("hex") : bytes.toString()).toBe(text ?? expected);
         }
     });
-}

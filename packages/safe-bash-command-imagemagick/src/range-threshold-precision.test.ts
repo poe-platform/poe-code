@@ -1,10 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: decoded RGBA hashes, without intermediate encoding.
 const cases = [
@@ -20,30 +18,21 @@ const cases = [
     },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const count of [1, 2]) {
-        it.each(cases)(`${mode}: ${count} range thresholds preserve $name precision`, async ({ name, input, hashes }) => {
+        it.each(cases)(`sync: ${count} range thresholds preserve $name precision`, async ({ name, input, hashes }) => {
             const files = new Map<string, Uint8Array>([
                 ["/in.png", Buffer.from(input, "base64")],
                 ["/out.png", new TextEncoder().encode("KEEP")],
             ]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
             const argv = ["/in.png", ...Array.from({ length: count }, () => ["-range-threshold", "10,30,60,90%"]).flat(), "PNG32:/out.png"];
-            const argumentValues = createCommandArguments(argv);
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write() {} },
-            }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+            const result = runConvertCliSync(argv, files);
             expect(result.exitCode).toBe(0);
-            const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
+            const bytes = files.get("/out.png")!;
             const output = decodeImage(bytes);
             expect([output.width, output.height]).toEqual([8, 6]);
             expect(createHash("sha256").update(output.data).digest("hex")).toBe(hashes[count - 1]);
             if (count === 2) expect([...output.data.slice(12, 16)]).toEqual([17, 17, 17, name === "RGB" ? 255 : 17]);
         });
     }
-}

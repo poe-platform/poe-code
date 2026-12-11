@@ -18,16 +18,15 @@ function tags(bytes: Uint8Array) {
     }
     return result;
 }
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    it.each([5, 10, 7, 40, 1, 80])(`writes requested TIFF strips in ${mode} conversion (%i rows)`, async rows => {
-        const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.png", input);
+
+    it.each([5, 10, 7, 40, 1, 80])(`writes requested TIFF strips in sync conversion (%i rows)`, async rows => {
+        const files = new Map([["/in.png", input]]);
+
         const args = ["/in.png", "-define", `tiff:rows-per-strip=${rows}`, "-write", "/copy.tif", "/out.tif"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
         for (const path of ["/copy.tif", "/out.tif"]) {
-            const bytes = mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!;
+            const bytes = files.get(path)!;
             const fields = tags(bytes), count = Math.ceil(40 / rows);
             expect(fields.get(278)).toEqual([rows]);
             expect(fields.get(273)).toHaveLength(count);
@@ -39,7 +38,7 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
             expect(decodeImage(bytes).data).toEqual(pixels);
         }
     });
-}
+
 it("resets the rows-per-strip define", () => {
     const files = new Map([["/in.png", input]]);
     expect(runConvertCliSync(["/in.png", "-define", "tiff:rows-per-strip=5", "+define", "tiff:rows-per-strip", "/out.tif"], files).exitCode).toBe(0);

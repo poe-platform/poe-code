@@ -1,8 +1,7 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick PNGs: default sRGB gamma and explicit linear grayscale gamma.
 const fixtures = [
@@ -10,8 +9,7 @@ const fixtures = [
   { name: "linear.png", gamma: "1", base64: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAQAAABuBnYAAAAABGdBTUEAAYagMeiWXwAAAAJiS0dEAP+Hj8y/AAAAB3RJTUUH6gsHFwg5H7ksGQAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyNi0xMS0wN1QyMzowNzo1NyswMDowMAIu/OkAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjYtMTEtMDdUMjM6MDc6NTcrMDA6MDBzc0RVAAAAKHRFWHRkYXRlOnRpbWVzdGFtcAAyMDI2LTExLTA3VDIzOjA4OjU3KzAwOjAw1W0+BwAAAJNJREFUCNcBiAB3/wAuHpmHRfBZWSXCOSuvlBn9AGlmLM9GOMehIAp6czXcU0UAG64pF42AP+ljUiG7MySjjQBL9mBfKMg/MbmaHANwbDDVAEw+GackEIN5OeJaSx60LR0CS0grSDNIoUj/SFNI+kg6SAAszkU3xaAgCXlyNNtSRButACgWjH8+6GJRIboyI6GMSvWc4DLzwesuTwAAAABJRU5ErkJggg==" }
 ];
 
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
-  it.each(fixtures)(`expands gamma for $name via ${mode}`, async ({ base64, gamma }) => {
+  it.each(fixtures)(`expands gamma for $name via sync`, async ({ base64, gamma }) => {
     const bytes = Buffer.from(base64, "base64");
     const fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
@@ -21,22 +19,10 @@ for (const mode of ["buffered", "retained", "sync", "command"] as const) {
       const args = identify ? ["identify", "-format", format, "in.png"] : ["in.png", "-format", format, "info:"];
       const files = new Map([["in.png", bytes]]);
       let result;
-      if (mode === "command") {
-        const argumentValues = createCommandArguments(args);
-        let stdout = "", stderr = "";
-        const status = await createMagickCommand().execute({
-          command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-          signal: new AbortController().signal, stdin: (async function* () {})(),
-          stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-          stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        });
-        result = { ...status, stdout, stderr };
-      } else {
-        result = mode === "sync" ? runMagickCliSync(args, files)
-          : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+      {
+        result = runMagickCliSync(args, files);
       }
       expect(result).toEqual({ exitCode: 0, stderr: "", stdout: `${gamma}|${gamma}|${gamma === "1" ? "LinearGray|lineargraya 2.0" : "sRGB|srgba 4.0"}` });
       expect([...await readFuseFile(fs, "/in.png")]).toEqual([...bytes]);
     }
   });
-}

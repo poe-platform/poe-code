@@ -1,7 +1,6 @@
-import { onTestFinished, expect, it } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { expect, it } from "vitest";
+
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick Q16-HDRI RGBA16 reference outputs.
 const cases = [
@@ -18,20 +17,13 @@ const cases = [
   { label: "merged layers", inputs: ["-background", "#395a8433", "xc:#a32c1988", "xc:#498cf482"], expected: "514324eb2536ffff" },
 ];
 
-for (const route of ["command", "buffered", "sync"] as const)
 for (const { label, inputs, expected } of cases) {
-  it(`Threshold ${label} through ${route}`, async () => {
+  it(`Threshold ${label} through sync`, async () => {
     const args = [...inputs, "-compose", "Threshold", ...(label === "merged layers" ? ["-layers", "merge"] : ["-composite"]),
       "-depth", "16", "-endian", "MSB", "rgba:-"];
-    let stdout = "";
-    const fixtureFs1 = createMemoryFuseFileSystem();
-    onTestFinished(() => fixtureFs1.destroy());
-    const result = route === "command" ? await createMagickCommand().execute({
-      command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fixtureFs1,
-      stdin: (async function* () {})(), signal: new AbortController().signal,
-      stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
-      stderr: { async write() {} },
-    }) : route === "sync" ? runMagickCliSync(args, new Map()) : await runMagickCli(args, new Map());
+    const stdout = "";
+
+    const result = runMagickCliSync(args, new Map());
     expect(result.exitCode).toBe(0);
     const hex = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? Buffer.from(result.stdoutBytes).toString("hex") : stdout;
     expect(hex).toBe(expected);

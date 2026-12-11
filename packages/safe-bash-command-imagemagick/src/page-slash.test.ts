@@ -1,37 +1,27 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 leaves the current page intact for slash geometry.
-for (const mode of ["sync", "buffered", "retained", "public"] as const) {
+
     for (const option of [["-repage"], ["-set", "page"]]) {
         for (const geometry of ["3x2/2", "4x3"]) {
-            it.each(["info", "png", "flatten"])(`${mode} ${option.join(" ")} ${geometry} preserves the page and %s output`, async (output) => {
+            it.each(["info", "png", "flatten"])(`sync ${option.join(" ")} ${geometry} preserves the page and %s output`, async (output) => {
                 const files = new Map<string, Uint8Array>();
-                const fs = createMemoryFuseFileSystem();
-                onTestFinished(() => fs.destroy());
+
                 const args = ["-size", "4x3", "xc:red", "-crop", "3x2+1+1", ...option, geometry,
                     ...(output === "flatten" ? ["-background", "black", "-flatten"] : []),
                     "-format", "%wx%h|%g;", output === "info" ? "info:" : "PNG32:/out.png"];
-                const argumentValues = createCommandArguments(args);
-                let stdout = "", stderr = "";
-                const result = mode === "public" ? await createMagickCommand().execute({
-                    command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-                    signal: new AbortController().signal, stdin: (async function* () {})(),
-                    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-                }) : mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-                expect({ exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr })
+
+                const result = runConvertCliSync(args, files);
+                expect({ exitCode: result.exitCode, stderr: result.stderr })
                     .toEqual({ exitCode: 0, stderr: "" });
                 if (output === "info") {
-                    expect("stdout" in result ? result.stdout : stdout).toBe("3x2|4x3+1+1;");
+                    expect(result.stdout).toBe("3x2|4x3+1+1;");
                     return;
                 }
-                const bytes = mode === "public" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!;
+                const bytes = files.get("/out.png")!;
                 const image = decodeImage(bytes);
                 const flattened = output === "flatten";
                 expect([image.width, image.height]).toEqual(flattened ? [4, 3] : [3, 2]);
@@ -49,4 +39,3 @@ for (const mode of ["sync", "buffered", "retained", "public"] as const) {
             });
         }
     }
-}

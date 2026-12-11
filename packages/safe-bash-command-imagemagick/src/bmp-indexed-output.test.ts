@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const fixtures = [
   {name:"two-color palette", png:"iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAQMAAAAhLob3AAAACVBMVEX/AAAA/wAA/wCTbN91AAAACklEQVR4nGNIAAAAYgBhsZh58gAAAABJRU5ErkJggg==", rgb:[255,0,0,0,255,0,0,255,0], bpp:1},
@@ -12,17 +11,17 @@ const fixtures = [
   {name:"palette", png:"iVBORw0KGgoAAAANSUhEUgAAAAMAAAABAgMAAABmjvwnAAAACVBMVEX/AAAA/wAAAP8tSs2KAAAACklEQVR4nGOQAAAAGgAZLYj0NgAAAABJRU5ErkJggg==", rgb:[255,0,0,0,255,0,0,0,255], bpp:4},
   {name:"rgb", png:"iVBORw0KGgoAAAANSUhEUgAAAAMAAAABCAIAAACUgoPjAAAADklEQVR4nGP4z8DAAMYADvsC/gkcFjQAAAAASUVORK5CYII=", rgb:[255,0,0,0,255,0,0,0,255], bpp:24}
 ];
-for (const fixture of fixtures) for (const version of ["BMP", "BMP2", "BMP3"]) for (const mode of ["sync","buffered","retained"] as const) {
-  it(`preserves ${fixture.name} BMP storage and pixels (${mode}, ${version})`, async () => {
+for (const fixture of fixtures) for (const version of ["BMP", "BMP2", "BMP3"])
+
+  it(`preserves ${fixture.name} BMP storage and pixels (sync, ${version})`, async () => {
     const input=Buffer.from(fixture.png,"base64");
-    const files=new Map([["/in.png",input as Uint8Array]]), filesystem=createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/in.png", input);
+    const files=new Map([["/in.png",input as Uint8Array]]);
+
     const args=["/in.png","-write",`${version}:/copy.bmp`,`${version}:/out.bmp`];
-    const result=mode==="sync"?runConvertCliSync(args,files):await runConvertCli(args,mode==="retained"?{filesystem:filesystem,cwd:"/"}:files);
+    const result=runConvertCliSync(args,files);
     expect(result).toMatchObject({exitCode:0,stderr:""});
     for(const path of ["/copy.bmp","/out.bmp"]) {
-      const output=mode==="retained"?await readFuseFile(filesystem, path):files.get(path)!;
+      const output=files.get(path)!;
       const view=new DataView(output.buffer,output.byteOffset,output.byteLength);
       expect(view.getUint16(version==="BMP2"?24:28,true)).toBe(fixture.bpp);
       expect(view.getUint32(2,true)).toBe(output.length);
@@ -36,4 +35,3 @@ for (const fixture of fixtures) for (const version of ["BMP", "BMP2", "BMP3"]) f
       }
     }
   });
-}

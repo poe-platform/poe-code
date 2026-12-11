@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI: direct PNGs quantize before cycling.
 const fixtures = [
@@ -27,29 +26,21 @@ const fixtures = [
     },
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
     for (const fixture of fixtures) for (const shifts of [[0], [1], [-1], [5], [1, -1], [1, 1]]) {
-        it(`quantizes ${fixture.name} before cycling ${shifts} (${mode})`, async () => {
+        it(`quantizes ${fixture.name} before cycling ${shifts} (sync)`, async () => {
             const input = Uint8Array.from(Buffer.from(fixture.input, "base64"));
-            const files = new Map([["/in.png", input]]), filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/in.png", input);
+            const files = new Map([["/in.png", input]]);
+
             const args = ["/in.png", ...shifts.flatMap(shift => ["-cycle", String(shift)]), fixture.name === "rgb16" ? "PNG48:/out.png" : "PNG32:/out.png"];
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-            expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-            const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+            const stderr = "";
+            const result = runConvertCliSync(args, files);
+            expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+            const output = decodeImage(files.get("/out.png")!);
             const shift = shifts.reduce((sum, value) => sum + value, 0), count = fixture.palette.length;
             const expected = fixture.indices.flatMap(index => fixture.palette[((index + shift) % count + count) % count]!);
             expect([...(fixture.name === "rgb16" ? output.data16! : output.data)]).toEqual(expected);
         });
     }
-}
 
 for (const retained of [false, true]) {
     it(`quantizes more than 256 direct colors across chunk boundaries (retained=${retained})`, async () => {

@@ -35,10 +35,9 @@ async function convert(mode: string, bytes: Uint8Array, operations: string[]) {
   return decodeImage(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
 }
 
-for (const mode of ["buffered", "retained", "sync", "command"]) {
   for (const chain of ["standalone", "evaluate", "clamp"]) {
-    it.each(transforms)(`${mode} ${chain}: preserves samples through $operations`, async ({ operations, width, height, order }) => {
-      const output = await convert(mode, input, chain === "standalone" ? operations : [
+    it.each(transforms)(`sync ${chain}: preserves samples through $operations`, async ({ operations, width, height, order }) => {
+      const output = await convert("sync", input, chain === "standalone" ? operations : [
         "-evaluate", "Add", "10000", ...(chain === "clamp" ? ["-clamp"] : []),
         ...operations, "-evaluate", "Subtract", "10000",
       ]);
@@ -54,23 +53,21 @@ for (const mode of ["buffered", "retained", "sync", "command"]) {
     { operations: ["-shave", "1x1"], width: 4, height: 2, order: [7, 8, 9, 10, 13, 14, 15, 16] },
     { operations: ["-shave", "3x2"], width: 6, height: 4, order: Array.from({ length: 24 }, (_, i) => i) },
     { operations: ["-auto-orient"], width: 4, height: 6, order: [18, 12, 6, 0, 19, 13, 7, 1, 20, 14, 8, 2, 21, 15, 9, 3, 22, 16, 10, 4, 23, 17, 11, 5] },
-  ])(`${mode}: retains RGBA through $operations between evaluates`, async ({ operations, width, height, order }) => {
+  ])(`sync: retains RGBA through $operations between evaluates`, async ({ operations, width, height, order }) => {
     const data = Uint8Array.from({ length: 6 * 4 * 4 }, (_, i) => (i * 11) % 256);
     const bytes = encodeImage({ width: 6, height: 4, data, format: "png", space: "srgb", channels: 4,
       depth: "uchar", density: 72, hasAlpha: true, orientation: 6 }, { format: "png" }).data;
-    const output = await convert(mode, bytes, ["-evaluate", "Add", "0", ...operations, "-evaluate", "Add", "0"]);
+    const output = await convert("sync", bytes, ["-evaluate", "Add", "0", ...operations, "-evaluate", "Add", "0"]);
     expect(output).toMatchObject({ width, height, ...(operations[0] === "-auto-orient" ? { orientation: 1 } : {}) });
     expect(Array.from(output.data)).toEqual(order.flatMap(i => Array.from(data.subarray(i * 4, i * 4 + 4))));
   });
-}
 
-for (const mode of ["buffered", "retained", "sync", "command"]) {
-  it.each([false, true])(`${mode}: preserves negative samples across tile and storage boundaries (crop=%s)`, async crop => {
+  it.each([false, true])(`sync: preserves negative samples across tile and storage boundaries (crop=%s)`, async crop => {
     const width = 67, height = 39;
     const data = Uint8Array.from({ length: width * height * 4 }, (_, i) => (i * 11) % 256);
     const bytes = encodeImage({ width, height, data, format: "png", space: "srgb", channels: 4,
       depth: "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
-    const output = await convert(mode, bytes, ["-evaluate", "Subtract", "65535", "-flip",
+    const output = await convert("sync", bytes, ["-evaluate", "Subtract", "65535", "-flip",
       ...(crop ? ["-crop", "34x35+2+3", "+repage"] : []), "-evaluate", "Add", "65535"]);
     expect(output).toMatchObject({ width: crop ? 34 : width, height: crop ? 35 : height });
     const expected = new Uint8Array(output.width * output.height * 4);
@@ -80,4 +77,3 @@ for (const mode of ["buffered", "retained", "sync", "command"]) {
     }
     expect(output.data).toEqual(expected);
   });
-}

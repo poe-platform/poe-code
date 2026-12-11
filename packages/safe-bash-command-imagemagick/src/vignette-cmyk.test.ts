@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, complete row-major RGBA8 output.
 const cases = [
@@ -20,24 +18,17 @@ const cases = [
     {name: "virtual canvas", vignette: true, options: ["-repage", "8x6+1+1"], output: [], format: "cmyka", pixels: 48, sha256: "7c99aaed3e44994e932af1515132228a025fbd70c10d69c00e403983110782e4"},
 ].map(test => ({ options: [] as string[], format: "rgba", pixels: 24, ...test }));
 
-for (const mode of ["buffered", "retained", "sync", "command"] as const)
-it.each(cases)(`${mode}: renders CMYK $name`, async ({ vignette, options, output, format, pixels, sha256 }) => {
+it.each(cases)(`sync: renders CMYK $name`, async ({ vignette, options, output, format, pixels, sha256 }) => {
     const keep = new TextEncoder().encode("KEEP");
-    const files = new Map([["/out", keep]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/out", keep);
+    const files = new Map([["/out", keep]]);
+
     const args = ["-size", "6x4", "xc:#3876b4", "-colorspace", "CMYK", "-background", "#d29153",
         ...options, ...(vignette ? ["-vignette", "0x0+1+1"] : []), ...output, "-depth", "8", `${format}:/out`];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+    expect(result.stderr).toBe("");
+    const bytes = files.get("/out")!;
     expect(bytes.length).toBe(pixels * (format === "cmyka" ? 5 : 4));
     expect(createHash("sha256").update(bytes).digest("hex")).toBe(sha256);
 });

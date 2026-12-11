@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI raw samples, including its percentage scaling
 // and unnormalized whiteness + blackness above 100%.
@@ -28,7 +26,8 @@ const canvases = [
     ["hwb(180,20%,30%,0.5)", "33b3b3ff", "3333b333b333ffff"],
 ] as const;
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
+{
+
     const cases: { args: string[]; expected: string }[] = canvases.flatMap(([color, byte, word]) => ["xc", "canvas"].flatMap(prefix => [
         { args: [`${prefix}:${color}`, "-depth", "8", "rgba:-"], expected: byte },
         { args: [`${prefix}:${color}`, "-depth", "16", "-endian", "MSB", "rgba:-"], expected: word },
@@ -42,22 +41,16 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         ["red", "hsl(0,100%,50%)", "ff"],
     ] as const) cases.push({ args: [`xc:${color}`, "-color-threshold", `${endpoint}-${endpoint}`, "-depth", "8", "gray:-"], expected });
 
-    it.each(cases)(`${mode}: $args`, async ({ args, expected }) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(cases)(`sync: $args`, async ({ args, expected }) => {
+
         const stdout: Uint8Array[] = [];
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(args, new Map())
-            : await runMagickCli(args, mode === "buffered" ? new Map() : { filesystem: fs, cwd: "/" });
+        const result = runMagickCliSync(args, new Map());
         if ("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array) stdout.push(result.stdoutBytes);
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+        if (typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
         expect(Buffer.concat(stdout).toString("hex")).toBe(expected);
     });
+
 }

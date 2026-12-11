@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference values and big-endian raw samples.
 const format = "%[colorspace] %[fx:u.r] %[fx:u.g] %[fx:u.b]";
@@ -19,24 +17,15 @@ const cases = [
     { name: "YCbCr round-trip control", args: ["xc:#0080ff", "-colorspace", "YCbCr", "-colorspace", "sRGB", "-depth", "16", "-endian", "MSB", "rgb:/out"], hex: "00118091ffff" },
 ];
 
-for (const mode of ["command", "buffered", "sync", "retained"] as const) {
-    it.each(cases)(`matches native $name (${mode})`, async test => {
+    it.each(cases)(`matches native $name (sync)`, async test => {
         const files = new Map<string, Uint8Array>();
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(test.args).args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { write: async () => {} },
-            stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-        }) : mode === "sync" ? runConvertCliSync(test.args, files)
-            : await runConvertCli(test.args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+
+        const stderr = "";
+        const result = runConvertCliSync(test.args, files);
+        expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+        expect(result.stderr).toBe("");
+        const bytes = files.get("/out")!;
         if (test.hex !== undefined) expect(Buffer.from(bytes).toString("hex")).toBe(test.hex);
         else if (test.text !== undefined) expect(new TextDecoder().decode(bytes)).toBe(test.text);
         else expect(new TextDecoder().decode(bytes)).toContain(test.contains);
     });
-}

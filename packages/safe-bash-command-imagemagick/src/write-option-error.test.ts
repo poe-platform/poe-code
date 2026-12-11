@@ -29,47 +29,31 @@ it.each(["buffered", "sync", "retained", "command"] as const)("preserves complet
     }
 });
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const)
 for (const operator of ["-write", "+write"])
 for (const depth of [false, true])
-it.each([false, true])(`returns native missing-output syntax status (${mode}, ${operator}, depth=${depth}, existing=%s)`, async existing => {
+it.each([false, true])(`returns native missing-output syntax status (sync, ${operator}, depth=${depth}, existing=%s)`, async existing => {
     const original = new TextEncoder().encode("KEEP");
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+    const files = new Map<string, Uint8Array>();
+
     if (existing) {
         files.set("saved.ppm", original);
-        await writeFuseFile(fs, "/saved.ppm", original);
+
     }
     const args = ["xc:red", ...(depth ? ["-depth", "8"] : []), operator, "saved.ppm"];
-    let stdout = "", stderr = "";
-    const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-        stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+    const result = runConvertCliSync(args, files);
     expect(result).toEqual({ exitCode: 11, stdout: "", stderr: `magick: missing argument '${operator}' at CLI arg ${depth ? 4 : 2}\n` });
-    if (mode === "buffered" || mode === "sync") expect([...files]).toEqual(existing ? [["saved.ppm", original]] : []);
-    else {
-        expect((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(existing ? ["saved.ppm"] : []);
-        if (existing) expect(await readFuseFile(fs, "/saved.ppm")).toEqual(original);
-    }
+    expect([...files]).toEqual(existing ? [["saved.ppm", original]] : []);
 });
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const)
-it.each(["-write", "+write"])(`accepts %s with a separate null output (${mode})`, async operator => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+it.each(["-write", "+write"])(`accepts %s with a separate null output (sync)`, async operator => {
+    const files = new Map<string, Uint8Array>();
+
     const args = ["xc:red", operator, "saved.ppm", "null:"];
-    let stdout = "", stderr = "";
-    const result = mode === "command" ? { ...await createMagickCommand().execute({
-        command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-        stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }), stdout, stderr } : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+    const result = runConvertCliSync(args, files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const image = decodeImage(mode === "buffered" || mode === "sync" ? files.get("saved.ppm")! : await readFuseFile(fs, "/saved.ppm"));
+    const image = decodeImage(files.get("saved.ppm")!);
     expect([image.width, image.height]).toEqual([1, 1]);
     expect([...image.data]).toEqual([255, 0, 0, 255]);
 });

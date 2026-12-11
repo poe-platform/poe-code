@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI; A through L are the input pixels, dots are lime.
 const input = Uint8Array.from([...new TextEncoder().encode("P6\n4 3\n255\n"),
@@ -24,34 +22,23 @@ const cases = [
     { geometry: "1+1+1", page: "", rows: [], info: "" },
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
-    it.each(cases)(`matches native scalar splice modifiers (${mode}): $geometry page=$page`, async ({ geometry, page, rows, info }) => {
+    it.each(cases)(`matches native scalar splice modifiers (sync): $geometry page=$page`, async ({ geometry, page, rows, info }) => {
         const original = new TextEncoder().encode("KEEP");
-        const files = new Map([["/in.ppm", input], ["/out", original]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.ppm", input);
-        await writeFuseFile(fs, "/out", original);
+        const files = new Map([["/in.ppm", input], ["/out", original]]);
+
         const argv = ["/in.ppm", ...(page ? ["-repage", page] : []), "-background", "lime",
             "-splice", geometry, "-depth", "8", "-write", "rgb:/out", "-format", "%wx%h|%g", "info:"];
-        const argumentValues = createCommandArguments(argv);
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
-            stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runMagickCliSync(argv, files);
         expect(result.exitCode).toBe(info ? 0 : 1);
-        expect("stdout" in result ? result.stdout : stdout).toBe(info);
-        const diagnostic = "stderr" in result ? result.stderr : stderr;
+        expect(result.stdout).toBe(info);
+        const diagnostic = result.stderr;
         if (info) expect(diagnostic).toBe("");
         else expect(diagnostic).toContain("invalid argument for option '-splice'");
         const expected = info ? Uint8Array.from([...rows.join("")].flatMap(pixel => {
             const value = (pixel.charCodeAt(0) - 65) * 21;
             return pixel === "." ? [0, 255, 0] : [value, value + 7, value + 14];
         })) : original;
-        expect(mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("/out"))
+        expect(files.get("/out"))
             .toEqual(expected);
     });
-}

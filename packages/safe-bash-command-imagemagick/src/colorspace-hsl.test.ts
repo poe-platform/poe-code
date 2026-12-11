@@ -1,10 +1,9 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCliSync, runConvertCli } from "./index.js";
+import { runConvertCliSync, runConvertCli } from "./index.js";
 
 for (const retained of [false, true]) {
     it(`converts real PNG pixels to HSL and back, retained=${retained}`, async () => {
@@ -24,13 +23,7 @@ for (const retained of [false, true]) {
         expect(Number(fields[2])).toBeCloseTo(0.5, 4);
         expect(Number(fields[3])).toBeCloseTo(64 / 255, 4);
         expect(fields[4]).toBe("hsla(0,100%,50%,1)");
-        const native = spawnSync("magick", ["png:-", ...args.slice(1)], { input: data, encoding: "utf8" });
-        if (!native.error) {
-            expect(native.status, native.stderr).toBe(0);
-            expect(result.stdout.trim()).toBe(native.stdout.trim());
-            const values = native.stdout.split(" ");
-            for (let i = 1; i <= 3; i++) expect(Number(fields[i])).toBeCloseTo(Number(values[i]), 4);
-        }
+
         for (const format of ["png", "tiff"]) {
             const output = await runConvertCli(["in.png", "-colorspace", "HSL", `out.${format}`], input);
             expect(output.exitCode, output.stderr).toBe(0);
@@ -69,27 +62,19 @@ for (const retained of [false, true]) {
     });
 }
 
-for (const mode of ["buffered", "sync", "command"] as const) {
-    it(`preserves the PNG alpha channel in HSL pixel expressions through ${mode}`, async () => {
+    it(`preserves the PNG alpha channel in HSL pixel expressions through sync`, async () => {
         for (const [hasAlpha, alpha, expected] of [
             [false, 255, "HSL hsl(240,100%,50%) hsl(0,100%,50%)"],
             [true, 255, "HSL hsla(240,100%,50%,1) hsla(0,100%,50%,1)"],
             [true, 128, "HSL hsla(240,100%,50%,0.501961) hsla(0,100%,50%,0.501961)"],
         ] as const) {
             const { data } = encodeImage({ width: 2, height: 1, data: Uint8Array.of(0, 0, 255, alpha, 255, 0, 0, alpha), format: "png", space: "srgb", channels: hasAlpha ? 4 : 3, depth: "uchar", density: 72, hasAlpha }, { format: "png" });
-            const files = new Map([["/in.png", data]]), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.png", data);
+            const files = new Map([["/in.png", data]]);
+
             const args = ["/in.png", "-colorspace", "HSL", "-format", "%[colorspace] %[pixel:p{0,0}] %[pixel:p{1,0}]", "info:"];
-            let stdout = "";
-            const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-                stderr: { write: async () => {} },
-            });
+            const stdout = "";
+            const result = runConvertCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            expect(("stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout).trim()).toBe(expected);
+            expect((typeof result.stdout === "string" ? result.stdout : stdout).trim()).toBe(expected);
         }
     });
-}

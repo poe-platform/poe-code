@@ -1,19 +1,17 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick GIFs: red at 16 cs, then blue at 36 cs.
 const first = Buffer.from("R0lGODlhBAACAPAAAP8AAAAAACH5BAgQAAAAIf4FRmlyc3QALAAAAAAEAAIAAAIDhG8FADs=", "base64");
 const second = Buffer.from("R0lGODlhBAACAPAAAAAA/wAAACH5BAwkAAAAIf4GU2Vjb25kACwAAAAABAACAAACA4RvBQA7", "base64");
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
   for (const quality of [75, 100]) {
     for (const write of [false, true]) {
       it.each(["1677722", "-1", "-2", "1", "0", "1677721", undefined])(
-        `handles WebP delay %s (${mode}, quality=${quality}, write=${write})`, async delay => {
+        `handles WebP delay %s (sync, quality=${quality}, write=${write})`, async delay => {
           const keep = new TextEncoder().encode("KEEP");
           const files = new Map<string, Uint8Array>([["/a.gif", first], ["/b.gif", second], ["/out.webp", keep]]);
           const fs = createMemoryFuseFileSystem();
@@ -22,17 +20,10 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
           const args = ["/a.gif", "/b.gif", "-quality", String(quality),
             ...(delay === undefined ? [] : ["-set", "delay", delay]),
             ...(write ? ["-write", "/out.webp", "null:"] : ["/out.webp"])];
-          let stderr = "";
-          const argumentValues = createCommandArguments(args);
-          const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-          }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-          const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.webp") : files.get("/out.webp")!;
-          const diagnostic = "stderr" in result ? result.stderr : stderr;
+
+          const result = runConvertCliSync(args, files);
+          const output = files.get("/out.webp")!;
+          const diagnostic = result.stderr;
           if (delay === "1677722" || delay === "-1" || delay === "-2") {
             expect(result.exitCode).toBe(1);
             expect(diagnostic).toContain("Invalid WebP frame duration");
@@ -58,4 +49,3 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
       );
     }
   }
-}

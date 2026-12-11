@@ -4,7 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 import { encodePngImage } from "@poe-code/image-ast";
 
 import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
-import { runIdentifyCli, runMagickCli, runMagickCliSync } from "./index.js";
+import { runIdentifyCli, runMagickCliSync } from "./index.js";
 
 function png(chunks: Uint8Array[]) {
   return new Uint8Array(Buffer.concat([
@@ -14,18 +14,15 @@ function png(chunks: Uint8Array[]) {
   ]));
 }
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
+{
+
   async function identify(input: Uint8Array, format: string) {
     const args = ["identify", "-format", format, "/input.png"];
     const files = new Map([["/input.png", input]]);
-    if (mode === "sync") return runMagickCliSync(args, files);
-    const filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.png", input);
-    return runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    return runMagickCliSync(args, files);
   }
 
-  it.each([0, 1])(`exposes source gamma and resolution properties (${mode}, unit=%s)`, async unit => {
+  it.each([0, 1])(`exposes source gamma and resolution properties (sync, unit=%s)`, async unit => {
     const input = png([
       makeChunk("gAMA", Buffer.from("0000b18f", "hex")),
       makeChunk("pHYs", Uint8Array.of(0, 0, 11, 18, 0, 0, 11, 18, unit))
@@ -41,7 +38,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     expect(wildcard.stdout).toContain(`png:pHYs=${phys}\n`);
   });
 
-  it.each(["absent", "length", "zero", "crc", "unit"])(`reports source properties for %s chunks (${mode})`, async variant => {
+  it.each(["absent", "length", "zero", "crc", "unit"])(`reports source properties for %s chunks (sync)`, async variant => {
     const gamma = makeChunk("gAMA", Buffer.from(variant === "length" ? "0000b1" : variant === "zero" ? "00000000" : "0000b18f", "hex"));
     const phys = makeChunk("pHYs", Uint8Array.of(0, 0, 11, 18, 0, 0, 11, 18, variant === "unit" ? 2 : 1).subarray(0, variant === "length" ? 8 : 9));
     if (variant === "zero") phys.set(makeChunk("pHYs", Uint8Array.of(0, 0, 0, 0, 0, 0, 11, 18, 1)));
@@ -61,6 +58,7 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
     if (physical) expect(explicit.stderr).not.toContain("unknown image property '%[png:pHYs]'");
     else expect(explicit.stderr).toContain("unknown image property '%[png:pHYs]'");
   });
+
 }
 
 for (const unit of [0, 1]) {

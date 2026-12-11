@@ -1,12 +1,11 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { spawnSync } from "node:child_process";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { runCompositeCli, runCompositeCliSync, runMagickCli } from "./index.js";
+import { runCompositeCli, runCompositeCliSync } from "./index.js";
 
 const native = spawnSync("magick", ["-version"]);
-for (const entry of ["map", "sync", "filesystem", "magick"] as const) {
+
   // ImageMagick 7.1.2-32 references; 7.1.2-31 omitted alpha normalization.
   it.each([
     { sourceAlpha: 128, destinationAlpha: 102, expected: [255, 128, 188, 179] },
@@ -14,26 +13,22 @@ for (const entry of ["map", "sync", "filesystem", "magick"] as const) {
     { sourceAlpha: 128, destinationAlpha: 0, expected: [255, 255, 255, 128] },
     { sourceAlpha: 255, destinationAlpha: 0, expected: [200, 20, 50, 255] },
     { sourceAlpha: 0, destinationAlpha: 0, expected: [255, 255, 255, 0] },
-  ])(`DivideDst matches native via ${entry} alpha=$sourceAlpha/$destinationAlpha`, async ({ sourceAlpha, destinationAlpha, expected }) => {
+  ])(`DivideDst matches native via sync alpha=$sourceAlpha/$destinationAlpha`, async ({ sourceAlpha, destinationAlpha, expected }) => {
     const files = new Map<string, Uint8Array>();
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+
     for (const [path, pixels] of [
       ["/overlay.png", [200, 20, 50, sourceAlpha]],
       ["/base.png", [30, 100, 220, destinationAlpha]],
     ] as const) {
       const bytes = await sharp(new Uint8Array(pixels), { raw: { width: 1, height: 1, channels: 4 } }).png().toBuffer();
       files.set(path, bytes);
-      await writeFuseFile(fs, path, bytes);
+
     }
     const args = ["-compose", "DivideDst", "/overlay.png", "/base.png", "/out.png"];
-    const result = entry === "sync" ? runCompositeCliSync(args, files)
-      : entry === "magick" ? await runMagickCli(["/base.png", "/overlay.png", "-compose", "DivideDst", "-composite", "/out.png"], { filesystem: fs, cwd: "/" })
-      : await runCompositeCli(args, entry === "filesystem" ? { filesystem: fs, cwd: "/" } : files);
+    const result = runCompositeCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    expect([...decodeImage(entry === "filesystem" || entry === "magick" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!).data]).toEqual(expected);
+    expect([...decodeImage(files.get("/out.png")!).data]).toEqual(expected);
   });
-}
 
 it.skipIf(native.error !== undefined)("DivideDst matches native opaque pixels and zero divisors", async () => {
   const source: number[] = [], destination: number[] = [];

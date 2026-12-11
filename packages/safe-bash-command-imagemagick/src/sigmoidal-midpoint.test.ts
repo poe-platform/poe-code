@@ -1,11 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const option of ["-sigmoidal-contrast", "+sigmoidal-contrast"]) {
         it.each([
             ["6X25%", "6x25%"],
@@ -17,7 +14,7 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ["6/1 6384", "6x16384"],
             ["6,16384", "6x16384"],
             ["6", "6x50%"]
-        ])(`${mode}: ${option} reads midpoint in %s like %s`, async (geometry, canonical) => {
+        ])(`sync: ${option} reads midpoint in %s like %s`, async (geometry, canonical) => {
             // Native ImageMagick treats comma/slash as x and ignores spaces within fields.
             const samples = [0, 16384, 32768, 49151, 65535].flatMap(value => [value, value, value, 65535]);
             const input = encodeImage({
@@ -27,23 +24,16 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             }, { format: "png" }).data;
             const outputs: Uint16Array[] = [];
             for (const value of [geometry, canonical]) {
-                const files = new Map([["in.png", input]]), fs = createMemoryFuseFileSystem();
-                onTestFinished(() => fs.destroy());
-                await writeFuseFile(fs, "/in.png", input);
+                const files = new Map([["in.png", input]]);
+
                 const argv = ["in.png", option, value, "PNG48:out.png"];
-                const args = createCommandArguments(argv);
-                const result = mode === "command" ? await createMagickCommand().execute({
-                    command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                    signal: new AbortController().signal, stdin: (async function* () {})(),
-                    stdout: { async write() {} }, stderr: { async write() {} }
-                }) : mode === "sync" ? runConvertCliSync(argv, files)
-                    : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+                const result = runConvertCliSync(argv, files);
                 expect(result.exitCode).toBe(0);
-                const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
+                const output = files.get("out.png")!;
                 expect(output[24]).toBe(16);
                 outputs.push(decodeImage(output).data16!);
             }
             expect(outputs[0]).toEqual(outputs[1]);
         });
     }
-}

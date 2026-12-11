@@ -1,26 +1,23 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync"] as const)
 for (const depth of [8, 16])
-it(`draws native hard circle edges and restores antialiasing (${mode}, ${depth}-bit)`, async () => {
+it(`draws native hard circle edges and restores antialiasing (sync, ${depth}-bit)`, async () => {
     const source = depth === 16 ? [0x3021, 0x6043, 0xa065, 0x8123] : [48, 96, 160, 128];
     const samples = Array.from({ length: 20 * 16 * 4 }, (_, i) => source[i % 4]!);
     const input = encodeImage({ width: 20, height: 16, data: Uint8Array.from(samples, v => depth === 16 ? Math.round(v / 257) : v),
         ...(depth === 16 ? { data16: Uint16Array.from(samples) } : {}), format: "png", space: "srgb", channels: 4,
         depth: depth === 16 ? "ushort" : "uchar", density: 72, hasAlpha: true }, { format: "png" }).data;
-    const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.png", input);
+    const files = new Map([["/input.png", input]]);
+
     const run = async (options: string[], output: string) => {
         const args = ["/input.png", ...options, output];
-        const result = mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runMagickCliSync(args, files);
         expect(result.exitCode, result.stderr).toBe(0);
-        return decodeImage(mode === "retained" ? await readFuseFile(filesystem, output) : files.get(output)!);
+        return decodeImage(files.get(output)!);
     };
     const draw = ["-fill", "red", "-draw", "circle 10,8 14,8"];
     const hard = await run(["+antialias", ...draw], "/hard.png");

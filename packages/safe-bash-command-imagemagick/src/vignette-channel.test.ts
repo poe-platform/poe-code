@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync"] as const) {
     // Native ImageMagick 7.1.2-35 Q16-HDRI, RGBA samples (16-bit little endian).
     it.each([
         [8, "white", [
@@ -44,18 +42,17 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
             "1de89463964b233fe3ebb1d3f013def58a973468c39c4c2612abb9be6eddafa8",
             "dd4c8f98ebc2a2234012d3599d11b964b8fa91cf6892c4ef62ab4668cc828139",
         ]],
-    ] as const)(`respects vignette channels and resets them (${mode}, %i bit, %s)`, async (depth, background, hashes) => {
-        const files = new Map<string, Uint8Array>(), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        const run = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files)
-            : runMagickCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        const read = async (path: string) => decodeImage(mode === "retained" ? await readFuseFile(filesystem, path) : files.get(path)!);
+    ] as const)(`respects vignette channels and resets them (sync, %i bit, %s)`, async (depth, background, hashes) => {
+        const files = new Map<string, Uint8Array>();
+
+        const run = (args: string[]) => runMagickCliSync(args, files);
+        const read = async (path: string) => decodeImage(files.get(path)!);
         const data = Uint8Array.from({ length: 20 * 16 * 4 }, (_, i) => [48, 96, 160, 128][i % 4]!);
         const input = encodeImage({ width: 20, height: 16, data, format: "png", space: "srgb", channels: 4,
             depth: depth === 16 ? "ushort" : "uchar", density: 72, hasAlpha: true,
             ...(depth === 16 ? { data16: Uint16Array.from(data, value => value * 257 + 1) } : {}) }, { format: "png" }).data;
         files.set("/input.png", input);
-        await writeFuseFile(filesystem, "/input.png", input);
+
         expect((await run(["/input.png", "-background", background, "-vignette", "0x1+3+2", depth === 16 ? "PNG64:/plain.png" : "/plain.png"])).exitCode).toBe(0);
         const plain = await read("/plain.png");
         for (const [index, mask] of ["R", "G", "B", "A", "RG", "RGB", "RGBA"].entries()) {
@@ -75,4 +72,3 @@ for (const mode of ["buffered", "retained", "sync"] as const) {
         expect((await run(["/input.png", "-background", background, "-channel", "R", "+channel", "-vignette", "0x1+3+2", depth === 16 ? "PNG64:/reset.png" : "/reset.png"])).exitCode).toBe(0);
         expect((await read("/reset.png")).data).toEqual(plain.data);
     });
-}

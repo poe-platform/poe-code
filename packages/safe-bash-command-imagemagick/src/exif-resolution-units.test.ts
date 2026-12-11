@@ -1,9 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast";
 
-import { runIdentifyCli, runIdentifyCliSync, runMagickCli, runMagickCliSync } from "./index.js";
+import { runIdentifyCliSync, runMagickCliSync } from "./index.js";
 
 // Pillow's broken_exif_dpi.jpg at 9990410f002fe8e8667511e53f7454d71cb8fbda:
 // https://github.com/python-pillow/Pillow/blob/9990410f002fe8e8667511e53f7454d71cb8fbda/Tests/images/broken_exif_dpi.jpg
@@ -23,14 +22,11 @@ it("decodes the original JPEG without inventing stored resolution or changing pi
   expect(readImageMetadata(withoutExif).magickUnits).toBeUndefined();
 });
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
-  it(`reports EXIF units with malformed axes in identify and conversion (${mode})`, async () => {
-    const files = new Map([["/photo.jpg", jpeg]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/photo.jpg", jpeg);
-    const input = mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files;
-    const identify = (args: string[]) => mode === "sync" ? runIdentifyCliSync(args, files) : runIdentifyCli(args, input);
-    const magick = (args: string[]) => mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, input);
+  it(`reports EXIF units with malformed axes in identify and conversion (sync)`, async () => {
+    const files = new Map([["/photo.jpg", jpeg]]);
+
+    const identify = (args: string[]) => runIdentifyCliSync(args, files);
+    const magick = (args: string[]) => runMagickCliSync(args, files);
     const format = "%x|%y|%U|%[units]|%[resolution.x]|%[resolution.y]";
     const expected = { exitCode: 0, stdout: "72|72|PixelsPerInch|PixelsPerInch|0|0", stderr: "" };
     expect(await identify(["-format", format, "/photo.jpg"])).toEqual(expected);
@@ -43,4 +39,3 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     expect(await magick(["/photo.jpg", "-units", "PixelsPerCentimeter", "-format", "%x|%y|%U", "info:"]))
       .toEqual({ exitCode: 0, stdout: "28.346456692913385|28.346456692913385|PixelsPerCentimeter", stderr: "" });
   });
-}

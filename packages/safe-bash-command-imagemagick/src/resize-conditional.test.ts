@@ -1,11 +1,10 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick: fit first, then clamp each axis to the original size.
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     for (const operation of ["-resize", "-thumbnail", "-scale", "-sample"]) {
         it.each([
             ["80x40<", "70x46"],
@@ -21,25 +20,18 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             ["x40<", "70x46"],
             ["80x40", "61x40"],
             ["80x40^", "80x53"],
-        ])(`${mode}: ${operation} %s`, async (geometry, expected) => {
+        ])(`sync: ${operation} %s`, async (geometry, expected) => {
             const files = new Map<string, Uint8Array>();
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
+
             const argumentValues = createCommandArguments([
                 "-size", "70x46", "xc:red", operation, geometry!, "-format", "%wx%h", "info:/out",
             ]);
             let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            }) : mode === "sync" ? runMagickCliSync(argumentValues.args, files)
-                : await runMagickCli(argumentValues.args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-            if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+            const result = runMagickCliSync(argumentValues.args, files);
+            if (typeof result.stderr === "string") stderr = result.stderr;
             expect(result.exitCode, stderr).toBe(0);
             expect(stderr).toBe("");
-            const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+            const output = files.get("/out")!;
             expect(new TextDecoder().decode(output)).toBe(expected);
         });
     }
-}

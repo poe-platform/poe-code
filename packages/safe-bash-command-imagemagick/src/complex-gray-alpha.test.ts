@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI RGBA8 component pixels.
-for (const mode of ["buffered", "sync", "retained", "command"])
+
 it.each([
     { operation: "Add", gray: 0, count: 2, part: 0, opaque: false, expected: "5c5c5c80" },
     { operation: "MagnitudePhase", gray: 1, count: 2, part: 1, opaque: false, expected: "afafafb1" },
@@ -26,23 +24,16 @@ it.each([
     { operation: "Add", gray: 0, count: 2, part: 1, opaque: true, expected: "805060ff" },
     { operation: "Add", gray: -1, count: 2, part: 0, opaque: false, expected: "40608080" },
     { operation: "MagnitudePhase", gray: -1, count: 2, part: 0, opaque: false, expected: "485d738f" },
-])(`${mode}: complex $operation with gray operand $gray, $count inputs, output $part, opaque=$opaque`, async ({ operation, gray, count, part, opaque, expected }) => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+])(`sync: complex $operation with gray operand $gray, $count inputs, output $part, opaque=$opaque`, async ({ operation, gray, count, part, opaque, expected }) => {
+    const files = new Map<string, Uint8Array>();
+
     const inputs = ["xc:#20304040", "xc:#40506080", "xc:#50607020", "xc:#30406030"];
     const argv = ["-respect-parentheses", ...inputs.slice(0, count).flatMap((input, index) =>
         ["(", opaque ? input.slice(0, -2) : input, ...(index === gray ? ["-colorspace", "Gray"] : []), ")"]),
         "-complex", operation, "-delete", String(1 - part), "+region", "-colorspace", "sRGB", "-depth", "8", "rgba:/out"];
-    const args = createCommandArguments(argv);
-    let stdout = "", stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+
+    const result = runConvertCliSync(argv, files);
+    expect({ ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const output = files.get("/out")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

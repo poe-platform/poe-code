@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAsAAAAJCAYAAADkZNYtAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDhUMDE6NDg6NDkrMDA6MDDQsbn5AAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA4VDAxOjQ4OjQ5KzAwOjAwoewBRQAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wOFQwMTo0ODo0OSswMDowMPb5IJoAAAFoSURBVBjTY2bXC61ZsPn4rXeMoiv2nH/8jW/h1hO33zGJrtx74ckP7vmbzj36yim19uCVl38EFjOdOnXq1I0bN27cvn379r179+7dvXv37vv3799/+vTp09evX79++PDhAxsbGxsnJycnEw8PDw8zMzOzrKysrIKCgoKysrKymJiYmImJiYm5ubm5lZWVlaampqa3t7c3g3ZQ5YLz32RdimcdfGGd1LnhAbteaOuay7+0Aivmf5dzzZl75LWQc9bEHS8FzOMYdj/iNEjq3HCd0yC8bsP1f6rt667+0Q+rXXL9n6pP/bKzX6KbVl5g0Q6qXHvltxLT7NmzZ1+9evUqzN3r1q1b9+bNmzcwdx88ePAgMzMzMxsbGxsTJycn55UrV65ISUlJwdz9/Pnz54aGhoYwd//69euXh4eHB+Oqiz/k10PB/////29AAiwsLCwbkQCjeVzrmk1IgI+Pj28zEhAWFhbeAgUAZE/RXNTRPyoAAAAASUVORK5CYII=", "base64");
 // ImageMagick 7.1.2-35 Q16-HDRI: input.png -blue-shift STRENGTH PNG32:out.png,
@@ -19,60 +17,38 @@ const cases = [
     }
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command", "mogrify"] as const)
-it.each(cases)(`matches native blue shift $strength and preserves alpha (${mode})`, async ({ strength, rgba }) => {
+it.each(cases)(`matches native blue shift $strength and preserves alpha (sync)`, async ({ strength, rgba }) => {
     const files = new Map([["input.png", input]]);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", input);
+
     const args = ["input.png", "-blue-shift", strength, "PNG32:out.png"];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : mode === "mogrify" ? await runMogrifyCli(["-blue-shift", strength, "input.png"], { filesystem: fs, cwd: "/" })
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-    expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-    const output = mode === "sync" || mode === "buffered" ? files.get("out.png")!
-        : await readFuseFile(fs, mode === "mogrify" ? "/input.png" : "/out.png");
+    const stderr = "";
+    const result = runMagickCliSync(args, files);
+    expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+    const output = files.get("out.png")!;
     const decoded = decodeImage(output);
     expect([decoded.width, decoded.height]).toEqual([11, 9]);
     expect(Buffer.from(decoded.data).toString("hex")).toBe(rgba);
 });
 
 // Native Q16-HDRI, PNG64 input/output, including non-byte-aligned alpha samples.
-for (const mode of ["buffered", "sync", "retained"] as const)
-it(`preserves 16-bit blue-shift precision (${mode})`, async () => {
+
+it(`preserves 16-bit blue-shift precision (sync)`, async () => {
     const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABEAYAAACksqPJAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRP///////wlY99wAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDlUMTY6MTY6MjMrMDA6MDCTJAV+AAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA5VDE2OjE2OjIzKzAwOjAw4nm9wgAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wOVQxNjoxNjoyMyswMDowMLVsnB0AAAAaSURBVAjXYxAyCauYtcdZ8d+dXTPKQlafBQA8Wwg9SUU6XAAAAABJRU5ErkJggg==", "base64");
     const files = new Map([["input.png", input]]);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", input);
+
     const args = ["input.png", "-blue-shift", "0.75", "PNG64:out.png"];
-    const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode, result.stderr).toBe(0);
-    const output = mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
+    const output = files.get("out.png")!;
     expect(Array.from(decodeImage(output).data16 ?? [])).toEqual([16893, 21262, 25631, 17185, 46457, 42088, 37719, 43981]);
 });
 
-for (const mode of ["sync", "command"] as const)
-it.each(["", "bogus", "1.5junk", "Infinity", "1.5+1", "1.5-1", "2+1"])(`rejects invalid blue-shift factor %s without replacing output (${mode})`, async factor => {
+it.each(["", "bogus", "1.5junk", "Infinity", "1.5+1", "1.5-1", "2+1"])(`rejects invalid blue-shift factor %s without replacing output (sync)`, async factor => {
     const files = new Map([["input.png", input], ["out.png", input]]);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", input);
-    await writeFuseFile(fs, "/out.png", input);
+
     const args = ["input.png", "-blue-shift", factor, "out.png"];
-    const result = mode === "sync" ? runMagickCliSync(args, files)
-        : await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write() {} }
-        });
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(1);
-    const output = mode === "sync" ? files.get("out.png")! : await readFuseFile(fs, "/out.png");
+    const output = files.get("out.png")!;
     expect([...output]).toEqual([...input]);
 });

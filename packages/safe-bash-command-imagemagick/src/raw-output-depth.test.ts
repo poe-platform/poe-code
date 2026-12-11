@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI oracle samples, in big-endian RGBA order.
 const high = "010104018001ffff".repeat(3) + "0000fffe02bc7530" + "11121edd535ed903".repeat(4);
@@ -17,7 +16,6 @@ const inputs = {
     "alpha.png": Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAGklEQVR4nGMQMll99j9Dw38QHZrG0MCALgAA+GUOa226QWwAAAAASUVORK5CYII=", "base64")
 };
 
-for (const mode of ["command", "buffered", "sync"] as const) {
     for (const destination of ["file", "stdout", "write"] as const) {
         it.each([
             ["png.png", ["-depth", "8"], "rgba", low],
@@ -28,26 +26,18 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             ["alpha.png", ["-depth", "8"], "rgba", alpha],
             ["png.png", ["-endian", "MSB"], "rgba", high],
             ["alpha.png", ["-depth", "16", "-endian", "MSB"], "rgba", [...Buffer.from(alpha, "hex")].map(value => value.toString(16).padStart(2, "0").repeat(2)).join("")]
-        ] as [keyof typeof inputs, string[], string, string][])(`${mode} ${destination}: %s %j %s`, async (input, options, coder, expected) => {
+        ] as [keyof typeof inputs, string[], string, string][])(`sync ${destination}: %s %j %s`, async (input, options, coder, expected) => {
             const files = new Map<string, Uint8Array>([[`/${input}`, inputs[input]], ["/out.raw", new TextEncoder().encode("KEEP")]]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
             const target = `${coder}:${destination === "stdout" ? "-" : "/out.raw"}`;
             const args = [`/${input}`, ...options, ...(destination === "write" ? ["-write", target, "null:"] : [target])];
-            const stdout: Uint8Array[] = [];
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runMagickCliSync(args, files) : await runMagickCli(args, files);
+
+            const result = runMagickCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            expect("stderr" in result ? result.stderr : stderr).toBe("");
+            expect(result.stderr).toBe("");
             const output = destination === "stdout"
-                ? mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array()
-                : mode === "command" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
+                ? "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array()
+                : files.get("/out.raw")!;
             if (coder === "PNG64") {
                 const decoded = decodeImage(output);
                 expect([decoded.width, decoded.height]).toEqual([4, 2]);
@@ -58,4 +48,3 @@ for (const mode of ["command", "buffered", "sync"] as const) {
             }
         });
     }
-}

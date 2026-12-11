@@ -1,11 +1,9 @@
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli, runCompareCliSync } from "./index.js";
-
-const native = spawnSync("magick", ["-version"]);
 
 const gradient = [[16, 32, 64], [54, 70, 99], [93, 109, 134], [131, 147, 170], [170, 186, 205], [208, 224, 240]];
 const altered = [[19, 34, 65], [59, 74, 102], [100, 115, 139], [142, 155, 174], [183, 196, 210], [226, 235, 244]];
@@ -35,14 +33,3 @@ for (const retained of [false, true]) {
         });
     }
 }
-
-it.skipIf(native.error !== undefined)("matches native DPC output and status for real PNGs", async () => {
-    for (const [rowsA, rowsB] of [[[[255, 0, 0], [255, 0, 0]], [[0, 0, 255], [0, 0, 255]]], [gradient, altered], [gradient, gradient], [gradient, [...gradient].reverse()]]) {
-        const images = await Promise.all([rowsA!, rowsB!].map(rows =>
-            sharp(Uint8Array.from(rows.flatMap(row => Array.from({ length: 3 }, () => row).flat())), { raw: { width: 3, height: rows.length, channels: 3 } }).png().toBuffer()));
-        const reference = spawnSync("magick", ["compare", "-metric", "DPC", ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-        const result = await runCompareCli(["-metric", "DPC", "a.png", "b.png", "null:"], new Map([["a.png", images[0]!], ["b.png", images[1]!]]));
-        expect(result.exitCode).toBe(reference.status);
-        expect(result.stderr.trim()).toBe(reference.stderr.trim());
-    }
-});

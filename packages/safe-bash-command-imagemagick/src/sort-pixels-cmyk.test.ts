@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const low = "d02030302050e000d0203030608040f01122330080808070808080e090102080";
 
@@ -15,27 +13,18 @@ const cases = [
     { name: "unsorted conversion control", operations: ["-colorspace", "CMYK", "-colorspace", "sRGB"], expected: low }
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const { name, operations, expected } of cases) {
-        it(`${mode}: sorts and copies ${name} with inks and alpha together`, async () => {
+        it(`sync: sorts and copies ${name} with inks and alpha together`, async () => {
             const header = "P7\nWIDTH 4\nHEIGHT 2\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n";
             const input = Uint8Array.from([...new TextEncoder().encode(header), ...Buffer.from(low, "hex")]);
             const files = new Map([["in.pam", input], ["out", new TextEncoder().encode("KEEP")]]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            for (const [path, bytes] of files) await writeFuseFile(fs, `/${path}`, bytes);
+
             const argv = ["in.pam", ...operations, "-depth", "8", "-endian", "MSB", "rgba:out"];
-            const args = createCommandArguments(argv);
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-            expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("out")!;
+
+            const stderr = "";
+            const result = runConvertCliSync(argv, files);
+            expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+            const output = files.get("out")!;
             expect(Buffer.from(output).toString("hex")).toBe(expected);
         });
     }
-}

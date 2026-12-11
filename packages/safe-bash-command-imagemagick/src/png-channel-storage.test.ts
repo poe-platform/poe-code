@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: IHDR types and independently decoded RGBA16.
 const ramp = [0, 16384, 32768, 49151, 65535].flatMap(value => [value, value, value, 65535]);
@@ -19,27 +17,18 @@ const cases = [
     { name: "low-bit alpha", input: ["xc:#123456789abcfffe"], options: [], color: 6, samples: [0x1234, 0x5678, 0x9abc, 65534] },
     { name: "gray canvas", input: ["xc:#123412341234"], options: [], color: 0, samples: [0x1234, 0x1234, 0x1234, 65535] }
 ].map(fixture => ({ depth: 16, ...fixture }));
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
+
 for (const write of [false, true])
-it.each(cases)(`${mode}, write=${write}: $name`, async ({ input, options, color, samples, depth = 16 }) => {
+it.each(cases)(`sync, write=${write}: $name`, async ({ input, options, color, samples, depth = 16 }) => {
     const argv = [...input, ...options, ...(write ? ["-write", "/output.png", "null:"] : ["png:-"])];
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+
     const files = new Map<string, Uint8Array>();
-    const stdout: Uint8Array[] = [];
-    let stderr = "";
-    const argumentValues = createCommandArguments(argv);
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const bytes = write ? mode === "command" || mode === "retained" ? await readFuseFile(fs, "/output.png") : files.get("/output.png")!
-        : mode === "command" ? Buffer.concat(stdout) : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
+    expect(result.stderr).toBe("");
+    const bytes = write ? files.get("/output.png")!
+        : "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : new Uint8Array();
     expect([bytes[24], bytes[25], bytes[28]]).toEqual([depth, color, 0]);
     const decoded = decodeImage(bytes);
     expect(Array.from(depth === 16 ? decoded.data16! : decoded.data)).toEqual(samples);

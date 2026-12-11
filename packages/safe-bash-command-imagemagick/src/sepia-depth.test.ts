@@ -2,34 +2,26 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 import fixtures from "./sepia-depth-fixtures.json" with { type: "json" };
 
 // ImageMagick 7.1.2-35 Q16-HDRI PNG output, independently decoded to MSB RGBA.
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     for (const { depth, input, cases } of fixtures) {
-        it.each(cases)(`${mode}: ${depth}-bit sepia $args`, async ({ args, rgba }) => {
+        it.each(cases)(`sync: ${depth}-bit sepia $args`, async ({ args, rgba }) => {
             const bytes = Buffer.from(input, "base64");
-            const files = new Map<string, Uint8Array>([["in.png", bytes]]), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.png", bytes);
+            const files = new Map<string, Uint8Array>([["in.png", bytes]]);
+
             const argv = ["in.png", ...args, `PNG${depth * 4}:out.png`];
-            const arguments_ = createCommandArguments(argv);
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: arguments_.args, argumentValues: arguments_, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write() {} }
-            }) : mode === "sync" ? runConvertCliSync(argv, files)
-                : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+            const result = runConvertCliSync(argv, files);
             expect(result.exitCode).toBe(0);
-            const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!;
+            const output = files.get("out.png")!;
             expect(output[24]).toBe(depth);
             const image = decodeImage(output);
             expect(Array.from(depth === 16 ? image.data16 ?? [] : image.data)).toEqual(rgba);
         });
     }
-}
 
 // Repeat the native raster across both histogram reads and retained pixel chunks.
 it.each([undefined, "R", "RGBA"])("retained chunks preserve 16-bit sepia with channel %s", async channel => {

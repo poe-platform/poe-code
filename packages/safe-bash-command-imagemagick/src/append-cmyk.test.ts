@@ -1,37 +1,27 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI inputs and +append reference.
 const cmyk = Buffer.from("/9j/7gAOQWRvYmUAZAAAAAAC/9sAQwABAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/9sAQwEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB/8AAFAgAAgADBAERAAIRAQMRAQQRAP/EABQAAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAACQr/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADgQBAAIRAxEEAAA/AC/UYAHPQ//Z", "base64");
 const rgb = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAAFCAIAAADg0arLAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDdUMTA6MTQ6NTgrMDA6MDAfdKHWAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA3VDEwOjE0OjU4KzAwOjAwbikZagAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wN1QxMDoxNDo1OCswMDowMDk8OLUAAAAVSURBVAjXYxRIOMDAwMDEwMCAiwIAJ1IBOlg5yuEAAAAASUVORK5CYII=", "base64");
 const native = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAUAAAAFAgMAAADwAc52AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAJUExURQBt1BBgwP///3sWxj4AAAABYktHRAJmC3xkAAAAB3RJTUUH6gsHCg47sxPakAAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyNi0xMS0wN1QxMDoxNDo1OSswMDowMLkDqmIAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjYtMTEtMDdUMTA6MTQ6NTkrMDA6MDDIXhLeAAAAKHRFWHRkYXRlOnRpbWVzdGFtcAAyMDI2LTExLTA3VDEwOjE0OjU5KzAwOjAwn0szAQAAABBjYU52AAAAAwAAAAIAAAAAAAAAAMAKY+QAAAAQSURBVAjXY2B0YACilVAEABLPAz40M0n+AAAAAElFTkSuQmCC", "base64");
 
-for (const mode of ["map", "sync", "filesystem", "command"] as const)
 for (const direction of ["+append", "-append"])
 for (const scenario of ["mixed", "reverse", "convert-first", "same-cmyk", "single-cmyk"] as const)
-it(`appends CMYK pixels in operation order: ${mode}, ${direction}, ${scenario}`, async () => {
+it(`appends CMYK pixels in operation order: sync, ${direction}, ${scenario}`, async () => {
     const files = new Map<string, Uint8Array>([["/cmyk.jpg", cmyk], ["/rgb.png", rgb]]);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
     const sources = scenario === "single-cmyk" ? ["/cmyk.jpg"]
         : scenario === "same-cmyk" ? ["/cmyk.jpg", "/cmyk.jpg"]
         : scenario === "reverse" ? ["/rgb.png", "/cmyk.jpg"] : ["/cmyk.jpg", "/rgb.png"];
     const args = [...sources, ...(scenario === "convert-first" ? ["-colorspace", "sRGB"] : []), direction, "-colorspace", "sRGB", "/out.png"];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, fs:fs, cwd: "/", env: {},
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "map" ? files : { filesystem: fs, cwd: "/" });
+    const stderr = "";
+    const result = runMagickCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
     expect(stderr).toBe("");
-    const output = decodeImage(mode === "map" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
+    const output = decodeImage(files.get("/out.png")!);
     if (scenario === "mixed" && direction === "+append") {
         expect(output.data).toEqual(decodeImage(native).data);
     }

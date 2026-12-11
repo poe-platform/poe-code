@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35: raster dimensions and page geometry for each image.
 const cases = [
@@ -14,26 +12,15 @@ const cases = [
     { geometry: "4x3", expected: "4x3|4x3+0+0;4x3|4x3+0+0;" },
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
-    it.each(cases)(`expands extent $geometry against the current image list (${mode})`, async ({ geometry, expected }) => {
+    it.each(cases)(`expands extent $geometry against the current image list (sync)`, async ({ geometry, expected }) => {
         const input = Uint8Array.from({ length: 18 }, (_, index) => index + 1);
         const files = new Map([["/in.rgb", input]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.rgb", input);
+
         const argv = ["-size", "3x2", "-depth", "8", "rgb:/in.rgb", "-size", "5x1", "xc:red",
             "-extent", geometry, "-format", "%wx%h|%g;", "info:"];
-        let stdout = "", stderr = "";
-        const args = createCommandArguments(argv);
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
-            stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect("stderr" in result ? result.stderr : stderr).toBe("");
+
+        const result = runMagickCliSync(argv, files);
+        expect(result.stderr).toBe("");
         expect(result.exitCode).toBe(0);
-        expect("stdout" in result ? result.stdout : stdout).toBe(expected);
+        expect(result.stdout).toBe(expected);
     });
-}

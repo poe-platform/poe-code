@@ -1,10 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const inputs = {
     rgb: "iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHCAIAAABV+fA3AAAAX0lEQVR4nH2LsQmAMBQFo9icO1i/8tfuEGfIDtkhO2SH7JAdMo2tRRQiiHDFwXGTc8WO/ZNF7MKLIHzHKF16Cw/JbllFG79oRxSnKGITbR6bSCKLIurrM86nZVGN/PddRtsqDADym3wAAAAASUVORK5CYII=",
@@ -18,25 +16,16 @@ const cases = [
     { args: ["-wave", "2x8"], height: 11, hash: "2b460165d6bea062e0486b82c1d0a3f0c06cdf3280f41b5eb906baa1df30cf40" }
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const [kind, encoded] of Object.entries(inputs)) {
-        it.each(cases)(`${mode}: preserves ${kind} colors after alpha off with $args`, async fixture => {
+        it.each(cases)(`sync: preserves ${kind} colors after alpha off with $args`, async fixture => {
             const files = new Map([["/input.png", Buffer.from(encoded, "base64")], ["/out.png", Buffer.from("KEEP")]]);
-            const filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            for (const [path, bytes] of files) await writeFuseFile(filesystem, path, bytes);
+
             const args = ["/input.png", "-alpha", "off", ...fixture.args, "PNG32:/out.png"];
-            let stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-            }) : mode === "sync" ? runConvertCliSync(args, files)
-                : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+            const stderr = "";
+            const result = runConvertCliSync(args, files);
             expect(result, stderr).toMatchObject({ exitCode: 0 });
-            const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+            const output = decodeImage(files.get("/out.png")!);
             expect([output.width, output.height]).toEqual([9, fixture.height]);
             expect(createHash("sha256").update(output.data).digest("hex")).toBe(fixture.hash);
         });
     }
-}

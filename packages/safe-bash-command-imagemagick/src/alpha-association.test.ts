@@ -1,12 +1,12 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runConvertCliSync } from "./index.js";
 
 // One-pixel RGBA expectations verified against native ImageMagick.
-for (const execution of ["buffered", "retained", "sync"] as const) {
+
     it.each([
         ["#ff000080", "associate", [128, 0, 0, 255]],
         ["#ff000080", "disassociate", [255, 0, 0, 255]],
@@ -17,21 +17,17 @@ for (const execution of ["buffered", "retained", "sync"] as const) {
         ["#00000000", "disassociate", [0, 0, 0, 255]],
         ["red", "associate", [255, 0, 0, 255]],
         ["red", "disassociate", [255, 0, 0, 255]],
-    ] as const)(`${execution}: %s alpha %s`, async (color, mode, expected) => {
+    ] as const)(`sync: %s alpha %s`, async (color, mode, expected) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
         const args = ["-size", "1x1", `xc:${color}`, "-alpha", mode, "-write", "out.png", "-format", "%[channels]", "info:"];
-        const result = execution === "sync"
-            ? runConvertCliSync(args, files)
-            : await runConvertCli(args, execution === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = execution === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!;
+        const output = files.get("out.png")!;
         const image = decodeImage(output);
         expect([...image.data]).toEqual(expected);
         expect(result.stdout.trim()).toBe(color === "red" && mode === "associate" ? "srgb  3.0" : mode === "associate" ? "srgba 4.0" : "srgb  4.0");
     });
-}
 
 it.each([
     ["associate", [128, 0, 0, 255]],

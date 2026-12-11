@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, statFusePath } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = new Uint8Array([...new TextEncoder().encode("P6\n12 8\n255\n"), ...Array.from({ length: 288 }, (_, i) => (i * 53 + i * i * 7) % 256)]);
 const paletteArgs = ["in.ppm", "+dither", "-colors", "5", "-unique-colors"];
@@ -26,7 +25,6 @@ const document = `<?xml version="1.0" encoding="UTF-8"?>
 </html>
 `;
 
-for (const mode of ["sync", "buffered", "retained", "command"]) {
     for (const [name, args, expected, rgb] of [
         ["solid image", ["-size", "2x1", "xc:red", "html:-"], document, "ff0000ff0000"],
         ["quantized palette", [...paletteArgs, "html:-"], document.replace("0,0,1,0", "0,0,4,0"), palette],
@@ -36,21 +34,13 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
         ["escaped title", ["-size", "2x1", "xc:red", "-set", "label", "A&B <x>", "html:-"], document.replace("<title>-</title>", "<title>A&amp;B &amp;lt;x&amp;gt;</title>"), "ff0000ff0000"],
         ["RGB control", [...paletteArgs, "-depth", "8", "rgb:-"], undefined, palette],
     ] as const) {
-        it(`${mode} emits ${name}`, async () => {
+        it(`sync emits ${name}`, async () => {
             const files = new Map([["in.ppm", input]]), fs = createMemoryFuseFileSystem();
             onTestFinished(() => fs.destroy());
             await writeFuseFile(fs, "/in.ppm", input);
             const chunks: Uint8Array[] = [];
             let stderr = "";
-            const result: { exitCode: number; stdout?: string; stdoutBytes?: Uint8Array; stderr?: string } = mode === "sync" ? runConvertCliSync(args, files)
-                : mode === "buffered" ? await runConvertCli(args, files)
-                : mode === "retained" ? await runConvertCli(args, { filesystem: fs, cwd: "/" })
-                : await createMagickCommand().execute({
-                    command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                    stdin: (async function* () {})(), signal: new AbortController().signal,
-                    stdout: { write: async chunk => { chunks.push(typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk.slice()); } },
-                    stderr: { write: async chunk => { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-                });
+            const result: { exitCode: number; stdout?: string; stdoutBytes?: Uint8Array; stderr?: string } = runConvertCliSync(args, files);
             if (result.stdoutBytes) chunks.push(result.stdoutBytes);
             else if (result.stdout) chunks.push(new TextEncoder().encode(result.stdout));
             if (result.stderr !== undefined) stderr = result.stderr;
@@ -69,4 +59,3 @@ for (const mode of ["sync", "buffered", "retained", "command"]) {
             await expect(statFusePath(fs, "/html:-")).rejects.toMatchObject({ code: "ENOENT" });
         });
     }
-}

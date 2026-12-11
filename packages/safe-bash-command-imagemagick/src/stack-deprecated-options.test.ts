@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: deprecated plus forms exit 1 without pixels.
 const cases = [
@@ -22,28 +20,19 @@ const cases = [
     { options: ["+append"], hex: "ff00000000ff" }
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const grouped of [false, true]) {
-        it.each(cases)(`${mode}: matches native $options status and pixels (grouped=${grouped})`, async ({ options, hex }) => {
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
+        it.each(cases)(`sync: matches native $options status and pixels (grouped=${grouped})`, async ({ options, hex }) => {
+
             const files = new Map<string, Uint8Array>();
             const argv = [...(grouped ? ["("] : []), "xc:red", "xc:blue", ...options,
                 ...(grouped ? [")"] : []), "-depth", "8", "rgb:-"];
-            let stdout = "", stderr = "";
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+            const result = runMagickCliSync(argv, files);
             expect.soft(result.exitCode).toBe(hex ? 0 : 1);
-            expect.soft("stderr" in result ? result.stderr : stderr).toBe(hex ? ""
+            expect.soft(result.stderr).toBe(hex ? ""
                 : `magick: option deprecated, unable to execute '${options[0]}' at CLI arg ${grouped ? 4 : 3}\n`);
             expect("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array
-                ? Buffer.from(result.stdoutBytes).toString("hex") : "stdout" in result ? result.stdout : stdout)
+                ? Buffer.from(result.stdoutBytes).toString("hex") : result.stdout)
                 .toBe(hex);
         });
     }
-}

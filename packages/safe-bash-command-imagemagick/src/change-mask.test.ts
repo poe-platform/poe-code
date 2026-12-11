@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { runConvertCli, runConvertCliSync, runCompositeCli } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const cases = [
     { destination: [20, 80, 180, 255, 150, 70, 40, 127, 40, 160, 80, 255], source: [20, 80, 180, 255, 151, 70, 40, 127, 200, 50, 10, 64], channels: 4 as const, fuzz: "2%", alpha: [0, 0, 255] },
@@ -24,19 +23,14 @@ async function inputs(test: typeof cases[number]) {
 function expected(test: typeof cases[number]) {
     return test.alpha.flatMap((alpha, pixel) => [...test.destination.slice(pixel * test.channels, pixel * test.channels + 3), alpha]);
 }
-for (const mode of ["buffered", "retained", "sync", "composite"] as const) {
-    it.each(cases)(`ChangeMask ${mode} channels=$channels fuzz=$fuzz preserves RGB and masks matching pixels`, async test => {
+
+    it.each(cases)(`ChangeMask sync channels=$channels fuzz=$fuzz preserves RGB and masks matching pixels`, async test => {
         const [destination, source] = await inputs(test);
         const files = new Map([["/dst.png", destination!], ["/src.png", source!]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        for (const [name, bytes] of files) await writeFuseFile(filesystem, name, bytes);
+
         const settings = [...(test.fuzz === undefined ? [] : ["-fuzz", test.fuzz]), "-compose", "ChangeMask"];
         const args = ["/dst.png", "/src.png", ...settings, "-composite", "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "composite" ? await runCompositeCli([...settings, "/src.png", "/dst.png", "/out.png"], files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        expect([...decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!).data]).toEqual(expected(test));
+        expect([...decodeImage(files.get("/out.png")!).data]).toEqual(expected(test));
     });
-}

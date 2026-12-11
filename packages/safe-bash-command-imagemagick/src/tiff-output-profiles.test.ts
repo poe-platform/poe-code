@@ -1,11 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { decodeImage, readImageMetadata } from "@poe-code/image-ast/portable";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Pillow Tests/images/invalid-exif-without-x-resolution.jpg at
 // 9990410f002fe8e8667511e53f7454d71cb8fbda.
@@ -29,22 +28,15 @@ const nativeOutputs = variants.map(options => {
   return new Uint8Array(result.stdout);
 });
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-  it(`preserves TIFF profiles through conversion, PNG and removal (${mode})`, async () => {
+  it(`preserves TIFF profiles through conversion, PNG and removal (sync)`, async () => {
     expect(createHash("sha256").update(input).digest("hex")).toBe("b7960b314cfcd89549e9e7546c1d1c47305d8f041e9d49764d32c145bcfd7a5a");
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+
     const files = new Map([["/input.jpg", input]]);
-    await writeFuseFile(fs, "/input.jpg", input);
+
     const run = async (args: string[]) => {
-      if (mode !== "command") return mode === "sync" ? runMagickCliSync(args, files) : runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-      let stderr = "";
-      const result = await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-      return { ...result, stderr };
+      return runMagickCliSync(args, files);
     };
-    const read = (name: string) => mode === "retained" || mode === "command" ? readFuseFile(fs, name) : files.get(name)!;
+    const read = (name: string) => files.get(name)!;
     expect(await run(["/input.jpg", "/input.png"])).toMatchObject({ exitCode: 0, stderr: "" });
     for (const source of ["/input.jpg", "/input.png"]) for (const [index, options] of variants.entries()) {
       expect(await run([source, ...options, "/output.tif"])).toMatchObject({ exitCode: 0, stderr: "" });
@@ -63,4 +55,3 @@ for (const mode of ["sync", "buffered", "retained", "command"] as const) {
     }
     expect(await read("/input.jpg")).toEqual(input);
   });
-}

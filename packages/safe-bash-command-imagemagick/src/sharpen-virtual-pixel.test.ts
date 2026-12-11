@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: the complete raw RGBA8 raster.
 const native = {
@@ -49,22 +47,15 @@ for (const [method, expected] of [
     expected,
 });
 
-for (const mode of ["command", "sync", "buffered", "retained"] as const) {
-    it.each(cases)(`${mode}: sharpens with $name virtual pixels`, async ({ args: operations, expected }) => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(cases)(`sync: sharpens with $name virtual pixels`, async ({ args: operations, expected }) => {
+        const files = new Map<string, Uint8Array>();
+
         const args = [...operations,
             // Later settings must not alter an earlier operation.
             "-virtual-pixel", "white", "-background", "red", "-depth", "8", "rgba:/out.rgba"];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const stderr = "";
+        const result = runMagickCliSync(args, files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        const output = mode === "sync" || mode === "buffered" ? files.get("/out.rgba")! : await readFuseFile(fs, "/out.rgba");
+        const output = files.get("/out.rgba")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
-}

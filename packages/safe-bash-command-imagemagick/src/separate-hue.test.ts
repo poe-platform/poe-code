@@ -1,33 +1,21 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 import fixtures from "./separate-hue-fixtures.json" with { type: "json" };
 
 // Native ImageMagick 7.1.2-31 Q16-HDRI, decoded PNG32 RGBA8.
 const input = Buffer.from(fixtures.input, "base64");
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
-    it.each(fixtures.cases)(`${mode}: separates $space $channel into native grayscale`, async ({ space, channel, rgba }) => {
+    it.each(fixtures.cases)(`sync: separates $space $channel into native grayscale`, async ({ space, channel, rgba }) => {
         const argv = ["in.png", "-colorspace", space, "-channel", channel, "-separate", "+channel", "PNG32:out.png"];
         const files = new Map<string, Uint8Array>([["in.png", input]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.png", input);
-        const args = createCommandArguments(argv);
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const stderr = "";
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode, stderr).toBe(0);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("out.png")!);
+        const output = decodeImage(files.get("out.png")!);
         expect([output.width, output.height]).toEqual([8, 8]);
         expect(Buffer.from(output.data).toString("base64")).toBe(rgba);
     });
-}

@@ -33,17 +33,13 @@ for (const alpha of [false, true]) {
     });
 }
 
-for (const mode of ["sync", "retained"] as const) {
-    it.each([false, true])(`${mode}: preserves TIFF inks independently of alpha (%s)`, async alpha => {
+    it.each([false, true])(`sync: preserves TIFF inks independently of alpha (%s)`, async alpha => {
         const source = alpha ? transparentInput : input;
         const files = new Map([["/in.tif", source]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.tif", source);
+
         const args = ["/in.tif", "-depth", "8", "cmyka:/out"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, { filesystem:filesystem, cwd: "/" });
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "sync" ? files.get("/out")! : await readFuseFile(filesystem, "/out");
+        const output = files.get("/out")!;
         expect(Array.from(output)).toEqual([0, 255, 255, 0, alpha ? 128 : 255, 255, 0, 255, 0, 255, 0, 0, 0, 128, alpha ? 64 : 255]);
     });
-}

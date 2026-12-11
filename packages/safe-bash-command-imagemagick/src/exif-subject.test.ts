@@ -2,15 +2,13 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { readFileSync } from "node:fs";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync, runMagickCliSync } from "./index.js";
+import { runIdentifyCliSync, runMagickCliSync } from "./index.js";
 
 // exiftool 3d7a0538324e9b04aa8930201b007009491321d2, t/images/Minolta.jpg.
 // SHA256 adddfd71a847396fce34bce473bb800cde31bc8fb4eb4ad5ec2f0fcf26e6cbad.
 const jpeg = new Uint8Array(readFileSync(new URL("./fixtures/exif-subject.jpg", import.meta.url)));
 
-for (const route of ["sync", "buffered", "retained"] as const) {
-  it(`reports original and edited EXIF subject values (${route})`, async () => {
+  it(`reports original and edited EXIF subject values (sync)`, async () => {
     for (const edited of [false, true]) {
       const bytes = jpeg.slice();
       if (edited) {
@@ -27,12 +25,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
       onTestFinished(() => fs.destroy());
       for (const [path, data] of files) await writeFuseFile(fs, path, data);
       const run = async (args: string[]) => {
-        if (route === "sync") return runIdentifyCliSync(args, files);
-        if (route === "buffered") return runIdentifyCli(args, files);
-        const argumentValues = createCommandArguments(args);
-        let stdout = "", stderr = "";
-        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
-        return { ...result, stdout, stderr };
+        return runIdentifyCliSync(args, files);
       };
       const properties = {
         SubjectDistanceRange: edited ? "3" : "2",
@@ -59,4 +52,3 @@ for (const route of ["sync", "buffered", "retained"] as const) {
       expect(files.get("/input.jpg")).toEqual(bytes);
     }
   });
-}

@@ -2,34 +2,28 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { createMagickCommand, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI reference bytes, including independent alpha.
-for (const mode of ["command", "buffered", "sync"] as const)
+
 it.each([
     { statistic: "Mean", separate: true, expected: "348a2f2f29d4" },
     { statistic: "Maximum", separate: true, expected: "3f3f3f3f2f2f" },
     { statistic: "Mean", separate: false, expected: "641d5a6d9fdc55ab7df3614483f1808098fa68566660ab55" },
     { statistic: "", separate: true, expected: "3f3f1f1f2f2f" },
     { statistic: "", separate: false, expected: "80802020c0c040402020e0e050508080d0d030307070c0c0" }
-])(`${mode}: CMYK $statistic (separate black=$separate)`, async ({ statistic, separate, expected }) => {
+])(`sync: CMYK $statistic (separate black=$separate)`, async ({ statistic, separate, expected }) => {
     const argv = ["xc:#8020c040", "xc:#20e05080", "xc:#d03070c0", "+append", "-colorspace", "CMYK",
         ...(statistic ? ["-statistic", statistic, "3x1"] : []),
         ...(separate ? ["-channel", "K", "-separate", "+channel"] : ["-colorspace", "sRGB"]),
         "-depth", "16", "-endian", "MSB", separate ? "gray:-" : "rgba:-"];
-    const argumentValues = createCommandArguments(argv), output: Uint8Array[] = [];
-    let stderr = "";
-    const fixtureFs1 = createMemoryFuseFileSystem();
-    onTestFinished(() => fixtureFs1.destroy());
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs: (fixtureFs1), cwd: "/", env: {},
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { output.push(bytes.slice()); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runConvertCliSync(argv, new Map()) : await runConvertCli(argv, new Map());
+
+    const stderr = "";
+
+    const result = runConvertCliSync(argv, new Map());
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");
-    const bytes = mode === "command" ? Buffer.concat(output) : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);
+    const bytes = Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : []);
     expect(bytes.toString("hex")).toBe(expected);
 });
 

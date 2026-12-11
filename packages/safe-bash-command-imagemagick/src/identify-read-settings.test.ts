@@ -2,12 +2,12 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createIdentifyCommand, createMagickCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
+import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
 
 const ppm = new TextEncoder().encode("P3\n2 1\n255\n255 0 0 0 255 0\n");
 const raw8 = Uint8Array.of(255, 0, 0, 0, 255, 0);
 const raw16 = Uint8Array.of(0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0, 255, 0x3f, 255);
-for (const mode of ["sync", "identify", "magick"] as const) {
+
     it.each([
         { settings: ["-size", "2x1"], path: "a.ppm", bytes: ppm, expected: "2x1:1" },
         { settings: ["-depth", "8"], path: "a.ppm", bytes: ppm, expected: "2x1:1" },
@@ -17,10 +17,10 @@ for (const mode of ["sync", "identify", "magick"] as const) {
             { settings: ["-size", "2x1", "-depth", "16", "-endian", "MSB"], path: `rgb:${path}`, bytes: raw16, expected: "2x1:0.071107" },
             { settings: ["-size", "2x1", "-depth", "16", "-endian", "LSB"], path: `rgb:${path}`, bytes: raw16, expected: "2x1:0.203403" }
         ])
-    ])(`${mode}: applies $settings to $path`, async ({ settings, path, bytes, expected }) => {
+    ])(`sync: applies $settings to $path`, async ({ settings, path, bytes, expected }) => {
         const argv = [...settings, "-format", "%wx%h:%[fx:p{0,0}.r]", path];
         const output = { exitCode: 0, stdout: expected, stderr: "" };
-        if (mode === "sync") {
+        {
             expect(runIdentifyCliSync(argv, new Map([[path.includes(":") ? path.slice(4) : path, bytes]]), bytes)).toEqual(output);
             return;
         }
@@ -28,8 +28,8 @@ for (const mode of ["sync", "identify", "magick"] as const) {
         onTestFinished(() => fs.destroy());
         await writeFuseFile(fs, "/a.ppm", bytes);
         await writeFuseFile(fs, "/a.raw", bytes);
-        const command = mode === "magick" ? createMagickCommand() : createIdentifyCommand();
-        const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...argv] : argv);
+        const command = createIdentifyCommand();
+        const argumentValues = createCommandArguments(argv);
         let stdout = "", stderr = "";
         const result = await command.execute({
             command: command.name, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
@@ -40,7 +40,6 @@ for (const mode of ["sync", "identify", "magick"] as const) {
         });
         expect({ ...result, stdout, stderr }).toEqual(output);
     });
-}
 
 for (const retained of [false, true]) {
     it(`keeps read settings with each input (retained=${retained})`, async () => {

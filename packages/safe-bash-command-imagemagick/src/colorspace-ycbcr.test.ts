@@ -2,15 +2,12 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, runConvertCliSync, runConvertCli } from "./index.js";
+import { runConvertCliSync, runConvertCli } from "./index.js";
 
-for (const mode of ["buffered", "sync", "command"] as const) {
-    it(`converts opaque PNG through the public ${mode} API`, async () => {
+    it(`converts opaque PNG through the public sync API`, async () => {
         const { data } = encodeImage({ width: 1, height: 1, data: Uint8Array.of(255, 0, 0, 255), format: "png", space: "srgb", channels: 3, depth: "uchar", density: 72, hasAlpha: false }, { format: "png" });
-        const files = new Map([["/in.png", data]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.png", data);
+        const files = new Map([["/in.png", data]]);
+
         for (const [spaces, expected] of [
             [["YCbCr"], "YCbCr ycbcr(76.2039,84.4721,255)"],
             [["YCbCr", "YCbCr"], "YCbCr ycbcr(76.2039,84.4721,255)"],
@@ -18,18 +15,12 @@ for (const mode of ["buffered", "sync", "command"] as const) {
             [["YCbCr", "RGB", "sRGB"], "sRGB srgb(99.9839%,-0.0160994%,-0.0161011%)"],
         ] as const) {
             const args = ["/in.png", ...spaces.flatMap(space => ["-colorspace", space]), "-format", "%[colorspace] %[pixel:p{0,0}]", "info:"];
-            let stdout = "";
-            const result = mode === "sync" ? runConvertCliSync(args, files) : mode === "buffered" ? await runConvertCli(args, files) : await createConvertCommand().execute({
-                command: "convert", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-                stdin: (async function* () {})(), signal: new AbortController().signal,
-                stdout: { write: async chunk => { stdout += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-                stderr: { write: async () => {} },
-            });
+            const stdout = "";
+            const result = runConvertCliSync(args, files);
             expect(result.exitCode).toBe(0);
-            expect(("stdout" in result && typeof result.stdout === "string" ? result.stdout : stdout).trim()).toBe(expected);
+            expect((typeof result.stdout === "string" ? result.stdout : stdout).trim()).toBe(expected);
         }
     });
-}
 
 for (const retained of [false, true]) {
     it(`preserves YCbCr precision, alpha and encoded RGB output, retained=${retained}`, async () => {

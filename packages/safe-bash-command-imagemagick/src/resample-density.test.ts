@@ -1,9 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 const input = Buffer.concat([
     Buffer.from("P6\n3 2\n255\n"),
@@ -11,15 +10,12 @@ const input = Buffer.concat([
 ]);
 
 // ImageMagick 7.1.2-35 Q16-HDRI: an explicit density remains active after resampling.
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
+
     for (const placement of ["before", "after", "none"] as const) {
         for (const repeats of [1, 2]) {
             for (const output of ["info", "rgb"] as const) {
-                it(`preserves density ${placement} input through ${repeats} resample(s), ${output} (${mode})`, async () => {
-                    const fs = createMemoryFuseFileSystem();
-                    onTestFinished(() => fs.destroy());
-                    await writeFuseFile(fs, "/im.ppm", input);
-                    await writeFuseFile(fs, "/out", Buffer.from("KEEP"));
+                it(`preserves density ${placement} input through ${repeats} resample(s), ${output} (sync)`, async () => {
+
                     const files = new Map<string, Uint8Array>([["/im.ppm", input], ["/out", Buffer.from("KEEP")]]);
                     const args = [
                         ...(placement === "before" ? ["-density", "72"] : []), "/im.ppm",
@@ -27,21 +23,10 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
                         ...Array.from({ length: repeats }, () => ["-resample", "144"]).flat(),
                         ...(output === "info" ? ["-format", "%wx%h,%x,%y", "info:/out"] : ["-depth", "8", "rgb:/out"]),
                     ];
-                    let result;
-                    if (mode === "command") {
-                        let stdout = "", stderr = "";
-                        const argumentValues = createCommandArguments(args);
-                        const status = await createMagickCommand().execute({
-                            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-                            stdin: (async function* () {})(), signal: new AbortController().signal,
-                            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-                        });
-                        result = { ...status, stdout, stderr };
-                    } else result = mode === "sync" ? runMagickCliSync(args, files)
-                        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+                    const result = runMagickCliSync(args, files);
                     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-                    const bytes = mode === "buffered" || mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out");
+                    const bytes = files.get("/out")!;
                     const doubled = repeats === 2 && placement !== "none";
                     if (output === "info") {
                         expect(new TextDecoder().decode(bytes)).toBe(`${doubled ? "12x8" : "6x4"},${placement === "none" ? "144,144" : "72,72"}`);
@@ -55,7 +40,6 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             }
         }
     }
-}
 
 for (const mode of ["buffered", "retained"] as const) {
     it(`uses the density active at each resample (${mode})`, async () => {

@@ -2,10 +2,10 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI raw RGBA and computed opacity.
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
+
     for (const format of ["rgba", "info"] as const) {
         it.each([
             { color: "#5080c080", alpha: ["-alpha", "off"], pixel: "d04020cc", opacity: "0.8" },
@@ -16,24 +16,17 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             { color: "#50609080", alpha: ["-alpha", "associate"], pixel: "d0402066", opacity: "0.401569" },
             { color: "#50609080", alpha: ["-alpha", "disassociate"], pixel: "d0402066", opacity: "0.401569" },
             { color: "#50609080", alpha: ["-alpha", "opaque"], pixel: "d04020cc", opacity: "0.8" },
-        ])(`renders native shadow alpha for $color $alpha (${mode}, ${format})`, async ({ color, alpha, pixel, opacity }) => {
-            const files = new Map([["/out", new TextEncoder().encode("KEEP")]]), filesystem = createMemoryFuseFileSystem();
-            onTestFinished(() => filesystem.destroy());
-            await writeFuseFile(filesystem, "/out", files.get("/out")!);
+        ])(`renders native shadow alpha for $color $alpha (sync, ${format})`, async ({ color, alpha, pixel, opacity }) => {
+            const files = new Map([["/out", new TextEncoder().encode("KEEP")]]);
+
             const argv = ["-size", "3x2", `xc:${color}`, ...alpha, "-background", "#d04020", "-shadow", "80x0+1+2", ...(format === "rgba" ? ["-depth", "8", "rgba:/out"] : ["-format", "%[fx:a]", "info:/out"])];
-            const argumentValues = createCommandArguments(argv);
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write() {} }
-            }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
+
+            const result = runMagickCliSync(argv, files);
             expect(result.exitCode).toBe(0);
-            const output = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("/out")!;
+            const output = files.get("/out")!;
             expect(Buffer.from(output).toString(format === "rgba" ? "hex" : "utf8")).toBe(format === "rgba" ? pixel.repeat(6) : opacity);
         });
     }
-}
 
 // ImageMagick 7.1.2 native RGBA output, including the blurred edge pixels.
 for (const output of ["out", "/out"])

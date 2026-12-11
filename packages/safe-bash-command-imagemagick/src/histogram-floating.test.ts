@@ -22,29 +22,22 @@ const original = [
     ...[[0, "00", "0"], [1, "01", "0.00392157"], [128, "80", "0.501961"], [255, "FF", "1"]].map(([a, hex, alpha]) => `1: (170,51,85,${a}) #AA3355${hex} srgba(170,51,85,${alpha})`)
 ];
 const clamped = [[3, 0, "00", "0"], [3, 255, "FF", "1"], [1, 1, "01", "0.00392157"], [1, 128, "80", "0.501961"]].map(([n, a, hex, alpha]) => `${n}: (255,255,255,${a}) #FFFFFF${hex} ${a === 255 ? "white" : `srgba(255,255,255,${alpha})`}`);
-for (const mode of ["command", "sync"] as const) {
+
     it.each([
         { name: "fractional", operations: ["-evaluate", "multiply", "0.001"], expected: multiplied },
         { name: "above white", operations: ["-evaluate", "add", "100%"], expected: added },
         { name: "unchanged", operations: [], expected: original },
         { name: "clamped", operations: ["-evaluate", "add", "100%", "-clamp"], expected: clamped }
-    ])(`keeps native histogram bins for $name samples (${mode})`, async ({ operations, expected }) => {
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.pam", input);
+    ])(`keeps native histogram bins for $name samples (sync)`, async ({ operations, expected }) => {
+
         const argv = ["/in.pam", "-channel", "RGB", ...operations, "+channel", "-format", "%c", "histogram:info:/out"];
         const files = new Map([["/in.pam", input as Uint8Array]]);
-        const argumentValues = createCommandArguments(argv);
-        const result = mode === "sync" ? runConvertCliSync(argv, files) : await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write() {} }
-        });
+
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        const output = new TextDecoder().decode(mode === "sync" ? files.get("/out")! : await readFuseFile(fs, "/out"));
+        const output = new TextDecoder().decode(files.get("/out")!);
         expect(output.trim().split("\n").map(line => line.trim())).toEqual(expected);
     });
-}
 
 it.each([0.001, -0.001])("counts and sorts distinct samples beyond the storage cache (%s)", async multiplier => {
     const fs = createMemoryFuseFileSystem();

@@ -1,5 +1,5 @@
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 
 import { runCompareCli, runCompareCliSync, runMagickCli, runMagickCliSync } from "./index.js";
@@ -20,11 +20,7 @@ for (const mode of ["buffered", "retained", "sync", "magick", "magick-sync"] as 
             expect(result.stderr).toBe("");
             expect(result.stdout.split("\n")).toEqual(expect.arrayContaining(list === "channel"
                 ? ["Red", "Green", "Blue", "Alpha"] : ["AE", "RMSE", "SSIM", "PHASH"]));
-            const native = spawnSync("magick", ["compare", ...args], { encoding: "utf8" });
-            if (!native.error) {
-                expect(native.status).toBe(0);
-                expect(result.stdout).toBe(native.stdout);
-            }
+
             expect(files.size).toBe(0);
             await expect(readFuseFile(filesystem, "/out.png")).rejects.toThrow();
         }

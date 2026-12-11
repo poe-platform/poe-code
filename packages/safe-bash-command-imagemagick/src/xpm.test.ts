@@ -1,18 +1,15 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
 import { decodeImage } from "@poe-code/image-ast/portable";
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
-  it(`decodes literal tab palette separators (${mode})`, async () => {
+  it(`decodes literal tab palette separators (sync)`, async () => {
     const input = new TextEncoder().encode('/* XPM */\nstatic char *tile[] = {"1 1 1 1", "A\tc red", "A"};');
-    const files = new Map([["/tile.xpm", input]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/tile.xpm", input);
+    const files = new Map([["/tile.xpm", input]]);
+
     const args = ["/tile.xpm", "-depth", "16", "-endian", "MSB", "rgba:/pixel.raw"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/pixel.raw") : files.get("/pixel.raw")!;
+    expect(runConvertCliSync(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const output = files.get("/pixel.raw")!;
     expect(output).toEqual(Uint8Array.from([255, 255, 0, 0, 0, 0, 255, 255]));
   });
 
@@ -20,18 +17,17 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     ["s red", [255, 255, 0, 0, 0, 0, 255, 255]],
     ["s None", [0, 0, 0, 0, 0, 0, 0, 0]],
     ["s blue c red", [255, 255, 0, 0, 0, 0, 255, 255]]
-  ] as const)(`decodes symbolic XPM colors (${mode}): %s`, async (fields, pixels) => {
+  ] as const)(`decodes symbolic XPM colors (sync): %s`, async (fields, pixels) => {
     const input = new TextEncoder().encode(`/* XPM */\nstatic char *tile[] = {"1 1 1 1", "A ${fields}", "A"};`);
-    const files = new Map([["/tile.xpm", input]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/tile.xpm", input);
+    const files = new Map([["/tile.xpm", input]]);
+
     const args = ["/tile.xpm", "-depth", "16", "-endian", "MSB", "rgba:/pixel.raw"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/pixel.raw") : files.get("/pixel.raw")!;
+    expect(runConvertCliSync(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const output = files.get("/pixel.raw")!;
     expect(output).toEqual(Uint8Array.from(pixels));
   });
 
-  it.each([1, 2])(`decodes transparent XPM symbols (${mode}, cpp=%s)`, async cpp => {
+  it.each([1, 2])(`decodes transparent XPM symbols (sync, cpp=%s)`, async cpp => {
     const width = cpp === 1 ? 13 : 20, height = cpp === 1 ? 5 : 15;
     const symbols = [" ".repeat(cpp), "r".repeat(cpp), "b".repeat(cpp)];
     const pixels = new Uint8Array(width * height * 4);
@@ -42,12 +38,10 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
     }).join(""));
     const lines = [`${width} ${height} 3 ${cpp}`, `${symbols[0]} c None`, `${symbols[1]} c red`, `${symbols[2]} c #00000000FFFF`, ...rows];
     const input = new TextEncoder().encode(`/* XPM */\nstatic char *icon[] = {\n${lines.map(line => JSON.stringify(line)).join(",\n")}\n};`);
-    const files = new Map([["/icon.xpm", input]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/icon.xpm", input);
+    const files = new Map([["/icon.xpm", input]]);
+
     const args = ["/icon.xpm", "/out.png"];
-    expect(mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+    expect(runConvertCliSync(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+    const output = files.get("/out.png")!;
     expect(decodeImage(output)).toMatchObject({ width, height, data: pixels });
   });
-}

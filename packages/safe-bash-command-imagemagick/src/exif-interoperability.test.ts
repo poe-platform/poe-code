@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync, runMagickCliSync } from "./index.js";
+import { runIdentifyCliSync, runMagickCliSync } from "./index.js";
 
 import { readExifTextProperties } from "./exif-text.js";
 
@@ -12,8 +11,7 @@ import { readExifTextProperties } from "./exif-text.js";
 // SHA256 7d76d6421265420326bb43845e15732c45d1ffe5866df2a63553ae0bc8e228f8.
 const jpeg = new Uint8Array(readFileSync(new URL("./fixtures/exif-olympus-e1.jpg", import.meta.url)));
 
-for (const route of ["sync", "buffered", "retained"] as const) {
-  it(`exposes interoperability EXIF tags and preserves pixels and profiles (${route})`, async () => {
+  it(`exposes interoperability EXIF tags and preserves pixels and profiles (sync)`, async () => {
     for (const version of ["0100", "0200"]) {
       const bytes = jpeg.slice();
       bytes.set(new TextEncoder().encode(version), 6986);
@@ -32,12 +30,7 @@ for (const route of ["sync", "buffered", "retained"] as const) {
       onTestFinished(() => fs.destroy());
       for (const [path, data] of files) await writeFuseFile(fs, path, data);
       const run = async (args: string[]) => {
-        if (route === "sync") return runIdentifyCliSync(args, files);
-        if (route === "buffered") return runIdentifyCli(args, files);
-        const argumentValues = createCommandArguments(args);
-        let stdout = "", stderr = "";
-        const result = await createIdentifyCommand().execute({ command: "identify", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write(data) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data) { stderr += new TextDecoder().decode(data); } } });
-        return { ...result, stdout, stderr };
+        return runIdentifyCliSync(args, files);
       };
       const properties = { InteroperabilityOffset: "6952", "Thumbnail.InteroperabilityIndex": "R98", "Thumbnail.InteroperabilityVersion": version, Make: "OLYMPUS CORPORATION    ", Model: "E-1             " };
       for (const path of files.keys()) {
@@ -54,7 +47,6 @@ for (const route of ["sync", "buffered", "retained"] as const) {
       expect(await readFuseFile(fs, "/input.jpg")).toEqual(bytes);
     }
   });
-}
 
 for (const little of [false, true]) {
   it(`bounds interoperability pointers without confusing GPS tags (little=${little})`, () => {

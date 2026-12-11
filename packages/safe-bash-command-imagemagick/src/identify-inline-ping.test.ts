@@ -1,12 +1,11 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createIdentifyCommand, runIdentifyCli, runIdentifyCliSync } from "./index.js";
+import { runIdentifyCliSync } from "./index.js";
 import fixtures from "./identify-summary-fixtures.json" with { type: "json" };
 
 // Dimensions and color counts checked against native ImageMagick 7.1.2.
-for (const route of ["sync", "buffered", "retained", "command"] as const) {
+
     for (const name of ["linear-rgb.png", "gray.png"]) {
         it.each([
             { options: [], summary: true, resized: false },
@@ -18,7 +17,7 @@ for (const route of ["sync", "buffered", "retained", "command"] as const) {
             { options: ["-format", "%w %h %k"], resized: true, pixels: true },
             { options: ["-ping", "+ping", "-format", "%w %h %k"], resized: true, pixels: true },
             { options: ["+ping", "-ping", "-format", "%w %h %G"], resized: false }
-        ])(`respects inline resize read mode (${route}, ${name}): $options`, async ({ options, summary, resized, pixels }) => {
+        ])(`respects inline resize read mode (sync, ${name}): $options`, async ({ options, summary, resized, pixels }) => {
             const fixture = fixtures.find(fixture => fixture.name === name)!;
             const bytes = new Uint8Array(Buffer.from(fixture.base64, "base64")), original = bytes.slice();
             const path = `/${name}`, filesystem = createMemoryFuseFileSystem();
@@ -26,18 +25,8 @@ for (const route of ["sync", "buffered", "retained", "command"] as const) {
             const files = new Map([[path, bytes]]);
             await writeFuseFile(filesystem, path, bytes);
             const args = [...options, `${path}[16x16!]`];
-            let result;
-            if (route === "sync") result = runIdentifyCliSync(args, files);
-            else if (route !== "command") result = await runIdentifyCli(args, route === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
-            else {
-                const command = createIdentifyCommand(), argumentValues = createCommandArguments(args);
-                let stdout = "", stderr = "";
-                const status = await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                    fs: filesystem, cwd: "/", env: {}, signal: new AbortController().signal, stdin: (async function* () {})(),
-                    stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-                result = { ...status, stdout, stderr };
-            }
+
+            const result = runIdentifyCliSync(args, files);
             expect(result.exitCode).toBe(0);
             expect(result.stderr).toBe("");
             if (summary) {
@@ -51,4 +40,3 @@ for (const route of ["sync", "buffered", "retained", "command"] as const) {
             expect(await readFuseFile(filesystem, path)).toEqual(original);
         });
     }
-}

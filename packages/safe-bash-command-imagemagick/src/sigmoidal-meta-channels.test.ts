@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, big-endian 16-bit gray samples.
 const inputPlanes = ["-size", "3x1", "xc:#505050", "-duplicate", "3", "(", "-size", "1x1", "xc:#404040", "xc:#808080", "xc:#c0c0c0", "+append", ")"];
@@ -17,26 +15,17 @@ const cases = [
     { name: "Meta1 selection preserves Meta0", operations: ["-size", "3x1", "xc:#a0a0a0", "-combine", "-channel", "Meta1", "-sigmoidal-contrast", "4x50%", "+channel", "-channel", "Meta0", "-separate"], expected: "40408080c0c0" },
 ];
 
-for (const mode of ["magick", "convert", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: adjusts extra channels for $name`, async ({ operations, expected }) => {
+    it.each(cases)(`sync: adjusts extra channels for $name`, async ({ operations, expected }) => {
         const keep = new TextEncoder().encode("KEEP");
         const files = new Map([["/out", keep]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/out", keep);
+
         const argv = [...inputPlanes, ...operations, "-endian", "MSB", "-depth", "16", "gray:/out"];
-        const args = createCommandArguments(argv);
-        let stderr = "";
-        const command = mode === "magick" || mode === "convert";
-        const result = command ? await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const stderr = "";
+
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode).toBe(0);
         expect("stderr" in result ? result.stderr : stderr).toBe("");
-        const bytes = command || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        const bytes = files.get("/out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
-}

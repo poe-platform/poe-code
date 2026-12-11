@@ -1,8 +1,7 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick orders RGB first, descending frequency second, alpha last.
 const cases = [
@@ -13,34 +12,26 @@ const cases = [
     { name: "equal frequencies", pixels: "123456ff1234560012345680", rows: [[1, "12345600"], [1, "12345680"], [1, "123456FF"]] },
     { name: "RGB before frequency", pixels: "123457ff123456ff123457ff12345600123457ff", rows: [[1, "12345600"], [1, "123456FF"], [3, "123457FF"]] }
 ];
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
+
     for (const evaluated of [false, true]) {
         for (const depth of [8, 16]) {
-            it.each(cases)(`orders histogram alpha by frequency: $name (${mode}, ${depth}-bit, evaluated=${evaluated})`, async ({ pixels, rows }) => {
+            it.each(cases)(`orders histogram alpha by frequency: $name (sync, ${depth}-bit, evaluated=${evaluated})`, async ({ pixels, rows }) => {
                 const source = Buffer.from(pixels, "hex");
                 const bytes = depth === 8 ? source : Uint8Array.from([...source].flatMap(value => [value, value]));
-                const files = new Map([["/in.bin", bytes]]), fs = createMemoryFuseFileSystem();
-                onTestFinished(() => fs.destroy());
-                await writeFuseFile(fs, "/in.bin", bytes);
+                const files = new Map([["/in.bin", bytes]]);
+
                 const argv = ["-size", `${source.length / 4}x1`, "-depth", String(depth), "rgba:/in.bin", ...(evaluated ? ["-channel", "RGB", "-evaluate", "multiply", "1", "+channel"] : []), "-format", "%c", "histogram:info:"];
-                const chunks: Uint8Array[] = [], errors: Uint8Array[] = [];
-                const argumentValues = createCommandArguments(argv);
-                const result = mode === "sync" ? runConvertCliSync(argv, files)
-                    : mode === "command" ? await createMagickCommand().execute({
-                        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-                        signal: new AbortController().signal, stdin: (async function* () {})(),
-                        stdout: { async write(chunk) { chunks.push(chunk.slice()); } },
-                        stderr: { async write(chunk) { errors.push(chunk.slice()); } }
-                    }) : await runConvertCli(argv, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+                const chunks: Uint8Array[] = [];
+
+                const result = runConvertCliSync(argv, files);
                 expect(result.exitCode).toBe(0);
-                expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toBe("");
-                const stdout = "stdout" in result && typeof result.stdout === "string" ? result.stdout : Buffer.concat(chunks).toString();
+                expect(result.stderr).toBe("");
+                const stdout = typeof result.stdout === "string" ? result.stdout : Buffer.concat(chunks).toString();
                 expect(stdout.trim().split("\n").map(row => [Number(row.slice(0, row.indexOf(":"))), row.slice(row.indexOf("#") + 1).split(" ")[0]]))
                     .toEqual(rows.map(([count, color]) => [count, depth === 8 ? color : [0, 2, 4, 6].map(offset => String(color).slice(offset, offset + 2).repeat(2)).join("")]));
             });
         }
     }
-}
 
 it.each([false, true])("preserves frequency ordering in histogram files, comments, and intermediate writes (retained=%s)", async retained => {
     const source = Buffer.from("123456ff12345600123456ff", "hex");

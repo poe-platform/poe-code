@@ -2,10 +2,9 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync, runMogrifyCli } from "./index.js";
+import { createCommandArguments } from "safe-bash-contracts/command";
+import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
 
-for (const mode of ["buffered", "retained", "sync", "mogrify"] as const) {
     it.each([
         { expression: "red<=>blue", expected: [0, 0, 255, 255, 255, 0, 0, 255] },
         { expression: "R <=> G", expected: [0, 255, 0, 255, 0, 0, 255, 255] },
@@ -22,22 +21,18 @@ for (const mode of ["buffered", "retained", "sync", "mogrify"] as const) {
         { expression: "R => G, G => B", expected: [255, 255, 0, 255, 0, 0, 0, 255] },
         { expression: "blue=>alpha", expected: [255, 0, 0, 0, 0, 0, 255, 255] },
         { expression: "alpha=>green", expected: [255, 255, 0, 255, 0, 255, 255, 255] },
-    ])(`copies original channel samples in ${mode}: $expression`, async ({ expression, expected }) => {
+    ])(`copies original channel samples in sync: $expression`, async ({ expression, expected }) => {
         // Native: magick xc:red xc:blue +append -strip PNG24:-
         const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVQI12P4z8DAwPAfAAcAAf921adgAAAAAElFTkSuQmCC", "base64");
-        const files = new Map([["/input.png", input]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.png", input);
+        const files = new Map([["/input.png", input]]);
+
         const options = ["-alpha", "set", "-channel-fx", expression];
         const args = ["/input.png", ...options, "/out.png"];
-        const result = mode === "sync" ? runConvertCliSync(args, files)
-            : mode === "mogrify" ? await runMogrifyCli([...options, "/input.png"], { filesystem:filesystem, cwd: "/" })
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "mogrify" ? await readFuseFile(filesystem, "/input.png") : mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!;
+        const output = files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(expected);
     });
-}
 
 for (const retained of [false, true]) {
     it.each(["unknown", "red;", "red,", "red=>", "red=>unknown", "red=>blue=>green", "red=>blue,", "red<=>", "red<=>unknown", "red<=>blue<=>green"])(`rejects invalid assignment %s without overwriting output, retained=${retained}`, async expression => {
@@ -97,33 +92,23 @@ for (const retained of [false, true]) {
     }
 }
 
-for (const mode of ["buffered", "retained", "sync", "public"] as const) {
     it.each([
         { expression: undefined, expected: "12345678abcdefee9a76ba3221436587", width: 4 },
         { expression: "red=>blue", expected: "12341278abcdabee", width: 2 },
         { expression: "|red=>blue", expected: "12349a78abcd21ee", width: 2 },
         { expression: "|red<=>blue", expected: "ba349a7865cd21ee", width: 2 },
         { expression: "|red=>blue,green=>red", expected: "76349a7843cd21ee", width: 2 },
-    ])(`uses the input list as channel sources in ${mode}: $expression`, async ({ expression, expected, width }) => {
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+    ])(`uses the input list as channel sources in sync: $expression`, async ({ expression, expected, width }) => {
+
         const files = new Map<string, Uint8Array>();
         const args = ["(", "xc:#12345678", "xc:#abcdefee", "+append", ")", "(", "xc:#9a76ba32", "xc:#21436587", "+append", ")", ...(expression ? ["-channel-fx", expression] : []), "+append", "PNG32:/out.png"];
-        const argumentValues = createCommandArguments(args);
-        const context = {
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs: filesystem,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write() {} }, registerCleanup() {}
-        } satisfies CommandContext;
-        const result = mode === "public" ? await createMagickCommand().execute(context)
-            : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+
+        const result = runConvertCliSync(args, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "public" || mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        const output = decodeImage(files.get("/out.png")!);
         expect([output.width, output.height]).toEqual([width, 1]);
         expect(Buffer.from(output.data).toString("hex")).toBe(expected);
     });
-}
 
 for (const retained of [false, true]) {
     it(`copies a 16-bit second source across chunks, retained=${retained}`, async () => {

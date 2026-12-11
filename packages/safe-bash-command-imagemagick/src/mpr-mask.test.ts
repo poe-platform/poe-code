@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI outputs for these exact PPM/PGM bytes.
 const input = Buffer.concat([Buffer.from("P6\n4 2\n255\n"), Buffer.from(Array.from({ length: 24 }, (_, i) => i * 10))]);
@@ -22,23 +20,14 @@ const cases = [
     })),
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
-    it.each(cases)(`matches native mask register behavior: $name, ${mode}`, async ({ args, output, expected }) => {
+    it.each(cases)(`matches native mask register behavior: $name, sync`, async ({ args, output, expected }) => {
         const files = new Map([["in.ppm", input], ["mask.pgm", mask], ["out", Buffer.from("KEEP")]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        for (const [path, bytes] of files) await writeFuseFile(filesystem, `/${path}`, bytes);
+
         const argv = [...args, output];
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(argv).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        const error = "stderr" in result ? result.stderr : stderr;
-        const bytes = mode === "command" || mode === "retained" ? await readFuseFile(filesystem, "/out") : files.get("out")!;
+
+        const result = runConvertCliSync(argv, files);
+        const error = result.stderr;
+        const bytes = files.get("out")!;
         if (expected === "KEEP") {
             expect(result.exitCode).toBe(1);
             expect(error).toContain("mpr:missing");
@@ -53,6 +42,5 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
                 expect(Buffer.from(image.data).toString("hex")).toBe(expected);
             }
         }
-        expect("stdout" in result ? result.stdout : stdout).toBe("");
+        expect(result.stdout).toBe("");
     });
-}

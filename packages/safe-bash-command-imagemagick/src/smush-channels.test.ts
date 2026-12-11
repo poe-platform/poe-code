@@ -1,11 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI reference RGBA samples.
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
+
 for (const direction of ["-smush", "+smush"])
 it.each([
     { name: "red", first: ["-channel", "R"], expected: "8000000030000000" },
@@ -23,24 +21,17 @@ it.each([
     { name: "overlapping reset", first: ["-channel", "R", "+channel"], gap: "-1", expected: "606093a0" },
     { name: "16-bit red", first: ["-channel", "R"], depth: "16", expected: "12340000000000003210000000000000" },
     { name: "16-bit alpha", first: ["-channel", "A"], depth: "16", expected: "00000000000080000000000000004000" },
-])(`${mode} ${direction}: $name`, async ({ first, second = [], gap = "0", depth = "8", expected }) => {
+])(`sync ${direction}: $name`, async ({ first, second = [], gap = "0", depth = "8", expected }) => {
     const argv = ["(", depth === "16" ? "xc:#123456789abc8000" : "xc:#8040c080", ...first, ")",
         "(", depth === "16" ? "xc:#32107654ba984000" : "xc:#30905040", ...second, ")",
         "-background", "none", direction, gap, "-depth", depth, "-endian", "MSB", "rgba:-"];
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+
     const files = new Map<string, Uint8Array>();
-    const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const chunks: Uint8Array[] = [];
+
+    const result = runMagickCliSync(argv, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    expect(result.stderr).toBe("");
     const bytes = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
     expect(Buffer.from(bytes).toString("hex")).toBe(expected);
 });

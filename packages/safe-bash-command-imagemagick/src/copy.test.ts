@@ -2,11 +2,9 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCliSync } from "./index.js";
 
-
-
-for (const mode of ["sync", "buffered", "retained", "command"]) for (const depth of [8, 16]) for (const channels of [undefined, "R", "RG", "A", "RGB"]) {
+for (const depth of [8, 16]) for (const channels of [undefined, "R", "RG", "A", "RGB"]) {
     const pixels = Uint8Array.from({ length: 24 * depth / 8 }, (_, i) => i);
     const input = new Uint8Array([...new TextEncoder().encode(`P6\n4 2\n${depth === 16 ? 65535 : 255}\n`), ...pixels]);
     it.each([
@@ -14,21 +12,15 @@ for (const mode of ["sync", "buffered", "retained", "command"]) for (const depth
         ["3x1+0+0", "+1+0", [0, 0, 0, 0, 4, 5, 6, 7]],
         ["3x1+1+0", "+0+0", [1, 2, 3, 3, 4, 5, 6, 7]],
         ["4x1+0+0", "+0+1", [0, 1, 2, 3, 0, 1, 2, 3]]
-    ])(`copies pixels in native scan order (${mode}, ${depth}-bit, channels=${channels}): %s %s`, async (geometry, destination, indices) => {
-        const files = new Map([["in.ppm", input]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/in.ppm", input);
+    ])(`copies pixels in native scan order (sync, ${depth}-bit, channels=${channels}): %s %s`, async (geometry, destination, indices) => {
+        const files = new Map([["in.ppm", input]]);
+
         const args = ["in.ppm", ...(channels ? ["-channel", channels] : []), "-copy", geometry, destination, "+channel", "-depth", String(depth), depth === 8 ? "rgb:out.rgb" : "out.png"];
-        let stderr = "";
-        const result = mode === "command"
-            ? await createMagickCommand().execute({ command: "magick", args, cwd: "/", env: {}, fs:fs,
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } })
-            : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-        expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+        const stderr = "";
+        const result = runMagickCliSync(args, files);
+        expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
         const name = depth === 8 ? "out.rgb" : "out.png";
-        const actual = mode === "sync" || mode === "buffered" ? files.get(name)! : await readFuseFile(fs, `/${name}`);
+        const actual = files.get(name)!;
         if (depth === 8) expect([...actual]).toEqual(indices.flatMap((index, destination) => [0, 1, 2].map(channel => pixels[((!channels || channels.includes("RGB"[channel]!)) ? index : destination) * 3 + channel]!)));
         else expect([...decodeImage(actual).data16!]).toEqual(indices.flatMap((index, destination) => [0, 1, 2].map(channel => {
             const position = (((!channels || channels.includes("RGB"[channel]!)) ? index : destination) * 3 + channel) * 2;

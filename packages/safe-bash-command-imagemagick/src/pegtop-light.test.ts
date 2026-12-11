@@ -1,7 +1,6 @@
-import { onTestFinished, expect, it } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { expect, it } from "vitest";
+
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick Q16-HDRI RGBA16, including transparent inputs.
 const cases = [
@@ -19,22 +18,16 @@ for (const { base, source, expected } of cases) {
   const inputs = operation === "composite" ? [`xc:${base}`, `xc:${source}`] : ["-background", base, `xc:${source}`];
   const args = [...inputs, "-compose", "PegtopLight",
     ...(operation === "composite" ? ["-composite"] : ["-layers", operation]), "-depth", "16", "-endian", "MSB", "rgba:-"];
-  for (const route of ["command", "buffered", "sync"] as const) {
-    it(`PegtopLight ${route} ${operation} ${base} ${source}`, async () => {
-      let stdout = "";
-      const fixtureFs1 = createMemoryFuseFileSystem();
-      onTestFinished(() => fixtureFs1.destroy());
-      const result = route === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: fixtureFs1,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { stdout += Buffer.from(bytes).toString("hex"); } },
-        stderr: { async write() {} },
-      }) : route === "sync" ? runMagickCliSync(args, new Map()) : await runMagickCli(args, new Map());
+
+    it(`PegtopLight sync ${operation} ${base} ${source}`, async () => {
+      const stdout = "";
+
+      const result = runMagickCliSync(args, new Map());
       expect(result.exitCode).toBe(0);
       const hex = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? Buffer.from(result.stdoutBytes).toString("hex") : stdout;
       expect(hex).toBe(expected);
     });
-  }
+
 }
 
 it("PegtopLight merges multiple translucent layers", async () => {

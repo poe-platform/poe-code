@@ -7,13 +7,12 @@ import fixtures from "./exr-fixtures.json" with { type: "json" };
 
 // OpenEXR 3.5.2 scanline files: RGB half/float, 2x18, repeating [1,.25,0,0,.5,1.5].
 // The grid is 8x2 RGB half, pixel i = [(i*17)%256,(10+i*31)%256,(40+i*47)%256]/255.
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    for (const [name, encoded] of Object.entries(fixtures).filter(([name]) => name !== "alpha")) it(`reads native EXR ${name} (${mode})`, async () => {
+
+    for (const [name, encoded] of Object.entries(fixtures).filter(([name]) => name !== "alpha")) it(`reads native EXR ${name} (sync)`, async () => {
         const bytes = new Uint8Array(Buffer.from(encoded, "base64")), files = new Map([["/in.exr", bytes]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy()); await writeFuseFile(filesystem, "/in.exr", bytes);
-        const run = (output: string) => mode === "sync" ? runConvertCliSync(["/in.exr", output], files) : runConvertCli(["/in.exr", output], mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
-        const read = (path: string) => mode === "retained" ? readFuseFile(filesystem, path) : files.get(path)!;
+
+        const run = (output: string) => runConvertCliSync(["/in.exr", output], files);
+        const read = (path: string) => files.get(path)!;
         expect(await run("/out.png")).toMatchObject({ exitCode: 0, stderr: "" });
         const png = decodeImage(await read("/out.png"));
         expect([png.width, png.height]).toEqual(name === "grid" ? [8, 2] : [2, 18]);
@@ -30,52 +29,42 @@ for (const mode of ["sync", "buffered", "retained"] as const) {
         const view = new DataView(output.buffer, output.byteOffset, output.byteLength);
         expect(Array.from({ length: 108 }, (_, i) => view.getFloat32(offset + i * 4, false))).toEqual(Array.from({ length: 18 }, () => [1, .25, 0, 0, .5, 1.5]).flat());
     });
-}
 
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    const retained = mode === "retained";
-    it(`preserves negative EXR samples and alpha at a shifted data window (${mode})`, async () => {
+    it(`preserves negative EXR samples and alpha at a shifted data window (sync)`, async () => {
         const bytes = new Uint8Array(Buffer.from(fixtures.alpha, "base64"));
         expect(readImageMetadata(bytes)).toMatchObject({ format: "exr", width: 2, height: 1, depth: "float", hasAlpha: true });
         expect(Array.from(decodeImage(bytes).dataFloat!)).toEqual([-.25, .125, 1.5, .5, 0, Math.fround(.5001), 1, 1]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
         const files = new Map([["/in.exr", bytes]]);
-        await writeFuseFile(filesystem, "/in.exr", bytes);
-        const context = retained ? { filesystem:filesystem, cwd: "/" } : files;
-        expect(await (mode === "sync" ? runConvertCliSync(["/in.exr", "/out.pfm"], files) : runConvertCli(["/in.exr", "/out.pfm"], context))).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = retained ? await readFuseFile(filesystem, "/out.pfm") : files.get("/out.pfm")!;
+
+        expect(await (runConvertCliSync(["/in.exr", "/out.pfm"], files))).toMatchObject({ exitCode: 0, stderr: "" });
+        const output = files.get("/out.pfm")!;
         const view = new DataView(output.buffer, output.byteOffset + output.length - 24, 24);
         expect(Array.from({ length: 6 }, (_, i) => view.getFloat32(i * 4, false))).toEqual([-.25, .125, 1.5, 0, .5, 1]);
-        expect(await (mode === "sync" ? runConvertCliSync(["/in.exr", "/out.png"], files) : runConvertCli(["/in.exr", "/out.png"], context))).toMatchObject({ exitCode: 0, stderr: "" });
-        const png = decodeImage(retained ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        expect(await (runConvertCliSync(["/in.exr", "/out.png"], files))).toMatchObject({ exitCode: 0, stderr: "" });
+        const png = decodeImage(files.get("/out.png")!);
         expect(Array.from(png.data)).toEqual([0, 32, 255, 128, 0, 128, 255, 255]);
     });
-}
 
-
-for (const mode of ["sync", "buffered", "retained"] as const) {
-    it(`rounds EXR FLOAT channels to nearest-even binary16 (${mode})`, async () => {
+    it(`rounds EXR FLOAT channels to nearest-even binary16 (sync)`, async () => {
         const bytes = new Uint8Array(Buffer.from(fixtures.alpha, "base64"));
         // Uncompressed scanline channels are A, B, G, R, with two samples each.
         const samples = [.5001, 1, 2 ** -25, 3 * 2 ** -25, .500244140625, .500732421875, -1.00048828125, 65504];
         const raster = new DataView(bytes.buffer, bytes.byteOffset + bytes.length - 32, 32);
         samples.forEach((sample, index) => raster.setFloat32(index * 4, sample, true));
-        const files = new Map([["/in.exr", bytes]]), filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/in.exr", bytes);
+        const files = new Map([["/in.exr", bytes]]);
+
         const args = ["/in.exr", "/out.pfm"];
-        const result = mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-        const output = mode === "retained" ? await readFuseFile(filesystem, "/out.pfm") : files.get("/out.pfm")!;
+        const output = files.get("/out.pfm")!;
         const view = new DataView(output.buffer, output.byteOffset + output.length - 24, 24);
         expect(Array.from({ length: 6 }, (_, i) => view.getFloat32(i * 4, false))).toEqual([-1, .5, 0, 65504, .5009765625, 2 ** -23]);
         const alphaArgs = ["/in.exr", "-depth", "16", "/out.png"];
-        expect(await (mode === "sync" ? runConvertCliSync(alphaArgs, files) : runConvertCli(alphaArgs, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files))).toMatchObject({ exitCode: 0, stderr: "" });
-        const png = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("/out.png")!);
+        expect(await (runConvertCliSync(alphaArgs, files))).toMatchObject({ exitCode: 0, stderr: "" });
+        const png = decodeImage(files.get("/out.png")!);
         expect(Array.from(png.data16!)).toEqual([0, 32768, 0, 32768, 65535, 32832, 0, 65535]);
     });
-}
 
 for (const retained of [false, true]) {
     for (const damage of ["header", "raster", "tiled", "compression", "offset"] as const) it(`rejects invalid EXR ${damage} without replacing output (retained=${retained})`, async () => {

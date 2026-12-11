@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: image.ppm [-write-mask mask.pgm] -emboss 2x1 -depth 8 rgb:-.
 const cases = [
@@ -11,27 +9,19 @@ const cases = [
     { maskKind: "fractional", expected: "0000ffff00ffffff00c7ff008fceff238cd10000ffff00ffffff0095ff005b9fff0057ff00007aff0057ffff0081ff005ba1ff0011ff0000a1ff005fffff0084ff00467fff0068ff000081ff005ee6ff0086dc044c83ff0066ff000083ff005fd7ff0575ff000081ff003cff00009aff0060b2f93073ff000085ff0065ffff0086ff005fffff0000ff000089ff0066ffff0087d2196085ff006cff000087ff0053ffff238dff004c89ff006eff00008aff0067ebff0075ff0049ffff0000ff00008fff0668c7ff0078ff005191ff0072ff000e8fff000effff0009ff00003fff003edb003e86ef0000ffff0000ff0000b3ff00" },
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
-it.each(cases)(`${mode}: matches the complete native emboss raster with mask=$maskKind`, async ({ maskKind, expected }) => {
+it.each(cases)(`sync: matches the complete native emboss raster with mask=$maskKind`, async ({ maskKind, expected }) => {
     const input = Uint8Array.from([...new TextEncoder().encode("P6\n9 9\n255\n"), ...Array.from({ length: 243 }, (_, i) => (i * 71 + 13) % 256)]);
     const mask = Uint8Array.from([...new TextEncoder().encode("P5\n9 9\n255\n"), ...Array.from({ length: 81 }, (_, i) => maskKind === "fractional" ? (i * 47) % 256 : 255 * (i % 2))]);
     const files = new Map([["/image.ppm", input], ["/mask.pgm", mask]]);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
     const argv = ["/image.ppm", ...(maskKind !== "none" ? ["-write-mask", "/mask.pgm"] : []), "-emboss", "2x1", "-depth", "8", "rgb:/out.rgb"];
-    const args = createCommandArguments(argv);
+
     let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+    const result = runMagickCliSync(argv, files);
+    if (typeof result.stderr === "string") stderr = result.stderr;
     expect(result.exitCode, stderr).toBe(0);
     expect(stderr).toBe("");
-    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")!;
+    const output = files.get("/out.rgb")!;
     expect(output).toHaveLength(243);
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

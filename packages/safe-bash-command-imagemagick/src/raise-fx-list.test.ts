@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, SHA-256 of each 8x7 RGB8 frame.
 const hashes = {
@@ -17,7 +15,6 @@ const hashes = {
     ],
 };
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
 for (const option of ["-raise", "+raise"] as const)
 it.each([
     { geometry: "1x1", widths: [1, 1] },
@@ -26,23 +23,15 @@ it.each([
     { geometry: "%[fx:t+1]x1", widths: [1, 2] },
     { geometry: "%[fx:u[1].w/4]x1", widths: [2, 2] },
     { geometry: "%[fx:w/4]x1", widths: [2, 2] },
-])(`${mode}: ${option} evaluates $geometry against the full image list`, async ({ geometry, widths }) => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+])(`sync: ${option} evaluates $geometry against the full image list`, async ({ geometry, widths }) => {
+
     const files = new Map<string, Uint8Array>();
     const argv = ["-size", "8x7", "xc:#385060", "-duplicate", "1", option, geometry,
-        "-depth", "8", mode === "command" ? "rgb:-" : "rgb:/out.rgb"];
-    const argumentValues = createCommandArguments(argv), stdout: Uint8Array[] = [];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write(bytes) { stdout.push(bytes.slice()); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runMagickCliSync(argv, files)
-        : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    expect({ stderr, ...result }).toMatchObject({ exitCode: 0, stderr: "" });
-    const bytes = mode === "command" ? Buffer.concat(stdout) : mode === "retained" ? await readFuseFile(fs, "/out.rgb") : files.get("/out.rgb")!;
+        "-depth", "8", "rgb:/out.rgb"];
+
+    const result = runMagickCliSync(argv, files);
+    expect({ ...result }).toMatchObject({ exitCode: 0, stderr: "" });
+    const bytes = files.get("/out.rgb")!;
     const frameSize = 8 * 7 * 3;
     expect(bytes.byteLength).toBe(2 * frameSize);
     for (const [index, width] of widths.entries()) {

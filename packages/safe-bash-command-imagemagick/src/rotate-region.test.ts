@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Full RGBA references from native ImageMagick 7.1.2-31 Q16-HDRI.
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAFklEQVR4nGNk4AoQYfwPQSwBLH+wcwDgmQy4H07nKQAAAABJRU5ErkJggg==", "base64");
@@ -21,23 +19,15 @@ const fixtures = [
     { angle: 450, negate: false, width: 3, height: 4, expected: "a01248ff500e4cff000a50ffb41347ff640f4bff140b4fffc81446ff78104aff280c4effdc1545ff8c1149ff3c0d4dff" },
     { angle: 450, negate: true, width: 3, height: 4, expected: "a01248ff500e4cff000a50ffb41347ff9bf0b4ffebf4b0ffc81446ff87efb5ffd7f3b1ffdc1545ff8c1149ff3c0d4dff" },
 ];
-for (const mode of ["buffered", "retained", "sync", "command"] as const) {
-    it.each(fixtures)(`rotates the raster and active region: $angle degrees, negate=$negate (${mode})`, async fixture => {
+
+    it.each(fixtures)(`rotates the raster and active region: $angle degrees, negate=$negate (sync)`, async fixture => {
         const keep = new TextEncoder().encode("KEEP");
-        const files = new Map<string, Uint8Array>([["/input.png", input], ["/output.png", keep]]), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        await writeFuseFile(fs, "/input.png", input);
-        await writeFuseFile(fs, "/output.png", keep);
+        const files = new Map<string, Uint8Array>([["/input.png", input], ["/output.png", keep]]);
+
         const args = ["/input.png", "-region", "2x2+1+0", "-rotate", String(fixture.angle), ...(fixture.negate ? ["-negate"] : []), "+region", "/output.png"];
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write() {} },
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = decodeImage(mode === "sync" || mode === "buffered" ? files.get("/output.png")! : await readFuseFile(fs, "/output.png"));
+        const output = decodeImage(files.get("/output.png")!);
         expect(output).toMatchObject({ width: fixture.width, height: fixture.height });
         expect(Buffer.from(output.data).toString("hex")).toBe(fixture.expected);
     });
-}

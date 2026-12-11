@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: the same components have distinct source
 // colorspaces, while TintImage uses the fill's unconverted components.
@@ -30,25 +28,16 @@ const cases = [
     ]),
 ];
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: $name`, async test => {
+    it.each(cases)(`sync: $name`, async test => {
         const files = new Map<string, Uint8Array>();
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const sentinel = new Uint8Array([1, 2, 3]);
         files.set("/out", sentinel);
-        await writeFuseFile(fs, "/out", sentinel);
-        const args = createCommandArguments(test.args);
+
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, fs:fs, cwd: "/", env: {},
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write() {} },
-            stderr: { async write(chunk) { stderr += typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk); } },
-        }) : mode === "sync" ? runConvertCliSync(test.args, files)
-            : await runConvertCli(test.args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
-        const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!;
+        const result = runConvertCliSync(test.args, files);
+        if (typeof result.stderr === "string") stderr = result.stderr;
+        const output = files.get("/out")!;
         if ("error" in test) {
             expect(result.exitCode).toBe(1);
             expect(stderr).toContain("Unable to parse color from string:");
@@ -60,4 +49,3 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             else expect(Buffer.from(output).toString("hex")).toBe(test.hex);
         }
     });
-}

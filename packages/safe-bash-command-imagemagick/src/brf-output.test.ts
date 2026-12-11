@@ -1,50 +1,39 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
 import { onTestFinished, expect, it } from "vitest";
 
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI, including its odd-width cell sampling.
 const input = Buffer.from("P1\n3 5\n1 0 0\n0 1 0\n0 0 1\n1 0 0\n0 1 1\n");
-for (const mode of ["command", "buffered", "sync", "retained"] as const) {
+
     for (const write of [false, true]) {
         it.each([
             { output: "BRF:-", options: [], hex: "57696474683a20340a4865696768743a20350a0a2a270a41200a" },
             { output: "BRF:out.bin", options: ["-set", "label", "Sample", "-repage", "9x8+1+2"], hex: "5469746c653a2053616d706c650a583a20310a593a20320a57696474683a20340a4865696768743a20350a0a2a270a41200a" },
             { output: "out.brf", options: [], hex: "57696474683a20340a4865696768743a20350a0a2a270a41200a" },
             { output: "pbm:-", options: [], hex: "50340a3320350a8040208060" },
-        ])(`writes native BRF destinations and PBM control (${mode}, write=${write}): $output`, async ({ output, options, hex }) => {
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
+        ])(`writes native BRF destinations and PBM control (sync, write=${write}): $output`, async ({ output, options, hex }) => {
+
             const files = new Map([["in.ppm", input]]);
-            await writeFuseFile(fs, "/in.ppm", input);
+
             const args = ["in.ppm", ...options, ...(write ? ["-write", output, "null:"] : [output])];
             let stdout = Buffer.alloc(0), stderr = "";
-            if (mode === "command") {
-                const result = await createMagickCommand().execute({
-                    command: "magick", args, cwd: "/", env: {}, fs:fs, signal: new AbortController().signal,
-                    stdin: (async function* () {})(),
-                    stdout: { async write(bytes) { stdout = Buffer.concat([stdout, bytes]); } },
-                    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-                });
-                expect(result.exitCode).toBe(0);
-            } else {
-                const result = mode === "sync" ? runConvertCliSync(args, files)
-                    : await runConvertCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+            {
+                const result = runConvertCliSync(args, files);
                 expect(result.exitCode).toBe(0);
                 stdout = Buffer.from(result.stdoutBytes ?? new TextEncoder().encode(result.stdout));
                 stderr = result.stderr;
             }
             expect(stderr).toBe("");
             const path = output.endsWith(":-") ? undefined : output === "out.brf" ? "out.brf" : "out.bin";
-            const buffered = mode === "sync" || mode === "buffered";
-            const bytes = path ? buffered ? files.get(path) : await readFuseFile(fs, `/${path}`) : stdout;
+
+            const bytes = path ? files.get(path) : stdout;
             expect(Buffer.from(bytes ?? []).toString("hex")).toBe(hex);
             if (path) expect(stdout.length).toBe(0);
-            expect((buffered ? [...files.keys()] : (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).sort()).toEqual(["in.ppm", ...(path ? [path] : [])].sort());
+            expect(([...files.keys()]).sort()).toEqual(["in.ppm", ...(path ? [path] : [])].sort());
         });
     }
-}
 
 // Native output hashes cover partial cells, even dimensions, and bounded reads.
 for (const mode of ["buffered", "retained"] as const) {

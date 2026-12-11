@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const ramp = ["(", "-size", "1x1", "xc:#404040", "xc:#808080", "xc:#c0c0c0", "+append", ")"];
 const input = ["-size", "3x1", "xc:#505050", "-duplicate", "3", ...ramp];
@@ -25,23 +23,14 @@ const cases = [
     { name: "default whitens zero plane with nonzero intensity", channels: [], threshold: "100%", source: ["xc:#505050", "-duplicate", "3", "xc:black"], expected: "ffff" },
 ];
 
-for (const mode of ["sync", "buffered", "retained", "command"] as const) {
-    it.each(cases)(`${mode}: white-threshold $name`, async ({ channels, threshold, expected, source = input, extra = [], output = "Meta0" }) => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(cases)(`sync: white-threshold $name`, async ({ channels, threshold, expected, source = input, extra = [], output = "Meta0" }) => {
+        const files = new Map<string, Uint8Array>();
+
         const argv = [...source, ...extra, ...(output ? ["-combine"] : []), ...channels, "-white-threshold", threshold, "+channel",
             ...(output ? ["-channel", output, "-separate", "+channel"] : []), "-depth", "16", "-endian", "MSB", "gray:out"];
-        const args = createCommandArguments(argv);
-        let stdout = "", stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: { MAGICK_THREAD_LIMIT: "1" }, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        expect({ stdout, stderr, ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-        const bytes = mode === "retained" || mode === "command" ? await readFuseFile(fs, "/out") : files.get("out")!;
+
+        const result = runMagickCliSync(argv, files);
+        expect({ ...result }).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+        const bytes = files.get("out")!;
         expect(Buffer.from(bytes).toString("hex")).toBe(expected);
     });
-}

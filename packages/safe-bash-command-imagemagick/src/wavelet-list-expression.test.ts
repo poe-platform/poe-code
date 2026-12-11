@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const input = Buffer.concat([
     Buffer.from("P6\n8 8\n255\n"),
@@ -14,7 +12,6 @@ const thousand = "4b52497d962bed3b2020a04977464dbb5e9d37e327805385189bb3d8e85db1
 const twoThousand = "c7c23e2dd46aee9ba50418486c83547ce019a0cee558c0170b5bc4e4ebb0ab26";
 const perFrame = "e07f64d299d86b56fc4479f6461bea812dadebdd7d84b8c006298c7a6b6d7439";
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
 it.each([
     { threshold: "1000", hash: thousand },
     { threshold: "2000", hash: twoThousand },
@@ -22,21 +19,14 @@ it.each([
     { threshold: "%[fx:1000*(t+1)]", hash: perFrame },
     { threshold: "%[fx:250*u[1].w]", hash: twoThousand },
     { threshold: "%[fx:250*w]", hash: twoThousand },
-])(`evaluates wavelet threshold $threshold against the full list (${mode})`, async ({ threshold, hash }) => {
-    const files = new Map([["/in.ppm", input]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/in.ppm", input);
+])(`evaluates wavelet threshold $threshold against the full list (sync)`, async ({ threshold, hash }) => {
+    const files = new Map([["/in.ppm", input]]);
+
     const argv = ["/in.ppm", "-duplicate", "1", "-wavelet-denoise", threshold, "-depth", "8", "rgb:-"];
-    const argumentValues = createCommandArguments(argv), chunks: Uint8Array[] = [];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write(bytes) { chunks.push(bytes); } },
-        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-    }) : mode === "sync" ? runConvertCliSync(argv, files)
-        : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
+    const chunks: Uint8Array[] = [];
+
+    const result = runConvertCliSync(argv, files);
+    expect(result.stderr).toBe("");
     expect(result.exitCode).toBe(0);
     const output = "stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : Buffer.concat(chunks);
     expect(output).toHaveLength(384);

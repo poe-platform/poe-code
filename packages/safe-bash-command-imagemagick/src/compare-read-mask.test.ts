@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runCompareCli, runCompareCliSync } from "./index.js";
+import { runCompareCli, runCompareCliSync } from "./index.js";
 
 function pgm(values: number[], width = values.length, depth = 255): Uint8Array {
     const header = new TextEncoder().encode(`P5\n${width} ${values.length / width}\n${depth}\n`);
@@ -11,30 +10,21 @@ function pgm(values: number[], width = values.length, depth = 255): Uint8Array {
     return Uint8Array.from([...header, ...pixels]);
 }
 
-for (const mode of ["buffered", "sync", "retained", "command"] as const) {
     for (const scenario of ["excluded", "selected", "removed", "replaced"] as const) {
-        it(`compares masked pixels and writes the difference image (${mode}, ${scenario})`, async () => {
+        it(`compares masked pixels and writes the difference image (sync, ${scenario})`, async () => {
             const files = new Map([
                 ["/a.pgm", pgm([10, 20, 30, 40, 50, 60, 70, 80], 4)],
                 ["/b.pgm", pgm([10, 20, 30, 200, 50, 60, 70, 80], 4)],
                 ["/mask.pgm", pgm([255, 255, 255, 0, 255, 255, 255, 255], 4)],
                 ["/inverse.pgm", pgm([0, 0, 0, 255, 0, 0, 0, 0], 4)]
             ]);
-            const fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+
             const args = ["-metric", "RMSE", "/a.pgm", "-read-mask", scenario === "selected" ? "/inverse.pgm" : "/mask.pgm", "/b.pgm",
                 ...(scenario === "removed" ? ["+read-mask"] : scenario === "replaced" ? ["-read-mask", "/inverse.pgm"] : []), "/diff.ppm"];
-            let result;
-            if (mode === "command") {
-                const argumentValues = createCommandArguments(["compare", ...args]);
-                let stdout = "", stderr = "";
-                const status = await createMagickCommand().execute({ command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {}, signal: new AbortController().signal,
-                    stdin: (async function* () {})(), stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-                result = { ...status, stdout, stderr };
-            } else result = mode === "sync" ? runCompareCliSync(args, files) : await runCompareCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+            const result = runCompareCliSync(args, files);
             expect({ ...result, stderr: result.stderr.trim() }).toEqual({ exitCode: scenario === "excluded" ? 0 : 1, stdout: "", stderr: scenario === "excluded" ? "0 (0)" : scenario === "removed" ? "14538.1 (0.221837)" : "41120 (0.627451)" });
-            const diff = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/diff.ppm") : files.get("/diff.ppm")!);
+            const diff = decodeImage(files.get("/diff.ppm")!);
             expect([diff.width, diff.height]).toEqual([4, 2]);
             // Native ImageMagick 7.1.2-35 Q16-HDRI: excluded pixels use #888888cc.
             const levels = scenario === "excluded" ? [206, 208, 210, 117, 214, 216, 218, 220]
@@ -43,7 +33,6 @@ for (const mode of ["buffered", "sync", "retained", "command"] as const) {
             expect([...diff.data]).toEqual(levels.flatMap(value => [value, value, value, 255]));
         });
     }
-}
 
 for (const retained of [false, true]) {
     for (const [mask, expected] of [

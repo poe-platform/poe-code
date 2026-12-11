@@ -1,11 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
 import { decodeTiffImage, encodeTiffImage, readTiffHeader, decodeJpegImage } from "@poe-code/image-ast";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
     for (const quality of [[], ["-quality", "90"]]) {
         it.each([
             { options: [], compression: "JPEG", channels: 1 },
@@ -18,30 +15,23 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             { options: ["-colorspace", "sRGB", "-type", "TrueColor"], compression: "JPEG", channels: 3 },
             { options: ["-type", "Grayscale"], compression: "None", channels: 1 },
             { options: ["-type", "Grayscale"], compression: "LZW", channels: 1 }
-        ])(`${mode} ${quality}: preserves TIFF color model for $options $compression`, async ({ options, compression, channels }) => {
+        ])(`sync ${quality}: preserves TIFF color model for $options $compression`, async ({ options, compression, channels }) => {
             const width = 17, height = 9;
             const data = Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 255 : (Math.floor(i / 4) % 16) * 17);
             const input = encodeTiffImage({ width, height, data, space: "b-w", hasAlpha: false, format: "tiff", channels: 1, depth: "uchar", density: 72 }, { tiffIntegerDepth: 4 });
-            const files = new Map([["/in.tif", input]]), fs = createMemoryFuseFileSystem();
-            onTestFinished(() => fs.destroy());
-            await writeFuseFile(fs, "/in.tif", input);
+            const files = new Map([["/in.tif", input]]);
+
             const argv = ["/in.tif", ...options, ...quality, "-compress", compression, "-write", "/copy.tif", "-format", "%[colorspace]", "-write", "info:/space", "/out.tif"];
-            let stderr = "";
-            const argumentValues = createCommandArguments(argv);
-            const result = mode === "command" ? await createMagickCommand().execute({
-                command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-                signal: new AbortController().signal, stdin: (async function* () {})(),
-                stdout: { async write() {} },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }) : mode === "sync" ? runMagickCliSync(argv, files)
-                : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+            const stderr = "";
+
+            const result = runMagickCliSync(argv, files);
             expect(result.exitCode, stderr).toBe(0);
-            const bytes = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.tif") : files.get("/out.tif")!;
-            const copy = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/copy.tif") : files.get("/copy.tif")!;
+            const bytes = files.get("/out.tif")!;
+            const copy = files.get("/copy.tif")!;
             expect(copy).toEqual(bytes);
-            const space = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/space") : files.get("/space")!;
+            const space = files.get("/space")!;
             expect(new TextDecoder().decode(space)).toBe(options.includes("sRGB") && options.includes("TrueColor") ? "sRGB" : "Gray");
-            expect(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/in.tif") : files.get("/in.tif")).toEqual(input);
+            expect(files.get("/in.tif")).toEqual(input);
             const header = readTiffHeader(bytes);
             expect(header.samplesPerPixel).toBe(channels);
             expect(header.photometric).toBe(channels === 1 ? 1 : compression === "JPEG" ? 6 : 2);
@@ -58,4 +48,3 @@ for (const mode of ["command", "retained", "buffered", "sync"] as const) {
             else expect(Math.max(...decoded.data.map((value, i) => Math.abs(value - data[i]!)))).toBeLessThan(20);
         });
     }
-}

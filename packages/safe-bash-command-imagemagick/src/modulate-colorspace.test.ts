@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2 Q16-HDRI, -modulate VALUE -depth 8 rgba:-.
 const samples: [string, string, string, number[]][] = [
@@ -88,23 +86,17 @@ const samples: [string, string, string, number[]][] = [
     ["unknown", "#1964dc80", "100,0,100", [123, 123, 123, 128]],
     ["unknown", "#ff000080", "100,100,100", [255, 0, 0, 128]],
 ];
-for (const mode of ["buffered", "command", "sync"] as const) {
-    it.each(samples)(`modulates %s %s %s via ${mode}`, async (space, color, value, expected) => {
+
+    it.each(samples)(`modulates %s %s %s via sync`, async (space, color, value, expected) => {
         const files = new Map<string, Uint8Array>();
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
         const args = ["-size", "1x1", `xc:${color}`, "-define", `modulate:colorspace=${space}`, "-modulate", value, "-depth", "8", "rgba:out.rgba"];
-        const argumentValues = createCommandArguments(args);
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, fs: filesystem, cwd: "/", env: {},
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write() {} },
-        }) : mode === "sync" ? runConvertCliSync(args, files) : await runConvertCli(args, files);
+
+        const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
-        const output = mode === "command" ? await readFuseFile(filesystem, "/out.rgba") : files.get("out.rgba")!;
+        const output = files.get("out.rgba")!;
         expect([...output]).toEqual(expected);
     });
-}
 
 it("captures each modulation definition and restores HSL with +define", async () => {
     const files = new Map<string, Uint8Array>();

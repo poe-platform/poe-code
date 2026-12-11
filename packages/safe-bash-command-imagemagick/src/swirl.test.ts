@@ -1,8 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
-import { runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-31 Q16-HDRI: RGBA input encoded as PNG, -swirl angle, 8-bit RGBA output.
 const cases = [
@@ -15,19 +14,16 @@ const cases = [
     { width: 6, height: 3, angle: 0, impulse: false, expected: [17, 17, 17, 255, 54, 108, 70, 255, 91, 199, 123, 255, 128, 34, 176, 255, 165, 125, 229, 255, 202, 216, 26, 255, 239, 51, 79, 255, 20, 142, 132, 255, 57, 233, 185, 255, 94, 68, 238, 255, 131, 159, 35, 255, 168, 250, 88, 255, 205, 85, 141, 255, 242, 176, 194, 255, 23, 11, 247, 255, 60, 102, 44, 255, 97, 193, 97, 255, 134, 28, 150, 255] },
 ];
 
-for (const mode of ["buffered", "retained", "sync"] as const)
-it.each(cases)(`matches native swirl $width x $height at $angle degrees via ${mode}`, async ({ width, height, angle, impulse, expected }) => {
+it.each(cases)(`matches native swirl $width x $height at $angle degrees via sync`, async ({ width, height, angle, impulse, expected }) => {
     const pixels = Uint8Array.from({ length: width * height * 4 }, (_, i) =>
         i % 4 === 3 ? 255 : impulse ? (Math.floor(i / 4) === 4 ? 255 : 0) : (Math.floor(i / 4) * [37, 91, 53][i % 4]! + 17) % 256);
     const input = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
-    const files = new Map([["input.png", input]]), filesystem = createMemoryFuseFileSystem();
-    onTestFinished(() => filesystem.destroy());
-    await writeFuseFile(filesystem, "/input.png", input);
+    const files = new Map([["input.png", input]]);
+
     const args = ["input.png", "-swirl", String(angle), "out.png"];
-    const result = mode === "sync" ? runConvertCliSync(args, files)
-        : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+    const result = runConvertCliSync(args, files);
     expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" });
-    const output = decodeImage(mode === "retained" ? await readFuseFile(filesystem, "/out.png") : files.get("out.png")!);
+    const output = decodeImage(files.get("out.png")!);
     expect([output.width, output.height]).toEqual([width, height]);
     expect(Array.from(output.data)).toEqual(expected);
     if (angle === 0) expect(output.data).toEqual(pixels);

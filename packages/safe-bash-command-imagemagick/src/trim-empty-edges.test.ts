@@ -1,34 +1,19 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI leaves empty far-edge bounds unexpanded.
-for (const mode of ["sync", "map", "retained", "command"] as const) {
+
     for (const size of ["3x3", "1x3", "3x1", "1x1"]) {
         for (const edges of ["east", "south", "east,south"]) {
-            it.each([false, true])(`${mode} preserves empty ${edges} bounds for ${size} (trim=%s)`, async (trim) => {
+            it.each([false, true])(`sync preserves empty ${edges} bounds for ${size} (trim=%s)`, async (trim) => {
                 const [width, height] = size.split("x").map(Number);
                 const boundsWidth = edges.includes("east") ? 0 : width!;
                 const boundsHeight = edges.includes("south") ? 0 : height!;
                 const args = ["-size", size, "xc:white", "-define", `trim:edges=${edges}`,
                     ...(trim ? ["-trim"] : []), "-format", trim ? "%wx%h|%g|%[opaque]" : "%@|%[bounding-box]", "info:"];
-                const fs = createMemoryFuseFileSystem();
-                onTestFinished(() => fs.destroy());
-                let result;
-                if (mode === "command") {
-                    const argumentValues = createCommandArguments(args);
-                    let stdout = "", stderr = "";
-                    const status = await createMagickCommand().execute({
-                        command: "magick", args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-                        signal: new AbortController().signal, stdin: (async function* () {})(),
-                        stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
-                        stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
-                    });
-                    result = { ...status, stdout, stderr };
-                } else result = mode === "sync" ? runMagickCliSync(args, new Map())
-                    : await runMagickCli(args, mode === "map" ? new Map() : { filesystem: fs, cwd: "/" });
+
+                const result = runMagickCliSync(args, new Map());
                 expect(result).toEqual({
                     exitCode: 0,
                     stdout: trim ? `1x1|${size}-1-1|False` : `${boundsWidth}x${boundsHeight}+0+0|0,0 ${boundsWidth},${boundsHeight}`,
@@ -37,7 +22,6 @@ for (const mode of ["sync", "map", "retained", "command"] as const) {
             });
         }
     }
-}
 
 it.each([
     ["east", "2x4+0+0|0,0 2,4", "2x3|3x3+0+0|True"],

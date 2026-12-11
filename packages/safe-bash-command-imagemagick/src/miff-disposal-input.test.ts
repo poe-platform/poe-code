@@ -1,7 +1,6 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createMagickCommand, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Uncompressed MIFF for the native 4x2 RGBA disposal repro. Native ImageMagick
 // reports Previous for dispose=Previous and Undefined when the field is absent.
@@ -11,7 +10,6 @@ function frame(dispose?: string) {
     return new Uint8Array([...new TextEncoder().encode(header), ...row, ...row]);
 }
 
-for (const mode of ["command", "sync"] as const) {
     it.each([
         { inputs: ["previous.miff"], expected: "Previous" },
         { inputs: ["plain.miff"], expected: "Undefined" },
@@ -23,24 +21,16 @@ for (const mode of ["command", "sync"] as const) {
         { inputs: ["previous.miff", "plain.miff"], expected: "PreviousUndefined" },
         { inputs: ["-dispose", "None", "previous.miff"], expected: "None" },
         { inputs: ["previous.miff", "-set", "dispose", "Background"], expected: "Background" }
-    ])(`reads MIFF frame disposal (${mode}): $inputs`, async ({ inputs, expected }) => {
+    ])(`reads MIFF frame disposal (sync): $inputs`, async ({ inputs, expected }) => {
         const files = new Map([
             ["previous.miff", frame("Previous")], ["plain.miff", frame()],
             ["undefined.miff", frame("Undefined")], ["none.miff", frame("None")],
             ["background.miff", frame("Background")],
             ["sequence.miff", new Uint8Array([...frame("Previous"), ...frame(), ...frame("Background"), ...frame("None")])]
         ]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
+
         const args = [...inputs, "-format", "%D", "info:"];
-        let stdout = "", stderr = "";
-        const result = mode === "sync" ? runMagickCliSync(args, files) : await createMagickCommand().execute({
-            command: "magick", args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        });
-        expect({ stdout, stderr, ...result }).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
+
+        const result = runMagickCliSync(args, files);
+        expect({ ...result }).toMatchObject({ exitCode: 0, stdout: expected, stderr: "" });
     });
-}

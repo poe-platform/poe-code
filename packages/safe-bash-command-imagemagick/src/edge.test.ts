@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-co
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage, encodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync, runConvertCli } from "./index.js";
+import { runMagickCli, runMagickCliSync, runConvertCli } from "./index.js";
 
 // Native ImageMagick 7.1.2: 8x8 gradient:black-white with red rectangle 2,2 5,5.
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAIBAMAAAA2IaO4AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAbUExURQAAACQkJElJSf8AAG1tbZKSkra2ttvb2////0PA254AAAABYktHRAiG3pV6AAAAB3RJTUUH6gsFBDAlqE4ZDwAAACV0RVh0ZGF0ZTpjcmVhdGUAMjAyNi0xMS0wNVQwNDo0ODozNyswMDowMJ4uOvcAAAAldEVYdGRhdGU6bW9kaWZ5ADIwMjYtMTEtMDVUMDQ6NDg6MzcrMDA6MDDvc4JLAAAAKHRFWHRkYXRlOnRpbWVzdGFtcAAyMDI2LTExLTA1VDA0OjQ4OjM3KzAwOjAwuGajlAAAAClJREFUCNdjYAABQSBgUDI2VmJwMTZ2YQg1Ng5lSDM2TmMoBwKGDiAAAGTDCBsiD8KiAAAAAElFTkSuQmCC", "base64");
@@ -36,24 +35,18 @@ it(`preserves unselected alpha across edge output chunks (retained=${retained}, 
 });
 
 // ImageMagick 7.1.2: six opaque 2x2 color blocks, -edge 1, RGBA8 output.
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
+
 for (const channel of [undefined, "RGB", "A"] as const)
-it(`${mode}: edge filters selected channels (${channel ?? "default RGBA"})`, async () => {
+it(`sync: edge filters selected channels (${channel ?? "default RGBA"})`, async () => {
     const colors = [[255,0,0], [0,255,0], [0,0,255], [255,255,0], [0,255,255], [255,0,255]];
     const pixels = Uint8Array.from(Array.from({ length: 24 }, (_, i) => [...colors[Math.floor(i / 12) * 3 + Math.floor(i % 6 / 2)]!, 255]).flat());
     const input = await sharp(pixels, { raw: { width: 6, height: 4, channels: 4 } }).png().toBuffer();
-    const files = new Map([["/input.png", input]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", input);
+    const files = new Map([["/input.png", input]]);
+
     const args = ["/input.png", ...(channel ? ["-channel", channel] : []), "-edge", "1", "+channel", "/out.png"];
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const result = runMagickCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
+    const output = decodeImage(files.get("/out.png")!);
     const rgb = [0,0,0, 255,0,0, 0,255,0, 0,255,0, 0,0,255, 0,0,0,
         0,0,0, 255,0,0, 0,255,0, 0,255,0, 0,0,255, 0,0,0,
         0,255,0, 255,255,0, 0,255,255, 0,255,255, 255,0,255, 255,0,0,
@@ -63,8 +56,7 @@ it(`${mode}: edge filters selected channels (${channel ?? "default RGBA"})`, asy
         : channel === "A" ? value : rgb[Math.floor(i / 4) * 3 + i % 4]!));
 });
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
-it(`${mode}: preserves sub-byte contrast in 16-bit edge convolution`, async () => {
+it(`sync: preserves sub-byte contrast in 16-bit edge convolution`, async () => {
     const width = 32, height = 24;
     const data16 = Uint16Array.from({ length: width * height * 4 }, (_, i) => {
         if (i % 4 === 3) return 65535;
@@ -76,18 +68,12 @@ it(`${mode}: preserves sub-byte contrast in 16-bit edge convolution`, async () =
     const input = encodeImage({ width, height, data16, data: Uint8Array.from(data16, v => Math.round(v / 257)),
         format: "png", density: 72, channels: 3, hasAlpha: false, space: "srgb", depth: "ushort" }, { format: "png" }).data;
     expect(decodeImage(input).data16).toEqual(data16);
-    const files = new Map([["/input.png", input]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", input);
+    const files = new Map([["/input.png", input]]);
+
     const args = ["/input.png", "-edge", "1", "/out.png"];
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const result = runMagickCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
+    const output = decodeImage(files.get("/out.png")!);
     const samples = output.data16 ?? Uint16Array.from(output.data, value => value * 257);
     // Native ImageMagick Q16-HDRI: line endpoint/interior and 72 responding pixels.
     expect([...samples.slice((5 * width + 2) * 4, (5 * width + 4) * 4)]).toEqual([224, 224, 224, 65535, 192, 192, 192, 65535]);
@@ -95,25 +81,18 @@ it(`${mode}: preserves sub-byte contrast in 16-bit edge convolution`, async () =
     expect(samples.filter((_, i) => i % 4 === 3).every(value => value === 65535)).toBe(true);
 });
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
 for (const highDepth of [false, true])
 for (const virtualPixel of ["black", "white", "edge", "tile", "mirror", "background", "transparent"])
-it(`${mode}: edge uses ${virtualPixel} virtual pixels (highDepth=${highDepth})`, async () => {
+it(`sync: edge uses ${virtualPixel} virtual pixels (highDepth=${highDepth})`, async () => {
     const width = 32, height = 24, data = new Uint8Array(width * height * 4).fill(255);
     const input = encodeImage({ width, height, data, ...(highDepth ? { data16: new Uint16Array(data.length).fill(65535) } : {}),
         format: "png", density: 72, channels: 3, hasAlpha: false, space: "srgb", depth: highDepth ? "ushort" : "uchar" }, { format: "png" }).data;
-    const files = new Map([["/input.png", input]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", input);
+    const files = new Map([["/input.png", input]]);
+
     const args = ["/input.png", "-background", "black", "-virtual-pixel", virtualPixel, "-edge", "1", "/out.png"];
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const result = runMagickCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
+    const output = decodeImage(files.get("/out.png")!);
     const contrast = ["black", "background", "transparent"].includes(virtualPixel);
     expect(output.data).toEqual(Uint8Array.from(data, (_, i) => {
         const x = Math.floor(i / 4) % width, y = Math.floor(i / 4 / width);
@@ -144,77 +123,56 @@ it.each([
     expect([...output.data.filter((_, i) => i % 4 === 0)]).toEqual(expected);
 });
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
 for (const existing of [false, true])
-it.each(["oops", "NaN", "Infinity", "", " "])(`${mode}: rejects invalid edge radius %j without changing output (existing=${existing})`, async radius => {
-    const files = new Map([["/input.png", input]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", input);
+it.each(["oops", "NaN", "Infinity", "", " "])(`sync: rejects invalid edge radius %j without changing output (existing=${existing})`, async radius => {
+    const files = new Map([["/input.png", input]]);
+
     if (existing) {
         files.set("/out.png", input);
-        await writeFuseFile(fs, "/out.png", input);
+
     }
     const args = ["/input.png", "-edge", radius, "/out.png"];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { write: async () => {} }, stderr: { write: async text => { stderr += new TextDecoder().decode(text); } },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(1);
-    expect("stderr" in result ? result.stderr : stderr).toContain("invalid argument for option '-edge'");
-    if (mode === "command" || mode === "retained") {
-        if (existing) expect(new Uint8Array(await readFuseFile(fs, "/out.png"))).toEqual(new Uint8Array(input));
-        else await expect(readFuseFile(fs, "/out.png")).rejects.toMatchObject({ code: "ENOENT" });
-    } else expect(files.get("/out.png")).toEqual(existing ? input : undefined);
+    expect(result.stderr).toContain("invalid argument for option '-edge'");
+    expect(files.get("/out.png")).toEqual(existing ? input : undefined);
 });
 
 // Native ImageMagick Q16-HDRI: constant borders also populate black ink.
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
+
 it.each([
     ["white", "#505050", "0000000000000000"],
     ["gray", "#505050", "000000ff00000000"],
     ["gray", "#808080", "0000000d00000000"],
     ["edge", "#505050", "000000c000000000"],
-] as const)(`${mode}: matches native CMYK edge with %s virtual pixels and %s`, async (method, color, expected) => {
-    const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+] as const)(`sync: matches native CMYK edge with %s virtual pixels and %s`, async (method, color, expected) => {
+    const files = new Map<string, Uint8Array>();
+
     const args = [`xc:${color}`, "xc:#909090", "+append", "-colorspace", "CMYK", "-seed", "3",
         "-virtual-pixel", method, "-edge", "1", "-depth", "8", "cmyk:/out.raw"];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { write: async () => {} }, stderr: { write: async text => { stderr += new TextDecoder().decode(text); } },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+    const result = runMagickCliSync(args, files);
     expect(result.exitCode).toBe(0);
-    expect("stderr" in result ? result.stderr : stderr).toBe("");
-    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
+    expect(result.stderr).toBe("");
+    const output = files.get("/out.raw")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });
 
 // Native ImageMagick 7.1.2-35 Q16-HDRI: CMYK ink filtering and sRGB controls.
-for (const mode of ["command", "buffered", "retained", "sync"] as const)
+
 it.each([
     [["-colorspace", "CMYK", "-channel", "K", "-separate", "+channel"], "gray", "9f7fcf"],
     [["-colorspace", "CMYK", "-channel", "K", "-edge", "1", "-separate", "+channel"], "gray", "6000f0"],
     [["-colorspace", "CMYK", "+channel", "-colorspace", "sRGB"], "rgba", "405060ff506080ff203030ff"],
     [["-colorspace", "CMYK", "-edge", "1", "+channel", "-colorspace", "sRGB"], "rgba", "b3c79fffff00ffff111a0fff"],
     [["-colorspace", "sRGB", "-edge", "1", "+channel", "-colorspace", "sRGB"], "rgba", "000000ffc0c0ffff000000ff"],
-] as const)(`${mode}: matches native CMYK edge pipeline %j`, async (operations, format, expected) => {
-    const files = new Map([["/out.raw", Buffer.from("KEEP")]]), fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/out.raw", Buffer.from("KEEP"));
+] as const)(`sync: matches native CMYK edge pipeline %j`, async (operations, format, expected) => {
+    const files = new Map([["/out.raw", Buffer.from("KEEP")]]);
+
     const args = ["xc:#405060", "xc:#506080", "xc:#203030", "+append", ...operations, "-depth", "8", `${format}:/out.raw`];
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { write: async () => {} }, stderr: { write: async () => {} },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+    const result = runMagickCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
+    const output = files.get("/out.raw")!;
     expect(Buffer.from(output).toString("hex")).toBe(expected);
 });

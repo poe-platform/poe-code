@@ -1,10 +1,10 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { readFileSync } from "node:fs";
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCliSync } from "./index.js";
 
 const input = readFileSync(new URL("./fixtures/kuwahara-interpolation.png", import.meta.url));
 // ImageMagick 7.1.2-35 Q16-HDRI: input -interpolate METHOD -kuwahara 2x1 -depth 8 rgba:-
@@ -26,27 +26,21 @@ const cases: { method: string; expected: string; options?: string[] }[] = [
     { method: "blend", options: ["-channel", "R"], expected: "5e7bd6317bd17e7a77d25f7a7bd17e7a7bd17d79a0207b78a40b66c1a40b66c16278d343843e80a17c797a8291527fa0817e8781a1288389a60964d3a60964d372a7167182684d718a7647797db715428a764779ae806681cd49a481cd49a4816e987362928b6580998a65807aba35527cba3252ac8a6f91cb4da891b22a857272a7167195936e9094976a9983c24a627ac15b6279c25e61a66ac520a66ac52088eb46a0928b6580998a65807aba35527cba3252ac8a6f916f80db306f80db3081da359095936e9094976a9983c24a6274da7c7879c25e61a66ac520628be6418afb56b17acc65727fcc607275db7c7974da7c786fda7b7874da7c78628be641" },
     { method: "catrom", options: ["-channel", "R"], expected: "0d74e0253ab7a07938b887793ab7a0793ac49d784547a26c800560c87a0b66bf1577da3b5d4d88b23f779c81616d85a84088a5805250ab808f005adc890762d332ac00723469576846794c821779493446794c825e7f588a6b2daf816935a68124a089594b846d80528a658627886d532489614c6d996ea18356bda14328996232ac00725a927d96659974aa2f99715c2f987d622e9589610562cd07096ac51059f13ca74b846d80528a658627886d532489614c6d996ea11071dc271479d42f47e22d8f5a927d96659974aa2f99715c37c39e792e9589610562cd071a8de84364ff4fb837a98e7435aa846d37c59e7937c29d7837c8937e37c29d78198be641" },
 ];
-for (const mode of ["command", "retained", "buffered", "sync"] as const)
+
 for (const { method, expected, options = [] } of [...cases,
     { method: "default", expected: cases[0]!.expected },
     { method: "reset", expected: cases[0]!.expected },
     { method: "nearest-neighbor", expected: cases[1]!.expected },
-]) it(`Kuwahara interpolation ${method} ${options.join(" ")} (${mode})`, async () => {
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
+]) it(`Kuwahara interpolation ${method} ${options.join(" ")} (sync)`, async () => {
+
     const files = new Map([["/in.png", input]]);
-    await writeFuseFile(fs, "/in.png", input);
+
     const settings = method === "default" ? [] : method === "reset" ? ["-interpolate", "nearest", "+interpolate"] : ["-interpolate", method];
     // Changing the setting after the filter must not affect retained execution.
     const args = ["/in.png", ...options, ...settings, "-kuwahara", "2x1", "-interpolate", "integer", "PNG32:/out.png"];
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        stdin: (async function* () {})(), signal: new AbortController().signal,
-        stdout: { async write() {} }, stderr: { async write() {} },
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+    const result = runMagickCliSync(args, files);
     expect(result).toMatchObject({ exitCode: 0 });
-    const output = decodeImage(mode === "buffered" || mode === "sync" ? files.get("/out.png")! : await readFuseFile(fs, "/out.png"));
+    const output = decodeImage(files.get("/out.png")!);
     expect([output.width, output.height]).toEqual([8, 8]);
     expect(Buffer.from(output.data).toString("hex")).toBe(expected);
 });

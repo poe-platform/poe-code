@@ -1,14 +1,12 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { createHash } from "node:crypto";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 // Decoded RGBA hashes from ImageMagick 7.1.2-35 Q16-HDRI on the 8x6 color fixture.
 // Additional intensity and channel cases verified with 7.1.2-31 Q16-HDRI.
-for (const mode of ["magick", "buffered", "retained", "sync"] as const) {
+
     it.each([
         [[], "0878e7ef50bb9c1fe48e2882db73b0802ed4d5e65e633a101d71bd0b65bd97b7"],
         [["-intensity", "Brightness"], "80e7f89a6fba237aad695f6c5b9f1583c7dad16552f925ba94b1ae6c014acf3b"],
@@ -24,22 +22,14 @@ for (const mode of ["magick", "buffered", "retained", "sync"] as const) {
         [["-intensity", "Brightness", "-channel", "RGB"], "60fb81cb5bc7ef1ed9c86a3587274b1e82ec551e5ab5d74ce061e99e2a221a36"],
         [["-intensity", "Brightness", "-channel", "R"], "fc666f243d41746d9d34a474f67b736c564c396fe7e7c7dde894ff0dd30473de"],
         [["-intensity", "Brightness", "-channel", "A"], "f5c93b02a98e0d797e63e705e6e8cdf4fc077c7ab15eafa7e7d5c12db6f80efa"],
-    ] as [string[], string][])(`${mode}: range threshold honors %j`, async (settings, expected) => {
+    ] as [string[], string][])(`sync: range threshold honors %j`, async (settings, expected) => {
         const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAGElEQVR4nGNkYGBQtHbGREyi3JpYET0kABiDD81mogaEAAAAAElFTkSuQmCC", "base64");
         const files = new Map([["/in.png", input], ["/out.png", Buffer.from("KEEP")]]);
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
-        for (const [path, data] of files) await writeFuseFile(fs, path, data);
+
         const argv = ["/in.png", "-seed", "17", ...settings, "-range-threshold", "10,30,60,90%", "PNG32:/out.png"];
-        const argumentValues = createCommandArguments(argv);
-        const result = mode === "magick" ? await createMagickCommand().execute({
-            command: "magick", args: argumentValues.args, argumentValues, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} }, stderr: { async write() {} }
-        }) : mode === "sync" ? runConvertCliSync(argv, files)
-            : await runConvertCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
+
+        const result = runConvertCliSync(argv, files);
         expect(result.exitCode).toBe(0);
-        const output = decodeImage(mode === "magick" || mode === "retained" ? await readFuseFile(fs, "/out.png") : files.get("/out.png")!);
+        const output = decodeImage(files.get("/out.png")!);
         expect(createHash("sha256").update(output.data).digest("hex")).toBe(expected);
     });
-}

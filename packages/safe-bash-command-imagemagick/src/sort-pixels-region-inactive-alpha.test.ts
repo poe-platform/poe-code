@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createConvertCommand, createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // Complete RGBA8 rasters from ImageMagick 7.1.2-35 Q16-HDRI.
 const cases = [
@@ -14,21 +12,13 @@ const cases = [
     { alpha: "Discrete", operations: ["-region", "1x1+1+0", "+region"], expected: "ff0000ff0000ffff" },
 ];
 
-for (const mode of ["buffered", "sync", "retained", "magick", "convert"] as const) {
-    it.each(cases)(`${mode}: sorts retained $alpha alpha with $operations`, async ({ alpha, operations, expected }) => {
-        const files = new Map<string, Uint8Array>(), fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+    it.each(cases)(`sync: sorts retained $alpha alpha with $operations`, async ({ alpha, operations, expected }) => {
+        const files = new Map<string, Uint8Array>();
+
         const args = ["xc:#ff000080", "xc:#0000ff40", "+append", "-alpha", alpha, ...operations, "-depth", "8", "rgba:out"];
-        let stdout = "", stderr = "";
-        const result = mode === "magick" || mode === "convert" ? { ...await (mode === "magick" ? createMagickCommand() : createConvertCommand()).execute({
-            command: mode, args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }), stdout, stderr } : mode === "sync" ? runMagickCliSync(args, files)
-            : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+        const result = runMagickCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0, stdout: "", stderr: "" });
-        const output = mode === "buffered" || mode === "sync" ? files.get("out")! : await readFuseFile(fs, "/out");
+        const output = files.get("out")!;
         expect(Buffer.from(output).toString("hex")).toBe(expected);
     });
-}

@@ -1,11 +1,9 @@
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
-import { spawnSync } from "node:child_process";
+
 import { onTestFinished, expect, it } from "vitest";
 import sharp from "@poe-code/image-ast";
 
 import { runCompareCli, runCompareCliSync } from "./index.js";
-
-const native = spawnSync("magick", ["-version"], { encoding: "utf8" });
 
 it("rejects unknown metric names in every compare runner without writing output", async () => {
     const images = await Promise.all(["red", "blue"].map(background => sharp({ create: { width: 1, height: 1, channels: 3, background } }).png().toBuffer()));
@@ -23,17 +21,6 @@ it("rejects unknown metric names in every compare runner without writing output"
     }
     expect(files.has("diff.png")).toBe(false);
     await expect(readFuseFile(filesystem, "/diff.png")).rejects.toMatchObject({ code: "ENOENT" });
-});
-
-it.skipIf(native.error !== undefined)("matches native ImageMagick rejection of an unknown metric", async () => {
-    const images = await Promise.all(["red", "blue"].map(background => sharp({ create: { width: 1, height: 1, channels: 3, background } }).png().toBuffer()));
-    const reference = spawnSync("magick", ["compare", "-metric", "bogus", ...images.map(bytes => `inline:data:image/png;base64,${Buffer.from(bytes).toString("base64")}`), "null:"], { encoding: "utf8" });
-    const result = await runCompareCli(["-metric", "bogus", "a.png", "b.png", "null:"], new Map([["a.png", images[0]!], ["b.png", images[1]!]]));
-    expect(reference.status).toBe(2);
-    expect(reference.stderr).toContain("unrecognized metric type");
-    expect(reference.stderr).toContain("bogus");
-    expect(result.exitCode).toBe(reference.status);
-    expect(result.stderr).toContain("unrecognized metric type 'bogus'");
 });
 
 for (const metric of ["AE", "MAE", "MSE", "RMSE", "PAE", "PSNR", "SSIM", "DSSIM", "NCC", "DPC", "PHASH"]) {

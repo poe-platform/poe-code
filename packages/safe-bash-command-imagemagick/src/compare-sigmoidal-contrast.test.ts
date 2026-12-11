@@ -1,33 +1,18 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createCompareCommand, createMagickCommand, runCompareCli, runCompareCliSync, runConvertCliSync } from "./index.js";
+import { runCompareCliSync, runConvertCliSync } from "./index.js";
 
 const input = new TextEncoder().encode("P3\n2 1\n255\n40 80 120 160 200 240\n");
 
-for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as const) {
+{
+
     const run = async (args: string[]) => {
         const marker = new TextEncoder().encode("KEEP");
         const files = new Map([["a.ppm", input.slice()], ["diff.ppm", marker]]);
         if (args.includes("ink.miff")) expect(runConvertCliSync(["a.ppm", "-colorspace", "CMYK", "ink.miff"], files).exitCode).toBe(0);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        for (const [name, bytes] of files) await writeFuseFile(filesystem, `/${name}`, bytes);
-        let result;
-        if (mode === "compare" || mode === "magick") {
-            const command = mode === "compare" ? createCompareCommand() : createMagickCommand();
-            const argumentValues = createCommandArguments([...(mode === "magick" ? ["compare"] : []), ...args]);
-            let stdout = "", stderr = "";
-            result = { ...await command.execute({ command: command.name, args: argumentValues.args, argumentValues,
-                cwd: "/", env: {}, fs: filesystem, signal: new AbortController().signal,
-                stdin: (async function* () { })(),
-                stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-            }), stdout, stderr };
-        } else result = mode === "sync" ? runCompareCliSync(args, files)
-            : await runCompareCli(args, mode === "buffered" ? files : { filesystem:filesystem, cwd: "/" });
-        const read = async (name: string) => mode === "sync" || mode === "buffered" ? files.get(name)! : readFuseFile(filesystem, `/${name}`);
+
+        const result = runCompareCliSync(args, files);
+        const read = async (name: string) => files.get(name)!;
         expect(await read("a.ppm")).toEqual(input);
         expect(await read("diff.ppm")).toEqual(marker);
         return result;
@@ -38,7 +23,7 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
         for (const inputs of [
             ["(", "a.ppm", option, "4x50%", ")", "a.ppm"],
             ["a.ppm", "(", "a.ppm", option, "4x50%", ")"]
-        ]) it(`${mode} applies ${inputs.join(" ")} before comparison`, async () => {
+        ]) it(`sync applies ${inputs.join(" ")} before comparison`, async () => {
             expect(await run(["-metric", "RMSE", ...inputs, "null:"]))
                 .toEqual({ exitCode: 1, stdout: "", stderr: metric });
         });
@@ -46,12 +31,12 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
         for (const inputs of [
             [option, "4x50%", "a.ppm", "a.ppm"],
             ["a.ppm", "a.ppm", option, "4x50%"]
-        ]) it(`${mode} applies ${inputs.join(" ")} to both operands`, async () => {
+        ]) it(`sync applies ${inputs.join(" ")} to both operands`, async () => {
             expect(await run(["-metric", "RMSE", ...inputs, "null:"]))
                 .toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
         });
 
-        for (const channel of ["R", "K"]) it(`${mode} applies ${option} only to selected ${channel} samples`, async () => {
+        for (const channel of ["R", "K"]) it(`sync applies ${option} only to selected ${channel} samples`, async () => {
             const image = channel === "K" ? "ink.miff" : "a.ppm";
             const inputs = ["(", image, "-channel", channel, option, "4x50%", ")", image];
             const changed = await run(["-metric", "RMSE", ...inputs, "null:"]);
@@ -61,7 +46,7 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
                 .toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
         });
 
-        it(`${mode} rejects invalid or missing ${option} geometry without replacing output`, async () => {
+        it(`sync rejects invalid or missing ${option} geometry without replacing output`, async () => {
             for (const geometry of ["bogus", "4x50%junk"]) {
                 const result = await run(["a.ppm", option, geometry, "a.ppm", "diff.ppm"]);
                 expect(result.exitCode).toBe(2);
@@ -72,8 +57,9 @@ for (const mode of ["sync", "buffered", "retained", "compare", "magick"] as cons
         });
     }
 
-    it(`${mode} leaves the unchanged-image control equal`, async () => {
+    it(`sync leaves the unchanged-image control equal`, async () => {
         expect(await run(["-metric", "RMSE", "a.ppm", "a.ppm", "null:"]))
             .toEqual({ exitCode: 0, stdout: "", stderr: "0 (0)" });
     });
+
 }

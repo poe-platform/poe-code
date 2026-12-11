@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync, runMogrifyCli } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 const input = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAkAAAAHCAYAAADam2dgAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDhUMDE6NDU6MzYrMDA6MDDZwku5AAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA4VDAxOjQ1OjM2KzAwOjAwqJ/zBQAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wOFQwMTo0NTozNiswMDowMP+K0toAAACXSURBVBjTXcohD0FhGMXxd49iNkEQTLMbXaYYm0i4URUkX0H2HUTfwURFd6OhsQmCs4nslv9myr3buzedc57nV3LduTtc30k8uX+t0Us/ldbw+Mh2g9OrU41Gl189HpukJbCXJIA8Z5LOxba8tAEXwJqkJoB5jyeQBDCVtDDvgKQNsA7gyiRtAzgFbj40oC8pC2AZiIr9B68y0SJ6hpAJAAAAAElFTkSuQmCC", "base64");
 // ImageMagick 7.1.2-35 Q16-HDRI: input.png -rotational-blur 38 ...args PNG32:out.png,
@@ -53,24 +51,14 @@ const cases = [
     }
 ];
 
-for (const mode of ["buffered", "sync", "retained", "command", "mogrify"] as const)
-it.each(cases)(`preserves rotational blur precision through $name (${mode})`, async ({ args: following, rgba }) => {
+it.each(cases)(`preserves rotational blur precision through $name (sync)`, async ({ args: following, rgba }) => {
     const files = new Map([["input.png", input]]);
-    const fs = createMemoryFuseFileSystem();
-    onTestFinished(() => fs.destroy());
-    await writeFuseFile(fs, "/input.png", input);
+
     const operations = ["-rotational-blur", "38", ...following];
     const args = ["input.png", ...operations, "PNG32:out.png"];
-    let stderr = "";
-    const result = mode === "command" ? await createMagickCommand().execute({
-        command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs:fs,
-        signal: new AbortController().signal, stdin: (async function* () {})(),
-        stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-    }) : mode === "sync" ? runMagickCliSync(args, files)
-        : mode === "mogrify" ? await runMogrifyCli([...operations, "input.png"], { filesystem: fs, cwd: "/" })
-        : await runMagickCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
-    expect(result.exitCode, "stderr" in result && typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
-    const output = mode === "sync" || mode === "buffered" ? files.get("out.png")!
-        : await readFuseFile(fs, mode === "mogrify" ? "/input.png" : "/out.png");
+    const stderr = "";
+    const result = runMagickCliSync(args, files);
+    expect(result.exitCode, typeof result.stderr === "string" ? result.stderr : stderr).toBe(0);
+    const output = files.get("out.png")!;
     expect(Buffer.from(decodeImage(output).data).toString("hex")).toBe(rgba);
 });

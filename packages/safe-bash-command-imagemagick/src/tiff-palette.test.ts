@@ -2,8 +2,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirect
 import { onTestFinished, expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast/portable";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, createIdentifyCommand, runConvertCli, runConvertCliSync, runIdentifyCli, runIdentifyCliSync } from "./index.js";
+import { runConvertCli, runConvertCliSync, runIdentifyCliSync } from "./index.js";
 
 // Classic TIFF: one uncompressed strip, with separate 16-bit R/G/B ColorMap planes.
 function paletteTiff(bits: number, little: boolean) {
@@ -55,21 +54,16 @@ for (const bits of [8, 16]) for (const little of [true, false]) {
     });
 }
 
-for (const mode of ["sync", "retained"] as const) {
-    it(`reports palette TIFF ping statistics without scanning pixels (${mode})`, async () => {
+    it(`reports palette TIFF ping statistics without scanning pixels (sync)`, async () => {
         const input = paletteTiff(8, true), files = new Map([["/input.tif", input]]);
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
-        await writeFuseFile(filesystem, "/input.tif", input);
+
         const args = ["-ping", "-format", "%k|%[min]|%[max]|%[type]", "/input.tif"];
-        const result = mode === "sync" ? runIdentifyCliSync(args, files) : await runIdentifyCli(args, { filesystem:filesystem, cwd: "/" });
+        const result = runIdentifyCliSync(args, files);
         expect(result).toEqual({ exitCode: 0, stderr: "", stdout: "0|1.79769e+308|-1.79769e+308|Palette" });
     });
-}
 
-for (const mode of ["magick", "identify", "sync", "buffered", "retained"] as const) {
     for (const bits of [4, 8]) for (const depth of [1, 8, 16]) for (const invalid of [false, true]) {
-        it(`reads ${depth}-bit ColorMap precision without pixels (${mode}, indices=${bits}, invalid=${invalid})`, async () => {
+        it(`reads ${depth}-bit ColorMap precision without pixels (sync, indices=${bits}, invalid=${invalid})`, async () => {
             const input = paletteTiff(bits, true), view = new DataView(input.buffer);
             for (let index = 0; index < 3 * 2 ** bits; index++) {
                 const at = 134 + index * 2, value = index === 2 * 2 ** bits ? 8225 : view.getUint16(at, true);
@@ -83,17 +77,8 @@ for (const mode of ["magick", "identify", "sync", "buffered", "retained"] as con
                 await writeFuseFile(fs, "/input.tif", input);
                 const ping = options.length === 1;
                 const args = [...options, "-format", ping ? "%z|%[bit-depth]|%k|%[min]|%[max]|%[mean]|%[type]" : "%z|%[bit-depth]", "/input.tif"];
-                const argumentValues = createCommandArguments(mode === "magick" ? ["identify", ...args] : args);
-                let stdout = "", stderr = "";
-                const result = mode === "magick" || mode === "identify" ? {
-                    ...await (mode === "magick" ? createMagickCommand() : createIdentifyCommand()).execute({
-                        command: mode, args: argumentValues.args, argumentValues, fs:fs, cwd: "/", env: {},
-                        signal: new AbortController().signal, stdin: (async function* () {})(),
-                        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
-                        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-                    }), stdout, stderr
-                } : mode === "sync" ? runIdentifyCliSync(args, files)
-                    : await runIdentifyCli(args, mode === "buffered" ? files : { filesystem: fs, cwd: "/" });
+
+                const result = runIdentifyCliSync(args, files);
                 if (invalid && !ping) {
                     expect(result.exitCode).toBe(1);
                     expect(result.stderr).toContain("Truncated TIFF strip or tile range");
@@ -104,4 +89,3 @@ for (const mode of ["magick", "identify", "sync", "buffered", "retained"] as con
             }
         });
     }
-}

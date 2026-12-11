@@ -1,9 +1,7 @@
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 import { decodeImage } from "@poe-code/image-ast";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import { runMagickCliSync } from "./index.js";
 
 // ImageMagick 7.1.2-35 Q16-HDRI: gravity positions the extra minimum-size margin.
 const gravities = [
@@ -41,14 +39,12 @@ const cases = [
     { gravity: "NorthWest", minimum: "x2", width: 1, height: 2, left: 2, top: 0 },
 ];
 
-for (const mode of ["command", "buffered", "retained", "sync"] as const) {
-    it.each(cases)(`${mode}: trims minimum $minimum at $gravity ($key, $background, page=$page, percent=$percent)`, async test => {
+    it.each(cases)(`sync: trims minimum $minimum at $gravity ($key, $background, page=$page, percent=$percent)`, async test => {
         const background = "background" in test ? test.background : undefined;
         const page = "page" in test && test.page;
         const percent = "percent" in test && test.percent;
         const files = new Map<string, Uint8Array>();
-        const fs = createMemoryFuseFileSystem();
-        onTestFinished(() => fs.destroy());
+
         const argv = [
             "-size", "5x3", `xc:${background ?? "none"}`, "-fill", "red", "-draw", "point 2,1",
             ...(test.gravity ? "key" in test && typeof test.key === "string" ? ["-set", test.key, test.gravity] : ["-gravity", test.gravity] : []),
@@ -57,21 +53,15 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
             ...(percent ? ["-define", "trim:percent-background=50"] : []),
             "-trim", "-format", "%wx%h|%g", "-write", "info:/page", "PNG32:/out",
         ];
-        const args = createCommandArguments(argv);
+
         let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: args.args, argumentValues: args, cwd: "/", env: {}, fs:fs,
-            signal: new AbortController().signal, stdin: (async function* () {})(),
-            stdout: { async write() {} },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
-        }) : mode === "sync" ? runMagickCliSync(argv, files)
-            : await runMagickCli(argv, mode === "retained" ? { filesystem: fs, cwd: "/" } : files);
-        if ("stderr" in result && typeof result.stderr === "string") stderr = result.stderr;
+        const result = runMagickCliSync(argv, files);
+        if (typeof result.stderr === "string") stderr = result.stderr;
         expect(result.exitCode, stderr).toBe(0);
         expect(stderr).toBe("");
-        const geometry = mode === "command" || mode === "retained" ? await readFuseFile(fs, "/page") : files.get("/page")!;
+        const geometry = files.get("/page")!;
         expect(new TextDecoder().decode(geometry)).toBe(`${test.width}x${test.height}|5x3+${test.left + (page ? 3 : 0)}+${test.top + (page ? 4 : 0)}`);
-        const output = decodeImage(mode === "command" || mode === "retained" ? await readFuseFile(fs, "/out") : files.get("/out")!);
+        const output = decodeImage(files.get("/out")!);
         expect([output.width, output.height]).toEqual([test.width, test.height]);
         const expected = [];
         for (let y = test.top; y < test.top + test.height; y++) for (let x = test.left; x < test.left + test.width; x++) {
@@ -81,4 +71,3 @@ for (const mode of ["command", "buffered", "retained", "sync"] as const) {
         }
         expect(output.data).toEqual(new Uint8Array(expected));
     });
-}

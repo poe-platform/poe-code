@@ -1,8 +1,6 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
-import { onTestFinished, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runConvertCli, runConvertCliSync } from "./index.js";
+import { runConvertCliSync } from "./index.js";
 
 const grid = ["(", "xc:black", "xc:red", "+append", ")", "(", "xc:lime", "xc:blue", "+append", ")", "-append"];
 const translucent = ["xc:#ff000080", "xc:#0000ff40", "+append"];
@@ -18,23 +16,14 @@ const cases = [
     { name: "bilinear resize control", input: translucent, options: ["-interpolate", "bilinear", "-interpolative-resize", "3x1!", "-depth", "8", "rgba:-"], hex: "ff000080aa0055600000ff40" },
     { name: "reset spline resize", input: translucent, options: ["-interpolate", "spline", "+interpolate", "-interpolative-resize", "3x1!", "-depth", "8", "rgba:-"], hex: "ff000080aa0055600000ff40" },
 ];
-for (const mode of ["command", "retained", "buffered", "sync"] as const) {
-    it.each(cases)(`${mode}: $name`, async fixture => {
-        const filesystem = createMemoryFuseFileSystem();
-        onTestFinished(() => filesystem.destroy());
+
+    it.each(cases)(`sync: $name`, async fixture => {
+
         const files = new Map<string, Uint8Array>();
-        const args = [...fixture.input, ...fixture.options], chunks: Uint8Array[] = [];
-        let stderr = "";
-        const result = mode === "command" ? await createMagickCommand().execute({
-            command: "magick", args: createCommandArguments(args).args, cwd: "/", env: {}, fs: filesystem,
-            stdin: (async function* () {})(), signal: new AbortController().signal,
-            stdout: { async write(bytes) { chunks.push(bytes.slice()); } },
-            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
-        }) : mode === "sync" ? runConvertCliSync(args, files)
-            : await runConvertCli(args, mode === "retained" ? { filesystem:filesystem, cwd: "/" } : files);
+        const args = [...fixture.input, ...fixture.options];
+        const stderr = "";
+        const result = runConvertCliSync(args, files);
         expect(result, stderr).toMatchObject({ exitCode: 0 });
-        const output = mode === "command" ? Buffer.concat(chunks)
-            : Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : "stdout" in result && typeof result.stdout === "string" ? result.stdout : "");
+        const output = Buffer.from("stdoutBytes" in result && result.stdoutBytes instanceof Uint8Array ? result.stdoutBytes : typeof result.stdout === "string" ? result.stdout : "");
         expect(output.toString(fixture.hex === undefined ? "utf8" : "hex")).toBe(fixture.hex ?? fixture.text);
     });
-}

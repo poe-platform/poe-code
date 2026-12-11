@@ -14,7 +14,15 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   frame: { x: number; y: number; width: number; height: number }, signal: AbortSignal): Promise<void> {
   const root: OfficeElement = { first: -1, open: -1, end: index.count, name: { start: 0, length: 0 }, body: { start: 0, length: 0 } };
   const child = async (parent: OfficeElement, name: string) => {
-    for await (const element of index.elements(parent.open + 1, parent.end, [name], true)) return element;
+    let depth = 0;
+    for (let token = parent.open + 1; token < parent.end; token++) {
+      const current = await index.token(token);
+      if (current.kind === "start-name" && depth === 0 && await index.name(current.range) === name) {
+        for await (const element of index.elements(token, parent.end, [name], true)) return element;
+      }
+      if (current.kind === "start-end" && !current.empty) depth++;
+      if (current.kind === "end-name") depth--;
+    }
     return undefined;
   };
   const scalar = async (range: XmlRange | undefined, attribute = false) => {
@@ -30,6 +38,12 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     const element = await child(parent, name);
     return element ? scalar(await index.attribute(element, "val"), true) : undefined;
   };
+  const fill = async (parent: OfficeElement) => {
+    const properties = await child(parent, "spPr"), solid = properties && await child(properties, "solidFill");
+    const color = solid && await property(solid, "srgbClr");
+    if (!color || color.length !== 6 || [...color].some(char => !"0123456789abcdefABCDEF".includes(char))) return undefined;
+    return Number.parseInt(color, 16);
+  };
   const retainText = async (parent: OfficeElement, tags: readonly string[]) => {
     const spans = new RetainedSpans(storage, signal);
     for await (const element of index.elements(parent.open + 1, parent.end, tags)) {
@@ -39,7 +53,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     }
     return spans.finish();
   };
-  const chart = await child(root, "chart"), plot = chart && await child(chart, "plotArea"), bars = plot && await child(plot, "barChart"),
+  const space = await child(root, "chartSpace"), chart = space && await child(space, "chart"), plot = chart && await child(chart, "plotArea"), bars = plot && await child(plot, "barChart"),
     line = plot && await child(plot, "lineChart"), pie = plot && await child(plot, "pieChart"), data = bars ?? line ?? pie;
   const direction = bars && await property(bars, "barDir"), horizontal = direction === "bar";
   if (!chart || !plot || !data || (bars ? !["col", "bar"].includes(direction ?? "") || await property(bars, "grouping") !== "clustered"
@@ -51,10 +65,16 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     if (current.kind === "start-name" && (await index.name(current.range)).endsWith("Chart") && token !== data.first)
       throw new Error("Unsupported PPTX combination chart");
   }
-  const series = new SlideRecords(storage, 4), points = new SlideRecords(storage, 4), categoryLabels = new SlideRecords(storage, 3);
+  const series = new SlideRecords(storage, 5), points = new SlideRecords(storage, 5), categoryLabels = new SlideRecords(storage, 3);
   let minimum = 0, maximum = 0, categories = 0;
   for await (const entry of index.elements(data.open + 1, data.end, ["ser"])) {
     const labels = new IntegerTable(storage), cat = await child(entry, "cat"), values = await child(entry, "val"), tx = await child(entry, "tx");
+    const seriesFill = await fill(entry) ?? -1, overrides = new IntegerTable(storage);
+    for await (const point of index.elements(entry.open + 1, entry.end, ["dPt"])) {
+      const id = Number(await property(point, "idx")), color = await fill(point);
+      if (!Number.isSafeInteger(id) || id < 0) throw new Error("Invalid PPTX chart point index");
+      if (color !== undefined) await overrides.set(BigInt(id), BigInt(color));
+    }
     const pointIndex = async (point: OfficeElement) => {
       const value = Number(await scalar(await index.attribute(point, "idx"), true));
       if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid PPTX chart point index");
@@ -68,16 +88,17 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       }
       await labels.set(BigInt(id) * 2n, BigInt(label.position)); await labels.set(BigInt(id) * 2n + 1n, BigInt(label.size));
     }
-    const first = points.count, ordered = new IntegerTable(storage), cached = new SlideRecords(storage, 4);
+    const first = points.count, ordered = new IntegerTable(storage), cached = new SlideRecords(storage, 5);
     if (values) for await (const point of index.elements(values.open + 1, values.end, ["pt"])) {
       const id = await pointIndex(point), value = await child(point, "v"), raw = value && await scalar(value.body), number = Number(raw);
       if (line && !raw?.trim()) continue;
       if (!raw?.trim() || !Number.isFinite(number)) throw new Error("Invalid PPTX chart value");
       const position = Number(await labels.get(BigInt(id) * 2n) ?? 0n), size = Number(await labels.get(BigInt(id) * 2n + 1n) ?? 0n);
+      const pointFill = Number(await overrides.get(BigInt(id)) ?? BigInt(seriesFill));
       if (line || pie) {
         await ordered.set(BigInt(id), BigInt(cached.count));
-        await cached.add([id, number, position, size]);
-      } else await points.add([id, number, position, size]);
+        await cached.add([id, number, position, size, pointFill]);
+      } else await points.add([id, number, position, size, pointFill]);
       categories = Math.max(categories, id + 1); minimum = Math.min(minimum, number); maximum = Math.max(maximum, number);
     }
     if (line || pie) for await (const [, record] of ordered.entries()) {
@@ -86,7 +107,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     }
     if (points.count === first) throw new Error("Missing cached PPTX chart values");
     const label = tx ? await retainText(tx, ["v"]) : { position: 0, size: 0 };
-    await series.add([first, points.count - first, label.position, label.size]);
+    await series.add([first, points.count - first, label.position, label.size, seriesFill]);
   }
   if (pie && series.count > 1) throw new Error("Unsupported PPTX pie chart with multiple series");
   if (!series.count) throw new Error("Missing PPTX chart series");
@@ -200,6 +221,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   const gap = Number(await property(data, "gapWidth") ?? 150);
   if (!Number.isFinite(gap) || gap < 0 || gap > 500) throw new Error("Invalid PPTX chart gap width");
   const slot = (horizontal ? height : width) / categories, barWidth = slot / (series.count + gap / 100);
+  const color = (fill: number, row: number) => fill < 0 ? palette[row % palette.length]! : [16, 8, 0].map(shift => n((fill >> shift & 255) / 255)).join(" ");
   if (line) for (let row = 0; row < categoryLabels.count; row++) {
     const [id, position, size] = await categoryLabels.get(row);
     await label({ position: position!, size: size! }, left + (id! + 0.5) * slot, bottom - fontSize * 1.3, fontSize, true);
@@ -207,29 +229,29 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   }
   for (let row = 0; row < series.count; row++) {
     let previous: { id: number; x: number; y: number } | undefined;
-    const [first, count, position, size] = await series.get(row), color = palette[row % palette.length]!;
+    const [first, count, position, size, seriesFill] = await series.get(row), seriesColor = line ? palette[row % palette.length]! : color(seriesFill!, row);
     for (let point = first!; point < first! + count!; point++) {
-      const [id, value, labelPosition, labelSize] = await points.get(point), y = axis.toView(line ? value! : Math.max(low, Math.min(high, value!))), base = axis.baseline();
+      const [id, value, labelPosition, labelSize, pointFill] = await points.get(point), y = axis.toView(line ? value! : Math.max(low, Math.min(high, value!))), base = axis.baseline();
       const x = (horizontal ? bottom : left) + id! * slot + (slot - barWidth * series.count) / 2 + row * barWidth;
       if (line) {
         const center = left + (id! + 0.5) * slot;
         if (previous && id === previous.id + 1)
-          await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${color} RG\n1.5 w\n${n(previous.x)} ${n(previous.y)} m ${n(center)} ${n(y)} l S\nQ\n`);
+          await pdf.append(`q\n${n(left)} ${n(bottom)} ${n(width)} ${n(height)} re W n\n${seriesColor} RG\n1.5 w\n${n(previous.x)} ${n(previous.y)} m ${n(center)} ${n(y)} l S\nQ\n`);
         previous = { id: id!, x: center, y };
       } else if (horizontal) {
-        await pdf.append(`${color} rg\n${n(Math.min(base, y))} ${n(x)} ${n(Math.abs(y - base))} ${n(barWidth)} re f\n`);
+        await pdf.append(`${color(pointFill!, row)} rg\n${n(Math.min(base, y))} ${n(x)} ${n(Math.abs(y - base))} ${n(barWidth)} re f\n`);
         if (row === 0) await label({ position: labelPosition!, size: labelSize! }, frame.x + padding,
           bottom + (id! + 0.5) * slot - fontSize * 0.3);
       } else {
-        await pdf.append(`${color} rg\n${n(x)} ${n(Math.min(base, y))} ${n(barWidth)} ${n(Math.abs(y - base))} re f\n`);
+        await pdf.append(`${color(pointFill!, row)} rg\n${n(x)} ${n(Math.min(base, y))} ${n(barWidth)} ${n(Math.abs(y - base))} re f\n`);
         if (row === 0) await label({ position: labelPosition!, size: labelSize! }, left + (id! + 0.5) * slot, bottom - fontSize * 1.3, fontSize, true);
       }
       await yieldTurn(signal);
     }
     if (legend) {
       const y = frame.y + padding + (series.count - row - 1) * fontSize * 1.4;
-      if (line) await pdf.append(`${color} RG\n1.5 w\n${n(left)} ${n(y + fontSize / 2)} m ${n(left + fontSize)} ${n(y + fontSize / 2)} l S\n`);
-      else await pdf.append(`${color} rg\n${n(left)} ${n(y)} ${n(fontSize)} ${n(fontSize)} re f\n`);
+      if (line) await pdf.append(`${seriesColor} RG\n1.5 w\n${n(left)} ${n(y + fontSize / 2)} m ${n(left + fontSize)} ${n(y + fontSize / 2)} l S\n`);
+      else await pdf.append(`${seriesColor} rg\n${n(left)} ${n(y)} ${n(fontSize)} ${n(fontSize)} re f\n`);
       await label({ position: position!, size: size! }, left + fontSize * 1.5, y);
     }
   }

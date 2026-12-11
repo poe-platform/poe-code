@@ -111,6 +111,16 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         }
       }
       sequence(node.children.filter(child => child.localName === "t"));
+    } else if (node.localName === "func") {
+      const properties = node.children[0]?.localName === "funcPr" ? node.children[0] : undefined;
+      const children = properties ? node.children.slice(1) : node.children;
+      const [name, argument] = children;
+      if (properties?.children.length || children.length !== 2 || name?.localName !== "fName" ||
+          !name.children.length || argument?.localName !== "e") unsupported("func properties or operands");
+      // Function names are upright; the argument retains its own math styling.
+      for (const child of name.children) place(visit(child, size, true), box.width, 0);
+      // SmExpressionNode's default 5% horizontal distance is scaled by three.
+      place(visit(argument, size, normal), box.width + size * 0.15, 0);
     } else if (node.localName === "d") {
       const children = [...node.children];
       const properties = children[0]?.localName === "dPr" ? children.shift() : undefined;

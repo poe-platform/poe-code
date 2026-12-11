@@ -29,7 +29,7 @@
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.9",
+    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.11",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
   },

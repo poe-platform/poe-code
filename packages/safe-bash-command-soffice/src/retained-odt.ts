@@ -254,7 +254,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const value = await paragraphs?.alignment.get(BigInt(token.range.start));
     const breakBefore = await paragraphs?.breaks.get(BigInt(token.range.start));
     const list = await lists?.get(BigInt(token.range.start));
-    return `<w:p><w:pPr>${tag === "text:h" ? '<w:pStyle w:val="Heading1"/>' : ""}${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/></w:pPr>`;
+    const before = await paragraphs?.before.get(BigInt(token.range.start)) ?? 0n;
+    const after = await paragraphs?.after.get(BigInt(token.range.start)) ?? 0n;
+    return `<w:p><w:pPr>${tag === "text:h" ? '<w:pStyle w:val="Heading1"/>' : ""}${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${paragraphs ? `<w:spacing w:before="${before}" w:after="${after}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/></w:pPr>`;
   };
   const table = async () => {
     let rows = 0;

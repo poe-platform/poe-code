@@ -36,6 +36,8 @@ Gregorian date format, including `M/d/yyyy` (displayed as `1/5/2026`), and store
 midnight. Scalar SDK calls and ordered batches use the same date behavior.
 `fields set` supports cached-result and update-flag edits for
 `AUTHOR` and `CREATEDATE`, preserving field instructions without executing them.
+`text replace` supports ordinary runs inside legacy smart-tag annotations, including
+nested tags, while preserving annotation metadata. Matches cannot cross tag boundaries.
 Classic comments anchored by a single reference support reading,
 text updates, and removal, including removal with `--all`; incomplete ranges are rejected.
 Appending a paragraph to a supported modern comment synchronizes its last-paragraph

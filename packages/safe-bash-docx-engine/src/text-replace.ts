@@ -231,7 +231,7 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
         logicalOffset += scalars.length; runOffset.value += scalars.length;
         return;
       }
-      const container = ["hyperlink", "sdt", "sdtContent", "fldSimple", "ins", "del", "moveTo", "moveFrom"].includes(name);
+      const container = ["hyperlink", "smartTag", "sdt", "sdtContent", "fldSimple", "ins", "del", "moveTo", "moveFrom"].includes(name);
       const changedProperties = ["p", "r"].includes(name) && activeChildren(current).some(props => props.namespace === w &&
         props.localName === name + "Pr" && containsActiveRevision(props));
       if (container || changedProperties) flush();

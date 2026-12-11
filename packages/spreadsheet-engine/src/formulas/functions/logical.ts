@@ -31,8 +31,8 @@ export const logicalSpecialForms: Readonly<Record<string, SpecialForm>> = {
     for (let index = 0; index < args.length; index += 2) {
       const condition = host.scalar(host.evaluate(args[index]!));
       if (condition.kind === "error") return condition;
-      if (condition.kind !== "boolean") return error("#VALUE!");
-      if (condition.value) {
+      if (condition.kind === "string") return error("#VALUE!");
+      if (asBoolean(condition)) {
         if (index + 1 >= args.length) return error("#N/A");
         const value = host.scalar(host.evaluate(args[index + 1]!)); return value.kind === "blank" ? numericResult(0) : value;
       }

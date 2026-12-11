@@ -23,7 +23,7 @@ function calculate(formula: string, cells: readonly Cell[] = [], supplied = cont
 // Expected values follow released source, including Gnumeric's UTF-8 byte semantics.
 it.each<[string, CellValue]>([
   ["=AND(TRUE,2)", boolean(true)], ["=AND(FALSE,1/0)", error("#DIV/0!")],
-  ["=IFS(FALSE,1/0,TRUE,7)", number(7)], ["=IFS(1,7)", error("#VALUE!")],
+  ["=IFS(FALSE,1/0,TRUE,7)", number(7)], ["=IFS(1,7)", number(7)],
   ['=LEN("a😀é")', number(3)], ['=LENB("a😀é")', number(7)],
   ['=LEFTB("Lévy",2)', text("L")], ['=MIDB("Lévy",3,2)', error("#VALUE!")],
   ["=ISERROR(1/0)", boolean(true)], ["=ISERROR(7)", boolean(false)], ['=N("12")', number(0)],

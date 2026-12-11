@@ -24896,8 +24896,8 @@ mod media_unit_tests {
         for (width, html, expected) in [
             ("100pt", "<p>A paragraph with enough words to wrap on a narrow page.</p>", "A\nparagraph\nwith\nenough\nwords\nto wrap\non a\nnarrow\npage."),
             ("100pt", "<h1>A narrow heading</h1>", "A\nnarrow\nheading"),
-            ("100pt", "<blockquote>A narrow quotation</blockquote>", "A\nnarrow\nquotation"),
-            ("100pt", "<ol><li>A narrow item</li></ol>", "1. A\nnarrow\nitem"),
+            ("100pt", "<blockquote>A narrow quotation</blockquote>", "A narrow quotation"),
+            ("100pt", "<ol><li>A narrow item</li></ol>", "1. A narrow item"),
             ("1pt", "<p>No available width</p><hr><table><tr><td>Cell</td></tr></table>", "No\navailable\nwidth\n\nCell"),
         ] {
             let result = cmd_media_doc("wkhtmltopdf", &media_args(&["--page-width", width, "--page-height", "300pt", "-", "-"]),

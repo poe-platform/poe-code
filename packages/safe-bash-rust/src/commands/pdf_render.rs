@@ -830,8 +830,8 @@ pub(in super::super) fn render_html(
                 BlockKind::ListItem { depth, .. } => ((content_width - 14. - depth as f64 * 18.)
                     / 5.8)
                     .floor()
-                    .max(1.),
-                BlockKind::Quote => ((content_width - 18.) / (size * 0.52)).floor().max(1.),
+                    .max(20.),
+                BlockKind::Quote => ((content_width - 18.) / (size * 0.52)).floor().max(20.),
                 BlockKind::Heading(_) => (content_width / (size * 0.55)).floor().max(1.),
                 _ => (content_width / (11. * 0.52)).floor().max(1.),
             } as usize;

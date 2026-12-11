@@ -196,8 +196,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   // LibreOffice allocates pies with a fixed 3.5mm inset, without axis-label margins.
   const padding = pie ? 350 * 72 / 2540 : fontSize * 0.6;
   const legend = await child(chart, "legend"), legendPosition = legend && await child(legend, "legendPos");
-  // DrawingML defaults an empty legendPos element to right.
-  const legendValue = legendPosition && (await scalar(await index.attribute(legendPosition, "val"), true) ?? "r");
+  // A present legend defaults to right when legendPos or its val is omitted.
+  const legendValue = legend && ((legendPosition && await scalar(await index.attribute(legendPosition, "val"), true)) ?? "r");
   const legendRight = legendValue === "r", legendBottom = legendValue === "b";
   const legendCount = legend ? (pie ? points.count : series.count) : 0;
   const legendEntries = new SlideRecords(storage, 2);

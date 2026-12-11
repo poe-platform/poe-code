@@ -8,6 +8,7 @@ import { escapeXlsx } from "@poe-code/spreadsheet-engine/codecs/xlsx-write-suppo
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
 
 const right = readFileSync(new URL("./fixtures/chart-legend-right.pptx", import.meta.url));
+const omitted = readFileSync(new URL("./fixtures/chart-legend-omitted.pptx", import.meta.url));
 const bottom = readFileSync(new URL("./fixtures/chart-legend-bottom.pptx", import.meta.url));
 function editLegend(position?: string) {
   const entries = readZipArchiveEntries(right), path = "ppt/charts/chart1.xml";
@@ -69,8 +70,11 @@ it("places authored right and bottom legends outside their plots and preserves c
   }
 });
 
-it("honors explicit right position as well as the legendPos default", async () => {
-  const explicit = await convert(editLegend("r")), implicit = await convert(right);
-  assert.deepEqual(explicit.bars, implicit.bars);
-  assert.deepEqual(explicit.swatches, implicit.swatches);
-});
+for (const [name, input] of [["empty legendPos", right], ["omitted legendPos", omitted]] as const) {
+  it(`defaults ${name} to the same right-side legend and plot layout as explicit r`, async () => {
+    const explicit = await convert(editLegend("r")), implicit = await convert(input);
+    assert.deepEqual(implicit.bars, explicit.bars);
+    assert.deepEqual(implicit.swatches, explicit.swatches);
+    assert.deepEqual(implicit.pdf.getPage(0).evaluateDisplayList().glyphs, explicit.pdf.getPage(0).evaluateDisplayList().glyphs);
+  });
+}

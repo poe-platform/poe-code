@@ -859,10 +859,12 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
         const removals = () => {
           checkMutation({ ...options, entries: options.remove ?? [] }, "publish");
           const targets = (options.remove ?? []).map(binding => location(binding.parent, binding.name, "publish", options));
-          for (let index = 0; index < targets.length; index++) {
-            const entry = targets[index]!;
+          const names = new Map<DirectoryNode, Set<string>>();
+          for (const entry of targets) {
+            const seen = names.get(entry.parent) ?? new Set<string>();
             if (entry.parent === target.parent && entry.name === target.name
-              || targets.slice(0, index).some(previous => previous.parent === entry.parent && previous.name === entry.name)) return fail("EINVAL", "publish");
+              || seen.has(entry.name)) return fail("EINVAL", "publish");
+            seen.add(entry.name); names.set(entry.parent, seen);
             if (entry.node && entry.node.type !== "file" && entry.node.type !== "symlink") return fail("EINVAL", "publish");
           }
           return targets;

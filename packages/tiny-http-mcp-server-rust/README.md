@@ -1,7 +1,8 @@
 # tiny-http-mcp-server-rust
 
-Build an MCP service over HTTP with a native Rust protocol core and zero third-party npm
-runtime dependencies. This private additive rewrite supports legacy stateful
+Build an MCP service over HTTP with a native Rust protocol core. Its embedded
+client credential runtime uses Safe FS, installed automatically. This private
+additive rewrite supports legacy stateful
 sessions and modern requests, JSON or SSE responses, resource/prompt/tool
 registration, bearer authentication and Express-compatible middleware.
 

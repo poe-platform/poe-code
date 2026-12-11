@@ -16,9 +16,9 @@ test('native listeners retain generation and cleanup priority without host callb
  assert.equal(call('close_needed',first).value,false);assert.equal(call('close_needed',second).value,true);
  assert.equal(call('first_rejection',[{status:'rejected'},{status:'rejected'}]).value,0);
 });
-test('standalone adapters contain no SDK or external package import edges',async()=>{
+test('standalone adapters contain no SDK or undeclared package import edges',async()=>{
  const {readdirSync,readFileSync,lstatSync,realpathSync}=await import('node:fs'),{fileURLToPath}=await import('node:url'),{sep}=await import('node:path'),{default:ts}=await import('typescript');
- const packageRoot=new URL('../',import.meta.url),imports=JSON.parse(readFileSync(new URL('package.json',packageRoot),'utf8')).imports??{};
+ const packageRoot=new URL('../',import.meta.url),manifest=JSON.parse(readFileSync(new URL('package.json',packageRoot),'utf8')),imports=manifest.imports??{},dependencies=Object.keys(manifest.dependencies??{});
  const distPath=realpathSync(new URL('dist/',packageRoot))+sep;
  function localTargets(target){
   if(typeof target==='string'){
@@ -40,7 +40,10 @@ test('standalone adapters contain no SDK or external package import edges',async
     if(edge.text.startsWith('#')){
      assert.ok(Object.hasOwn(imports,edge.text),`${path.pathname}: undefined package import ${edge.text}`);
      localTargets(imports[edge.text]);
-    }else assert.ok(edge.text.startsWith('node:')||edge.text.startsWith('.'),`${path.pathname}: ${edge.text}`);
+    }else {
+     assert.ok(!edge.text.startsWith('@modelcontextprotocol/'),`${path.pathname}: SDK import ${edge.text}`);
+     assert.ok(edge.text.startsWith('node:')||edge.text.startsWith('.')||dependencies.some(name=>edge.text===name||edge.text.startsWith(name+'/')),`${path.pathname}: ${edge.text}`);
+    }
    }
    ts.forEachChild(node,visit);
   }visit(source);

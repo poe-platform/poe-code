@@ -60,5 +60,8 @@
       "worker": "./dist/http/client/spawn.browser.js",
       "default": "./dist/http/client/spawn.node.js"
     }
+  },
+  "dependencies": {
+    "@poe-code/safe-fs": "*"
   }
 }

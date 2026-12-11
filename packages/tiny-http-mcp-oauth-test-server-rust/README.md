@@ -1,7 +1,8 @@
 # tiny-http-mcp-oauth-test-server-rust
 
 Exercise OAuth-protected MCP clients against two controllable local HTTP
-listeners, with portable Rust policies and no npm runtime dependencies.
+listeners, with portable Rust policies. Safe FS supports the embedded client
+credential runtime and is installed automatically.
 
 | Capability | API |
 | --- | --- |

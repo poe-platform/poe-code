@@ -80,7 +80,7 @@ for (const route of ["command", "file"] as const) {
     const {footer, body} = await convert(input, route);
     const expected = [["Ré&", "Times-Roman"], ["Mono", "Courier"], ["Sans", "Helvetica"], ["Nested Space Tab", "Courier"], ["Serif", "Times-Roman"], ["Default", "Times-Roman"]];
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
-    assert.ok(footer.every(g => g.fontSize === 11));
+    assert.deepEqual(footer.map(g => g.fontSize), expected.flatMap(([text]) => Array.from(text!, () => text === "Default" ? 12 : 11)));
     assert.equal(body.map(g => g.unicode).join(""), "BODY marker");
     assert.ok(body.every(g => g.fontName === "Courier-Bold" && g.fontSize === 14));
     for (let index = 1; index < footer.length; index++) {

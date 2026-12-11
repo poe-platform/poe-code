@@ -99,7 +99,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
       const resolved = await font(paragraph, "paragraph", undefined, styles);
-      let size = resolved.size ?? 11, bold = Boolean(resolved.bold);
+      let size = resolved.size ?? 12, bold = Boolean(resolved.bold);
       let scope = -1;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);

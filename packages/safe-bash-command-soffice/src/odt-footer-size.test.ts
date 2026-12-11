@@ -32,7 +32,7 @@ function document(footer: string) {
 it("resolves inherited footer sizes and nested span overrides without leaking to body or later paragraphs", async () => {
   const glyphs = await convert(document('<text:p text:style-name="Child">A<text:span text:style-name="Small">B<text:span>C</text:span>D</text:span>E</text:p><text:p>F</text:p>'));
   assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEFBody");
-  assert.deepEqual(glyphs.map(g => g.fontSize), [24, 11, 11, 11, 24, 11, 11, 11, 11, 11]);
+  assert.deepEqual(glyphs.map(g => g.fontSize), [24, 11, 11, 11, 24, 12, 11, 11, 11, 11]);
   const footer = glyphs.slice(0, 6);
   assert.ok(footer.slice(0, 5).every(g => g.baselineY === footer[0]!.baselineY));
   for (let i = 1; i < 5; i++) assert.ok(footer[i]!.bbox[0] >= footer[i - 1]!.bbox[2] - 0.01);
@@ -59,4 +59,16 @@ it("preserves sized footer source and existing output on cancellation and output
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   }
+});
+
+for (const [name, size] of [["family-only", 12], ["arial12", 12], ["default-arial", 18]] as const) it(`renders the supplied ODT footer ${name} at ${size}pt`, async () => {
+  const glyphs = await convert(await readFile(new URL(`./fixtures/odt-footer-default-size/odt-footer-${name}.odt`, import.meta.url)));
+  const footer = glyphs.filter(g => g.baselineY < 100);
+  assert.equal(footer.map(g => g.unicode).join(""), "FOOTER marker");
+  assert.ok(footer.every(g => g.fontSize === size));
+});
+it("restores the Writer fallback around authored and nested footer span sizes", async () => {
+  const glyphs = await convert(document('<text:p>A<text:span text:style-name="Small">B<text:span>C</text:span>D</text:span>E</text:p>'));
+  assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEBody");
+  assert.deepEqual(glyphs.map(g => g.fontSize), [12, 11, 11, 11, 12, 11, 11, 11, 11]);
 });

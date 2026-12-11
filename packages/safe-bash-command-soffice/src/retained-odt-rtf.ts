@@ -67,7 +67,9 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
 
       await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 11) * 2)}\\f${run.fontFamily === "Times-Roman" ? 1 : run.fontFamily === "Courier" ? 2 : 0} `);
       if (run.color) await append(`\\cf${await colors.get(BigInt(parseInt(run.color, 16)))} `);
+      if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");
       await text(end);
+      if (run.pageField === "PAGE") await append("}}");
       await append("}");
     }
     if (uri) await append("}}");

@@ -90,3 +90,27 @@ for (const failure of ["output limit", "cancellation"] as const) it(`preserves O
   assert.deepEqual(await readFuseFile(fs, "/input.odt"), sample);
   assert.deepEqual(await readFuseFile(fs, "/input.rtf"), previous);
 });
+
+for (const route of ["command", "file"] as const) it(`preserves current-page fields and their styled results (${route})`, async () => {
+  const {output} = await convert(document('<text:p>Before <text:span text:style-name="Bold"><text:page-number text:select-page="current">1</text:page-number></text:span> between <text:span text:style-name="Italic"><text:page-number text:select-page="current">1</text:page-number></text:span> after.</text:p>'), route);
+  const rtf = new TextDecoder().decode(output);
+  assert.equal(rtf.split(String.raw`{\field{\*\fldinst PAGE}{\fldrslt `).length - 1, 2, rtf);
+  let visible = "", html = "";
+  for await (const bytes of renderRtf(toByteSource(output), {format: "text", signal: new AbortController().signal})) visible += new TextDecoder().decode(bytes);
+  for await (const bytes of renderRtf(toByteSource(output), {format: "html", signal: new AbortController().signal})) html += new TextDecoder().decode(bytes);
+  assert.equal(visible.trim(), "Before 1 between 1 after.");
+  assert.ok(html.includes('<strong><span style="font-family:&#39;Arial&#39;;font-size:11pt">1</span></strong>'), html);
+  assert.ok(html.includes('<em><span style="font-family:&#39;Arial&#39;;font-size:10.5pt">1</span></em>'), html);
+  assert.ok(html.includes("font-size:10.5pt"), html);
+});
+
+for (const route of ["command", "file"] as const) for (const [name, pages] of [["odt-body-page", 1], ["odt-rtf-two-page", 2]] as const) it(`retains PAGE fields and page breaks in ${name} (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/${name}.odt`, import.meta.url)));
+  const {output} = await convert(input, route);
+  const rtf = new TextDecoder().decode(output);
+  assert.equal(rtf.split(String.raw`{\field{\*\fldinst PAGE}{\fldrslt 1}}`).length - 1, pages);
+  assert.equal(rtf.split("\\page\n").length - 1, pages - 1);
+  let visible = "";
+  for await (const bytes of renderRtf(toByteSource(output), {format: "text", signal: new AbortController().signal})) visible += new TextDecoder().decode(bytes);
+  assert.equal(visible.split("Page: 1").length - 1, pages);
+});

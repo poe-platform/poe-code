@@ -316,9 +316,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1): Promise<void> {
     if (colSpan > 1) await this.cellColSpans.set(BigInt(this.cellCount), BigInt(colSpan));
     if (vertical) {
-      await this.cellVerticals.set(BigInt(this.cellCount * 3), vertical.alignment === "bottom" ? 3n : vertical.alignment === "center" ? 2n : 1n);
-      await this.cellVerticals.set(BigInt(this.cellCount * 3 + 1), BigInt(Math.round(vertical.top * 20)));
-      await this.cellVerticals.set(BigInt(this.cellCount * 3 + 2), BigInt(Math.round(vertical.bottom * 20)));
+      await this.cellVerticals.set(BigInt(this.cellCount * 5), vertical.alignment === "bottom" ? 3n : vertical.alignment === "center" ? 2n : 1n);
+      await this.cellVerticals.set(BigInt(this.cellCount * 5 + 1), BigInt(Math.round(vertical.top * 20)));
+      await this.cellVerticals.set(BigInt(this.cellCount * 5 + 2), BigInt(Math.round(vertical.bottom * 20)));
+      await this.cellVerticals.set(BigInt(this.cellCount * 5 + 3), BigInt(Math.round((vertical.left ?? 6) * 20)));
+      await this.cellVerticals.set(BigInt(this.cellCount * 5 + 4), BigInt(Math.round((vertical.right ?? 6) * 20)));
     }
     if (layout) {
       await this.cellLayouts.set(BigInt(this.cellCount * 2), BigInt(layout.position));
@@ -501,9 +503,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async cells(row) { return Number(await rowTable.get(BigInt((first + row) * 4 + 1))); },
       async vertical(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
-        const alignment = await cellVerticals.get(BigInt(cell * 3));
+        const alignment = await cellVerticals.get(BigInt(cell * 5));
         if (!alignment) return undefined;
-        return {top: Number(await cellVerticals.get(BigInt(cell * 3 + 1))) / 20, bottom: Number(await cellVerticals.get(BigInt(cell * 3 + 2))) / 20,
+        return {left: Number(await cellVerticals.get(BigInt(cell * 5 + 3))) / 20, right: Number(await cellVerticals.get(BigInt(cell * 5 + 4))) / 20, top: Number(await cellVerticals.get(BigInt(cell * 5 + 1))) / 20, bottom: Number(await cellVerticals.get(BigInt(cell * 5 + 2))) / 20,
           ...(alignment === 3n ? {alignment: "bottom" as const} : alignment === 2n ? {alignment: "center" as const} : {})};
       },
       async direction(row, column) {

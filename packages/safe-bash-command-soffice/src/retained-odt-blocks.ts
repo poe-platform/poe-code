@@ -38,8 +38,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     for await (const bytes of source.xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
     return value + decoder.decode();
   };
-  const graphicStyles = new SpanMap(storage, signal);
-  let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {};
+  const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal);
+  let styleCount = 0, defaults: OdtImageMargins = {}, defaultPadding: OdtImageMargins = {}, defaultCellPadding: OdtImageMargins = {};
   const key = async (name: string) => {
     const bytes = new TextEncoder().encode(name);
     return {position: await storage.append(bytes), size: bytes.length};
@@ -47,9 +47,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   for (const source of [definitions, index]) {
     if (!source) continue;
     for await (const style of source.elements(0, source.count, ["style", "default-style"], true)) {
-      if (await attribute(style, "family", 64, source) !== "graphic") continue;
+      const family = await attribute(style, "family", 64, source);
+      if (family !== "graphic" && family !== "table-cell") continue;
       const attributes = new Map<string, string>();
-      for await (const properties of source.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
+      for await (const properties of source.elements(style.open + 1, style.end, [family === "graphic" ? "graphic-properties" : "table-cell-properties"], true)) {
         for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom"]) {
           const value = await attribute(properties, name, 64, source);
           if (value !== undefined) attributes.set(name, value);
@@ -57,25 +58,29 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
-      if (await source.name(style.name) === "default-style") { defaults = margins; defaultPadding = padding; continue; }
+      if (await source.name(style.name) === "default-style") {
+        if (family === "table-cell") defaultCellPadding = padding;
+        else { defaults = margins; defaultPadding = padding; }
+        continue;
+      }
       const name = await attribute(style, "name", 4096, source);
       if (name === undefined) continue;
       const parent = await attribute(style, "parent-style-name", 4096, source);
       const value = new TextEncoder().encode(JSON.stringify({margins, padding, parent}));
       const position = await storage.append(value);
-      await graphicStyles.set(await key(name), {position, size: value.length}); styleCount++;
+      await (family === "graphic" ? graphicStyles : cellStyles).set(await key(name), {position, size: value.length}); styleCount++;
     }
   }
-  const margins = async (name: string | undefined, field: "margins" | "padding" = "margins"): Promise<OdtImageMargins> => {
+  const margins = async (name: string | undefined, field: "margins" | "padding" = "margins", cell = false): Promise<OdtImageMargins> => {
     let result: OdtImageMargins = {}, remaining = styleCount + 1;
     while (name !== undefined) {
-      if (!remaining--) throw new Error("Cyclic ODT graphic style inheritance");
-      const span = await graphicStyles.get(await key(name));
+      if (!remaining--) throw new Error("Cyclic ODT style inheritance");
+      const span = await (cell ? cellStyles : graphicStyles).get(await key(name));
       if (!span) break;
       const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {margins: OdtImageMargins; padding: OdtImageMargins; parent?: string};
       result = {...style[field], ...result}; name = style.parent;
     }
-    return {...(field === "padding" ? defaultPadding : defaults), ...result};
+    return {...(cell ? defaultCellPadding : field === "padding" ? defaultPadding : defaults), ...result};
   };
   const text = (first: number, end: number) => retainXmlText(storage, (async function* () {
     for (let at = first; at < end; at++) {
@@ -305,7 +310,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (tag === "table") {
       blocks.beginTable();
       for await (const row of index.elements(element.open + 1, element.end, ["table-row"])) {
-        for await (const cell of index.elements(row.open + 1, row.end, ["table-cell"], true)) await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true));
+        for await (const cell of index.elements(row.open + 1, row.end, ["table-cell"], true)) {
+          const padding = await margins(await attribute(cell, "style-name", 4096), "padding", true);
+          await blocks.cell(await formattedText(cell.open + 1, cell.end, false, cell, true), false, true, undefined, undefined, undefined,
+            {...padding, top: padding.top ?? 6, bottom: padding.bottom ?? 6});
+        }
         await blocks.endRow();
       }
       await blocks.endTable();

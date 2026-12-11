@@ -191,6 +191,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             contentHeight = Math.max(contentHeight, paragraph.top + (paragraph.height ?? 10));
           let imageHeight = 0, previousText = 0;
           const cellWidth = table.columnWidths?.[cell] ?? width;
+          const vertical = await table.vertical?.(row, cell);
           if (table.images) for await (const image of table.images(row, cell)) {
             imageHeight += image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);
             previousText = image.textOffset;
@@ -217,11 +218,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             for (const character of decoder.decode()) length += docxRunWidth(character, 10, false, false);
             contentHeight = Math.max(contentHeight, length);
           } else {
-            const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal);
+            const lines = await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal);
             contentHeight = Math.max(contentHeight, lines.height + imageHeight);
           }
           await cellHeights.set(BigInt(row * table.columns + cell), BigInt(Math.ceil(contentHeight * 1000)));
-          const vertical = await table.vertical?.(row, cell);
           height = Math.max(height, contentHeight + (vertical?.top ?? 6) + (vertical?.bottom ?? 6));
         }
         await rowHeights.set(BigInt(row), BigInt(Math.ceil((exact ?? height) * 1000)));
@@ -273,7 +273,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
             if (!nested) yield {left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
-          const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - 12), signal) : undefined;
+          const cellLines = !direction ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal) : undefined;
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           for await (const paragraph of contents()) {
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());
@@ -299,7 +299,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           };
           const matrix = paragraph.top !== undefined ? `1 0 0 1 ${x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12))} ${top - 16 - paragraph.top - offsetY}` : direction === "tbRl" ? `0 -1 1 0 ${x + cellWidth - 16} ${top - 6}`
             : direction === "btLr" ? `0 1 -1 0 ${x + 16} ${bottom + 6}`
-            : `1 0 0 1 ${x + 6} ${textY}`;
+            : `1 0 0 1 ${x + (vertical?.left ?? 6)} ${textY}`;
           await pdf.append(`q\n${exactHeight === undefined && !direction ? "" : `${x} ${bottom} ${cellWidth} ${height} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = paragraph.styles?.[Symbol.asyncIterator]();
@@ -641,7 +641,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.append(" >> BDC\n");
                 }
                 await pdf.append(`BT\n1 0 0 1 ${x + run.x * runSize} ${mathY + run.y * runSize} Tm\n`);
-                await pdf.text(run.text, false, run.size * runSize, false, docxMathFont);
+                await pdf.text(run.text, false, run.size * runSize, run.italic, docxMathFont);
                 await pdf.append("ET\n");
                 if (run.actualText) await pdf.append("EMC\n");
               }

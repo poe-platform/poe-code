@@ -177,6 +177,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
   IRR: (a, h) => {
     const xs = flows(a[0]!, h, a[0]!.kind === "range"); if (!Array.isArray(xs)) return xs;
     const guess = numberArg(a, 1, h, .1), limit = Math.min(1e10, Math.pow(Number.MAX_VALUE / 1e10, 1 / xs.length) - 1);
+    if (guess <= -1) return error("#VALUE!");
     // The captured aarch64 plugin contracts both IRR accumulations to FMADD.
     const solve = new FinancialGoalSeek(r => { let total = 0, factor = 1; for (const x of xs) { h.tick(); total = fusedMultiplyAdd(x, factor, total); factor *= 1 / (1 + r); } return Number.isFinite(total) ? total : NaN; }, h, -1, limit,
       r => { let total = 0, factor = 1; for (let i = 1; i < xs.length; i++) { h.tick(); total = fusedMultiplyAdd(xs[i]! * -i, factor, total); factor *= 1 / (1 + r); } return total; });

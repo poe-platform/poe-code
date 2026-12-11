@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import { createMemoryFuseFileSystem, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
-import { DocumentArchiveEditor, editDocumentTables, readArchive, validateDocumentArchive } from "./index.js";
-import { createDocxInspectionCommandEngine } from "../../safe-bash-command-docx/src/inspection-command.js";
-import { textContext, textFixture } from "../tests/fixtures/text.js";
+import { DocumentArchiveEditor, editDocumentTables, readArchive, validateDocumentArchive } from "../../src/sdk.js";
+import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
+import { textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
 
 // python-docx MIT fixture, e45454602b53e8e572b179ccf1c91093ec9f4ed7:
 // https://github.com/python-openxml/python-docx/blob/e45454602b53e8e572b179ccf1c91093ec9f4ed7/features/steps/test_files/tbl-col-props.docx
-const original = new Uint8Array(readFileSync(new URL("../tests/fixtures/table-column-widths/tbl-col-props.docx", import.meta.url)));
+const original = new Uint8Array(readFileSync(new URL("../fixtures/table-column-widths/tbl-col-props.docx", import.meta.url)));
 const encode = (value: string) => new TextEncoder().encode(value);
 
 for (const route of ["typed-api", "cli"] as const) it.each([false, true])(`adds a one-inch column to the original unspecified-width fixture via ${route}, inPlace=%s`, async inPlace => {
@@ -55,7 +55,7 @@ for (const route of ["typed-api", "cli"] as const) it.each([false, true])(`adds 
     expect(retained).toBe(new TextDecoder().decode(before.members.find(p => p.name === "word/document.xml")!.bytes));
     expect(after.members.map(p => p.name)).toEqual(before.members.map(p => p.name));
     for (const part of before.members) if (part.name !== "word/document.xml") expect(after.members.find(p => p.name === part.name)!.bytes).toEqual(part.bytes);
-    expect(original).toEqual(new Uint8Array(readFileSync(new URL("../tests/fixtures/table-column-widths/tbl-col-props.docx", import.meta.url))));
+    expect(original).toEqual(new Uint8Array(readFileSync(new URL("../fixtures/table-column-widths/tbl-col-props.docx", import.meta.url))));
   } finally { await filesystem.destroy(); }
 });
 

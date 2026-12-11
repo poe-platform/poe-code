@@ -1,9 +1,9 @@
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import * as docx from "./index.js";
-import { createDocxInspectionCommandEngine } from "../../safe-bash-command-docx/src/inspection-command.js";
-import { paragraph, run, textContext, textFixture, w } from "../tests/fixtures/text.js";
+import * as docx from "../../src/sdk.js";
+import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
+import { paragraph, run, textContext, textFixture, w } from "../engine-fixtures/fixtures/text.js";
 
 const w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
 const w15 = "http://schemas.microsoft.com/office/word/2012/wordml";

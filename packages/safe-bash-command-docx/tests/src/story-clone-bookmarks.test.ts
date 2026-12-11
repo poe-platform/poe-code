@@ -2,10 +2,10 @@ import { readFile } from "node:fs/promises";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, onTestFinished } from "vitest";
 import { Volume } from "memfs";
-import { createDocxInspectionCommandEngine } from "../../safe-bash-command-docx/src/inspection-command.js";
-import { paragraph, run, textContext, textFixture, w, r } from "../tests/fixtures/text.js";
-import { assertPackageLinks, assertWordReferences, readPackage, xmlStructure } from "../tests/assertions.js";
-import * as docx from "./index.js";
+import { createDocxInspectionCommandEngine } from "../../src/inspection-command.js";
+import { paragraph, run, textContext, textFixture, w, r } from "../engine-fixtures/fixtures/text.js";
+import { assertPackageLinks, assertWordReferences, readPackage, xmlStructure } from "../engine-fixtures/assertions.js";
+import * as docx from "../../src/sdk.js";
 
 const start = '<w:bookmarkStart w:id="0" w:name="_GoBack"/>';
 const end = '<w:bookmarkEnd w:id="0"/>';
@@ -36,7 +36,7 @@ async function command(input: Uint8Array, args: string[], existing?: Uint8Array)
 }
 
 it.each([false, true])("localizes the real inherited footer without duplicating its cursor bookmark (inPlace=%s)", async inPlace => {
-  const input = new Uint8Array(await readFile(new URL("../tests/fixtures/python-docx-header-footer/hdr-header-footer.docx", import.meta.url)));
+  const input = new Uint8Array(await readFile(new URL("../fixtures/python-docx-header-footer/hdr-header-footer.docx", import.meta.url)));
   const original = input.slice();
   const validation = await command(input, ["validate", "/input.docx"]);
   expect(validation.result.exitCode, validation.err).toBe(0);

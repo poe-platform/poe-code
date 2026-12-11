@@ -20,6 +20,14 @@ import experimentRunYaml from "../../templates/experiment/run.yaml.mustache";
 import { skillPlanConfigSection } from "@poe-code/agent-harness-tools";
 import { parseFrontmatter } from "../../../packages/ralph/src/frontmatter/frontmatter.js";
 
+vi.mock("@poe-code/safe-fs/runtime-core", { spy: true });
+vi.mock("@poe-code/agent-harness-tools", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@poe-code/agent-harness-tools")>();
+  const { createDashboard } = await import("toolcraft-design");
+  return { ...actual, createHarnessDashboard: (options: Parameters<typeof actual.createHarnessDashboard>[0]) =>
+    actual.createHarnessDashboard({ ...options, dashboardFactory: createDashboard }) };
+});
+
 const { selectMock, promptTextMock, isCancelMock, cancelMock } = vi.hoisted(() => ({
   selectMock: vi.fn(),
   promptTextMock: vi.fn(),
@@ -322,7 +330,7 @@ describe.each([
     { label: "CLI overrides", override: true }
   ])("previews both docs in order with $label", async ({ override }) => {
     const docs = ["/repo/docs/a.md", "/repo/docs/b.md"];
-    const read = vi.spyOn(fuseRuntime, "readFuseFile");
+    const read = vi.spyOn(fuseRuntime, "readFuseFile").mockClear();
     const cliOptions = override
       ? ["--agent", "codex", command === "ralph" ? "--iterations" : "--max-experiments", "7"]
       : [];

@@ -31,7 +31,7 @@ const cases = [
   ["EDATE(TRUE,0)", "#VALUE!", "#VALUE!"],
   ["EDATE(0,FALSE)", "#VALUE!", "#VALUE!"],
   ["EDATE(0,1/0)", "#DIV/0!", "#DIV/0!"],
-  ["EOMONTH(0,0)", "#NUM!", 30],
+  ["EOMONTH(0,0)", 31, 30],
   ["EOMONTH(45292,1)", 45351, 45350]
 ] as const;
 

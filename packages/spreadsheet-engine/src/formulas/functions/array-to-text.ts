@@ -1,7 +1,8 @@
 import { SsconvertError } from "../../contracts.js";
-import { error, numeric, rendered } from "../values.js";
+import { error, numeric } from "../values.js";
 import { boundedText } from "./common.js";
 import type { SpecialForm } from "./types.js";
+import { valueToText } from "./value-to-text.js";
 
 export const arrayToText: SpecialForm = (args, host) => {
   if (args.length < 1 || args.length > 2) return error("#N/A");
@@ -17,17 +18,9 @@ export const arrayToText: SpecialForm = (args, host) => {
   for (const [r, row] of rows.entries()) for (const [c, cell] of row.entries()) {
     host.tick();
     const separator = r === 0 && c === 0 ? "" : format === 0 ? ", " : c === 0 ? ";" : ",";
-    let text = rendered(cell);
-    if (text.length > 32767) return error("#CALC!");
-    if (format === 1 && cell.kind === "string") {
-      let quoted = '"';
-      for (const character of text) {
-        host.tick();
-        quoted += character === '"' ? '""' : character;
-        if (quoted.length >= 32767) return error("#CALC!");
-      }
-      text = quoted + '"';
-    }
+    const serialized = valueToText([cell, mode], host);
+    if (serialized.kind !== "string") return error("#CALC!");
+    const text = serialized.value;
     if (output.length + separator.length + text.length + format > 32767) return error("#CALC!");
     bytes += separator.length + new TextEncoder().encode(text).length;
     if (bytes + format > host.context.limits.outputBytes)

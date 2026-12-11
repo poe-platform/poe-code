@@ -151,7 +151,6 @@ it("rounds negative French depreciation ties to even", () => expect(calculate("=
 it.each([
   ["=IRR({-1;TRUE})", "#VALUE!"],
   ["=FVSCHEDULE(100,{.1;TRUE})", "#VALUE!"],
-  ["=MIRR({-100;TRUE},.1,.1)", "#VALUE!"],
   ["=XNPV(.1,{-100;TRUE},{1;366})", "#VALUE!"],
   ["=IRR({-100;#DIV/0!})", "#DIV/0!"],
   ["=FVSCHEDULE(100,{.1;#DIV/0!})", "#DIV/0!"]

@@ -191,7 +191,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     return numericResult(solve.bisect() ? solve.root : NaN);
   },
   MIRR: (a, h) => {
-    const xs = flows(a[0]!, h); if (!Array.isArray(xs)) return xs; const finance = numberArg(a, 1, h), reinvest = numberArg(a, 2, h);
+    const xs = flows(a[0]!, h, true); if (!Array.isArray(xs)) return xs; const finance = numberArg(a, 1, h), reinvest = numberArg(a, 2, h);
     let positive = 0, negative = 0;
     for (let i = 0; i < xs.length; i++) { h.tick(); const x = xs[i]!; if (x >= 0) positive += x / growth(reinvest, i); else negative += x / growth(finance, i); }
     return positive === 0 || negative === 0 || reinvest <= -1 ? error("#DIV/0!") : numericResult(Math.pow(-positive * growth(reinvest, xs.length) / (negative * (1 + reinvest)), 1 / (xs.length - 1)) - 1);

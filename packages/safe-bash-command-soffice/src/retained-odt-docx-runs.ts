@@ -1,16 +1,21 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
 import { OfficeXml } from "./retained-office-xml.js";
+import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 
-/** Resolve run weight once; both the scope stack and text offsets stay in caller storage. */
-export async function retainOdtDocxBold(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<IntegerTable | undefined> {
+export interface OdtDocxRuns { readonly bold: IntegerTable; readonly colors: IntegerTable }
+
+/** Resolve run properties once; scope stacks and text offsets stay in caller storage. */
+export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<OdtDocxRuns | undefined> {
   const content = new OfficeXml(xml, storage, signal), definitions = styles ? new OfficeXml(styles, storage, signal) : undefined;
   await content.retain();
   if (definitions) await definitions.retain();
   const font = await retainOdtFonts(content, definitions, storage, signal);
+  const paint = await retainOdtColors(content, definitions, storage, signal);
+  const colors = new IntegerTable(storage);
   const weights = new IntegerTable(storage), scopes = new IntegerTable(storage);
-  let bold = false, depth = 0, hasBold = false;
+  let bold = false, depth = 0, hasRuns = false;
   for (let at = 0; at < content.count; at++) {
     const token = await content.token(at);
     if (token.kind === "start-name") {
@@ -24,7 +29,11 @@ export async function retainOdtDocxBold(xml: RetainedXml, styles: RetainedXml | 
         bold = (await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {bold, size: undefined, italic: undefined} : undefined)).bold ?? false;
       }
     } else if (token.kind === "end-name" && depth) bold = await scopes.get(BigInt(--depth)) === 1n;
-    else if (token.kind === "text" && bold) { await weights.set(BigInt(token.range.start), 1n); hasBold = true; }
+    else if (token.kind === "text") {
+      const color = await paint.get(BigInt(at));
+      if (color) { await colors.set(BigInt(token.range.start), color); hasRuns = true; }
+      if (bold) { await weights.set(BigInt(token.range.start), 1n); hasRuns = true; }
+    }
   }
-  return hasBold ? weights : undefined;
+  return hasRuns ? {bold: weights, colors} : undefined;
 }

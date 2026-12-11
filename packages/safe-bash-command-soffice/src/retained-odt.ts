@@ -8,8 +8,9 @@ import { openRetainedXml, resolveOfficeResources, type RetainedXml, type XmlLexi
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { escapeHtmlText } from "./html.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import { retainOdtDocxAlignment } from "./retained-odt-docx-alignment.js";
 import { retainOdtHeader } from "./retained-odt-header.js";
-import { retainOdtDocxBold } from "./retained-odt-docx-bold.js";
+import { retainOdtDocxRuns, type OdtDocxRuns } from "./retained-odt-docx-runs.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 interface OdtOutput { readonly paragraphSeparator?: string; readonly htmlTitle?: string; readonly docx?: OdtDocxParts; readonly blocks?: RetainedOfficeBlocks }
@@ -55,13 +56,15 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       return {position: storage.allocate(0), size: 0};
     }
     let section = "";
-    let bold: IntegerTable | undefined;
+    let alignment: IntegerTable | undefined;
+    let runs: OdtDocxRuns | undefined;
     if (options.docx) {
       const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories"> = {pageSize: {width: 612, height: 792}};
       try {
         if (styleXml) await retainOdtHeader(xml, styleXml, storage, signal, page);
-        bold = await retainOdtDocxBold(xml, styleXml, storage, signal);
+        alignment = await retainOdtDocxAlignment(xml, styleXml, storage, signal);
+        runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
       if (page.stories?.header.length) {
         const text = page.stories.header.flatMap(part => "text" in part ? [part.text] : []).join("");
@@ -72,13 +75,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       }
       if (styles) section = `<w:sectPr>${section}<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/></w:sectPr>`;
     }
-    const result = await extract(xml, storage, signal, options, resources, section, bold);
+    const result = await extract(xml, storage, signal, options, resources, section, runs, alignment);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, bold?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, alignment?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   let count = 0, size = 0, blocks = 0;
@@ -136,7 +139,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (token.kind === "text") yield* xml.read(token.range);
     }
   }
-  let hasRuns = bold !== undefined;
+  let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
     if (token.kind === "start-name" && await name(token) === "draw:frame") { hasRuns = true; break; }
   }
@@ -151,11 +154,18 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await markup(await options.docx!.frame(xml, tokens, resources));
       } else if (token.kind === "text") {
         const span = await retainXmlText(storage, xml.read(token.range), signal, false);
-        await markup(`<w:r>${await bold?.get(BigInt(token.range.start)) ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">`);
+        const bold = await runs?.bold.get(BigInt(token.range.start));
+        const color = await runs?.colors.get(BigInt(token.range.start));
+        const properties = (bold ? "<w:b/>" : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
+        await markup(`<w:r>${properties ? `<w:rPr>${properties}</w:rPr>` : ""}<w:t xml:space="preserve">`);
         await add(await escaped(span));
         await markup("</w:t></w:r>");
       }
     }
+  };
+  const paragraphStart = async (tag: string, token: XmlLexicalToken) => {
+    const value = await alignment?.get(BigInt(token.range.start));
+    return `<w:p><w:pPr>${tag === "text:h" ? '<w:pStyle w:val="Heading1"/>' : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/></w:pPr>`;
   };
   const table = async () => {
     let rows = 0;
@@ -200,7 +210,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (!["text:h", "text:p", "table:table"].includes(tag) || !await opening()) continue;
       if (tag === "table:table") { await table(); continue; }
       if (hasRuns) {
-        await markup(tag === "text:h" ? '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : "<w:p>");
+        await markup(await paragraphStart(tag, next.value));
         await docxRuns(tag); await markup("</w:p>"); blocks++; continue;
       }
       const block = await retainXmlText(storage, textUntil(tag), signal);
@@ -209,7 +219,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           const element = tag === "text:h" ? "h1" : "p";
           await markup(`<${element}>`); await add(await escaped(block)); await markup(`</${element}>\n`);
         } else if (docx) {
-          await markup(tag === "text:h" ? '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>' : "<w:p><w:r><w:t>");
+          await markup(await paragraphStart(tag, next.value) + "<w:r><w:t>");
           await add(await escaped(block)); await markup("</w:t></w:r></w:p>");
         } else { if (blocks) await add(separator); await add(block); }
         blocks++;

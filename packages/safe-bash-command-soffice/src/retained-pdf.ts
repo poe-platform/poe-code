@@ -521,9 +521,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let first = 0, end = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     do {
       end = first;
-      let units = 0, ascent = 0, descent = size * 0.25, natural = 0;
+      let units = 0, ascent = 0, descent = size * 0.25, natural = 0, gaps = 0, hasTab = false;
       while (end < count) {
         if (await words.get(BigInt(end * 9 + 7))) {
+          hasTab = true;
           units = (await tabPosition(end, lineIndent(firstLine) + units / unitScale) - lineIndent(firstLine)) * unitScale;
           end++; continue;
         }
@@ -537,6 +538,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         natural = Math.max(natural, Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000);
         ascent = Math.max(ascent, Number(await words.get(BigInt(end * 9 + 3))) / 1000);
         descent = Math.max(descent, Number(await words.get(BigInt(end * 9 + 4))) / 1000);
+        if (end > first && space) gaps++;
         units += (end > first ? space : 0) + next; end++;
       }
       natural ||= docxFontHeight(paragraphStyle?.size ?? size, heading || !!paragraphStyle?.bold, !!paragraphStyle?.italic, paragraphStyle?.fontFamily);
@@ -579,9 +581,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))) : undefined;
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
-      const lineLeft = columnLeft() + (rtl ? indent?.right ?? 0 : lineIndent(firstLine)) + (alignment ? (lineWidth(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
+      const lineLeft = columnLeft() + (rtl ? indent?.right ?? 0 : lineIndent(firstLine)) + (alignment && alignment !== "both" ? (lineWidth(firstLine) - (shaped?.width ?? units / unitScale)) / (alignment === "center" ? 2 : 1) : 0);
       if (pdf.tags) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
+      const manualBreak = end < count && await words.get(BigInt(end * 9 + 2)) === 0n;
+      const wordSpacing = alignment === "both" && gaps && end < count && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
+        ? Math.max(0, lineWidth(firstLine) - units / unitScale) / gaps : 0;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       const finishLink = async () => {
         if (link) await pdf.link(link.uri, [link.left, y - descent, link.right, y + ascent]);
@@ -630,8 +635,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const runSize = active?.math ? docxMathSize : active?.size ?? size, runLeft = x;
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
-              if (active?.highlight) await highlight(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily), paintSize);
-              x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
+              if (active?.highlight) await highlight(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + wordSpacing, paintSize);
+              x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily) + wordSpacing;
+              if (wordSpacing) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
             }
             else if (active?.math) {
               const math = active.math, mathY = y + docxMathRise(active.math, textAscent, textDescent);

@@ -32,7 +32,8 @@ export interface DocBlock {
   keepNext?: boolean;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore" | "columnBreak";
   text?: string;
-  alignment?: "center" | "right" | undefined;
+  alignment?: "center" | "right" | "both" | undefined;
+  doNotExpandShiftReturn?: boolean;
   preformatted?: boolean;
   styles?: { start: number; end: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean | "double"; underline?: number | undefined; underlineColor?: string | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; baselineRise?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; pageField?: false | "PAGE" | "NUMPAGES" | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];

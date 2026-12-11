@@ -20,6 +20,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
   stories?: DocxStories<{position: number; size: number}> | undefined;
   pageBorders?: DocxPageBorders;
+  doNotExpandShiftReturn = false;
   pageBackground?: string | undefined;
   pageSize: DocxPageSize = { width: 612, height: 792 };
   pageNumberStart: number | undefined;
@@ -188,12 +189,12 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const bytes = await this.storage.read(Number(pointer - 1n), 40), view = new DataView(bytes.buffer, bytes.byteOffset, 40);
     return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), first: !!view.getFloat64(32)};
   }
-  async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right", indent?: DocxIndent, tabStops: DocxTabStop[] = []): Promise<void> {
+  async paragraph(span: SofficeSnapshot, heading: boolean, styles?: SofficeSnapshot, styleOffset = 0, alignment?: "center" | "right" | "both", indent?: DocxIndent, tabStops: DocxTabStop[] = []): Promise<void> {
     let pointer = 0;
     if (styles?.size || alignment || indent || tabStops.length) {
       pointer = this.storage.allocate(64 + tabStops.length * 24);
       const bytes = new Uint8Array(64 + tabStops.length * 24), view = new DataView(bytes.buffer);
-      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : 0, indent?.left ?? 0, indent?.firstLine ?? 0, indent?.right ?? 0, tabStops.length, ...tabStops.flatMap(stop => [stop.position, docxTabAlignments.indexOf(stop.alignment), stop.leader === "dot" ? 1 : 0])].entries()) view.setFloat64(field * 8, value);
+      for (const [field, value] of [styles?.position ?? 0, styles?.size ?? 0, styleOffset, alignment === "center" ? 1 : alignment === "right" ? 2 : alignment === "both" ? 3 : 0, indent?.left ?? 0, indent?.firstLine ?? 0, indent?.right ?? 0, tabStops.length, ...tabStops.flatMap(stop => [stop.position, docxTabAlignments.indexOf(stop.alignment), stop.leader === "dot" ? 1 : 0])].entries()) view.setFloat64(field * 8, value);
       await this.storage.write(pointer, bytes);
     }
     await this.record(heading ? 1 : 0, span.position, span.size, pointer);
@@ -207,11 +208,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const bytes = await this.storage.read(pointer + 64, count * 24), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     return Array.from({length: count}, (_, i) => ({position: view.getFloat64(i * 24), alignment: docxTabAlignments[view.getFloat64(i * 24 + 8)]!, leader: view.getFloat64(i * 24 + 16) ? "dot" : undefined}));
   }
-  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined> {
+  async alignment(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | "both" | undefined> {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));
     if (!pointer) return undefined;
     const bytes = await this.storage.read(pointer + 24, 8), value = new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0);
-    return value === 1 ? "center" : value === 2 ? "right" : undefined;
+    return value === 1 ? "center" : value === 2 ? "right" : value === 3 ? "both" : undefined;
   }
   async indent(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined> {
     const pointer = Number(await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4 + 3)));
@@ -469,7 +470,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             const top = lineTop + span.size - 10;
             lineTop += span.size * 1.5;
             const alignment = view.getFloat64(64);
-            return {left: 0, continuation: lineNumber++ > 0, inset: left + (alignment ? (available - span.width) / (alignment === 1 ? 2 : 1) : 0),
+            return {left: 0, continuation: lineNumber++ > 0, inset: left + (alignment === 1 || alignment === 2 ? (available - span.width) / (alignment === 1 ? 2 : 1) : 0),
               top: view.getFloat64(8) + extraTop + top, height: 10 + Math.max(0, (span.size - 10) * 0.5),
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };

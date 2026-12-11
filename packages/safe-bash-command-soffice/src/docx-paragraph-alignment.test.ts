@@ -117,9 +117,9 @@ for (const route of ["sync", "soffice"] as const) for (const alignment of ["cent
   });
 }
 
-for (const failure of ["self cycle", "ancestor cycle", "output limit", "cancel publication"] as const) it(`preserves aligned DOCX source and destination on ${failure}`, async () => {
+for (const alignment of ["center", "both"]) for (const failure of ["self cycle", "ancestor cycle", "output limit", "cancel publication"] as const) it(`preserves ${alignment}-aligned DOCX source and destination on ${failure}`, async () => {
   const cycle = failure === "self cycle" || failure === "ancestor cycle";
-  const definitions = style("Base", "center", cycle ? "Child" : "") + style("Child", "", failure === "self cycle" ? "Child" : "Base");
+  const definitions = style("Base", alignment, cycle ? "Child" : "") + style("Child", "", failure === "self cycle" ? "Child" : "Base");
   const input = styledDocument(definitions, '<w:pStyle w:val="Child"/>' + (cycle ? '<w:jc w:val="left"/>' : ""));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
   const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
@@ -150,4 +150,65 @@ for (const failure of ["self cycle", "ancestor cycle", "output limit", "cancel p
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await backing.destroy(); }
+});
+
+for (const route of ["sync", "soffice"] as const) for (const mode of ["wrapped", "styled", "indented", "right-indent", "inherited", "override", "single", "manual", "manual-suppressed", "manual-false"] as const) {
+  it(`justifies interword gaps and preserves glyphs (${route}, ${mode})`, async () => {
+    const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const text = mode === "single" ? "One short line" : "One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen end";
+    const target = mode.startsWith("manual") ? run("One two three") + "<w:r><w:br/></w:r>" + run("Final short line") : mode === "styled" ? run(text.slice(0, 28), "<w:b/><w:color w:val=\"AA2200\"/>") + run(text.slice(28), "<w:i/>") : run(text);
+    const make = (left: boolean) => createStoredZipArchive(Object.fromEntries(Object.entries({
+      "word/document.xml": `<w:document xmlns:w="${ns}"><w:body><w:p><w:pPr><w:pStyle w:val="Child"/>${mode === "right-indent" ? '<w:ind w:right="400"/>' : ""}${mode === "indented" ? '<w:ind w:left="200" w:firstLine="200"/>' : ""}${left || mode === "override" ? '<w:jc w:val="left"/>' : mode === "inherited" ? "" : '<w:jc w:val="both"/>'}</w:pPr>${target}</w:p><w:sectPr><w:pgSz w:w="6000"/><w:pgMar w:left="1000" w:right="1000"/></w:sectPr></w:body></w:document>`,
+      "word/styles.xml": `<w:styles xmlns:w="${ns}">${style("Base", "both") + style("Child", "", "Base")}</w:styles>`,
+      "word/settings.xml": `<w:settings xmlns:w="${ns}"><w:compat>${mode === "manual-suppressed" ? '<w:doNotExpandShiftReturn/>' : mode === "manual-false" ? '<w:doNotExpandShiftReturn w:val="false"/>' : ""}</w:compat></w:settings>`
+    }).map(([name, value]) => [name, new TextEncoder().encode(value)])));
+    const output = await convert(make(false), route), control = await convert(make(true), route);
+    const lines = (bytes: Uint8Array) => {
+      const glyphs = PdfDocument.load(bytes).getPage(0).evaluateDisplayList().glyphs;
+      const grouped = new Map<number, (typeof glyphs)[number][]>();
+      for (const glyph of glyphs) { const line = grouped.get(glyph.baselineY) ?? []; line.push(glyph); grouped.set(glyph.baselineY, line); }
+      return [...grouped.values()];
+    };
+    const actual = lines(output), original = lines(control);
+    assert.equal(actual.length, original.length);
+    const independent = await PDFDocument.load(output);
+    const fonts = new Map(await Promise.all([StandardFonts.Helvetica, StandardFonts.HelveticaBold, StandardFonts.HelveticaOblique].map(async name => [name as string, await independent.embedFont(name)] as const)));
+    for (const [index, line] of actual.entries()) {
+      const before = original[index]!;
+      assert.equal(line.map(g => g.unicode).join(""), before.map(g => g.unicode).join(""));
+      assert.equal(line[0]!.matrix[4], mode === "indented" ? index === 0 ? 70 : 60 : 50);
+      assert.deepEqual(line.map(g => [g.fontName, g.fontSize, g.color]), before.map(g => [g.fontName, g.fontSize, g.color]));
+      assert.ok(line.every((glyph, i) => Math.abs(glyph.advanceWidth - before[i]!.advanceWidth) < 0.000001));
+      const expansions = line.flatMap((glyph, i) => i && line[i - 1]!.unicode === " " ? [glyph.matrix[4] - line[i - 1]!.matrix[4] - (before[i]!.matrix[4] - before[i - 1]!.matrix[4])] : []);
+      assert.ok(expansions.every(gap => Math.abs(gap - expansions[0]!) < 0.003), "equal additional spacing in every gap");
+      const expanded = index < actual.length - 1 && !["override", "manual-suppressed"].includes(mode);
+      const last = line.at(-1)!;
+      const right = last.matrix[4] + fonts.get(last.fontName)!.widthOfTextAtSize(last.unicode, last.fontSize);
+      if (expanded) assert.ok(Math.abs(right - (mode === "right-indent" ? 230 : 250)) < 0.003, `right edge ${right}`);
+      else assert.deepEqual(line.map(g => g.matrix), before.map(g => g.matrix));
+      for (let i = 1; i < line.length; i++) if (line[i - 1]!.unicode !== " ")
+        assert.ok(Math.abs((line[i]!.matrix[4] - line[i - 1]!.matrix[4]) - (before[i]!.matrix[4] - before[i - 1]!.matrix[4])) < 0.003, "glyph advances unchanged");
+    }
+  });
+}
+
+for (const route of ["sync", "soffice"] as const) it(`matches the justified reference paragraph (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/paragraph-justify.docx", import.meta.url)));
+  const output = await convert(input, route);
+  const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
+  const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))];
+  assert.equal(baselines.length, 5);
+  const expected = [
+    "One two three four five six seven eight nine ten. One two",
+    "three four five six seven eight nine ten. One two three four",
+    "five six seven eight nine ten. One two three four five six",
+    "seven eight nine ten. One two three four five six seven",
+    "eight nine ten."
+  ];
+  for (const [index, baseline] of baselines.entries()) {
+    const line = glyphs.filter(glyph => glyph.baselineY === baseline), last = line.at(-1)!;
+    assert.equal(line.map(glyph => glyph.unicode).join(""), expected[index]);
+    assert.equal(line[0]!.matrix[4], 72);
+    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - (index < 4 ? 360 : 141.15)) < 0.1);
+  }
 });

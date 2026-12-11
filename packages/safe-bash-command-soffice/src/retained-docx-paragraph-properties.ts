@@ -118,7 +118,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       await spacing.set(index + 2n, BigInt(line.line));
       if (line.rule !== "auto") await spacing.set(index + 3n, line.rule === "exact" ? 1n : 2n);
     }
-    if (alignment === "center" || alignment === "right") await alignments.set(BigInt(paragraph.first), alignment === "center" ? 1n : 2n);
+    if (alignment === "center" || alignment === "right" || alignment === "both") await alignments.set(BigInt(paragraph.first), alignment === "center" ? 1n : alignment === "right" ? 2n : 3n);
   }
   // A sectPr ends its section, but its type describes how that section starts.
   // Keep only the incoming section's first block until its properties arrive.

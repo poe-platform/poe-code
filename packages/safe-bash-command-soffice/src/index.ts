@@ -193,7 +193,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
   const paragraphProperties = docxParagraphProperties(styleRoot, root);
   const settings = entries.get("word/settings.xml");
-  const compatibility = settings && [...pptxElements(parseXml(new TextDecoder().decode(settings)), "compatSetting")].find(element =>
+  const settingsRoot = settings ? parseXml(new TextDecoder().decode(settings)) : undefined;
+  const shiftReturn = settingsRoot && [...pptxElements(settingsRoot, "compat")].flatMap(compat => compat.children).find(child => child.localName === "doNotExpandShiftReturn");
+  const doNotExpandShiftReturn = !!shiftReturn && [undefined, "1", "true", "on"].includes(shiftReturn.attributes.find(attribute => attribute.localName === "val")?.value);
+  const compatibility = settingsRoot && [...pptxElements(settingsRoot, "compatSetting")].find(element =>
     element.attributes.some(attribute => attribute.localName === "name" && attribute.value === "compatibilityMode") &&
     element.attributes.some(attribute => attribute.localName === "uri" && attribute.value === "http://schemas.microsoft.com/office/word"));
   const tableProperties = docxTableProperties(styleRoot, Number(compatibility ? compatibility.attributes.find(attribute => attribute.localName === "val")?.value : 0));
@@ -356,7 +359,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
             visit(paragraph);
             if (nested || horizontal) {
               const value = text.slice(first), trim = value.length - value.trimStart().length;
-              layout.push({left, top, ...(nested ? {} : {margins, alignment: paragraphProperties(paragraph).alignment}), text: value.trim(),
+              const alignment = paragraphProperties(paragraph).alignment;
+              layout.push({left, top, ...(nested ? {} : {margins, alignment: alignment === "both" ? undefined : alignment}), text: value.trim(),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
           }
@@ -453,7 +457,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {
-          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, indent, tabStops, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, doNotExpandShiftReturn, indent, tabStops, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; pendingFootnotes = [];
@@ -1029,6 +1033,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         return {width, decimal: decimal ?? width};
       };
       const lineWidths: number[] = [];
+      const manualBreaks = new Set<number>();
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
       const lineWidth = (first: boolean) => layout.contentWidth - lineIndent(first) - (block.indent?.right ?? 0);
       if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
@@ -1061,7 +1066,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (sized && !whitespace) space = Math.ceil(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale);
             whitespace = true;
-            if (char === "\n") { lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
+            if (char === "\n") { manualBreaks.add(lines.length); lines.push(line); lineWidths.push(units / unitScale); line = ""; units = 0; }
           } else {
             whitespace = false;
             const next = math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / layout.contentWidth)) : sized ? Math.ceil(docxRunWidth(display, paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
@@ -1154,9 +1159,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : spacingRule?.rule === "exact" ? advance * 4 / 5 - ascent : 0;
         y -= extraAbove + baselineOffset;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
-        const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment ? (lineWidth(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
+        const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment && alignment !== "both" ? (lineWidth(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);
         const contentStart = tags ? page.getContentAst().length : 0;
-        if (!styles.length && !tabStops) page.drawText(line, {x: lineLeft, y, size, font, color});
+        const gaps = line.split(" ").length - 1;
+        const wordSpacing = alignment === "both" && gaps && lineIndex < lines.length - 1 && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
+          ? Math.max(0, lineWidth(lineIndex === 0) - lineWidths[lineIndex]!) / gaps : 0;
+        if (!styles.length && !tabStops && !wordSpacing) page.drawText(line, {x: lineLeft, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
           let x = display ? left() + lineIndent(lineIndex === 0) + (lineWidth(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
@@ -1187,11 +1195,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               const spaceSize = sized ? (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1) : size;
               if (sized) font = runFont(active?.fontFamily, heading || active?.bold, active?.italic);
-              if (active?.highlight) page.drawRect({x, y: y - spaceSize * 0.25, width: font.widthOfTextAtSize(" ", spaceSize), height: spaceSize * 1.25, fill: rgb(1, 1, 0)});
+              if (active?.highlight) page.drawRect({x, y: y - spaceSize * 0.25, width: font.widthOfTextAtSize(" ", spaceSize) + wordSpacing, height: spaceSize * 1.25, fill: rgb(1, 1, 0)});
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
               page.drawText(" ", {x, y, size: spaceSize, font, color: spaceColor});
-              const advance = font.widthOfTextAtSize(" ", spaceSize);
+              const advance = font.widthOfTextAtSize(" ", spaceSize) + wordSpacing;
               const underlinePaint = active?.underlineColor;
               for (let line = 1; line <= (active?.underline ?? 0); line++) page.drawLine({x1: x, x2: x + advance, y1: y - spaceSize * 0.1 * line, y2: y - spaceSize * 0.1 * line, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: spaceSize * 0.05});
               for (const offset of docxStrikeOffsets(active?.strike)) page.drawLine({x1: x, x2: x + advance, y1: y + spaceSize * offset, y2: y + spaceSize * offset, stroke: spaceColor, strokeWidth: active?.strike === "double" ? docxDoubleStrikeWidth(spaceSize, heading || !!active.bold, !!active.italic, active.fontFamily) : spaceSize * 0.05});

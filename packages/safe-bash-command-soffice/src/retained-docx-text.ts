@@ -803,6 +803,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const theme = documentBlocks && fontTheme ? await open(fontTheme) : undefined;
     try {
       settings = settingsPart ? await open(settingsPart) : undefined;
+      if (settings && documentBlocks) for await (const compat of settings.elements(0, settings.count, ["compat"], true))
+        for await (const option of settings.elements(compat.open + 1, compat.end, ["doNotExpandShiftReturn"], true)) {
+          const val = await settings.attribute(option, "val");
+          let value = "";
+          if (val && val.length <= 16) for await (const bytes of settings.xml.value(val, true)) value += new TextDecoder().decode(bytes);
+          documentBlocks.doNotExpandShiftReturn = !val || ["1", "true", "on"].includes(value);
+        }
       if (documentBlocks && !styles) {
         tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context);
@@ -1184,7 +1191,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
         const justification = await paragraphProperties?.alignments.get(BigInt(block.first));
-        const alignment = justification === 1n ? "center" : justification === 2n ? "right" : undefined;
+        const alignment = justification === 1n ? "center" : justification === 2n ? "right" : justification === 3n ? "both" : undefined;
         if (await paragraphProperties?.breaks.get(BigInt(block.first))) await documentBlocks!.addPageBreak(true);
         const firstBlock = documentBlocks?.snapshot().count;
         async function* segments() {

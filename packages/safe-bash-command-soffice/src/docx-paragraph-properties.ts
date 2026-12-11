@@ -45,7 +45,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (sectionStart && (type === undefined || type === "nextPage")) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement): {pageBreakBefore: boolean; alignment: "center" | "right" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]} => {
+  return (paragraph: XmlElement): {pageBreakBefore: boolean; alignment: "center" | "right" | "both" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]} => {
     let enabled = property(paragraph);
     let alignment = justification(paragraph);
     const indent = indentation(paragraph);
@@ -68,7 +68,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       spacing: spaces,
       pageBreakBefore: sectionBreaks.has(paragraph) || (paragraph.localName === "p" && (enabled ?? defaults ?? false)),
       indent: indent.some(value => value !== undefined) ? indent : undefined,
-      alignment: alignment === "center" || alignment === "right" ? alignment : undefined
+      alignment: alignment === "center" || alignment === "right" || alignment === "both" ? alignment : undefined
     };
   };
 }

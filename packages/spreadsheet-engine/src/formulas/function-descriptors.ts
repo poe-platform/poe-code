@@ -157,7 +157,8 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "group": "fn-info"
   },
   "ISODD": {
-    "signature": "S",
+    // Match Excel numeric validation, including text and error propagation.
+    "signature": "f",
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-info"
   },

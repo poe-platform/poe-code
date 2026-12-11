@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
 import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
 
@@ -81,8 +82,21 @@ for (const extension of ["odt", "ods", "odp"]) for (const format of extension ==
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   assert.deepEqual({ ...actual, stdout, stderr }, expected);
   const output = await readFuseFile(fs, `/input.${format}`), expectedOutput = files.get(`/input.${format}`)!;
-  assert.deepEqual(format === "docx" ? readZipArchiveEntries(output) : output,
-    format === "docx" ? readZipArchiveEntries(expectedOutput) : expectedOutput);
+  if (format === "docx") {
+    const actualParts = readZipArchiveEntries(output), expectedParts = readZipArchiveEntries(expectedOutput);
+    // Explicit default alignment has the same meaning as omitted alignment in
+    // these minimal documents, which contain no paragraph-style defaults.
+    const document = (element: XmlElement): unknown => {
+      if (element.localName === "jc" && element.attributes.length === 1 && element.attributes[0]?.value === "left") return undefined;
+      const children = element.children.map(document).filter(child => child !== undefined);
+      if (element.localName === "pPr" && !children.length && !element.attributes.length && !element.text) return undefined;
+      return {name: element.name, namespace: element.namespace, attributes: element.attributes, text: element.text, children};
+    };
+    assert.deepEqual(document(parseXml(new TextDecoder().decode(actualParts.get("word/document.xml")))),
+      document(parseXml(new TextDecoder().decode(expectedParts.get("word/document.xml")))));
+    actualParts.delete("word/document.xml"); expectedParts.delete("word/document.xml");
+    assert.deepEqual(actualParts, expectedParts);
+  } else assert.deepEqual(output, expectedOutput);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input.${extension}`, `input.${format}`].sort());
 });
 

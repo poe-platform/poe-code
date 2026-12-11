@@ -1335,7 +1335,7 @@ test("overlay bounds retained whiteouts before removal and permits reuse", async
       try { await fs.unlink!(parent, bytes(`file${index}`)); }
       catch (error) { expect(error).toMatchObject({ code: "ENOSPC" }); refused = index; break; }
     }
-    expect(refused).toBeGreaterThan(0);
+    expect(refused).toBe(611);
     const survivor = await fs.lookup(parent, bytes(`file${refused}`));
     await fs.forget(survivor.ino, 1);
     await expect(fs.unlink!(parent, bytes("protected"))).rejects.toMatchObject({ code: "ENOSPC" });

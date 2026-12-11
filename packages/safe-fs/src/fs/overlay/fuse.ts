@@ -13,6 +13,7 @@ import { copyFuseStat } from "../fuse-stat.js";
 import { budgetKey } from "../../platform/transport-budget.js";
 
 interface Side { core: FuseFileSystem; ino: FuseInode; copy?: FusePublishedEntry }
+interface WhiteoutBranch { children: Map<string, WhiteoutBranch>; path?: string }
 interface Node {
   ino: FuseInode;
   parent?: Node;
@@ -46,6 +47,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   if (upper === lower) throw new TypeError("Overlay upper and lower must be distinct backends");
   if (maxBufferBytes !== Infinity && (!Number.isSafeInteger(maxBufferBytes) || maxBufferBytes < 0)) throw new RangeError("Invalid overlay buffer limit");
   const whiteouts = new Set<string>(), opaque = new Set<string>();
+  const whiteoutRoot: WhiteoutBranch = { children: new Map() };
   let whiteoutBytes = 0;
   let queue = Promise.resolve();
   let mutating = false;
@@ -149,11 +151,17 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         covered.set(path, size); bytes -= size;
       }
       if (!directory) continue;
-      for (const hidden of whiteouts) {
-        if (hidden.startsWith(`${path}/`) && !covered.has(hidden)) {
-          const size = whiteoutSize(hidden);
-          covered.set(hidden, size); bytes -= size;
+      // Follow components to the removed subtree, never unrelated markers.
+      let branch: WhiteoutBranch | undefined = whiteoutRoot;
+      for (const name of path.slice(1).split("/")) branch = branch?.children.get(name);
+      const pending = branch ? [...branch.children.values()] : [];
+      while (pending.length) {
+        const hidden = pending.pop()!;
+        if (hidden.path !== undefined && !covered.has(hidden.path)) {
+          const size = whiteoutSize(hidden.path);
+          covered.set(hidden.path, size); bytes -= size;
         }
+        for (const child of hidden.children.values()) pending.push(child);
       }
     }
     for (const path of paths) {
@@ -167,8 +175,30 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     // Namespace mutations are serialized; replace covered markers only after
     // backing success, so a failed removal leaves both visibility and budget intact.
     return () => {
-      for (const [path, size] of covered) { whiteouts.delete(path); opaque.delete(path); whiteoutBytes -= size; }
-      for (const [path, size] of additions) { whiteouts.add(path); whiteoutBytes += size; }
+      for (const [path, size] of covered) {
+        const ancestors: Array<{ branch: WhiteoutBranch; name: string }> = [];
+        let branch = whiteoutRoot;
+        for (const name of path.slice(1).split("/")) {
+          ancestors.push({ branch, name });
+          branch = branch.children.get(name)!;
+        }
+        delete branch.path;
+        for (let index = ancestors.length - 1; index >= 0 && !branch.path && !branch.children.size; index--) {
+          const ancestor = ancestors[index]!;
+          ancestor.branch.children.delete(ancestor.name); branch = ancestor.branch;
+        }
+        whiteouts.delete(path); opaque.delete(path); whiteoutBytes -= size;
+      }
+      for (const [path, size] of additions) {
+        let branch = whiteoutRoot;
+        for (const name of path.slice(1).split("/")) {
+          let child = branch.children.get(name);
+          if (!child) { child = { children: new Map() }; branch.children.set(name, child); }
+          branch = child;
+        }
+        branch.path = path;
+        whiteouts.add(path); whiteoutBytes += size;
+      }
     };
   };
   const guarded = <T extends FuseMutationOptions>(settings: T): T => {

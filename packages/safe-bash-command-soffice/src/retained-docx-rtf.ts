@@ -52,6 +52,29 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await append(`{\\f${id}\\fnil ${escape(name)};}`);
   }
   await append("}\n");
+  // RGB keys and palette indices live in paged storage, including explicit black.
+  const colors = new IntegerTable(storage);
+  let colorCount = 0;
+  const palette = async (styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+    for await (const run of styles) {
+      await yieldTurn(signal);
+      if (!run.color) continue;
+      const rgb = parseInt(run.color, 16);
+      if (await colors.get(BigInt(rgb)) !== undefined) continue;
+      await colors.set(BigInt(rgb), BigInt(++colorCount));
+      await append(`\\red${rgb >> 16}\\green${rgb >> 8 & 255}\\blue${rgb & 255};`);
+    }
+  };
+  await append("{\\colortbl;");
+  for (let block = 0; block < snapshot.count; block++) {
+    await yieldTurn(signal);
+    const table = await document.table(snapshot, block);
+    if (table) {
+      for (let row = 0; row < table.rows; row++) for (let column = 0; column < table.columns; column++)
+        await palette(table.styles!(row, column));
+    } else await palette(document.styles(snapshot, block));
+  }
+  await append("}\n");
   const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, opened = false;
@@ -67,7 +90,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         const run = next.done ? undefined : next.value;
         if (run && position >= run.start && !opened) {
           await append(escape(decoder.decode()));
-          await append(`{${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""} `);
+          await append(`{\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`);
+          await append(`${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""} `);
           opened = true;
         }
         const end = Math.min(chunk.length, offset + (run ? (opened ? run.start + run.length : run.start) - position : chunk.length));

@@ -78,7 +78,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     root("9").replace("<m:deg/>", `<m:deg>${run("3")}</m:deg>`),
     `<m:rad><m:e>${run("z")}</m:e></m:rad>`,
     '<m:sSup><m:e/>' + run('lost') + '</m:sSup>',
-    '<m:f><m:fPr><m:type m:val="lin"/></m:fPr><m:num/><m:den/></m:f>',
+    '<m:f><m:fPr><m:type m:val="skw"/></m:fPr><m:num/><m:den/></m:f>',
     run('z'.repeat(4097)), run('z').repeat(130),
     '<m:e>'.repeat(17) + run('z') + '</m:e>'.repeat(17)
   ]) it(`rejects unsupported or excessive math without replacing output (${convert.name}, ${equation.length} bytes)`, async () => {

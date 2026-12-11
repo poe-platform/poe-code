@@ -387,15 +387,24 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       place(sup, width - sup.width, size * 0.5);
     } else if (["sSup", "sSub", "sSubSup", "f"].includes(node.localName)) {
       const fraction = node.localName === "f";
+      let fractionType = "bar";
       const names = fraction ? ["num", "den"] : node.localName === "sSup" ? ["e", "sup"] : node.localName === "sSub" ? ["e", "sub"] : ["e", "sub", "sup"];
       const children = node.children.filter(child => child.localName !== node.localName + "Pr");
       for (const property of node.children.filter(child => child.localName === node.localName + "Pr")) {
         for (const setting of property.children) {
-          if (!(fraction && setting.localName === "type" && setting.attributes.find(attr => attr.localName === "val")?.value === "bar" && !setting.children.length)) unsupported(`${node.localName} properties`);
+          const value = setting.attributes.find(attr => attr.localName === "val")?.value;
+          if (!(fraction && setting.localName === "type" && (value === "bar" || value === "lin") && !setting.children.length)) unsupported(`${node.localName} properties`);
+          fractionType = value;
         }
       }
       if (children.length !== names.length || names.some((name, index) => children[index]?.localName !== name)) unsupported(`invalid ${node.localName} operands`);
-      if (fraction) {
+      if (fraction && fractionType === "lin") {
+        // Linear fractions keep full-size operands and a searchable slash on
+        // one baseline, with the WASM reference's 0.9pt spacing at 12pt.
+        place(visit(children[0]!, size, normal), 0, 0);
+        place(visit({localName: "t", text: "/", children: [], attributes: []}, size), box.width + size * 0.075, 0);
+        place(visit(children[1]!, size, normal), box.width + size * 0.075, 0);
+      } else if (fraction) {
         const numerator = visit(children[0]!, size * 0.85), denominator = visit(children[1]!, size * 0.85);
         const width = Math.max(numerator.width, denominator.width) + size * 0.3, axis = size * 0.3;
         place(numerator, (width - numerator.width) / 2, axis + size * 0.15 + numerator.descent);

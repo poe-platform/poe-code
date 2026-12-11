@@ -117,7 +117,7 @@
     "safe-bash-mime-engine": "npm:@poe-platform/safe-bash-mime-engine@0.0.1",
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.1",
     "safe-bash-sqlite-engine": "npm:@poe-platform/safe-bash-sqlite-engine@0.0.1",
-    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.1",
+    "safe-bash-query-engine": "npm:@poe-platform/safe-bash-query-engine@0.0.2",
     "safe-bash-regex-engine": "npm:@poe-platform/safe-bash-regex-engine@0.0.2"
   },
   "peerDependencies": {

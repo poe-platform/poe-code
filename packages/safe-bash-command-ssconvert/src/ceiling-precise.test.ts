@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { parseXml } from "@poe-code/safe-fs/xml";
+import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { defaultSsconvertLimits, type CapabilityContext } from "@poe-code/spreadsheet-engine";
 import { createSsconvertCommand } from "./commands.js";
@@ -32,7 +34,8 @@ it("recalculates uncached CEILING.PRECISE and ISO.CEILING through ssconvert", as
       registerCleanup(cleanup) { cleanups.push(cleanup); }
     });
     expect(result.exitCode, errors.join("")).toBe(0);
-    const saved = await readXlsx(await readFuseFile(fs, "/output.xlsx"), context);
+    const bytes = await readFuseFile(fs, "/output.xlsx");
+    const saved = await readXlsx(bytes, context);
     for (const offset of [0, 7]) {
       for (const [index, expected] of [14, -7, -7, 14, -7, 0, 0.07].entries()) {
         const value = { kind: "number", value: expected };
@@ -40,6 +43,16 @@ it("recalculates uncached CEILING.PRECISE and ISO.CEILING through ssconvert", as
           .toMatchObject({ formula: formulas[offset + index]!.formula, value, cachedResult: value, formulaDirty: false });
       }
     }
+    const worksheet = parseXml(new TextDecoder().decode(readZipArchiveEntries(bytes).get("xl/worksheets/sheet1.xml")));
+    const cells = worksheet.children.find(node => node.localName === "sheetData")!.children.flatMap(row => row.children);
+    const savedFormulas = cells.filter(cell => cell.children.some(node => node.localName === "f"));
+    expect(savedFormulas.map(cell => cell.children.find(node => node.localName === "f")!.text)).toEqual(
+      ["CEILING.PRECISE", "ISO.CEILING"].flatMap(name =>
+        ["10,7", "-10,7", "-10,-7", "10,-7", "-7.1", "10,0", "0.07,0.01"].map(args => `_xlfn.${name}(${args})`))
+    );
+    expect(savedFormulas.map(cell => Number(cell.children.find(node => node.localName === "v")!.text))).toEqual(
+      [14, -7, -7, 14, -7, 0, 0.07, 14, -7, -7, 14, -7, 0, 0.07]
+    );
   } finally {
     for (const cleanup of cleanups.reverse()) await cleanup();
   }

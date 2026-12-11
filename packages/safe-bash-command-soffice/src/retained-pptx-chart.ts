@@ -114,10 +114,13 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   if (!series.count) throw new Error("Missing PPTX chart series");
   const title = await child(chart, "title"), titleText = title ? await retainText(title, ["t", "v"]) : undefined;
   const automaticTitle = !title && series.count === 1 && !["1", "true"].includes(await property(chart, "autoTitleDeleted") ?? "0");
-  const fontSize = Math.min(18, frame.width / 24, frame.height / 12), padding = fontSize * 0.6;
+  const fontSize = Math.min(18, frame.width / 24, frame.height / 12);
+  // LibreOffice allocates pies with a fixed 3.5mm inset, without axis-label margins.
+  const padding = pie ? 350 * 72 / 2540 : fontSize * 0.6;
   const legend = await child(chart, "legend"), legendHeight = legend ? (pie ? points.count : series.count) * fontSize * 1.4 : 0;
-  const left = frame.x + fontSize * 2, bottom = frame.y + fontSize * 1.8 + legendHeight;
-  const width = frame.width - fontSize * 2 - padding, height = frame.height - fontSize * 1.8 - legendHeight - (title || automaticTitle ? fontSize * 2.6 : padding);
+  const left = frame.x + (pie ? padding : fontSize * 2), bottom = frame.y + (pie ? padding : fontSize * 1.8) + legendHeight;
+  const width = frame.width - (pie ? padding : fontSize * 2) - padding,
+    height = frame.height - (pie ? padding : fontSize * 1.8) - legendHeight - (title || automaticTitle ? fontSize * 2.6 : padding);
   if (width <= 0 || height <= 0) throw new Error("Invalid PPTX chart layout");
   const n = formatPdfNumber;
   const label = async (span: SofficeSnapshot | string, x: number, y: number, size = fontSize, center = false, bold = false) => {

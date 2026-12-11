@@ -5,6 +5,7 @@ import { capturedTrig } from "./captured-trigonometry.js";
 import { capturedExp } from "./numeric-arithmetic.js";
 import { preciseLog1p } from "./log1p.js";
 import { capturedAcos } from "./captured-acos.js";
+import { matchNumber } from "./text.js";
 import type { FunctionHost, FunctionImplementation, SpecialForm } from "./types.js";
 
 function fakeCeil(x: number): number { return x === Math.floor(x) ? x : Math.ceil(nextAfter(x, -Infinity)); }
@@ -302,19 +303,29 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
   }) satisfies FunctionImplementation]))
 };
 export const mathSpecialForms: Readonly<Record<string, SpecialForm>> = {
-  ...Object.fromEntries(["GCD", "LCM", "MULTINOMIAL", "SUMSQ", "SUMA", "HYPOT", "G_PRODUCT"].map(name => [name, ((nodes, host) => {
+  ...Object.fromEntries(["GCD", "LCM", "EXCEL.GCD", "EXCEL.LCM", "MULTINOMIAL", "SUMSQ", "SUMA", "HYPOT", "G_PRODUCT"].map(functionName => [functionName, ((nodes, host) => {
+    const excel = functionName.startsWith("EXCEL."), name = excel ? functionName.slice(6) : functionName;
     if ((name === "GCD" || name === "LCM") && nodes.some(node => node.kind === "omitted")) return error("#N/A");
     const values: number[] = [];
-    for (const node of nodes) for (const cell of collect(host.evaluate(node, true, false, true), host)) {
-      if (cell.kind === "error") return cell;
-      if ((name === "GCD" || name === "LCM" || name === "MULTINOMIAL") && cell.kind === "boolean") return error("#VALUE!");
-      if (cell.kind === "number") values.push(cell.value);
-      else if ((name === "GCD" || name === "LCM") && cell.kind === "string") {
-        const number = numericText(cell.value);
-        if (number === undefined) return error("#VALUE!");
-        values.push(number);
+    for (const node of nodes) {
+      const value = host.evaluate(node, true, false, true);
+      for (const cell of collect(value, host)) {
+        if (cell.kind === "error") return cell;
+        if ((name === "GCD" || name === "LCM" || name === "MULTINOMIAL") && cell.kind === "boolean") return error("#VALUE!");
+        if (cell.kind === "number") values.push(cell.value);
+        else if ((name === "GCD" || name === "LCM") && cell.kind === "string") {
+          let number = numericText(cell.value);
+          // Only the demonstrated referenced ISO date uses Excel's date coercion.
+          if (number === undefined && excel && value.kind === "range" && cell.value.length === 10
+            && Array.from(cell.value).every((c, i) => i === 4 || i === 7 ? c === "-" : c >= "0" && c <= "9")) {
+            const matched = matchNumber(cell.value, host);
+            if (typeof matched === "number") number = matched;
+          }
+          if (number === undefined) return error("#VALUE!");
+          values.push(number);
+        }
+        else if (name === "SUMA") values.push(cell.kind === "boolean" ? Number(cell.value) : 0);
       }
-      else if (name === "SUMA") values.push(cell.kind === "boolean" ? Number(cell.value) : 0);
     }
     if (name === "SUMA") return numericResult(sum(values, host.tick));
     if (name === "SUMSQ") return numericResult(sum(values.map(x => x * x), host.tick));

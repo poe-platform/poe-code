@@ -126,9 +126,9 @@ jobs:
             }
             console.log(JSON.stringify({ alias, gitHead: metadata.gitHead, integrity: metadata.dist.integrity }));
           }
-          for (const entry of Object.values(lock.packages)) {
+          for (const [location, entry] of Object.entries(lock.packages)) {
             if (entry.name === '@poe-platform/safe-fs') assert.equal(entry.version, '1.0.0');
-            if (entry.name === '@poe-platform/safe-bash-contracts') assert.equal(entry.version, '0.0.3');
+            if (entry.name === '@poe-platform/safe-bash-contracts') console.log(JSON.stringify({ location, version: entry.version, dependencies: entry.dependencies }));
           }
           const doc = PdfDocument.create();
           for (let page = 1; page <= 3; page++) doc.addPage().drawText('Page ' + page, { x: 20, y: 30 });

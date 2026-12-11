@@ -3,7 +3,7 @@ import * as nodeUtil from "node:util";
 import { Volume, createFsFromVolume } from "memfs";
 
 import { makeFsModule } from "./fs.js";
-import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath, linkFusePath, setattrFusePath } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath, linkFusePath, setattrFusePath } from "@poe-platform/safe-fs/core";
 
 // Shared cases for native FUSE conformance and the Node recording script.
 // Fixtures describe semantic results and errno names. The recorder supplies

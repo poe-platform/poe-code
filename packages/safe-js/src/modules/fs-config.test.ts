@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FuseFileSystem, FileSystemAdapterDescriptor } from "@poe-code/safe-fs";
+import type { FuseFileSystem, FileSystemAdapterDescriptor } from "@poe-platform/safe-fs";
 import { parseFsConfig, resolveFsConfig } from "./fs-config.js";
 import * as sdk from "../index.js";
 
 const factories = vi.hoisted(() => ({ memory: vi.fn(), real: vi.fn() }));
-vi.mock("@poe-code/safe-fs", async importOriginal => {
-  const actual = await importOriginal<typeof import("@poe-code/safe-fs")>();
+vi.mock("@poe-platform/safe-fs", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-platform/safe-fs")>();
   return { ...actual, createNodeFileSystemAdapterRegistry(extensions: Parameters<typeof actual.createNodeFileSystemAdapterRegistry>[0]) {
     const registry = new Map(actual.createNodeFileSystemAdapterRegistry(extensions));
     registry.set("memory", { ...registry.get("memory")!, create: factories.memory });

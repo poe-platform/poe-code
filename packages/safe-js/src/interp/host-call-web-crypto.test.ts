@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 vi.mock("#safe-js-platform", () => import("../platform/workerd.js"));
-vi.mock("@poe-code/safe-fs/core", () => ({
+vi.mock("@poe-platform/safe-fs/core", () => ({
   createPortableFileSystemAdapterRegistry() {
     throw new Error("The host-call journal must not construct filesystem adapters");
   }

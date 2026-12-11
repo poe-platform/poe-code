@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFs, readText } from "../test/native-files.js";
-import { mkdirFusePath, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 let core: FuseFileSystem;
 
 vi.mock("#safe-js-platform", async importOriginal => ({

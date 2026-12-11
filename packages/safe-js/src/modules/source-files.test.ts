@@ -1,6 +1,6 @@
 import {afterEach, beforeEach, expect, it, vi} from "vitest";
 import path from "node:path";
-import {mkdirFusePath, writeFuseFile, symlinkFusePath, renameFusePath, createMemoryFuseFileSystem, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import {mkdirFusePath, writeFuseFile, symlinkFusePath, renameFusePath, createMemoryFuseFileSystem, type FuseFileSystem} from "@poe-platform/safe-fs/core";
 import * as platform from "#safe-js-platform";
 import {createRootedSourceResolver} from "./source-files.js";
 

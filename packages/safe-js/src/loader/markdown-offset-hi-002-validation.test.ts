@@ -1,5 +1,5 @@
 import { seedFiles, readText } from "../../test/native-files.js";
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { createHash } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

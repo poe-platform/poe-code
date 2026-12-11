@@ -1,4 +1,4 @@
-import {writeFuseFile, statFusePath, mkdirFusePath, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import {writeFuseFile, statFusePath, mkdirFusePath, type FuseFileSystem} from "@poe-platform/safe-fs/core";
 import { readTextFile, withFileSystem } from "./filesystem.js";
 import {createRootedSourceResolver} from "./modules/source-files.js";
 import {awaitWithSignal} from "./interp/cancel.js";

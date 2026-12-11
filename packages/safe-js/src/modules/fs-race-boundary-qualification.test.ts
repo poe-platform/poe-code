@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem, removeFusePath, symlinkFusePath } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, removeFusePath, symlinkFusePath } from "@poe-platform/safe-fs/core";
 import { createFs } from "../../test/native-files.js";
 import { makeFsModule } from "./fs.js";
 

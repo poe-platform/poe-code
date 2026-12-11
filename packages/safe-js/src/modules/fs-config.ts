@@ -5,7 +5,7 @@ import {
   validateFileSystemConfig,
   type FileSystemAdapterRegistry,
   type FileSystemConfig
-} from "@poe-code/safe-fs/core";
+} from "@poe-platform/safe-fs/core";
 import type { FsModuleOptions } from "./fs.js";
 
 export type FsConfig = {

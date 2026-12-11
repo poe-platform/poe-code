@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 export { createFs, readText, readTree } from "../../../tests/helpers/config-filesystem.js";
 
 export async function seedFiles(fs: FuseFileSystem, files: Record<string, string | null>): Promise<void> {

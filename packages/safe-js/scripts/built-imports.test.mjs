@@ -43,8 +43,8 @@ test(`portable SDK executes without Node globals or shared memory under ${condit
   const result = await build({
     stdin: { contents: `import { run, makeFsModule, makeEnvModule, makeLogModule, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation } from "@poe-code/safe-js";
       import { createRealm, createRootedSourceResolver } from "./core.js";
-      import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-      import { writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
+      import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+      import { writeFuseFile, mkdirFusePath } from "@poe-platform/safe-fs/runtime-core";
       export { run, makeFsModule, makeEnvModule, makeLogModule, createRealm, createRootedSourceResolver, createMemoryFuseFileSystem, writeFuseFile, mkdirFusePath, dump, restore, parse, parseModule, parseSourceModule, deepCopyFromSandbox, deepCopyToSandbox, SandboxError, SnapshotValidationError, declareHostOperation };`, resolveDir: directory },
     bundle: true, platform: "neutral", format: "esm", conditions: [condition], write: false,
     outdir: "/memory/safe-js", loader: {".wasm": "copy"}

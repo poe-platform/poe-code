@@ -1,4 +1,4 @@
-import { readFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { readFuseFile, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 import { openHostSourceFileSystem } from "#safe-js-platform";
 
 /** Borrow supplied storage; own host storage only for the admitted operation. */

@@ -1,6 +1,6 @@
-import { mkdirFusePath, writeFuseFile, symlinkFusePath, renameFusePath } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, symlinkFusePath, renameFusePath } from "@poe-platform/safe-fs/core";
 import {beforeEach, expect, it, onTestFinished, vi} from "vitest";
-import {FsError, createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
+import {FsError, createMemoryFuseFileSystem} from "@poe-platform/safe-fs/core";
 import {createRootedSourceResolver} from "./source-files.js";
 
 beforeEach(() => {vi.restoreAllMocks();});

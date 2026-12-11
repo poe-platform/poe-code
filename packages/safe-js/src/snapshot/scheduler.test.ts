@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, statFusePath } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, statFusePath } from "@poe-platform/safe-fs/core";
 import { readText, readTree } from "../../test/native-files.js";
 let fs: ReturnType<typeof createMemoryFuseFileSystem>;
 

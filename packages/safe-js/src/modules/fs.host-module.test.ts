@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 import { dump } from "../dump.js";
 import { readHostOperationPolicy } from "../interp/host-bridge.js";
 import { restore } from "../restore.js";

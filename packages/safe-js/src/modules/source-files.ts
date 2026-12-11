@@ -1,5 +1,5 @@
 import {openHostSourceFileSystem} from "#safe-js-platform";
-import {FsError, resolveFusePath, type FsOptions, type FuseFileSystem, type FuseInode, type ResolvedFusePath} from "@poe-code/safe-fs/core";
+import {FsError, resolveFusePath, type FsOptions, type FuseFileSystem, type FuseInode, type ResolvedFusePath} from "@poe-platform/safe-fs/core";
 
 import {awaitWithSignal} from "../interp/cancel.js";
 import path from "./paths.js";

@@ -17,7 +17,7 @@ const declarations = source.statements
   .map((statement) => statement.getText(source));
 const contract = [
   'import * as nodeFsPromises from "node:fs/promises";',
-  'import type { FuseFileSystem } from "../../../safe-fs/src/contracts/fuse.js";',
+  'import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";',
   ...declarations
 ].join("\n");
 const cases = [
@@ -57,7 +57,7 @@ for (const resolution of ["NodeNext", "Bundler"]) {
     const virtualConsumer = join(directory, "fs.virtual-consumer.ts");
     const preamble = [
       'import type { FsModuleOptions } from "./fs.virtual-contract.js";',
-      'import type { FuseFileSystem } from "../../../safe-fs/src/contracts/fuse.js";',
+      'import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";',
       'import * as nodeFsPromises from "node:fs/promises";',
       "declare const adapter: FuseFileSystem;",
       "declare const optionalAdapter: FuseFileSystem | undefined;",

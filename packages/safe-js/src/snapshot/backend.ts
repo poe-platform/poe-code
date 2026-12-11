@@ -1,5 +1,5 @@
 import { openHostSourceFileSystem } from "#safe-js-platform";
-import { BytePath, openFuseFile, readFuseFile, resolveFuseParent, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { BytePath, openFuseFile, readFuseFile, resolveFuseParent, statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 import { withFileSystem } from "../filesystem.js";
 import { dirname } from "../modules/paths.js";
 

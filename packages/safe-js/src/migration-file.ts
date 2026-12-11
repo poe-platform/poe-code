@@ -1,5 +1,5 @@
 import { hostCwd } from "#safe-js-platform";
-import {resolveFuseParent, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import {resolveFuseParent, type FuseFileSystem} from "@poe-platform/safe-fs/core";
 import { readTextFile, withFileSystem } from "./filesystem.js";
 import path from "./modules/paths.js";
 import { hasOwnErrorCode } from "./error-codes.js";

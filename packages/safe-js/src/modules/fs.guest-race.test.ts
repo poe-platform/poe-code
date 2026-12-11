@@ -1,7 +1,7 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, readFuseFile } from "@poe-platform/safe-fs/core";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { makeFsModule } from "./fs.js";
 
 afterEach(() => vi.restoreAllMocks());

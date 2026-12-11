@@ -1,4 +1,4 @@
-import { basename, dirname, extname, isAbsolutePath, joinPath, relativePath, resolvePath } from "@poe-code/safe-fs/core";
+import { basename, dirname, extname, isAbsolutePath, joinPath, relativePath, resolvePath } from "@poe-platform/safe-fs/core";
 import { hostCwd } from "#safe-js-platform";
 export { basename, dirname, extname, isAbsolutePath as isAbsolute, joinPath as join };
 export const sep = "/";

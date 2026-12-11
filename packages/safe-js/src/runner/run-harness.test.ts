@@ -1,5 +1,5 @@
 import { createFs, seedFiles, readText } from "../../test/native-files.js";
-import { mkdirFusePath, writeFuseFile, statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 let core: FuseFileSystem;
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

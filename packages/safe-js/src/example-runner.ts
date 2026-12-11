@@ -1,4 +1,4 @@
-import {writeFuseFile, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import {writeFuseFile, type FuseFileSystem} from "@poe-platform/safe-fs/core";
 import { readTextFile, withFileSystem } from "./filesystem.js";
 import { pathToFileURL } from "./modules/paths.js";
 

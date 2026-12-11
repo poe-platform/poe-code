@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { openHostSourceFileSystem } from "#safe-js-platform";
 import { withFileSystem } from "./filesystem.js";
 vi.mock("#safe-js-platform", async importOriginal => ({
@@ -28,7 +28,7 @@ it("preserves the operation error over a failing owned close", async () => {
 it.each(["success", "script", "validation"])("owns native --fs authority through CLI %s without an injected adapter or config", async outcome => {
   const { runCli } = await import("./cli.js");
   const { createSink } = await import("../test/sinks.js");
-  const { mkdirFusePath, writeFuseFile } = await import("@poe-code/safe-fs/core");
+  const { mkdirFusePath, writeFuseFile } = await import("@poe-platform/safe-fs/core");
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/workspace");
   await writeFuseFile(fs, "/workspace/marker.txt", new TextEncoder().encode("native content"));

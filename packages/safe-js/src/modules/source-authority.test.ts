@@ -1,6 +1,6 @@
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 import {beforeEach, expect, it, onTestFinished, vi} from "vitest";
-import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem} from "@poe-platform/safe-fs/core";
 import {createRootedSourceResolver} from "./source-files.js";
 import {SourceModuleGraph} from "./source-graph.js";
 import {createModuleEnvironment} from "./registry.js";

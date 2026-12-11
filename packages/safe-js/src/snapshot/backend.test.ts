@@ -1,11 +1,11 @@
 import { createFs, seedFiles, readText } from "../../test/native-files.js";
-import { mkdirFusePath, writeFuseFile, statFusePath, readFuseDirectory, symlinkFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, statFusePath, readFuseDirectory, symlinkFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 let core: FuseFileSystem;
 const names = new Map<FuseFileSystem["root"], string>();
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 
 const gates = vi.hoisted(() => ({
   holdFirstRename: false,

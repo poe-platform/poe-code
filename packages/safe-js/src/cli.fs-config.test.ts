@@ -1,5 +1,5 @@
 import { createFs, seedFiles } from "../test/native-files.js";
-import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
+import { readFuseFile, statFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createSink } from "../test/sinks.js";
@@ -15,8 +15,8 @@ const sdk = vi.hoisted(() => ({
   configuredDestroy: vi.fn()
 }));
 
-vi.mock("@poe-code/safe-fs/core", async importOriginal => {
-  const core = await importOriginal<typeof import("@poe-code/safe-fs/core")>();
+vi.mock("@poe-platform/safe-fs/core", async importOriginal => {
+  const core = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
   return { ...core, readFuseFile: vi.fn(core.readFuseFile), statFusePath: vi.fn(core.statFusePath), writeFuseFile: vi.fn(core.writeFuseFile) };
 });
 
@@ -27,7 +27,7 @@ vi.mock("./modules/fs-config.js", () => ({
   resolveFsConfig: sdk.resolveFsConfig
 }));
 
-vi.mock("@poe-code/safe-fs", () => ({
+vi.mock("@poe-platform/safe-fs", () => ({
   createNodeFileSystemAdapterRegistry: sdk.createNodeFileSystemAdapterRegistry,
   openRealFuseFileSystem: sdk.openRealFuseFileSystem
 }));

@@ -1,4 +1,4 @@
-import {mkdirFusePath, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import {mkdirFusePath, type FuseFileSystem} from "@poe-platform/safe-fs/core";
 import { withFileSystem } from "../filesystem.js";
 import { writeSnapshotOnce } from "../snapshot/backend.js";
 import { basename, dirname, join } from "../modules/paths.js";

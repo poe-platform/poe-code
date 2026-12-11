@@ -1,6 +1,6 @@
-import { readFuseFile, writeFuseFile, statFusePath, readFuseDirectory, mkdirFusePath, symlinkFusePath, linkFusePath } from "@poe-code/safe-fs/core";
+import { readFuseFile, writeFuseFile, statFusePath, readFuseDirectory, mkdirFusePath, symlinkFusePath, linkFusePath } from "@poe-platform/safe-fs/core";
 import { describe, it, expect, vi } from "vitest";
-import { createMemoryFuseFileSystem, createMountFuseFileSystem, createOverlayFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, createOverlayFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { makeFsModule } from "./fs.js";
 
 describe("native FUSE guest filesystem", () => {
@@ -194,7 +194,7 @@ it('requires an explicit native filesystem and rejects the removed host adapter 
 });
 
 it('keeps the parent inode while creating a missing confined root', async () => {
-  const { createMemoryFuseFileSystem, mkdirFusePath, renameFusePath, resolveFusePath, statFusePath } = await import('@poe-code/safe-fs/core');
+  const { createMemoryFuseFileSystem, mkdirFusePath, renameFusePath, resolveFusePath, statFusePath } = await import("@poe-platform/safe-fs/core");
   const core = createMemoryFuseFileSystem();
   await mkdirFusePath(core, '/parent');
   const original = await resolveFusePath(core, '/parent');
@@ -218,7 +218,7 @@ it('keeps the parent inode while creating a missing confined root', async () => 
 });
 
 it('syncs retained writes when flush is requested and refuses unsupported sync before truncation', async () => {
-  const { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } = await import('@poe-code/safe-fs/core');
+  const { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } = await import("@poe-platform/safe-fs/core");
   const core = createMemoryFuseFileSystem();
   await writeFuseFile(core, '/file', new TextEncoder().encode('original'));
   const sync = vi.spyOn(core, 'fsync');

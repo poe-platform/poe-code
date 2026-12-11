@@ -1,4 +1,4 @@
-import {readFuseFile, statFusePath, type FuseFileSystem} from "@poe-code/safe-fs/core";
+import {readFuseFile, statFusePath, type FuseFileSystem} from "@poe-platform/safe-fs/core";
 import { withFileSystem } from "../filesystem.js";
 import { extname } from "../modules/paths.js";
 

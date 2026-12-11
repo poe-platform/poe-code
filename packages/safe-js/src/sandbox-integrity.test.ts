@@ -1,5 +1,5 @@
 import { createFs } from "../test/native-files.js";
-import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 

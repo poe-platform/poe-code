@@ -1,10 +1,10 @@
-import { writeFuseFile } from "@poe-code/safe-fs/core";
+import { writeFuseFile } from "@poe-platform/safe-fs/core";
 import { describe, expect, it, vi } from "vitest";
 import { Budget } from "./interp/budget.js";
 import { createRealm } from "./realm.js";
 import { run } from "./run.js";
 import { makeFsModule } from "./modules/fs.js";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 
 describe("unlimited host grants", () => {
   it("accepts Infinity for every Budget limit", () => {

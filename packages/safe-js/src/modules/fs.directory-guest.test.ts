@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, writeFuseFile, symlinkFusePath } from "@poe-platform/safe-fs/core";
 import { run } from "../core.js";
 import { makeFsModule } from "./fs.js";
 

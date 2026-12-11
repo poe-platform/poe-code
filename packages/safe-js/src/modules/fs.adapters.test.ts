@@ -1,4 +1,4 @@
-import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, statFusePath, readlinkFusePath, readFuseDirectory } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath, statFusePath, readlinkFusePath, readFuseDirectory } from "@poe-platform/safe-fs/core";
 import * as nodeFsPromises from "node:fs/promises";
 import { resolve } from "node:path";
 import { setImmediate as flushMicrotasks } from "node:timers/promises";
@@ -8,7 +8,7 @@ import {
   createOverlayFuseFileSystem,
   createReadOnlyFuseFileSystem,
   FsError,
-} from "@poe-code/safe-fs";
+} from "@poe-platform/safe-fs";
 import { vol } from "memfs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

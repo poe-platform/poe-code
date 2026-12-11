@@ -1,7 +1,7 @@
 import { waitForRetryEffects } from "../test/fixtures/retry-effects.js";
 import { EventEmitter } from "node:events";
 import { createFs, readText } from "../test/native-files.js";
-import { statFusePath } from "@poe-code/safe-fs/core";
+import { statFusePath } from "@poe-platform/safe-fs/core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 

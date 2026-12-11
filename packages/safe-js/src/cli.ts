@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { resolvePath } from "@poe-code/safe-fs/core";
+import { resolvePath } from "@poe-platform/safe-fs/core";
 import { realpath } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 

@@ -1,6 +1,6 @@
-import { mkdirFusePath, writeFuseFile, symlinkFusePath, renameFusePath, removeFusePath } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, symlinkFusePath, renameFusePath, removeFusePath } from "@poe-platform/safe-fs/core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem, createQuotaFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, createReadOnlyFuseFileSystem, createQuotaFuseFileSystem, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 import { createRootedSourceResolver } from "./source-files.js";
 
 async function createResolver(...args: Parameters<typeof createRootedSourceResolver>) {

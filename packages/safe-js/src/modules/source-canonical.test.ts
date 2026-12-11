@@ -1,6 +1,6 @@
-import { mkdirFusePath, writeFuseFile, renameFusePath, symlinkFusePath, removeFusePath } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, renameFusePath, symlinkFusePath, removeFusePath } from "@poe-platform/safe-fs/core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { createRootedSourceResolver } from "./source-files.js";
 const encode = (text: string) => new TextEncoder().encode(text);
 async function fixture() {

@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, symlinkFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { makeFsModule } from "./fs.js";
 
 it("uses shared traversal and applies the guest symlink budget before writes", async () => {

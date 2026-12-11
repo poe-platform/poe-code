@@ -1,4 +1,4 @@
-import {FsError, type FuseFileSystem, type FsOptions} from "@poe-code/safe-fs/core";
+import {FsError, type FuseFileSystem, type FsOptions} from "@poe-platform/safe-fs/core";
 
 import { StackContext } from "./context.js";
 // Hosts may supply native asynchronous context without Node module resolution.
@@ -45,4 +45,4 @@ export function inspect(value: unknown, _options?: { depth?: number }): string {
   return String(value);
 }
 
-export { createPortableFileSystemAdapterRegistry as createFileSystemAdapterRegistry } from "@poe-code/safe-fs/core";
+export { createPortableFileSystemAdapterRegistry as createFileSystemAdapterRegistry } from "@poe-platform/safe-fs/core";

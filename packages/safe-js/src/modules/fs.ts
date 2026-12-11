@@ -21,7 +21,7 @@ import {
   setattrFusePath,
   type FuseFileSystem,
   type FuseStat
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import {
   inspect
 } from "#safe-js-platform";
@@ -31,7 +31,7 @@ import { dirname, isAbsolute, resolve } from "./paths.js";
 
 import { accessDeniedSystemError } from "#safe-js-platform";
 import { fsCodec } from "./fs-codec.js";
-import { BytePath, FsError, isPathWithin } from "@poe-code/safe-fs/core";
+import { BytePath, FsError, isPathWithin } from "@poe-platform/safe-fs/core";
 
 import type { Budget } from "../interp/budget.js";
 import { getOwnErrorCode, type SystemError } from "../error-codes.js";
@@ -917,7 +917,7 @@ export function makeFsModule(options: FsModuleOptions): FsModuleExports {
       boolean(settings.verbatimSymlinks);
       const source = await path(args[0]),
         destination = await path(args[1]);
-      const ancestors = new Set<import("@poe-code/safe-fs/runtime-core").FuseInode>();
+      const ancestors = new Set<import("@poe-platform/safe-fs/runtime-core").FuseInode>();
       const visit = async (from: string, to: string): Promise<void> => {
         const entry = await resolveFusePath(fs, from, { ...controls, followFinal: dereference });
         const attr = entry.attr;

@@ -1,5 +1,5 @@
 import { createFs, seedFiles, readText } from "../test/native-files.js";
-import { mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { mkdirFusePath, writeFuseFile, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 let core: FuseFileSystem;
 import { EventEmitter } from "node:events";
 

@@ -8,8 +8,8 @@ test("portable interpreter executes in workerd without Node compatibility", { ti
     stdin: { resolveDir: new URL("../", import.meta.url).pathname, contents: `
       import * as sdk from "@poe-code/safe-js";
       import { run, makeFsModule, createRootedSourceResolver, dump, restore, parseFsConfig, resolveFsConfig, makeMcpModule, inspectSnapshotMigration, captureHostContext, FileSnapshotBackend } from "@poe-code/safe-js";
-      import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-      import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+      import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+      import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
       import { StackContext } from "./dist/platform/context.js";
       import { types, createTrackedProxy } from "./dist/platform/types.js";
       import { attachSignalDumpHandler } from "./dist/runner/signal-dump.js";

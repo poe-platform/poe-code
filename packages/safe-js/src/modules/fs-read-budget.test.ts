@@ -1,6 +1,6 @@
-import { writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/core";
+import { writeFuseFile, mkdirFusePath } from "@poe-platform/safe-fs/core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import { Budget } from "../interp/budget.js";
 import { run } from "../run.js";
 import { makeFsModule } from "./fs.js";

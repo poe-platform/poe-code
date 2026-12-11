@@ -1,5 +1,5 @@
 import { createFs, seedFiles, readText } from "../../test/native-files.js";
-import { statFusePath, type FuseFileSystem } from "@poe-code/safe-fs/core";
+import { statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 let core: FuseFileSystem;
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { EventEmitter } from "node:events";

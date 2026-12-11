@@ -1,6 +1,6 @@
-import { writeFuseFile, readFuseFile, readFuseDirectory, mkdirFusePath } from "@poe-code/safe-fs/core";
+import { writeFuseFile, readFuseFile, readFuseDirectory, mkdirFusePath } from "@poe-platform/safe-fs/core";
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { runHarness } from "./runner/run-harness.js";
 import { runCli } from "./cli-runtime.js";
 import { runExampleFile } from "./example-runner.js";

@@ -1,5 +1,5 @@
 import { seedFiles } from "../../test/native-files.js";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 
 import { Budget } from "../interp/budget.js";

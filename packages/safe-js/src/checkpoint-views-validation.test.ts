@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile } from "@poe-platform/safe-fs/core";
 
 import { declareHostOperation, dump, FileSnapshotBackend, restore, run } from "./index.js";
 import type { RunSnapshot } from "./run.js";

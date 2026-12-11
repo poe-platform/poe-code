@@ -1,7 +1,7 @@
-import { mkdirFusePath } from "@poe-code/safe-fs/core";
+import { mkdirFusePath } from "@poe-platform/safe-fs/core";
 import { constants } from "node:os";
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
 import { makeFsModule } from "./fs.js";
 
 vi.mock("node:util", async importOriginal => ({

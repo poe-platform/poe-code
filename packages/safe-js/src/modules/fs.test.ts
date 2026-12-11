@@ -1,5 +1,5 @@
 import { readText } from "../../test/native-files.js";
-import { createMemoryFuseFileSystem, mkdirFusePath, symlinkFusePath, readFuseDirectory, statFusePath, type FuseFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, mkdirFusePath, symlinkFusePath, readFuseDirectory, statFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 import { constants as nodeFsConstants } from "node:fs";
 import * as nodeFsPromises from "node:fs/promises";
 import { pathToFileURL } from "node:url";

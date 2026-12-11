@@ -25,6 +25,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly outlines: IntegerTable;
   private readonly notes: IntegerTable;
   private readonly lineSpacings: IntegerTable;
+  private readonly directions: IntegerTable;
   private readonly keptLines: IntegerTable;
   private readonly keeps: IntegerTable;
   hasKeepNext = false;
@@ -46,6 +47,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private rowFirst = 0;
   private columns = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.directions = new IntegerTable(storage);
     this.images = new IntegerTable(storage);
     this.cellImages = new IntegerTable(storage);
     this.cellLayouts = new IntegerTable(storage);
@@ -200,6 +202,16 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       await this.lineSpacings.set(BigInt(index), BigInt(value.line) * 2n + (value.rule === "exact" ? 1n : 0n));
       if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
     }
+  }
+  async setDirection(first: number, end: number, rtl: boolean): Promise<void> {
+    if (!rtl) return;
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.directions.set(BigInt(index), 1n);
+    }
+  }
+  async direction(snapshot: RetainedTextSnapshot, index: number): Promise<"ltr" | "rtl"> {
+    return await this.directions.get(BigInt(snapshot.firstBlock + index)) === 1n ? "rtl" : "ltr";
   }
   async lineSpacing(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined> {
     const value = Number(await this.lineSpacings.get(BigInt(snapshot.firstBlock + index)));

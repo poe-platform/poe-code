@@ -29,6 +29,7 @@ export interface RetainedTextBlocks {
   keepLines?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<string[]>;
   alignment?(snapshot: RetainedTextSnapshot, index: number): Promise<"center" | "right" | undefined>;
+  direction?(snapshot: RetainedTextSnapshot, index: number): Promise<"ltr" | "rtl">;
   pageBreak?(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined>;
   styles?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{ start: number; length: number; bold: boolean; italic: boolean; smallCaps?: boolean | undefined; fontFamily?: DocxFontFamily | undefined; strike?: boolean; underline?: boolean | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: {position: number; size: number} | undefined; pageField?: boolean | undefined; math?: DocxMathBox | undefined }>;
   image?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedImage | undefined>;

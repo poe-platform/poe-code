@@ -1,4 +1,5 @@
 import { docxPdfFont } from "./docx-pdf-font.js";
+import type { DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
@@ -70,6 +71,33 @@ export class RetainedPdf {
     this.unicodeMappings = new ByteChain(storage, this.signal);
   }
   async append(value: string | Uint8Array): Promise<void> { await this.page.append(typeof value === "string" ? this.encoder.encode(value) : value); }
+  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]}, x: number, y: number): Promise<void> {
+    let actual = "feff";
+    for (let i = 0; i < line.text.length; i++) actual += line.text.charCodeAt(i).toString(16).padStart(4, "0");
+    await this.append(`/Span << /ActualText <${actual}> >> BDC\n`);
+    for (const glyph of line.glyphs) {
+      this.signal.throwIfAborted();
+      let resource = this.embeddedFonts.get(glyph.font);
+      if (!resource) {resource = {name: `Embedded${this.embeddedFonts.size}`, glyphs: new Map()}; this.embeddedFonts.set(glyph.font, resource);}
+      resource.glyphs.set(glyph.id, glyph.unicode);
+      const style = glyph.style, size = style?.size ?? glyph.size;
+      const rise = style?.verticalAlign === "superscript" ? size * 0.35 : style?.verticalAlign === "subscript" ? -size * 0.2 : 0;
+      const left = x + glyph.x, bottom = y + glyph.y + rise;
+      if (style?.highlight) await this.append(`ET\nq\n1 1 0 rg\n${left} ${bottom - glyph.size * 0.25} ${glyph.advance} ${glyph.size * 1.25} re f\nQ\nBT\n`);
+      const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0.15 0.15 0.15";
+      await this.append(`${color} rg\n/${resource.name} ${glyph.size} Tf\n1 0 0 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
+      if (style?.underline || style?.strike) {
+        await this.append(`ET\nq\n${color} RG\n${glyph.size * 0.05} w\n`);
+        for (const offset of [...(style.underline ? [-0.1] : []), ...(style.strike ? [0.3] : [])])
+          await this.append(`${left} ${bottom + glyph.size * offset} m ${left + glyph.advance} ${bottom + glyph.size * offset} l S\n`);
+        await this.append("Q\nBT\n");
+      }
+      if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
+    }
+    // A control-only line still needs a text-showing operation for ActualText.
+    if (!line.glyphs.length) await this.append("3 Tr\n/Body 11 Tf\n( ) Tj\n0 Tr\n");
+    await this.append("EMC\n");
+  }
   async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily): Promise<number> {
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
     const name = docxFontName(family, heading, italic);

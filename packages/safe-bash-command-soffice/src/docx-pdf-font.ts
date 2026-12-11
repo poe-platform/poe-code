@@ -6,6 +6,15 @@ import { calcFontData } from "./calc-font-data.js";
 const fonts = new Map<string, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
+export function docxEmbeddedFont(style: keyof typeof calcFontData): ParsedTrueTypeFont {
+  let font = fonts.get(style);
+  if (!font) {
+    const bytes = readZipArchiveEntries(Uint8Array.from(atob(calcFontData[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
+    font = parseTrueTypeFont(bytes); fonts.set(style, font);
+  }
+  return font;
+}
+
 /** Standard text, an embedded simple-script font, or the checked Japanese CMap. */
 export function docxPdfFont(character: string, bold: boolean, italic: boolean): ParsedTrueTypeFont | "standard" | "cjk" {
   const cp = character.codePointAt(0)!;
@@ -20,17 +29,9 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean): 
   if (simple) {
     if (encodeWinAnsiChar(character) !== 63 || character === "?") return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
-    let font = fonts.get(style);
-    if (!font) {
-      const bytes = readZipArchiveEntries(Uint8Array.from(atob(calcFontData[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
-      font = parseTrueTypeFont(bytes); fonts.set(style, font);
-    }
+    let font = docxEmbeddedFont(style);
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {
-      font = fonts.get("Unicode");
-      if (!font) {
-        const bytes = readZipArchiveEntries(Uint8Array.from(atob(calcFontData.Unicode.zip), char => char.charCodeAt(0))).get("font.ttf")!;
-        font = parseTrueTypeFont(bytes); fonts.set("Unicode", font);
-      }
+      font = docxEmbeddedFont("Unicode");
       if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) unsupported();
     }
     return font;

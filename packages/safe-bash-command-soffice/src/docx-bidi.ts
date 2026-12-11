@@ -1,0 +1,133 @@
+import createBidi, {type Bidi} from "bidi-js";
+import fontkit, {type Font, type GlyphRun} from "@pdf-lib/fontkit";
+import {PdfError, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
+import {yieldTurn} from "safe-bash-contracts/yield";
+import {docxEmbeddedFont, docxPdfFont} from "./docx-pdf-font.js";
+import type {RetainedTextBlocks, RetainedTextSnapshot} from "./retained-blocks.js";
+
+const bidi = (createBidi as unknown as () => Bidi)();
+type Style = ReturnType<NonNullable<RetainedTextBlocks["styles"]>> extends AsyncIterable<infer T> ? T : never;
+const metrics = new Map<ParsedTrueTypeFont, Font>();
+const arabic = (cp: number) => cp >= 0x600 && cp <= 0x6ff || cp >= 0x750 && cp <= 0x77f || cp >= 0x8a0 && cp <= 0x8ff;
+const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
+export interface DocxShapedGlyph {
+  font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
+  style: Style | undefined; index: number;
+}
+
+/** Resolve a paragraph once, then reorder and reshape only its wrapped lines.
+ * The synchronous Unicode resolver and fontkit have a fixed working-set ceiling;
+ * document text and output continue to live in caller-owned paged storage. */
+export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: RetainedTextSnapshot, block: number, heading: boolean, signal: AbortSignal) {
+  const direction = await blocks.direction?.(snapshot, block) ?? "ltr";
+  let needed = direction === "rtl";
+  if (!needed) {
+    const decoder = new TextDecoder();
+    for await (const bytes of blocks.streamBlock(snapshot, block)) {
+      signal.throwIfAborted();
+      if ([...decoder.decode(bytes, {stream: true})].some(char => arabic(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
+      await yieldTurn(signal);
+    }
+  }
+  if (!needed) return undefined;
+  let text = "";
+  const decoder = new TextDecoder();
+  for await (const bytes of blocks.streamBlock(snapshot, block)) {
+    signal.throwIfAborted();
+    const value = decoder.decode(bytes, {stream: true});
+    if (text.length + value.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
+    text += value;
+    await yieldTurn(signal);
+  }
+  text += decoder.decode();
+  const embedding = bidi.getEmbeddingLevels(text, direction);
+  const styles: Style[] = [];
+  if (blocks.styles) for await (const style of blocks.styles(snapshot, block)) {
+    signal.throwIfAborted();
+    if (styles.length >= 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
+    styles.push(style);
+  }
+  const byteOffsets = new Uint32Array(text.length + 1), indices = new Map<number, number>();
+  const selected: {font: ParsedTrueTypeFont; style: Style | undefined; size: number}[] = [];
+  let byte = 0, styleIndex = 0;
+  for (let i = 0; i < text.length;) {
+    signal.throwIfAborted();
+    const cp = text.codePointAt(i)!, char = String.fromCodePoint(cp);
+    while (styles[styleIndex] && styles[styleIndex]!.start + styles[styleIndex]!.length <= byte) styleIndex++;
+    const style = styles[styleIndex] && styles[styleIndex]!.start <= byte ? styles[styleIndex] : undefined;
+    const bold = heading || !!style?.bold, italic = !!style?.italic;
+    const simple = arabic(cp) || control(cp) ? docxEmbeddedFont("Unicode") : docxPdfFont(char, bold, italic);
+    const font = typeof simple !== "string" ? simple : simple === "standard"
+      ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular") : docxEmbeddedFont("Unicode");
+    if (!control(cp) && !font.getGlyphId(cp) && char.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${cp.toString(16).toUpperCase()}`);
+    const size = (style?.size ?? (heading ? 18 : 11)) * (style?.verticalAlign ? 0.65 : 1);
+    indices.set(byte, i);
+    for (let j = 0; j < char.length; j++) {byteOffsets[i + j] = byte; selected[i + j] = {font, style, size};}
+    byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; i += char.length;
+  }
+  byteOffsets[text.length] = byte; indices.set(byte, text.length);
+  const shape = (first: number, end: number) => {
+    const runs: {first: number; end: number; glyphs: DocxShapedGlyph[]; width: number}[] = [];
+    for (let start = first; start < end;) {
+      signal.throwIfAborted();
+      const {font, style, size} = selected[start]!;
+      const level = embedding.levels[start]!;
+      let stop = start + 1;
+      while (stop < end && embedding.levels[stop] === level && selected[stop]!.font === font && selected[stop]!.style === style) stop++;
+      let value = "";
+      for (const char of text.slice(start, stop)) if (!control(char.codePointAt(0)!))
+        value += level % 2 ? bidi.getMirroredCharacter(char) ?? char : char;
+      let engine = metrics.get(font);
+      if (!engine) {engine = fontkit.create(font.bytes) as Font; metrics.set(font, engine);}
+      // fontkit 1.1.1 implements these arguments but omits them from its declarations.
+      const shaped = (engine.layout as (text: string, features: undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(value, undefined, undefined, undefined, level % 2 ? "rtl" : "ltr");
+      const scale = size / engine.unitsPerEm;
+      let x = 0;
+      const glyphs = shaped.glyphs.map((glyph, index): DocxShapedGlyph => {
+        const position = shaped.positions[index]!;
+        const item = {font, id: glyph.id, unicode: String.fromCodePoint(...glyph.codePoints), index: start,
+          x: x + position.xOffset * scale, y: position.yOffset * scale, advance: position.xAdvance * scale, size, style};
+        x += item.advance;
+        return item;
+      });
+      let index = start;
+      for (const glyph of level % 2 ? [...glyphs].reverse() : glyphs) {
+        while (index < stop && control(text.codePointAt(index)!)) index++;
+        glyph.index = index;
+        index += glyph.unicode.length;
+      }
+      runs.push({first: start, end: stop, glyphs, width: x});
+      start = stop;
+    }
+    return runs;
+  };
+  const widths = new Map<number, number>();
+  for (const run of shape(0, text.length)) {
+    for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
+  }
+  return {
+    widthAt(byte: number) { return widths.get(byte) ?? 0; },
+    line(startByte: number, endByte: number) {
+      const first = indices.get(startByte)!, end = indices.get(endByte)!;
+      const runs = shape(first, end), membership = new Map<number, typeof runs[number]>();
+      for (const run of runs) for (let i = run.first; i < run.end; i++) membership.set(i, run);
+      const seen = new Set<typeof runs[number]>(), glyphs: DocxShapedGlyph[] = [];
+      let width = 0;
+      const order = Array.from({length: end - first}, (_, i) => first + i);
+      for (const [a, b] of bidi.getReorderSegments(text, embedding, first, end - 1)) {
+        for (let i = a!, j = b!; i < j; i++, j--) [order[i - first], order[j - first]] = [order[j - first]!, order[i - first]!];
+      }
+      for (const index of order) {
+        const run = membership.get(index)!;
+        if (seen.has(run)) continue;
+        seen.add(run);
+        for (const glyph of run.glyphs) glyphs.push({...glyph, x: glyph.x + width});
+        width += run.width;
+      }
+      // Paint in logical order at visual coordinates, also helping readers that
+      // use ToUnicode and content order without consulting ActualText.
+      glyphs.sort((a, b) => a.index - b.index);
+      return {text: text.slice(first, end), glyphs, width};
+    }
+  };
+}

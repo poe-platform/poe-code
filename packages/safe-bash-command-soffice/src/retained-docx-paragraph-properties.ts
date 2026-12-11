@@ -9,6 +9,7 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext) {
   const spacing = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
+  const directions = new IntegerTable(storage);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
     if (!range) return undefined;
@@ -24,9 +25,9 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     for await (const bytes of owner.xml.value(range, true)) text += new TextDecoder().decode(bytes);
     return text;
   };
-  const property = async (owner: OfficeXml, element: OfficeElement): Promise<boolean | undefined> => {
+  const property = async (owner: OfficeXml, element: OfficeElement, name = "pageBreakBefore"): Promise<boolean | undefined> => {
     for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
-      for await (const before of owner.elements(properties.open + 1, properties.end, ["pageBreakBefore"], true))
+      for await (const before of owner.elements(properties.open + 1, properties.end, [name], true))
         return [undefined, "1", "true", "on"].includes(await value(owner, before, "val"));
     return undefined;
   };
@@ -52,9 +53,11 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   let defaultIndent: (string | undefined)[] = [];
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
   let defaultAlignment: string | undefined;
+  let defaultRtl: boolean | undefined;
   if (styles) {
     for await (const fallback of styles.elements(0, styles.count, ["pPrDefault"])) {
       defaults = await property(styles, fallback);
+      defaultRtl = await property(styles, fallback, "bidi");
       defaultAlignment = await justification(styles, fallback);
       defaultIndent = await indentation(styles, fallback);
       defaultSpacing = await spaces(styles, fallback);
@@ -76,6 +79,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   };
   for await (const paragraph of xml.elements(0, xml.count, ["p"])) {
     let enabled = await property(xml, paragraph);
+    let rtl = await property(xml, paragraph, "bidi");
     let alignment = await justification(xml, paragraph);
     const indent = await indentation(xml, paragraph);
     const paragraphSpacing = await spaces(xml, paragraph);
@@ -84,6 +88,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
       enabled ??= await property(styles, style);
+      rtl ??= await property(styles, style, "bidi");
       alignment ??= await justification(styles, style);
       const inherited = await indentation(styles, style);
       for (let index = 0; index < indent.length; index++) indent[index] ??= inherited[index];
@@ -93,6 +98,10 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     }
     if (enabled ?? defaults) await breaks.set(BigInt(paragraph.first), 1n);
     alignment ??= defaultAlignment;
+    if (rtl ?? defaultRtl) {
+      await directions.set(BigInt(paragraph.first), 1n);
+      alignment ??= "right";
+    }
     for (let index = 0; index < indent.length; index++) indent[index] ??= defaultIndent[index];
     if (indent.some(value => value !== undefined)) {
       const resolved = docxIndent(indent[0], indent[1], indent[2]);
@@ -127,5 +136,5 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     if (sectionStart !== undefined && (type === undefined || type === "nextPage")) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {breaks, alignments, indents, spacing};
+  return {breaks, alignments, indents, spacing, directions};
 }

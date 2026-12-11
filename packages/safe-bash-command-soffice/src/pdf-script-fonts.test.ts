@@ -43,7 +43,7 @@ test(`Word PDF embeds drawable selectable Unicode: ${text} ${properties}`, async
   }
   assert.deepEqual(await readFuseFile(run.fs, "/input.docx"), run.input);
 });
-for (const text of ["مرحبا", "नमस्ते", "😀", "Cafe\u0301", "а\u0483", "\u200d", "\u0378", "\u9fff"])
+for (const text of ["नमस्ते", "😀", "Cafe\u0301", "а\u0483", "\u200d", "\u0378", "\u9fff"])
 test(`Word PDF refuses unsupported text without replacing source or destination: ${text}`, async () => {
   const run = await convert(text);
   assert.equal((await run.execute()).exitCode, 1);

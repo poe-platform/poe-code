@@ -59,6 +59,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const xml = await openRetainedXml(read(span), { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
     const indexed = new OfficeXml(xml, storage, signal);
     try {
+      // Check before compatibility filtering so extended charts cannot disappear
+      // through an unsupported Choice or an empty Fallback.
+      let chartWork = 0;
+      if (documentBlocks) for await (const token of xml.tokens()) {
+        signal.throwIfAborted();
+        if (++chartWork % 256 === 0) await yieldTurn(signal);
+        if (token.kind === "start-name" && await indexed.name(token.range) === "chart")
+          throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
+      }
       const tokens = documentBlocks ? docxCompatibilityTokens(xml, storage, context) : xml.tokens();
       await indexed.retain(documentBlocks && visible ? docxVisibleTokens(xml, tokens, styles, await names.get(await literal("word/settings.xml")), storage, context) : tokens);
       return indexed;

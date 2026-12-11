@@ -150,6 +150,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const fonts = pdf ? new DocxRunFonts(stylesBytes ? parseXml(new TextDecoder().decode(stylesBytes)) : undefined, fontTheme ? parseXml(new TextDecoder().decode(fontTheme)) : undefined) : undefined;
   const source = new TextDecoder().decode(docXmlBytes);
   const root = parseXml(`<root xmlns:w="w" xmlns:wp="wp" xmlns:a="a" xmlns:r="r">${source.startsWith('<?xml') ? source.slice(source.indexOf('?>') + 2) : source}</root>`);
+  if (pdf && !pptxElements(root, "chart").next().done)
+    throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");
   const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.namespace !== "http://www.w3.org/2000/xmlns/" && attr.localName === name)?.value;
   const section = [...pptxElements(root, "sectPr")].at(-1);
   const size = section?.children.find(child => child.localName === "pgSz");

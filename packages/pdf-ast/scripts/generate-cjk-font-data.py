@@ -1,15 +1,19 @@
 """Package the existing OFL CJK fallback into lazily decoded Unicode blocks.
 
-Run with fonttools 4.56.0. Source and license: THIRD_PARTY_NOTICES.md.
+Run with fonttools 4.56.0: python3 scripts/generate-cjk-font-data.py NotoSansKR.ttf
+Source and license: THIRD_PARTY_NOTICES.md.
 """
 import base64
+import hashlib
 import io
 import json
+import sys
 import zlib
 from pathlib import Path
 
 from fontTools import subset
 from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
 
 root = Path(__file__).resolve().parent.parent
 source = root.parent / "pdf-ast-rust/src/fonts/DocumentCjkFallback.ttf"
@@ -17,9 +21,29 @@ font = TTFont(source, recalcTimestamp=False)
 blocks = sorted({point // 256 for point in font.getBestCmap()})
 # U+2015 is CJK punctuation stored in the sibling symbol subset.
 blocks.insert(0, 0x20)
+# Keep the Korean subset in memory; runtime uses the same lazy block loader.
+korean_source = Path(sys.argv[1]).read_bytes()
+if hashlib.sha256(korean_source).hexdigest() != "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252":
+    raise SystemExit("Noto Sans KR source SHA-256 does not match the pinned font")
+korean = TTFont(io.BytesIO(korean_source), recalcTimestamp=False)
+subsetter = subset.Subsetter()
+subsetter.populate(unicodes=[point for start, end in [(0x1100, 0x1200), (0x3130, 0x3190), (0xAC00, 0xD7A4)]
+                            for point in range(start, end)])
+subsetter.subset(korean)
+korean = instantiateVariableFont(korean, {"wght": 400}, inplace=True)
+for record in korean["name"].names:
+    if record.nameID in (1, 3, 4, 6, 16):
+        name = "DocumentKoreanFallback" if record.nameID == 6 else "Document Korean Fallback"
+        record.string = name.encode(record.getEncoding())
+korean_blocks = sorted({point // 256 for point in korean.getBestCmap()})
+korean_bytes = io.BytesIO()
+korean.save(korean_bytes)
+blocks.extend(korean_blocks)
 data = {}
 for block in blocks:
-    font = TTFont(source.with_name("DocumentSymbolFallback.ttf") if block == 0x20 else source, recalcTimestamp=False)
+    font_source = io.BytesIO(korean_bytes.getvalue()) if block in korean_blocks else (
+        source.with_name("DocumentSymbolFallback.ttf") if block == 0x20 else source)
+    font = TTFont(font_source, recalcTimestamp=False)
     cmap = font.getBestCmap()
     points = [0x2015] if block == 0x20 else range(block * 256, (block + 1) * 256)
     substitutions = {}

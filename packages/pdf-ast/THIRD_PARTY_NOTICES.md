@@ -666,8 +666,13 @@ in `licenses/NOTO-OFL.txt`. The existing modified family names are retained.
 Source: https://github.com/google/fonts/tree/main/ofl/notosanssc
 The upstream-to-static-subset recipe is in
 `../pdf-ast-rust/scripts/subset-symbol-font.py`. Regenerate this package's
-portable data with `python3 scripts/generate-cjk-font-data.py` and fonttools
-4.56.0. Each Unicode block is independently compressed so rendering admits
+portable data with `python3 scripts/generate-cjk-font-data.py /path/to/NotoSansKR.ttf`
+and fonttools 4.56.0. Korean Hangul syllables and jamo derive from Noto Sans KR,
+source SHA-256 `194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252`,
+instantiated at weight 400 and renamed Document Korean Fallback under the same
+Adobe copyright and SIL Open Font License above.
+Korean source: https://github.com/google/fonts/tree/main/ofl/notosanskr.
+Each Unicode block is independently compressed so rendering admits
 and decodes only the needed font bytes, without host fonts or network access.
 
 # Adobe registered CID Unicode mappings
@@ -688,10 +693,13 @@ The text extractor uses `bidi-js` 1.1.0 Unicode character classification data
 
 # Adobe Unicode character maps
 
-`src/fonts/unigb-data.ts` and `src/fonts/unijis-data.ts` contain compact character-code-to-CID ranges from
+`src/fonts/unigb-data.ts`, `src/fonts/unijis-data.ts`, and the
+`src/fonts/uni{gb,jis,ks}-ucs2-data.ts` tables contain compact character-code-to-CID ranges from
 Adobe's `cmap-resources`, revision `f5cf3bca7fdfeaceb77aa82847e974f2306c20b4`,
 `Adobe-GB1-6/CMap/UniGB-UTF16-H` (1.018), `UniGB-UTF16-V` (1.008),
-and `Adobe-Japan1-7/CMap/UniJIS-UTF16-H` and `UniJIS-UTF16-V`.
+`Adobe-Japan1-7/CMap/UniJIS-UTF16-H` and `UniJIS-UTF16-V`, and
+`UniGB-UCS2-H/V`, `UniJIS-UCS2-H/V`, and `Adobe-Korea1-2/CMap/UniKS-UCS2-H/V`.
+UCS2 tables preserve their own mappings rather than aliasing UTF16.
 Copyright 1990–2023 Adobe. BSD-3-Clause; see `licenses/ADOBE-BSD.txt`.
 `scripts/generate-unigb.mjs` regenerates the tables and records source checksums.
 The vertical map overrides the horizontal map; shared sorted ranges avoid

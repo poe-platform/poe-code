@@ -1,6 +1,9 @@
 import { UnicodeCMap } from "./unicode-cmap.js";
 import { UNIGB_H, UNIGB_V } from "./unigb-data.js";
 import { UNIJIS_H, UNIJIS_V } from "./unijis-data.js";
+import { UNIGB_UCS2_H, UNIGB_UCS2_V } from "./unigb-ucs2-data.js";
+import { UNIJIS_UCS2_H, UNIJIS_UCS2_V } from "./unijis-ucs2-data.js";
+import { UNIKS_UCS2_H, UNIKS_UCS2_V } from "./uniks-ucs2-data.js";
 import { ADOBE_JAPAN1_UNICODE } from "./adobe-japan1.js";
 import { PdfDictionaryCursor, type PdfDictionaryEntryRequest } from "../content/dictionary-cursor.js";
 import type { StoredFontEncoding } from "./stored-encoding.js";
@@ -21,6 +24,13 @@ import { PdfError } from "../errors.js";
 import { parseCharacterCMap, parseToUnicodeCMap, type ParsedToUnicodeCMap } from "./cmap.js";
 import { parseTrueTypeFont, type ParsedTrueTypeFont } from "./truetype.js";
 import { buildFontEncodingDifferencesMap, buildFontEncodingGlyphNamesMap, resolveGlyphNameOptional, normalizeStandard14FontName, STANDARD_14_FONTS } from "./standard14.js";
+const UNICODE_CMAP_RANGES = new Map<string, readonly [Uint32Array, Uint32Array]>([
+  ["UniGB-UTF16", [UNIGB_H, UNIGB_V]],
+  ["UniJIS-UTF16", [UNIJIS_H, UNIJIS_V]],
+  ["UniGB-UCS2", [UNIGB_UCS2_H, UNIGB_UCS2_V]],
+  ["UniJIS-UCS2", [UNIJIS_UCS2_H, UNIJIS_UCS2_V]],
+  ["UniKS-UCS2", [UNIKS_UCS2_H, UNIKS_UCS2_V]],
+]);
 type Matrix6 = [number, number, number, number, number, number];
 export type FontResolutionRequest = {kind:"dictionary-value";dict:PdfCosDict;key:string} | PdfDictionaryEntryRequest | {kind:"font-encoding";array:PdfCosArray} | {kind:"font-label";lookup:(code:number)=>Promise<string|undefined>;code:number} | {kind:"array-item"; items:PdfStoredItems; position:number} | {kind:"font-width-set";widths:StoredFontWidths;first:number;width:number;last?:number} | {kind:"truetype-map";font:StoredTrueTypeFont;code?:number;name?:string} | { kind: "resolve"; node: PdfCosNode | undefined; storeRootArray?:boolean; storeRootDictionary?:boolean; arrayPathPrefix?:readonly string[] } | { kind: "decode"; stream: PdfCosStream; encodingName?: string | undefined; differences?: ReadonlyMap<number,string>; storedEncoding?:StoredFontEncoding; type1Properties?: Type1Properties; purpose?: "type1" | "cid-map" | "unicode-cmap" | "encoding-cmap" | "truetype" | "cff" };
 export type FontResolutionResult = StoredFontEncoding | StoredCffFont | StoredTrueTypeFont | PdfCosNode | Uint8Array | StoredCidMap | StoredCMap | ParsedToUnicodeCMap | CMap | undefined;
@@ -68,7 +78,7 @@ export interface ResolvedPageFont {
   readonly isTwoByteCid: boolean;
   readonly cmap?: ParsedToUnicodeCMap | undefined;
   readonly cidUnicode?: readonly string[] | undefined;
-  readonly isUtf16Encoding?: boolean;
+  readonly isUnicodeEncoding?: boolean;
   readonly hasIdentityToUnicode?: boolean;
   readonly storedCMap?: StoredCMap | undefined;
   readonly storedEncodingCMap?: StoredCMap | undefined;
@@ -191,10 +201,10 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
           else throw new TypeError("Font decoder did not return an encoding CMap");
         }
         if (subtype === "Type0" && encNode?.kind === "name" &&
-            (["UniGB-UTF16-H", "UniGB-UTF16-V", "UniJIS-UTF16-H", "UniJIS-UTF16-V"].includes(encNode.decoded))) {
-            encodingCMap = new UnicodeCMap(
-                ...(encNode.decoded.startsWith("UniJIS") ? [UNIJIS_H, UNIJIS_V] as const : [UNIGB_H, UNIGB_V] as const),
-                encNode.decoded.endsWith("-V"), allocationOptions.onAllocation);
+            (encNode.decoded.endsWith("-H") || encNode.decoded.endsWith("-V"))) {
+            const ranges = UNICODE_CMAP_RANGES.get(encNode.decoded.slice(0, -2));
+            if (ranges) encodingCMap = new UnicodeCMap(...ranges,
+                encNode.decoded.endsWith("-V"), allocationOptions.onAllocation, encNode.decoded.includes("-UCS2-"));
         }
         const widths = options.resourceStorage ? new StoredFontWidths(options.resourceStorage,{...allocationOptions,...(options.signal?{signal:options.signal}:{})}) : new FontWidths(allocation);
         function* setWidth(first:number,width:number,last=first,table:FontWidths|StoredFontWidths=widths):Generator<FontResolutionRequest,void,FontResolutionResult>{
@@ -252,7 +262,7 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
         const descendants = subtype === "Type0" ? yield* resolveArray(yield* field(fObj, "DescendantFonts"), true) : undefined;
         const cidDict = descendants ? yield* resolveDict(yield* arrayCursor(descendants).next(), true) : undefined;
         // These named CMaps encode Unicode values, not Identity-H/V CIDs.
-        const isUtf16Encoding = subtype === "Type0" && encNode?.kind === "name" &&
+        const isUnicodeEncoding = subtype === "Type0" && encNode?.kind === "name" &&
             encodingCMap instanceof UnicodeCMap;
         let cidUnicode: readonly string[] | undefined;
         const usesCids = encodingCMap || storedEncodingCMap || (encNode?.kind === "name" &&
@@ -545,7 +555,7 @@ export function* resolvePageFontsSteps(rootRef: PdfCosRef | undefined, resources
             isTwoByteCid,
             cmap,
             cidUnicode,
-            isUtf16Encoding,
+            isUnicodeEncoding,
             hasIdentityToUnicode,
             encodingCMap,
             storedCMap,

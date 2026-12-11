@@ -50,7 +50,7 @@ export function* decodeFontCharacters(
       const encoded=encoding?yield* lookup(encoding,code):font.encodingCMap?.lookup(code);
       const hasEncoding=!!(encoding||font.encodingCMap),cid=hasEncoding?(typeof encoded==="number"?encoded:0):code;
       const mapped=font.hasIdentityToUnicode?(code<=0xffff?String.fromCharCode(code):""):font.storedCMap?yield* lookup(font.storedCMap,code):font.cmap?.map.get(code);
-      const fallback=font.isTwoByteCid?((font.storedCMap||font.cmap)?"":font.isUtf16Encoding?utf16Label(code):font.cidUnicode?.[cid]??""):((yield* difference(code))??decodeWinAnsiByte(code));
+      const fallback=font.isTwoByteCid?((font.storedCMap||font.cmap)?"":font.isUnicodeEncoding?utf16Label(code):font.cidUnicode?.[cid]??""):((yield* difference(code))??decodeWinAnsiByte(code));
       yield {byteLength:length,charCode:code,...(hasEncoding?{cid}:{}),isSpace:hasEncoding?length===1&&bytes[offset]===0x20:!font.isTwoByteCid&&code===0x20,unicode:typeof mapped==="string"?mapped:fallback};
       offset+=length;
     }
@@ -62,7 +62,7 @@ export function* decodeFontCharacters(
     for (const { charCode, isSpace } of iterateCMapCharacters(encoding, bytes, length => { byteLength = length; })) {
       const value = encoding.lookup(charCode);
       const cid = typeof value === "number" ? value : 0;
-      const unicode = font.hasIdentityToUnicode ? (charCode <= 0xffff ? String.fromCharCode(charCode) : "") : font.cmap ? font.cmap.map.get(charCode) ?? "" : (font.isUtf16Encoding ? utf16Label(charCode) : font.cidUnicode?.[cid] ?? "");
+      const unicode = font.hasIdentityToUnicode ? (charCode <= 0xffff ? String.fromCharCode(charCode) : "") : font.cmap ? font.cmap.map.get(charCode) ?? "" : (font.isUnicodeEncoding ? utf16Label(charCode) : font.cidUnicode?.[cid] ?? "");
       yield { byteLength, charCode, cid, isSpace, unicode };
     }
     return;
@@ -87,7 +87,7 @@ export function* decodeFontCharacters(
       let cid = (bytes[i]! << 8) | bytes[i + 1]!, byteLength = 2;
       // A named identity ToUnicode labels source codes, never subset glyph IDs.
       let unicode = font.hasIdentityToUnicode ? String.fromCharCode(cid) : font.cidUnicode?.[cid] ?? "";
-      if (font.isUtf16Encoding && !font.hasIdentityToUnicode) {
+      if (font.isUnicodeEncoding && !font.hasIdentityToUnicode) {
         if (cid >= 0xd800 && cid <= 0xdbff) {
           if (i + 3 >= bytes.length) break;
           const low = (bytes[i + 2]! << 8) | bytes[i + 3]!;

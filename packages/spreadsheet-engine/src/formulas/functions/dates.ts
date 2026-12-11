@@ -233,6 +233,8 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     // Excel US DAYS360 preserves argument order and adjusts only the starting February end.
     // Financial day-count bases have different February and reversed-range rules.
     let d1 = from.getUTCDate(), d2 = to.getUTCDate();
+    // In the 1900 system, serial zero is January day zero, equivalent to December 30 on a 360-day calendar.
+    if (to.getUTCFullYear() === 1899) d2 = 30;
     if (d1 === 31 || from.getUTCMonth() === 1 && d1 === gregorian(from.getUTCFullYear(), 3, 0).getUTCDate()) d1 = 30;
     if (d2 === 31 && d1 === 30) d2 = 30;
     return numericResult((to.getUTCFullYear() - from.getUTCFullYear()) * 360 + (to.getUTCMonth() - from.getUTCMonth()) * 30 + d2 - d1);

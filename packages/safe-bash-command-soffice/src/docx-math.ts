@@ -111,6 +111,12 @@ export function docxMathBox(root: MathElement): DocxMathBox {
         }
       }
       sequence(node.children.filter(child => child.localName === "t"));
+    } else if (node.localName === "box") {
+      const properties = node.children[0]?.localName === "boxPr" ? node.children[0] : undefined;
+      const children = properties ? node.children.slice(1) : node.children;
+      if (properties?.children.length || children.length !== 1 || children[0]?.localName !== "e") unsupported("box properties or operand");
+      // LibreOffice preserves the operand without adding a border or spacing.
+      return visit(children[0], size, normal);
     } else if (node.localName === "limLow") {
       const properties = node.children[0]?.localName === "limLowPr" ? node.children[0] : undefined;
       const children = properties ? node.children.slice(1) : node.children;

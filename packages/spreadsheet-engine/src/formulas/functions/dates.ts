@@ -175,7 +175,9 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return shifted.getUTCFullYear() < 1900 || shifted.getUTCFullYear() > 9999 ? error("#NUM!") : numericResult(dateSerial(shifted, h));
   }) satisfies FunctionImplementation])),
   WEEKDAY: (a, h) => {
-    const date = serialDate(numberArg(a, 0, h), h), method = Math.trunc(numberArg(a, 1, h, 1));
+    const serial = numberArg(a, 0, h);
+    if (serial < 0) return error("#NUM!");
+    const date = serialDate(serial, h), method = Math.trunc(numberArg(a, 1, h, 1));
     if (!date || ![1, 2, 3, 11, 12, 13, 14, 15, 16, 17].includes(method)) return error("#NUM!");
     const start = method === 1 || method === 17 ? 0 : method <= 3 ? 1 : method - 10;
     return numericResult((date.getUTCDay() - start + 7) % 7 + (method === 3 ? 0 : 1));
@@ -188,7 +190,9 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return numericResult(date.getUTCFullYear() + (week >= 52 && month === 0 ? -1 : week === 1 && month === 11 ? 1 : 0));
   },
   WEEKNUM: (a, h) => {
-    const date = serialDate(numberArg(a, 0, h), h), method = Math.floor(numberArg(a, 1, h, 1));
+    const serial = numberArg(a, 0, h);
+    if (serial < 0) return error("#NUM!");
+    const date = serialDate(serial, h), method = Math.floor(numberArg(a, 1, h, 1));
     if (!date || ![1, 2, 11, 12, 13, 14, 15, 16, 17, 21, 150].includes(method)) return error("#VALUE!");
     if (method === 21 || method === 150) return numericResult(isoWeek(date));
     const start = method === 1 || method === 17 ? 0 : method === 2 ? 1 : method - 10;

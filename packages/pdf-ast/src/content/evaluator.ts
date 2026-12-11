@@ -2344,7 +2344,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 font?.type3TextScale !== undefined ? advUser : advance1000 * st.fontSize / 1000 * scaleH, 0);
               const glyphWidth = vertical
                 ? Math.abs(verticalAdvance * st.fontSize / 1000) * Math.hypot(totalMatrix[2], totalMatrix[3])
-                : Math.max(Math.hypot(nextX - px, nextY - py), advance1000 * effectiveFontSize / 1000);
+                : Math.hypot(nextX - px, nextY - py);
               // Type3 extraction metrics use the estimated text size, as word
               // ordering does. Glyph painting keeps the original font matrix.
               const verticalFontSize = st.fontSize * Math.hypot(totalMatrix[2], totalMatrix[3]) * (font?.type3TextScale ?? 1);

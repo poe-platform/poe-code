@@ -28,7 +28,7 @@
     "test:unit": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
-    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.14",
+    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.16",
     "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.8",
     "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.3",
     "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.9",

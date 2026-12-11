@@ -9,7 +9,7 @@ function pinDependencies(manifest, packages) {
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
     for (const [name, version] of Object.entries(pinned[field] ?? {})) {
       const dependency = packages.get(name);
-      if (!dependency || version.startsWith("npm:")) continue;
+      if (!dependency || version.startsWith("npm:") || version.startsWith("https://")) continue;
       const published = dependency.manifest.name.startsWith("@poe-platform/")
         ? dependency.manifest.name : "@poe-platform/" + dependency.directory;
       if (field === "peerDependencies" && name === published) continue;
@@ -159,7 +159,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     write("turbo.json", prepared.turbo);
     fs.writeFileSync(".npmrc", "@poe-platform:registry=https://npm.pkg.github.com\n");
   } else if (command === "shared-runtime") {
-    if (directory === "safe-bash") {
+    if (directory === "safe-bash" || directory === "safe-js") {
       const { normalizeSharedRuntimes } = await import("../packages/safe-bash/scripts/pack-dependencies.mjs");
       normalizeSharedRuntimes(directory, packages);
     }

@@ -1,16 +1,19 @@
-name: Publish safe-fs to GitHub Packages
+name: Dispatch safe-fs public npm release
 on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: write
+  actions: write
 concurrency:
   group: publish-github-safe-fs
   queue: single
   cancel-in-progress: false
 jobs:
   publish:
-    uses: ./.github/workflows/package-github.yml
-    with:
-      package: safe-fs
-      publish: true
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the package workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release-safe.yml --ref main --field package=safe-fs

@@ -4,15 +4,15 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 export function normalizeSharedRuntimes(directory, packages) {
-  if (directory !== "safe-bash") return;
+  if (!["safe-bash", "safe-js"].includes(directory)) return;
   const semver = createRequire(import.meta.url)("semver");
   const read = filename => JSON.parse(fs.readFileSync(filename, "utf8"));
-  assert.deepEqual(read("package.json").workspaces, ["packages/safe-bash"], "Expected an isolated Safe Bash installation");
-  for (const root of ["node_modules", "packages/safe-bash/node_modules"]) {
+  assert.deepEqual(read("package.json").workspaces, ["packages/" + directory], "Expected an isolated Safe Bash installation");
+  for (const root of ["node_modules", "packages/" + directory + "/node_modules"]) {
     if (fs.existsSync(root)) assert.ok(!fs.lstatSync(root).isSymbolicLink(), "Shared runtime normalization requires local node_modules");
   }
   const installedManifests = [];
-  const pending = ["node_modules", "packages/safe-bash/node_modules"].filter(root => fs.existsSync(root));
+  const pending = ["node_modules", "packages/" + directory + "/node_modules"].filter(root => fs.existsSync(root));
   while (pending.length) {
     const directory = pending.pop();
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -29,13 +29,13 @@ export function normalizeSharedRuntimes(directory, packages) {
   for (const { directory: owner, manifest } of packages.values()) {
     const published = manifest.name.startsWith("@poe-platform/") ? manifest.name : "@poe-platform/" + owner;
     const filesystem = owner === "safe-fs" && selected.dependencies?.[published] !== undefined;
-    const names = Object.entries(pins).filter(([, pin]) => typeof pin === "string" && pin.startsWith(`npm:${published}@`))
+    const names = Object.entries(pins).filter(([, pin]) => typeof pin === "string" && (pin.startsWith(`npm:${published}@`) || pin.startsWith(`https://registry.npmjs.org/${published}/-/`)))
       .map(([name]) => name);
     if (filesystem) names.push(published, manifest.name);
     let version;
     for (const name of new Set(names)) {
       const hoisted = path.resolve("node_modules", name);
-      const local = path.resolve("packages/safe-bash/node_modules", name);
+      const local = path.resolve("packages", directory, "node_modules", name);
       const canonical = fs.existsSync(local) ? local : hoisted;
       const publicDirectory = path.resolve("node_modules", published);
       if (fs.lstatSync(hoisted, { throwIfNoEntry: false })?.isSymbolicLink()) {
@@ -49,7 +49,8 @@ export function normalizeSharedRuntimes(directory, packages) {
       const installed = read(path.join(canonical, "package.json"));
       assert.equal(installed.name, published, "Unexpected canonical shared runtime: " + name);
       const pin = selected.dependencies?.[name] ?? selected.devDependencies?.[name];
-      assert.ok(pin === `npm:${published}@${installed.version}` || name === published && pin === installed.version,
+      assert.ok(pin === `npm:${published}@${installed.version}` || name === published && pin === installed.version
+        || pin === `https://registry.npmjs.org/${published}/-/${published.split("/").at(-1)}-${installed.version}.tgz`,
         "Shared runtime does not match its selected published pin: " + name);
       if (filesystem && version !== undefined) assert.equal(installed.version, version, "Shared runtime aliases must select the same published version");
       version = installed.version;
@@ -105,10 +106,10 @@ export function normalizeSharedRuntimes(directory, packages) {
 }
 
 export function materializeBundledDependencies(directory) {
-  if (directory !== "safe-bash") return;
+  if (!["safe-bash", "safe-fs", "safe-js"].includes(directory)) return;
   const root = JSON.parse(fs.readFileSync("package.json", "utf8"));
-  assert.deepEqual(root.workspaces, ["packages/safe-bash"], "Expected an isolated Safe Bash installation");
-  const target = "packages/safe-bash/node_modules";
+  assert.deepEqual(root.workspaces, ["packages/" + directory], "Expected an isolated Safe Bash installation");
+  const target = "packages/" + directory + "/node_modules";
   assert.ok(!fs.lstatSync("node_modules").isSymbolicLink(), "Bundling requires local node_modules");
   fs.mkdirSync(target, { recursive: true });
   assert.ok(!fs.lstatSync(target).isSymbolicLink(), "Bundling requires local node_modules");
@@ -125,20 +126,24 @@ export function materializeBundledDependencies(directory) {
 }
 
 export async function canonicalizeBundledFilesystem(directory, packages) {
-  if (directory !== "safe-bash") return;
+  if (!["safe-bash", "safe-js"].includes(directory)) return;
   const read = filename => JSON.parse(fs.readFileSync(filename, "utf8"));
   const write = (filename, value) => fs.writeFileSync(filename, JSON.stringify(value, null, 2) + "\n");
-  assert.deepEqual(read("package.json").workspaces, ["packages/safe-bash"], "Expected an isolated Safe Bash installation");
+  assert.deepEqual(read("package.json").workspaces, ["packages/" + directory], "Expected an isolated Safe Bash installation");
   const filesystem = [...packages.values()].find(pkg => pkg.directory === "safe-fs");
   assert.ok(filesystem, "Missing canonical filesystem package");
   const alias = filesystem.manifest.name;
   const published = alias.startsWith("@poe-platform/") ? alias : "@poe-platform/" + filesystem.directory;
-  const root = "packages/safe-bash";
+  const bundledOwners = new Set([alias, published, "@poe-code/xml-ast", "@poe-platform/xml-ast"]);
+  const root = "packages/" + directory;
   const manifest = read(root + "/package.json");
   const installed = read(path.join("node_modules", published, "package.json"));
+  if (manifest.dependencies[published] === `https://registry.npmjs.org/${published}/-/${published.split("/").at(-1)}-${installed.version}.tgz`) {
+    manifest.dependencies[published] = installed.version;
+  }
   assert.equal(manifest.dependencies[published], installed.version, "Public filesystem must retain its selected published pin");
   const { rewriteModuleSpecifiers } = await import("../../../scripts/module-specifiers.mjs");
-  for (const name of new Set([alias, published])) fs.rmSync(path.join(root, "node_modules", name), { recursive: true, force: true });
+  for (const name of bundledOwners) fs.rmSync(path.join(root, "node_modules", name), { recursive: true, force: true });
   const pending = [root + "/dist", root + "/node_modules"];
   while (pending.length) {
     const directory = pending.pop();
@@ -150,7 +155,7 @@ export async function canonicalizeBundledFilesystem(directory, packages) {
         const child = read(filename);
         let changed = false;
         for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta"]) {
-          for (const name of new Set([alias, published])) {
+          for (const name of bundledOwners) {
             if (!Object.hasOwn(child[field] ?? {}, name)) continue;
             delete child[field][name];
             changed = true;
@@ -165,21 +170,24 @@ export async function canonicalizeBundledFilesystem(directory, packages) {
         }
         for (const field of ["bundleDependencies", "bundledDependencies"]) {
           if (!Array.isArray(child[field])) continue;
-          const names = child[field].filter(name => name !== alias && name !== published);
+          const names = child[field].filter(name => !bundledOwners.has(name));
           if (names.length !== child[field].length) { child[field] = names; changed = true; }
         }
         if (changed) write(filename, child);
       } else if ([".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"].some(extension => entry.name.endsWith(extension))) {
         const text = fs.readFileSync(filename, "utf8");
-        if (!text.includes(alias)) continue;
-        const rewritten = rewriteModuleSpecifiers(filename, text, (specifier, kind) => kind === "module"
-          && (specifier === alias || specifier.startsWith(alias + "/")) ? published + specifier.slice(alias.length) : specifier);
+        if (![...bundledOwners].some(name => text.includes(name))) continue;
+        const rewritten = rewriteModuleSpecifiers(filename, text, (specifier, kind) => {
+          if (kind !== "module") return specifier;
+          if (["@poe-code/xml-ast", "@poe-platform/xml-ast"].includes(specifier)) return published + "/xml";
+          return specifier === alias || specifier.startsWith(alias + "/") ? published + specifier.slice(alias.length) : specifier;
+        });
         if (rewritten !== text) fs.writeFileSync(filename, rewritten);
       }
     }
   }
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "peerDependenciesMeta"]) {
-    if (alias !== published) delete manifest[field]?.[alias];
+    for (const name of bundledOwners) if (name !== published) delete manifest[field]?.[name];
   }
   manifest.bundleDependencies = Object.keys(manifest.dependencies).filter(name => name !== published);
   delete manifest.bundledDependencies;

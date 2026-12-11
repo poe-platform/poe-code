@@ -1,0 +1,193 @@
+name: Check and publish one npm package
+on:
+  workflow_call:
+    inputs:
+      package:
+        type: string
+        required: true
+      publish:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    env:
+      PACKAGE: ${{ inputs.package }}
+      NODE_AUTH_TOKEN: ${{ github.token }}
+      TURBO_TELEMETRY_DISABLED: "1"
+      TZ: UTC
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        id: node
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
+          cache: npm
+      - name: Select package and published dependencies
+        run: node scripts/isolated-package.mjs prepare "$PACKAGE"
+      - name: Install published dependencies and build tools
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Use the published shared command runtime
+        if: inputs.package != 'safe-fs'
+        run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"
+      - name: Install Rust WebAssembly target
+        if: hashFiles(format('packages/{0}/Cargo.toml', inputs.package)) != ''
+        run: rustup target add wasm32-unknown-unknown
+      - name: Install native filesystem headers
+        if: inputs.package == 'safe-fs'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse3-dev
+      - name: Select npm version
+        id: version
+        if: inputs.publish
+        run: |-
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync,writeFileSync,appendFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          import semver from 'semver';
+          if (process.env.GITHUB_EVENT_NAME === 'push') {
+            const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));
+            execFileSync('git',['fetch','--no-tags','--depth=1','origin',event.before],{stdio:'inherit'});
+            const changed = execFileSync('git',['diff','--name-only','-z',event.before,process.env.GITHUB_SHA],{encoding:'utf8'}).split('\0');
+            if (!changed.some(file => file.startsWith('packages/' + process.env.PACKAGE + '/') && file !== 'packages/safe-bash/scripts/pack-dependencies.mjs')) {
+              console.log('Shared CI inputs changed; checks only.');
+              process.exit(0);
+            }
+          }
+          const filename = 'packages/' + process.env.PACKAGE + '/package.json';
+          const manifest = JSON.parse(readFileSync(filename, 'utf8'));
+          const name = '@poe-platform/' + process.env.PACKAGE;
+          const response = await fetch('https://registry.npmjs.org/' + encodeURIComponent(name));
+          assert.equal(response.status, 200);
+          const metadata = await response.json();
+          if (Object.values(metadata.versions).some(version => version.gitHead === process.env.GITHUB_SHA)) {
+            console.log('This source revision is already published.');
+            process.exit(0);
+          }
+          const latest = semver.maxSatisfying(Object.keys(metadata.versions), '*');
+          if (semver.gte(latest, manifest.version)) manifest.version = semver.inc(latest, 'patch');
+          manifest.gitHead = process.env.GITHUB_SHA;
+          writeFileSync(filename, JSON.stringify(manifest, null, 2) + '\n');
+          appendFileSync(process.env.GITHUB_OUTPUT, 'publish=true\nversion=' + manifest.version + '\n');
+          NODE
+      - name: Identify compiler runtime
+        run: node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
+      - name: Restore package task cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: .turbo/cache
+          key: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-
+      - name: Build, lint, and test this package
+        run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
+      - name: Pack the public npm package
+        if: steps.version.outputs.publish == 'true'
+        run: |-
+          node scripts/package-public.mjs "$PACKAGE"
+          mkdir -p out/npm-package
+          npm pack "./packages/$PACKAGE" --ignore-scripts --json --pack-destination out/npm-package > out/npm-package/pack.json
+      - name: Compress the npm archive without changing its files
+        if: steps.version.outputs.publish == 'true'
+        run: |-
+          sudo apt-get update
+          sudo apt-get install --yes pigz
+          archive="out/npm-package/$(node -p 'JSON.parse(require("node:fs").readFileSync("out/npm-package/pack.json", "utf8"))[0].filename')"
+          gzip -dc "$archive" | pigz -11 -I 1 -b 1024 -p 4 -n -c > out/npm-package/compact.tgz
+          cmp <(gzip -dc "$archive") <(gzip -dc out/npm-package/compact.tgz)
+          mv out/npm-package/compact.tgz "$archive"
+          node --input-type=module <<'NODE'
+          import {readFileSync,writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const file = 'out/npm-package/pack.json';
+          const records = JSON.parse(readFileSync(file,'utf8'));
+          const bytes = readFileSync('out/npm-package/' + records[0].filename);
+          records[0].size = bytes.length;
+          records[0].integrity = 'sha512-' + createHash('sha512').update(bytes).digest('base64');
+          writeFileSync(file, JSON.stringify(records));
+          NODE
+      - name: Verify public npm dependency resolution and runtime
+        if: steps.version.outputs.publish == 'true'
+        run: |-
+          runtime="$RUNNER_TEMP/npm-package-$PACKAGE"
+          mkdir -p "$runtime/consumer"
+          cp out/npm-package/*.tgz out/npm-package/pack.json "$runtime/"
+          cp scripts/fixtures/safe-packages-* "$runtime/consumer/"
+          cd "$runtime/consumer"
+          printf '%s\n' '{"private":true,"type":"module"}' > package.json
+          printf '%s\n' 'registry=https://registry.npmjs.org/' '@poe-platform:registry=https://registry.npmjs.org/' > .npmrc
+          export NPM_CONFIG_USERCONFIG="$PWD/.npmrc"
+          export NPM_CONFIG_GLOBALCONFIG="$PWD/../empty-global.npmrc"
+          touch "$NPM_CONFIG_GLOBALCONFIG"
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const manifest = JSON.parse(readFileSync(process.env.GITHUB_WORKSPACE + '/packages/' + process.env.PACKAGE + '/package.json', 'utf8'));
+          const peers = (process.env.PACKAGE === 'safe-bash' ? ['safe-fs', 'safe-js'] : process.env.PACKAGE === 'safe-js' ? ['safe-fs'] : [])
+            .map(name => '@poe-platform/' + name + '@' + (manifest.dependencies?.['@poe-platform/' + name] ?? '1.0.6'));
+          const packed = JSON.parse(readFileSync('../pack.json','utf8'))[0];
+          execFileSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '../' + packed.filename, ...peers], {stdio:'inherit'});
+          NODE
+          cp package-lock.json ../expected-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund --cache ../fresh-cache
+          cmp package-lock.json ../expected-lock.json
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'));
+          for (const [location, entry] of Object.entries(lock.packages)) {
+            if (!location || entry.inBundle) continue;
+            assert.ok(entry.resolved?.startsWith('https://registry.npmjs.org/') || entry.resolved?.startsWith('file:'), location + ': private registry dependency');
+          }
+          NODE
+          case "$PACKAGE" in
+            safe-fs) node safe-packages-fs-only.mjs ;;
+            safe-js) node safe-packages-js-only.mjs ;;
+            safe-bash) node safe-packages-smoke.mjs ;;
+          esac
+      - name: Publish with npm provenance
+        if: steps.version.outputs.publish == 'true'
+        env:
+          NODE_AUTH_TOKEN: ""
+        run: |-
+          cd "$RUNNER_TEMP/npm-package-$PACKAGE/consumer"
+          npm publish ../*.tgz --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/
+      - name: Verify anonymous npm receipt
+        if: steps.version.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |-
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readFileSync,appendFileSync} from 'node:fs';
+          import {setTimeout} from 'node:timers/promises';
+          const packed = JSON.parse(readFileSync('out/npm-package/pack.json','utf8'))[0];
+          const name = '@poe-platform/' + process.env.PACKAGE;
+          const url = 'https://registry.npmjs.org/' + encodeURIComponent(name) + '/' + process.env.VERSION;
+          for (let attempt=0; ; attempt++) {
+            const response = await fetch(url);
+            if (response.status === 404 && attempt < 60) { await setTimeout(10000); continue; }
+            assert.equal(response.status, 200);
+            const receipt = await response.json();
+            assert.equal(receipt.dist.integrity, packed.integrity);
+            assert.equal(receipt.gitHead, process.env.GITHUB_SHA);
+            appendFileSync(process.env.GITHUB_STEP_SUMMARY, name + '@' + receipt.version + '\n\n' + receipt.dist.integrity + '\n');
+            break;
+          }
+          NODE
+    concurrency:
+      group: npm-package-${{ inputs.package }}
+      queue: max
+      cancel-in-progress: false

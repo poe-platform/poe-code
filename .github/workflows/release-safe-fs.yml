@@ -1,0 +1,17 @@
+name: Check and publish safe-fs
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+jobs:
+  package:
+    uses: ./.github/workflows/package-npm.yml
+    with:
+      package: safe-fs
+      publish: ${{ inputs.publish }}

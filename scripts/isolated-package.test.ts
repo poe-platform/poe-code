@@ -585,6 +585,39 @@ it("routes main and bundled filesystem imports through the external public owner
   expect(memoryFs.readFileSync("packages/safe-fs/src/index.ts", "utf8")).toBe("original source");
 });
 
+it.each(["safe-fs", "safe-js"])("materializes the npm %s package from installed dependencies", directory => {
+  vol.reset();
+  vi.mocked(fs.cpSync).mockClear();
+  vol.fromJSON({
+    "package.json": JSON.stringify({ workspaces: ["packages/" + directory] }),
+    "node_modules/@poe-code/xml-ast/package.json": JSON.stringify({ name: "@poe-platform/xml-ast", version: "0.0.1" }),
+    ["packages/" + directory + "/package.json"]: JSON.stringify({ name: "@poe-platform/" + directory })
+  }, process.cwd());
+  materializeBundledDependencies(directory);
+  expect(fs.cpSync).toHaveBeenCalledWith("node_modules/@poe-code/xml-ast", "packages/" + directory + "/node_modules/@poe-code/xml-ast", { recursive: true });
+});
+
+it.each(["safe-bash", "safe-js"])("keeps one public filesystem and XML identity in %s", directory => {
+  vol.reset();
+  const root = "packages/" + directory;
+  const manifest = { name: "@poe-platform/" + directory, dependencies: {
+    "@poe-platform/safe-fs": "1.0.6", "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"
+  } };
+  vol.fromJSON({
+    "package.json": JSON.stringify({ workspaces: [root] }),
+    [root + "/package.json"]: JSON.stringify(manifest),
+    "node_modules/@poe-platform/safe-fs/package.json": JSON.stringify({ version: "1.0.6" }),
+    [root + "/dist/index.js"]: "export { XmlDocument } from '@poe-code/xml-ast';",
+    [root + "/node_modules/@poe-code/xml-ast/package.json"]: JSON.stringify({ name: "@poe-platform/xml-ast" })
+  }, process.cwd());
+  return canonicalizeBundledFilesystem(directory, new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]))
+    .then(() => {
+      expect(memoryFs.readFileSync(root + "/dist/index.js", "utf8")).toBe('export { XmlDocument } from "@poe-platform/safe-fs/xml";');
+      expect(memoryFs.existsSync(root + "/node_modules/@poe-code/xml-ast")).toBe(false);
+      expect(JSON.parse(memoryFs.readFileSync(root + "/package.json", "utf8") as string).dependencies).toEqual({ "@poe-platform/safe-fs": "1.0.6" });
+    });
+});
+
 it("preserves the public host peer range while pinning its development install", () => {
   const dependency = { directory: "safe-bash", manifest: { name: "@poe-platform/safe-bash", version: "1.0.6" } };
   const pkg = { directory: "host-extension", manifest: { name: "host-extension",
@@ -594,4 +627,37 @@ it("preserves the public host peer range while pinning its development install",
   expect(result.peerDependencies).toEqual({ "@poe-platform/safe-bash": "^1.0.6" });
   expect(result.devDependencies).toEqual({ "@poe-platform/safe-bash": "npm:@poe-platform/safe-bash@1.0.6" });
   expect(result.dependencies).toEqual({});
+});
+
+it("preserves an explicit npm artifact pin in a mixed-registry installation", () => {
+  const dependency = { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs", version: "1.0.7" } };
+  const url = "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz";
+  const pkg = { directory: "consumer", manifest: { name: "consumer", dependencies: { "@poe-code/safe-fs": url } } };
+  const result = publicationManifest(pkg, new Map([[dependency.manifest.name, dependency]]), ["@poe-code/safe-fs"]);
+  expect(result.dependencies).toEqual({ "@poe-code/safe-fs": url });
+});
+
+
+it.each(["1.0.7", "1.0.8"])("validates installed version %s against an explicit npm runtime artifact", version => {
+  vol.reset();
+  const url = "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz";
+  const selected = new Map([
+    ["@poe-platform/safe-js", { directory: "safe-js", manifest: {
+      name: "@poe-platform/safe-js", dependencies: { "@poe-platform/safe-fs": url },
+      devDependencies: { "@poe-code/safe-fs": url }
+    } }],
+    ["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]
+  ]);
+  vol.fromJSON({
+    "package.json": JSON.stringify({workspaces:["packages/safe-js"]}),
+    "node_modules/@poe-platform/safe-fs/package.json": JSON.stringify({name:"@poe-platform/safe-fs",version}),
+    "node_modules/@poe-code/safe-fs/package.json": JSON.stringify({name:"@poe-platform/safe-fs",version})
+  }, process.cwd());
+  if (version === "1.0.7") {
+    normalizeSharedRuntimes("safe-js", selected);
+    expect(memoryFs.realpathSync("node_modules/@poe-code/safe-fs")).toBe(memoryFs.realpathSync("node_modules/@poe-platform/safe-fs"));
+  } else {
+    expect(() => normalizeSharedRuntimes("safe-js", selected)).toThrow("published pin");
+    expect(memoryFs.lstatSync("node_modules/@poe-code/safe-fs").isSymbolicLink()).toBe(false);
+  }
 });

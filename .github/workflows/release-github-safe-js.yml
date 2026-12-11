@@ -1,16 +1,19 @@
-name: Publish safe-js to GitHub Packages
+name: Dispatch safe-js public npm release
 on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: write
+  actions: write
 concurrency:
   group: publish-github-safe-js
   queue: single
   cancel-in-progress: false
 jobs:
   publish:
-    uses: ./.github/workflows/package-github.yml
-    with:
-      package: safe-js
-      publish: true
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the package workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release-safe.yml --ref main --field package=safe-js

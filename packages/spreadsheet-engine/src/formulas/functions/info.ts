@@ -1,3 +1,4 @@
+import { SsconvertError } from "../../contracts.js";
 import { formatA1 } from "@poe-code/spreadsheet-ast";
 import { blank, error, numericResult } from "../values.js";
 import { bool, collect, numberArg, scalarArg, str, textArg, unsupported } from "./common.js";
@@ -112,6 +113,19 @@ export const infoFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const value = scalarArg(args, 0, host), index = value.kind === "error" ? ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A",
       "#GETTING_DATA", "#SPILL!", "#CONNECT!", "#BLOCKED!", "#UNKNOWN!", "#FIELD!", "#CALC!"].indexOf(value.value) : -1;
     return index < 0 ? error("#N/A") : numericResult(index + 1);
+  },
+  "EXCEL.ISFORMULA": (args, host) => {
+    const value = args[0];
+    if (value?.kind !== "range" || value.sheets.length !== 1) return error("#REF!");
+    const height = value.lastRow - value.firstRow + 1, width = value.lastColumn - value.firstColumn + 1;
+    if (height === 1 && width === 1) return bool(!!host.cell(value.sheets[0]!, value.firstRow, value.firstColumn)?.formula);
+    if (height * width > host.context.limits.cells)
+      throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    return { kind: "matrix", rows: Array.from({ length: height }, (_, row) =>
+      Array.from({ length: width }, (_, column) => {
+        host.tick();
+        return bool(!!host.cell(value.sheets[0]!, value.firstRow + row, value.firstColumn + column)?.formula);
+      })) };
   },
   NA: () => error("#N/A"),
   ISEVEN: (args, host) => scalarArg(args, 0, host).kind === "boolean"

@@ -87,6 +87,40 @@ function quoteSheet(name: string): string {
   return simple && !cellName ? name : "'" + name.split("\\").join("\\\\").split("'").join("\\'") + "'";
 }
 export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> = {
+  TRIMRANGE: (args, host) => {
+    const source = args[0]!;
+    if (source.kind === "range" && source.sheets.length !== 1) return error("#VALUE!");
+    const rowMode = Math.trunc(numberArg(args, 1, host, 3)), columnMode = Math.trunc(numberArg(args, 2, host, 3));
+    if (![0, 1, 2, 3].includes(rowMode) || ![0, 1, 2, 3].includes(columnMode)) return error("#VALUE!");
+    const { height, width } = dimensions(source);
+    let top = height, bottom = -1, left = width, right = -1;
+    const include = (value: CellValue, row: number, column: number) => {
+      host.tick();
+      if (value.kind === "blank") return;
+      top = Math.min(top, row); bottom = Math.max(bottom, row);
+      left = Math.min(left, column); right = Math.max(right, column);
+    };
+    if (rowMode || columnMode) {
+      if (source.kind === "range") {
+        let offset = 0;
+        for (const value of host.storedRangeValues(source, position => { offset = position; }))
+          include(value, Math.floor(offset / width), offset % width);
+      } else {
+        for (let row = 0; row < height; row++) for (let column = 0; column < width; column++)
+          include(entry(source, row, column, host), row, column);
+      }
+      if (bottom < 0) return error("#CALC!");
+    }
+    const firstRow = rowMode & 1 ? top : 0, lastRow = rowMode & 2 ? bottom : height - 1;
+    const firstColumn = columnMode & 1 ? left : 0, lastColumn = columnMode & 2 ? right : width - 1;
+    const rows = lastRow - firstRow + 1, columns = lastColumn - firstColumn + 1;
+    if (rows * columns > host.context.limits.cells)
+      throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    return admitMatrix(Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) => {
+      const value = entry(source, firstRow + row, firstColumn + column, host);
+      return value.kind === "blank" ? numericResult(0) : value;
+    })), host);
+  },
   ...Object.fromEntries(["WRAPCOLS", "WRAPROWS"].map(name => [name, ((args, host) => {
     const vector = args[0]!, { height, width } = dimensions(vector);
     if (height !== 1 && width !== 1 || vector.kind === "range" && vector.sheets.length !== 1) return error("#VALUE!");
@@ -225,9 +259,10 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
   },
   ...Object.fromEntries(["XMATCH", "XLOOKUP"].map(name => [name, ((args, host) => {
     const seek = scalarArg(args, 0, host), area = args[1]!, dims = dimensions(area), vertical = dims.width <= dims.height, lookup = name === "XLOOKUP";
+    if (dims.width !== 1 && dims.height !== 1) return error("#VALUE!");
     if (lookup) {
       const resultDims = dimensions(args[2]!);
-      if (dims.width !== 1 && dims.height !== 1 || (vertical ? dims.height !== resultDims.height : dims.width !== resultDims.width)) return error("#VALUE!");
+      if (vertical ? dims.height !== resultDims.height : dims.width !== resultDims.width) return error("#VALUE!");
     }
     const mode = Math.trunc(numberArg(args, lookup ? 4 : 2, host));
     if (![-1, 0, 1, 2, 3].includes(mode)) return error("#VALUE!");

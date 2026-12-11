@@ -9,6 +9,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { docxRunWidth } from "./docx-run-size.js";
 import { docxRunFont } from "./docx-run-font.js";
+import { docxFontAscent, docxFontHeight } from "./docx-font-height.js";
 import { SlideRecords } from "./retained-slide.js";
 
 /** Render cached DrawingML bar, line, area, scatter, pie and doughnut data without buffering a chart or workbook. */
@@ -228,6 +229,10 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
   const legendValue = legend && ((legendPosition && await scalar(await index.attribute(legendPosition, "val"), true)) ?? "r");
   const legendRight = legendValue === "r", legendBottom = legendValue === "b";
   const legendCount = legend ? (pie ? points.count : series.count) : 0;
+  // VLegend sizes filled keys at 60% of the font and centers them on the text line.
+  const keySize = fontSize * 0.6, keyWidth = line ? fontSize : keySize;
+  const keyRise = docxFontAscent(fontSize, !!boldText, italic, family)
+    - (docxFontHeight(fontSize, !!boldText, italic, family) + keySize) / 2;
   const legendEntries = new SlideRecords(storage, 2);
   const availableWidth = frame.width - padding * 2, rowHeight = fontSize * 1.4;
   let legendWidth = 0, legendHeight = legendCount * rowHeight, legendX = 0, legendRow = 0;
@@ -242,7 +247,7 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
         await yieldTurn(signal);
       }
       for (const character of decoder.decode()) textWidth += docxRunWidth(character, fontSize, !!boldText, italic, family);
-      const entryWidth = textWidth + fontSize * 2;
+      const entryWidth = textWidth + keyWidth + fontSize;
       if (legendBottom && legendX > 0 && legendX + entryWidth > availableWidth) { legendX = 0; legendRow++; }
       await legendEntries.add([legendBottom ? legendX : 0, legendBottom ? legendRow : entry]);
       if (legendBottom) legendX += entryWidth;
@@ -336,8 +341,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
       angle -= sweep;
       if (legend) {
         const { x, y } = await legendPoint(point);
-        await pdf.append(`${color} rg\n${n(x)} ${n(y)} ${n(fontSize)} ${n(fontSize)} re f\n`);
-        await label({ position: position!, size: size! }, x + fontSize * 1.5, y);
+        await pdf.append(`${color} rg\n${n(x)} ${n(y + keyRise)} ${n(keySize)} ${n(keySize)} re f\n`);
+        await label({ position: position!, size: size! }, x + keyWidth + fontSize / 2, y);
       }
       await yieldTurn(signal);
     }
@@ -593,8 +598,8 @@ export async function renderRetainedPptxChart(pdf: RetainedPdf, storage: PagedSt
     if (legend) {
       const { x, y } = await legendPoint(row);
       if (line) await pdf.append(`${seriesColor} RG\n1.5 w\n${n(x)} ${n(y + fontSize / 2)} m ${n(x + fontSize)} ${n(y + fontSize / 2)} l S\n`);
-      else await pdf.append(`${seriesColor} rg\n${n(x)} ${n(y)} ${n(fontSize)} ${n(fontSize)} re f\n`);
-      await label({ position: position!, size: size! }, x + fontSize * 1.5, y);
+      else await pdf.append(`${seriesColor} rg\n${n(x)} ${n(y + keyRise)} ${n(keySize)} ${n(keySize)} re f\n`);
+      await label({ position: position!, size: size! }, x + keyWidth + fontSize / 2, y);
     }
   }
   await pdf.append("Q\n");

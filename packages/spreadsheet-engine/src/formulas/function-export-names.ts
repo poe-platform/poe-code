@@ -42,6 +42,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "SEQUENCE": "_xlfn.SEQUENCE",
   "TEXTSPLIT": "_xlfn.TEXTSPLIT",
   "FORMULATEXT": "_xlfn.FORMULATEXT",
+  "ARRAYTOTEXT": "_xlfn.ARRAYTOTEXT",
   "VALUETOTEXT": "_xlfn.VALUETOTEXT",
   "SHEETS": "_xlfn.SHEETS",
   "LET": "_xlfn.LET",

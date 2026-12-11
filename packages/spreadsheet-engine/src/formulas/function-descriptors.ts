@@ -504,6 +504,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE",
     "group": "fn-string"
   },
+  "ARRAYTOTEXT": {
+    "signature": "A|f",
+    "flags": "GNM_FUNC_SIMPLE",
+    "group": "fn-string"
+  },
   "CONCATENATE": {
     "signature": null,
     "flags": "GNM_FUNC_SIMPLE",

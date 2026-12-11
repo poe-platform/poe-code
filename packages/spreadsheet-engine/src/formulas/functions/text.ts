@@ -1,4 +1,5 @@
 import { regexReplace } from "./perl-sed.js";
+import { arrayToText } from "./array-to-text.js";
 import { foldSheetName } from "@poe-code/spreadsheet-ast/case-fold";
 import { isUnicodePrintable } from "./unicode.js";
 import { SsconvertError } from "../../contracts.js";
@@ -484,6 +485,7 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
   }
 };
 export const textSpecialForms: Readonly<Record<string, SpecialForm>> = {
+  ARRAYTOTEXT: arrayToText,
   ...Object.fromEntries(["CONCAT", "CONCATENATE", "TEXTJOIN"].map(name => [name, ((args, host) => {
     let separator: Uint8Array = new Uint8Array(), ignore = true, from = 0;
     if (name === "TEXTJOIN") {

@@ -45,7 +45,7 @@
     "@poe-code/agent-hook-config": "npm:@poe-platform/agent-hook-config@0.0.1",
     "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.2",
     "@poe-code/poe-acp-client": "npm:@poe-platform/poe-acp-client@0.0.1",
-    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.1",
+    "@poe-code/poe-code-config": "npm:@poe-platform/poe-code-config@0.0.2",
     "@poe-code/process-runner": "npm:@poe-platform/process-runner@0.0.2",
     "shell-quote": "^1.11.0",
     "toolcraft-design": "npm:@poe-platform/toolcraft-design@0.0.2"

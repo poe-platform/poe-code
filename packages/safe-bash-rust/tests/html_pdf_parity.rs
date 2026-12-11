@@ -275,7 +275,7 @@ fn html_flow_mode_and_single_document_layout_are_distinct() {
         ),
         (
             vec!["-s", "-stdout", "/in.pdf"],
-            "<div class=\"page\" id=\"page1\" style=\"position:relative;width:918pt;height:1188pt;\">\n  <p style=\"position:absolute;top:1121pt;left:15pt;margin:0;\">First</p>\n</div>",
+            "<div class=\"page\" id=\"page1-div\" style=\"position:relative;width:918px;height:1188px;\">\n<style type=\"text/css\">\np {margin: 0; padding: 0;}\n.ft00{font-size:18px;font-family:\"Helvetica\";color:#000000;}\n</style>\n  <img src=\"in001.png\" width=\"918\" height=\"1188\" style=\"position:absolute;left:0px;top:0px;\"/>\n  <p style=\"position:absolute;top:1121px;left:15px;white-space:pre;margin:0;\" class=\"ft00\">First</p>\n</div>",
         ),
     ] {
         let args = flags.into_iter().map(str::to_owned).collect::<Vec<_>>();
@@ -377,7 +377,7 @@ fn html_truncates_fractional_page_dimensions() {
             let expected = if mode == "-xml" {
                 format!("height=\"{height}\" width=\"{width}\"")
             } else {
-                format!("width:{width}pt;height:{height}pt;")
+                format!("width:{width}px;height:{height}px;")
             };
             assert!(
                 out.stdout.contains(&expected),

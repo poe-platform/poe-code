@@ -292,6 +292,30 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
     }
     return admitMatrix(rows, host);
   }) satisfies SpecialForm])),
+  ...Object.fromEntries(["CHOOSECOLS", "CHOOSEROWS"].map(name => [name, ((args, host) => {
+    if (args.length < 2) return error("#VALUE!");
+    const source = host.evaluate(args[0]!, true, true);
+    if (source.kind === "error") return source;
+    if (source.kind === "range" && source.sheets.length !== 1) return error("#VALUE!");
+    const vertical = name === "CHOOSEROWS", dims = dimensions(source);
+    const length = vertical ? dims.height : dims.width, selected: number[] = [];
+    for (const arg of args.slice(1)) {
+      const indices = host.evaluate(arg, true, true);
+      for (const value of collect(indices, host)) {
+        if (value.kind === "error") return value;
+        const index = Math.trunc(numeric(value) ?? NaN);
+        if (!Number.isFinite(index) || index === 0 || Math.abs(index) > length) return error("#VALUE!");
+        if ((selected.length + 1) * (vertical ? dims.width : dims.height) > host.context.limits.cells)
+          throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+        selected.push(index < 0 ? length + index : index - 1);
+      }
+    }
+    const height = vertical ? selected.length : dims.height, width = vertical ? dims.width : selected.length;
+    return admitMatrix(Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
+      const value = entry(source, vertical ? selected[row]! : row, vertical ? column : selected[column]!, host);
+      return value.kind === "blank" ? numericResult(0) : value;
+    })), host);
+  }) satisfies SpecialForm])),
   ANCHORARRAY: (args, host) => {
     if (args.length !== 1) return error("#N/A");
     const anchor = host.evaluate(args[0]!, true);

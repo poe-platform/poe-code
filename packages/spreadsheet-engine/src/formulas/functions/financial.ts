@@ -166,8 +166,8 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     for (let per = Math.ceil(start); per <= end; per++) { h.tick(); const ipmt = interest(r, per, n, pv, 0, t); total += name === "CUMIPMT" ? ipmt : pmt - ipmt; }
     return numericResult(total);
   }) satisfies FunctionImplementation])),
-  // ISPMT counts periods from zero, unlike IPMT and PPMT.
-  ISPMT: (a, h) => { const r = numberArg(a, 0, h), per = Math.trunc(numberArg(a, 1, h)), n = Math.trunc(numberArg(a, 2, h)), pv = numberArg(a, 3, h); return per < 0 || per >= n + 1 ? error("#NUM!") : numericResult(-pv * r * (1 - per / n)); },
+  // ISPMT uses zero-based arithmetic periods without loan bounds or truncation.
+  ISPMT: (a, h) => { const r = numberArg(a, 0, h), per = numberArg(a, 1, h), n = numberArg(a, 2, h), pv = numberArg(a, 3, h); return n === 0 ? error("#DIV/0!") : numericResult(pv * r * (per / n - 1)); },
   RATE: (a, h) => {
     const n = Math.trunc(numberArg(a, 0, h)), pmt = numberArg(a, 1, h), pv = numberArg(a, 2, h), fv = numberArg(a, 3, h), t = numberArg(a, 4, h) === 0 ? 0 : 1;
     if (n <= 0) return error("#NUM!");

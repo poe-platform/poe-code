@@ -213,6 +213,8 @@ Keep the backing alive while using these tokens, arrays or events.
 `parseToUnicodeCMap(mapping).iterateBytes(bytes)` decode text characters lazily.
 Vertical CID text uses the encoding CMap writing mode, DW2/W2 advances and
 glyph origins, preserving columns in both buffered and retained extraction.
+Overlapping zero-advance nonspacing marks stay attached to their base letter
+when extracting words; genuine gaps after the letter still separate words.
 Predefined UniGB-UTF16-H/V and UniJIS-UTF16-H/V maps supply Unicode labels without ToUnicode and
 map character codes to the correct CIDs for horizontal and vertical metrics.
 They avoid token-sized string copies and glyph arrays; returning early stops

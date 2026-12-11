@@ -252,9 +252,9 @@ export function coincidentTextGeometry(a: PdfTextGeometry, b: PdfTextGeometry): 
     && Math.abs(a.fontSize - b.fontSize) <= 0.000001 && !!a.vertical === !!b.vertical;
 }
 
-/** A separately painted spacing acute becomes a combining mark only when
- * its advance lies inside the preceding letter. Keep the letter's selection
- * bounds and baseline without changing the painted glyph or font mapping. */
+/** Overlaid marks retain the base letter's end for extraction word spacing.
+ * A separately painted spacing acute also becomes a combining mark and takes
+ * the letter's selection bounds, without changing painted glyphs or mappings. */
 export class PdfTextAccentNormalizer {
   private previous: PdfTextGeometry | undefined;
   push(glyph: PdfPlacedGlyph): PdfPlacedGlyph {
@@ -262,13 +262,18 @@ export class PdfTextAccentNormalizer {
     this.previous = glyph.actualText === undefined && !glyph.storedActualText && /^\p{L}$/u.test(glyph.unicode)
       ? { matrix: [...glyph.matrix], bbox: [...glyph.bbox], baselineY: glyph.baselineY,
         advanceWidth: glyph.advanceWidth, fontSize: glyph.fontSize, ...(glyph.vertical ? { vertical: true } : {}) } : undefined;
-    if (!previous || glyph.unicode !== "\u00b4" || glyph.actualText !== undefined || glyph.storedActualText
-      || glyph.vertical || previous.vertical) return glyph;
+    const nonspacing = glyph.advanceWidth === 0 && /^\p{Mn}+$/u.test(glyph.unicode);
+    if (!previous || (!nonspacing && glyph.unicode !== "\u00b4") || glyph.actualText !== undefined || glyph.storedActualText
+      || !!glyph.vertical !== !!previous.vertical || (!nonspacing && glyph.vertical)) return glyph;
     const a = glyphDirection(previous), b = glyphDirection(glyph);
     const offset = b.along - a.along, normal = b.normal - a.normal;
     if (a.ux * b.ux + a.uy * b.uy < 0.999 || offset < 0
-      || glyph.advanceWidth <= 0 || offset + glyph.advanceWidth > previous.advanceWidth
+      || (!nonspacing && glyph.advanceWidth <= 0) || offset + glyph.advanceWidth > previous.advanceWidth
       || Math.abs(normal) > Math.abs(previous.fontSize) * 0.1) return glyph;
+    if (nonspacing) {
+      this.previous = previous;
+      return { ...glyph, advanceWidth: previous.advanceWidth - offset };
+    }
     return { ...glyph, unicode: "\u0301", bbox: [...previous.bbox], baselineY: previous.baselineY,
       advanceWidth: previous.advanceWidth - offset,
       matrix: [glyph.matrix[0], glyph.matrix[1], glyph.matrix[2], glyph.matrix[3],

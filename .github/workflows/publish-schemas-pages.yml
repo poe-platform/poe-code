@@ -474,9 +474,10 @@ jobs:
           cache: npm
       - uses: actions/configure-pages@v5
       - name: Authenticate GitHub package reads
-        run: >-
+        run: |-
           npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
-
+          # npm expands this literal token placeholder when reading the configuration.
+          # shellcheck disable=SC2016
           npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
       - run: npm clean-install --ignore-scripts
       - name: Restore Pages build cache

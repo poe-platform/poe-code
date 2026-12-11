@@ -33,12 +33,11 @@ jobs:
       - name: Upgrade npm for trusted publishing
         run: npm install --global npm@^11.5.1
       - name: Authenticate GitHub package reads
-        run: >-
-          npm config set @poe-platform:registry https://npm.pkg.github.com
-          --location=user
-
-          npm config set '//npm.pkg.github.com/:_authToken'
-          '${GH_PACKAGES_TOKEN}' --location=user
+        run: |-
+          npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
+          # npm expands this literal token placeholder when reading the configuration.
+          # shellcheck disable=SC2016
+          npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
       - name: Install dependencies
         run: npm clean-install
       - name: Build package and workspace dependencies

@@ -112,4 +112,4 @@ jobs:
           }
           NODE
           cd out/pdfseparate-consumer
-          node --test *.test.ts
+          node --test ./*.test.ts

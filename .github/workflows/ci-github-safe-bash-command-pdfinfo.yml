@@ -154,7 +154,7 @@ jobs:
           }
           NODE
           cd out/pdfinfo-consumer
-          node --test *.test.ts
+          node --test ./*.test.ts
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { PdfDocument } from '@poe-code/pdf-ast';

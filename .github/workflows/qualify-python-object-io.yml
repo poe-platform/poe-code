@@ -62,12 +62,11 @@ jobs:
         run: node packages/safe-fs/tests/integration/object-io-cloudflare-api.mjs
         if: ${{ !inputs.prepare_only }}
       - name: Authenticate GitHub package reads
-        run: >-
-          npm config set @poe-platform:registry https://npm.pkg.github.com
-          --location=user
-
-          npm config set '//npm.pkg.github.com/:_authToken'
-          '${GH_PACKAGES_TOKEN}' --location=user
+        run: |-
+          npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
+          # npm expands this literal token placeholder when reading the configuration.
+          # shellcheck disable=SC2016
+          npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
       - run: npm clean-install
       - name: Install isolated pinned native and public runtime tooling
         run: |

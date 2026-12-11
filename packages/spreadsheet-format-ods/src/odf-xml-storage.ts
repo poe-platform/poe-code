@@ -24,10 +24,11 @@ export function createOdfXmlStorage(context: CapabilityContext, tableNamespaces:
   async function append(parent: XmlElement, content: readonly XmlContent[]) {
     return serial(async () => {
       const text = JSON.stringify(content, (_key, value: unknown) => {
-        if (value instanceof Map) return [...value];
         if (value && typeof value === 'object' && 'kind' in value && value.kind === 'element') {
           const node = value as XmlElement;
-          return { ...node, children: undefined, text: undefined, storedContent: groups.get(node) };
+          // Namespace declarations are already attributes. Inherited scopes are
+          // reconstructed from the parent instead of copied into every record.
+          return { ...node, children: undefined, text: undefined, namespaces: undefined, storedContent: groups.get(node) };
         }
         return value;
       });
@@ -44,7 +45,7 @@ export function createOdfXmlStorage(context: CapabilityContext, tableNamespaces:
       else groups.set(parent, { head: address, tail: address });
     });
   }
-  async function read(address: number) {
+  async function read(address: number, parent: XmlElement) {
     const header = await storage!.read(address, 16); check();
     if (header.length !== 16) throw new SsconvertError('io', 'Truncated ODF XML header');
     const data = new DataView(header.buffer, header.byteOffset, 16), next = data.getFloat64(0, true), length = data.getFloat64(8, true);
@@ -58,17 +59,20 @@ export function createOdfXmlStorage(context: CapabilityContext, tableNamespaces:
       for (let i = 0; i < count; i++) units.push(data.getUint16(i * 2, true));
       text += String.fromCharCode(...units);
     }
-    const content = JSON.parse(text, (_key, value: unknown) => {
-      if (value && typeof value === 'object' && 'kind' in value && value.kind === 'element') {
-        const { storedContent, ...node } = value as XmlElement & { storedContent?: Chain };
-        const result: XmlElement = { ...node, namespaces: new Map(node.namespaces as unknown as [string, string][]),
-          children: node.content.filter((item): item is XmlElement => item.kind === 'element'),
-          text: node.content.filter(item => item.kind === 'text' || item.kind === 'cdata').map(item => item.text).join('') };
-        if (storedContent) groups.set(result, storedContent);
-        return result;
-      }
-      return value;
-    }) as XmlContent[];
+    function restore(value: XmlContent, inherited: ReadonlyMap<string, string>): XmlContent {
+      if (value.kind !== 'element') return value;
+      const { storedContent, ...node } = value as XmlElement & { storedContent?: Chain };
+      const namespaces = new Map(inherited);
+      for (const attribute of node.attributes) if (attribute.namespace === 'http://www.w3.org/2000/xmlns/')
+        namespaces.set(attribute.name === 'xmlns' ? '' : attribute.localName, attribute.value);
+      const content = node.content.map(item => restore(item, namespaces));
+      const result: XmlElement = { ...node, namespaces, content,
+        children: content.filter((item): item is XmlElement => item.kind === 'element'),
+        text: content.filter(item => item.kind === 'text' || item.kind === 'cdata').map(item => item.text).join('') };
+      if (storedContent) groups.set(result, storedContent);
+      return result;
+    }
+    const content = (JSON.parse(text) as XmlContent[]).map(item => restore(item, parent.namespaces));
     return { next, content };
   }
   async function* content(parent: XmlElement): AsyncGenerator<XmlContent> {
@@ -76,7 +80,7 @@ export function createOdfXmlStorage(context: CapabilityContext, tableNamespaces:
     if (chain) {
       const tail = chain.tail;
       for (let address = chain.head;;) {
-        const record = await serial(() => read(address));
+        const record = await serial(() => read(address, parent));
         yield* record.content;
         if (address === tail) break;
         if (record.next <= address) throw new SsconvertError('io', 'Invalid ODF XML chain');

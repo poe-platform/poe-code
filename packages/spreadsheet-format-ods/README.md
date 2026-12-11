@@ -5,6 +5,7 @@ other file-format implementations. The module uses the shared spreadsheet AST
 and explicit resource, cancellation and host-capability contracts. Calc comparison, formula, top/bottom count and percent, and average conditions
 retain disjoint ranges, blank targets and relative bases when exported to XLSX;
 Statistical conditions share the population across disjoint ranges and preserve cutoff ties.
+ODS imports keep repeated empty rows and inherited XML namespaces compact in temporary storage, while preserving styled blank ranges and cells at the end of a sheet.
 Standard cell-style maps also retain comparison rules, inherited styles and repeated
 cell ranges, with Calc extension rules taking precedence where their ranges overlap.
 Applied styles resolve both stored and displayed names; unsupported conditional features produce loss diagnostics. Time values

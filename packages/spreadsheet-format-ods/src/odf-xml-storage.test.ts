@@ -48,3 +48,22 @@ it.each(['read', 'write', 'cancel'])('retires staged XML after %s failure', asyn
   await expect(run()).rejects.toMatchObject({ cause: error });
   await store.close(); expect(closed).toBe(1);
 });
+
+it('avoids duplicating inherited namespace scopes while preserving local rebinding and undeclarations', async () => {
+  const declarations = Array.from({ length: 32 }, (_, i) => `xmlns:n${i}="urn:example:${i}:${'namespace'.repeat(8)}"`).join(' ');
+  const xml = `<table:table xmlns:table="${table}" xmlns="urn:default" ${declarations}><table:table-row>` +
+    Array.from({ length: 64 }, (_, i) => `<table:table-cell><n0:value xmlns:n0="urn:local:${i}" xmlns=""><child/><n1:value/></n0:value><n0:value/></table:table-cell>`).join('') +
+    '</table:table-row></table:table>';
+  const expected = await parseXmlStream([xml]);
+  const bytes = new Uint8Array(4 * 1024 * 1024); let end = 8;
+  const store = createOdfXmlStorage({ ...context, createWorkingStorage() { return {
+    allocate(length) { const at = end; end += length; return at; },
+    async read(at, length) { return bytes.subarray(at, at + length); },
+    async write(at, value) { bytes.set(value, at); }, async close() {}
+  }; } }, [table]);
+  try {
+    const root = await parseXmlStream([xml], { streamElements: store.streamElements });
+    expect(await store.materialize(root)).toEqual(expected);
+    expect(end).toBeLessThan(256 * 1024);
+  } finally { await store.close(); }
+});

@@ -1832,7 +1832,7 @@
             "quickjs-emscripten-core": "0.32.0"
           },
           "devDependencies": {
-            "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.2",
+            "@poe-code/safe-js": "npm:@poe-platform/safe-js@0.0.3",
             "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
             "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.2",

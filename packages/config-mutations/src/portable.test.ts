@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { createFs, readText, readTree } from "../tests/filesystem.js";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { runInNewContext } from "node:vm";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, onTestFinished } from "vitest";

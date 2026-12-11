@@ -5,10 +5,10 @@ import {
   type FuseEntry,
   type FuseFileSystem,
   type FuseInode
-} from "@poe-code/safe-fs/contracts";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
-import { compareFuseInodes, removeFusePath } from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { createOverlayFuseFileSystem } from "@poe-platform/safe-fs/fs/overlay";
+import { compareFuseInodes, removeFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { isNotFound } from "./fs-utils.js";
 
 interface Slot {

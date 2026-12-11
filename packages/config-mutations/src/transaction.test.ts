@@ -1,5 +1,6 @@
+import { createMemoryFuseFileSystem as createPublicFileSystem, readFuseFile as readPublicFile, writeFuseFile as writePublicFile } from "@poe-platform/safe-fs/core";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import {
   mkdirFusePath,
   linkFusePath,
@@ -12,7 +13,7 @@ import {
   statFusePath,
   symlinkFusePath,
   writeFuseFile
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { createConfigTransaction } from "./transaction.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
@@ -322,3 +323,18 @@ it.each([undefined, false, new Error("directory cleanup failed")])(
     await expect(transaction.destroy()).rejects.toBe(cleanup);
   }
 );
+
+it("commits changes to a filesystem created through the public SafeFS package", async () => {
+  const base = createPublicFileSystem();
+  const transaction = createConfigTransaction(base);
+  try {
+    await writePublicFile(base, "/config.json", bytes("original"));
+    expect(await readPublicFile(transaction.fs, "/config.json")).toEqual(bytes("original"));
+    await writePublicFile(transaction.fs, "/config.json", bytes("changed"));
+    await transaction.commit();
+    expect(await readPublicFile(base, "/config.json")).toEqual(bytes("changed"));
+  } finally {
+    await transaction.destroy();
+    await base.destroy();
+  }
+});

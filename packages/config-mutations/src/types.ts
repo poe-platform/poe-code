@@ -1,4 +1,4 @@
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 // ============================================================================
 // Config Object Types
 // ============================================================================
@@ -59,7 +59,7 @@ export interface PathMapper {
 export interface MutationContext {
   /** Path operations for the filesystem namespace; defaults to portable POSIX paths. */
   paths?: Pick<
-    typeof import("@poe-code/safe-fs/contracts").posixPath,
+    typeof import("@poe-platform/safe-fs/contracts").posixPath,
     "join" | "resolve" | "relative" | "isAbsolute" | "dirname" | "basename"
   > & { readonly sep: string };
   /** Filesystem interface - required */

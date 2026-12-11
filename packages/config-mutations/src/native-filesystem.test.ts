@@ -1,5 +1,5 @@
 import { expect, it, onTestFinished, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import {
   mkdirFusePath,
   readFuseDirectory,
@@ -7,7 +7,7 @@ import {
   statFusePath,
   symlinkFusePath,
   writeFuseFile
-} from "@poe-code/safe-fs/runtime-core";
+} from "@poe-platform/safe-fs/runtime-core";
 import { configMutation, fileMutation, runMutations } from "./index.js";
 
 async function fixture() {

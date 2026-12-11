@@ -1,4 +1,4 @@
-import { posixPath as defaultPath } from "@poe-code/safe-fs/contracts";
+import { posixPath as defaultPath } from "@poe-platform/safe-fs/contracts";
 import type { MutationContext, PathMapper } from "../types.js";
 
 /**

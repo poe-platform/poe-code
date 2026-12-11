@@ -7,9 +7,9 @@ import {
   readFuseDirectory,
   readFuseFile,
   setattrFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { posixPath as defaultPath } from "@poe-code/safe-fs/contracts";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { posixPath as defaultPath } from "@poe-platform/safe-fs/contracts";
 import { renderTemplate } from "toolcraft-design/components/template";
 import type {
   Mutation,

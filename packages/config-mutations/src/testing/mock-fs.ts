@@ -1,6 +1,6 @@
-import { posixPath as path, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { posixPath as path, type FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 
 /** Seed native memory storage. The caller owns the returned filesystem. */
 export async function createMockFs(

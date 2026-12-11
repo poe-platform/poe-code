@@ -26,7 +26,7 @@
   ],
   "dependencies": {
     "@poe-code/agent-defs": "npm:@poe-platform/agent-defs@0.0.1",
-    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.1",
+    "@poe-code/agent-skill-config": "npm:@poe-platform/agent-skill-config@0.0.2",
     "@poe-code/user-error": "npm:@poe-platform/user-error@0.0.1",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   },

@@ -1,16 +1,15 @@
-name: Publish toolcraft-schema to GitHub Packages
+name: Dispatch toolcraft-schema npm release
 on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: write
-concurrency:
-  group: publish-github-toolcraft-schema
-  queue: single
-  cancel-in-progress: false
+  actions: write
 jobs:
   publish:
-    uses: ./.github/workflows/package-github.yml
-    with:
-      package: toolcraft-schema
-      publish: true
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the existing npm publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release-toolcraft.yml --ref main

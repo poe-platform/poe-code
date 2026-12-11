@@ -10,6 +10,10 @@ function pinDependencies(manifest, packages) {
     for (const [name, version] of Object.entries(pinned[field] ?? {})) {
       const dependency = packages.get(name);
       if (!dependency || version.startsWith("npm:") || version.startsWith("https://")) continue;
+      if (!dependency.manifest.private && !dependency.manifest.name.startsWith("@")) {
+        if (version === "*") pinned[field][name] = dependency.manifest.version;
+        continue;
+      }
       const published = dependency.manifest.name.startsWith("@poe-platform/")
         ? dependency.manifest.name : "@poe-platform/" + dependency.directory;
       if (field === "peerDependencies" && name === published) continue;

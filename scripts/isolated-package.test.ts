@@ -661,3 +661,10 @@ it.each(["1.0.7", "1.0.8"])("validates installed version %s against an explicit 
     expect(memoryFs.lstatSync("node_modules/@poe-code/safe-fs").isSymbolicLink()).toBe(false);
   }
 });
+
+it("keeps an existing unscoped npm dependency under its published name", () => {
+  const dependency = { directory: "toolcraft-schema", manifest: {name:"toolcraft-schema",version:"0.0.969"} };
+  const selected = new Map([["toolcraft-schema",dependency],["consumer",{directory:"consumer",manifest:{name:"consumer",private:true,dependencies:{"toolcraft-schema":"0.0.969"}}}]]);
+  const result=isolatedPackage(root, selected, "consumer", {tasks:{}});
+  expect(result.manifest.dependencies["toolcraft-schema"]).toBe("0.0.969");
+});

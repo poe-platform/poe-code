@@ -7,8 +7,14 @@ on:
         required: false
         type: string
         default: ""
+  push:
+    branches:
+      - main
+    paths:
+      - packages/toolcraft/**
+      - packages/toolcraft-schema/**
+      - packages/toolcraft-openapi/**
 concurrency:
-  # Finish the active release; accumulate newer changes in one pending run.
   queue: single
   group: release-toolcraft-${{ github.ref }}
   cancel-in-progress: false
@@ -22,7 +28,11 @@ jobs:
   standalone-bundle:
     strategy:
       matrix:
-        node-version: [ 18.18.0, 20, 22, 24 ]
+        node-version:
+          - 18.18.0
+          - 20
+          - 22
+          - 24
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +44,6 @@ jobs:
         run: echo "node=$(command -v node)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
-          # Packing also runs native OCR build hooks; only the finished CLI uses the matrix runtime.
           node-version-file: .nvmrc
       - name: Authenticate GitHub package reads
         run: |-
@@ -271,7 +280,6 @@ jobs:
           npm audit signatures --omit=optional
         if: steps.release-admission.outputs.publish == 'true'
     concurrency:
-      # Finish the active release; accumulate newer changes in one pending run.
       queue: single
       group: release-toolcraft
       cancel-in-progress: false

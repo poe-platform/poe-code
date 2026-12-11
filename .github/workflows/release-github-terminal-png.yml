@@ -1,16 +1,15 @@
-name: Publish terminal-png to GitHub Packages
+name: Dispatch terminal-png npm release
 on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: write
-concurrency:
-  group: publish-github-terminal-png
-  queue: single
-  cancel-in-progress: false
+  actions: write
 jobs:
   publish:
-    uses: ./.github/workflows/package-github.yml
-    with:
-      package: terminal-png
-      publish: true
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the existing npm publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release-terminal-png.yml --ref main

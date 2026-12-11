@@ -19,7 +19,7 @@ on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: write
+  packages: read
 concurrency:
   group: ci-terminal-png-${{ github.ref }}
   queue: max
@@ -29,4 +29,3 @@ jobs:
     uses: ./.github/workflows/package-github.yml
     with:
       package: terminal-png
-      publish: ${{ github.event_name == 'push' }}

@@ -1,16 +1,15 @@
-name: Publish tiny-stdio-mcp-test-server to GitHub Packages
+name: Dispatch tiny-stdio-mcp-test-server npm release
 on:
   workflow_dispatch: {}
 permissions:
   contents: read
-  packages: write
-concurrency:
-  group: publish-github-tiny-stdio-mcp-test-server
-  queue: single
-  cancel-in-progress: false
+  actions: write
 jobs:
   publish:
-    uses: ./.github/workflows/package-github.yml
-    with:
-      package: tiny-stdio-mcp-test-server
-      publish: true
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Start the existing npm publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release-tiny-mcp-test.yml --ref main

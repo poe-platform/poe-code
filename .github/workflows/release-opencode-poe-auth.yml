@@ -1,6 +1,11 @@
 name: Release opencode-poe-auth
 on:
-  workflow_dispatch:
+  workflow_dispatch: null
+  push:
+    branches:
+      - main
+    paths:
+      - packages/opencode-poe-auth/**
 concurrency:
   queue: max
   group: release-opencode-poe-auth

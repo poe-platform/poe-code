@@ -119,7 +119,8 @@ export class OdtDocxParts {
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
     const header = this.metadata["word/header1.xml"] !== undefined;
     const footer = this.metadata["word/footer1.xml"] !== undefined;
-    if (!this.count && !this.linkCount && !header && !footer && !this.listCount) return;
+    const settings = this.metadata["word/settings.xml"] !== undefined;
+    if (!settings && !this.count && !this.linkCount && !header && !footer && !this.listCount) return;
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
     const links = this.links, linkCount = this.linkCount;
     const records = this.records, count = this.count, numbering = this.numbering, listCount = this.listCount;
@@ -166,6 +167,7 @@ export class OdtDocxParts {
         const extension = await records.get(BigInt(id * 3 + 2)) ? "png" : "jpeg";
         yield encoder.encode(`<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.${extension}"/>`);
       }
+      if (settings) yield encoder.encode('<Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>');
       if (listCount) yield encoder.encode('<Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>');
       if (header) yield encoder.encode('<Relationship Id="header" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>');
       if (footer) yield encoder.encode('<Relationship Id="footer" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>');

@@ -68,6 +68,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
         paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
+        options.docx.metadata["word/settings.xml"] = `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/></w:settings>`;
+        options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
         runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
       for (const kind of ["header", "footer"] as const) {
@@ -287,7 +289,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const list = await lists?.get(BigInt(token.range.start));
     const before = await paragraphs?.before.get(BigInt(token.range.start));
     const after = await paragraphs?.after.get(BigInt(token.range.start));
-    await markup(`<w:p><w:pPr>${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${before !== undefined || after !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
+    const tabSize = Number(await paragraphs?.tabSizes.get(BigInt(token.range.start)) ?? 0n);
+    const tabs = tabSize ? decoder.decode(await storage.read(Number(await paragraphs!.tabPositions.get(BigInt(token.range.start))), tabSize)) : "";
+    await markup(`<w:p><w:pPr>${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${tabs}${before !== undefined || after !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
     if (list) await runProperties(token.range.start);
     await markup("</w:pPr>");
   };

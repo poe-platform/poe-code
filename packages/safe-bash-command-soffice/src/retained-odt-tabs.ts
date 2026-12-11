@@ -48,7 +48,7 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
       if (name) { await named.set(name, {position: style.first + (owner === content ? offset : 0), size: style.end + 1 - style.first}); count++; }
     }
   }
-  return async (paragraph: OfficeElement, width: number): Promise<DocxTabStop[]> => {
+  return {defaultDistance: defaults.distance ?? 144 / 2.54, stops: async (paragraph: OfficeElement, width?: number): Promise<DocxTabStop[]> => {
     let name = await key(content, paragraph, "style-name"), result: typeof defaults = {};
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -66,6 +66,7 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
     result = {...defaults, ...result};
     // ODF's unauthored Writer default is 2 cm, independent of glyph widths.
     const distance = result.distance ?? 144 / 2.54, stops = [...result.stops ?? []];
+    if (width === undefined) return stops;
     const last = Math.max(0, ...stops.map(stop => stop.position));
     for (let position = (Math.floor(last / distance) + 1) * distance; position < width; position += distance) {
       if (stops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");
@@ -74,5 +75,5 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
     // A final stop clips tabs at the text area's edge instead of using Word's grid.
     stops.push({position: width, alignment: "left"});
     return stops;
-  };
+  }};
 }

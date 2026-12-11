@@ -1,5 +1,6 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
+import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { OfficeXml } from "./retained-office-xml.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
@@ -11,15 +12,23 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   if (definitions) await definitions.retain();
   const properties = await retainOdtParagraphProperties(content, definitions, storage, signal);
   const spacing = await retainOdtSpacing(content, definitions, storage, signal);
+  const tabs = await retainOdtTabs(content, definitions, storage, signal);
+  const tabPositions = new IntegerTable(storage), tabSizes = new IntegerTable(storage);
   const alignment = new IntegerTable(storage), breaks = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
     const {alignment: value, breakBefore} = await properties(paragraph);
     await alignment.set(BigInt(paragraph.name.start), value === "center" ? 1n : value === "right" ? 2n : 0n);
     await breaks.set(BigInt(paragraph.name.start), breakBefore ? 1n : 0n);
+    const stops = await tabs.stops(paragraph);
+    if (stops.length) {
+      const bytes = new TextEncoder().encode(`<w:tabs>${stops.map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"/>`).join("")}</w:tabs>`);
+      await tabPositions.set(BigInt(paragraph.name.start), BigInt(await storage.append(bytes)));
+      await tabSizes.set(BigInt(paragraph.name.start), BigInt(bytes.length));
+    }
     const margins = await spacing(paragraph);
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {alignment, breaks, before, after};
+  return {alignment, breaks, before, after, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
 }

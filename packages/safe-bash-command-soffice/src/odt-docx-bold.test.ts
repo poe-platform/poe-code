@@ -77,7 +77,7 @@ it("keeps default bold together with DOCX images and header parts", async () => 
   const parts = readZipArchiveEntries(output);
   assert.ok(parts.has("word/header1.xml"));
   assert.deepEqual(parts.get("word/media/image1.png"), Object.entries(entries).find(([name]) => name.startsWith("Pictures/"))![1]);
-  assert.equal(parseXml(new TextDecoder().decode(parts.get("word/_rels/document.xml.rels"))).children.length, 2);
+  assert.equal(parseXml(new TextDecoder().decode(parts.get("word/_rels/document.xml.rels"))).children.length, 3);
 });
 
 for (const mode of ["cancel", "output-limit"] as const) it(`preserves original bytes and destination on bold DOCX ${mode}`, async () => {

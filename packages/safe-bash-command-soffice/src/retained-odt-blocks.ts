@@ -236,7 +236,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const span = await formattedText(first, end, heading, element);
     const list = element.list;
     if (span.size) {
-      const stops = span.hasTabs ? await tabs(element, textFrame?.width ?? blocks.pageSize.width) : [];
+      const stops = span.hasTabs ? await tabs.stops(element, textFrame?.width ?? blocks.pageSize.width) : [];
       for (const stop of list?.tabStops ?? []) {
         const existing = stops.findIndex(value => value.position === stop.position);
         if (existing >= 0) stops[existing] = stop;

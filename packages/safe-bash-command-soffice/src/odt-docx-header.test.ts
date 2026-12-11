@@ -74,7 +74,7 @@ for (const route of ["command", "file"] as const) {
     inspect(output, "HEADER preserved");
     const parts = readZipArchiveEntries(output);
     const relationships = parseXml(new TextDecoder().decode(parts.get("word/_rels/document.xml.rels"))).children;
-    assert.equal(relationships.length, 2);
+    assert.equal(relationships.length, 3);
     const image = relationships.find(node => attribute(node, "Type")?.endsWith("/image"));
     assert.ok(image);
     assert.deepEqual(parts.get(`word/${attribute(image, "Target")}`), Object.entries(entries).find(([name]) => name.startsWith("Pictures/"))![1]);

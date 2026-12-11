@@ -98,6 +98,16 @@ for (const extension of ["odt", "ods", "odp"]) for (const format of extension ==
     assert.deepEqual(document(parseXml(new TextDecoder().decode(actualParts.get("word/document.xml")))),
       document(parseXml(new TextDecoder().decode(expectedParts.get("word/document.xml")))));
     actualParts.delete("word/document.xml"); expectedParts.delete("word/document.xml");
+    // ODS/ODP's legacy byte exporter does not emit Writer document settings.
+    if (!expectedParts.has("word/settings.xml")) {
+      assert.ok(new TextDecoder().decode(actualParts.get("word/settings.xml")).includes('w:val="1134"'));
+      actualParts.delete("word/settings.xml");
+      actualParts.delete("word/_rels/document.xml.rels");
+      const contentTypes = parseXml(new TextDecoder().decode(actualParts.get("[Content_Types].xml")));
+      assert.deepEqual(contentTypes.children.filter(node => !node.attributes.some(attribute => attribute.value === "/word/settings.xml")),
+        parseXml(new TextDecoder().decode(expectedParts.get("[Content_Types].xml"))).children);
+      actualParts.delete("[Content_Types].xml"); expectedParts.delete("[Content_Types].xml");
+    }
     assert.deepEqual(actualParts, expectedParts);
   } else assert.deepEqual(output, expectedOutput);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), [`input.${extension}`, `input.${format}`].sort());

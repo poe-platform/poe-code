@@ -1533,7 +1533,7 @@
         "safe-bash-contracts": {
           "version": "0.0.3",
           "dependencies": {
-            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
+            "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1"
           },
           "publicAlias": "@poe-platform/safe-bash/contracts",
           "portable": true,

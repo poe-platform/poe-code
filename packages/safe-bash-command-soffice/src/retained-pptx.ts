@@ -160,13 +160,13 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
     }
     return true;
   };
-  async function* shapes(index: OfficeXml): AsyncGenerator<OfficeElement & {groupX: number; groupY: number}> {
+  async function* shapes(index: OfficeXml): AsyncGenerator<OfficeElement & {groupX: number; groupY: number; groupScaleX: number; groupScaleY: number}> {
     // Keep ancestry in bounded caller-owned storage, not a JS recursion stack.
-    const groups = new SlideRecords(storage,4);
-    let parent = -1, end = index.count, groupX = 0, groupY = 0;
+    const groups = new SlideRecords(storage,6);
+    let parent = -1, end = index.count, groupX = 0, groupY = 0, groupScaleX = 1, groupScaleY = 1;
     for (let cursor=0;cursor<index.count;cursor++) {
       if (cursor === end && parent >= 0) {
-        [parent,end,groupX,groupY] = await groups.get(parent) as [number,number,number,number];
+        [parent,end,groupX,groupY,groupScaleX,groupScaleY] = await groups.get(parent) as [number,number,number,number,number,number];
       }
       const token = await index.token(cursor);
       if (token.kind !== 'start-name') continue;
@@ -179,15 +179,21 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             hidden = !await visibleShape(index,properties,false); break;
           }
           if (hidden) { cursor=group.end; break; }
-          await groups.add([parent,end,groupX,groupY]);
+          await groups.add([parent,end,groupX,groupY,groupScaleX,groupScaleY]);
           parent=groups.count-1; end=group.end;
           for await (const properties of index.elements(group.open+1,group.end,['grpSpPr'])) {
             for await (const transform of index.elements(properties.open+1,properties.end,['xfrm'])) {
               const off=await pair(index,transform.open+1,transform.end,'off','x','y',true);
               const childOff=await pair(index,transform.open+1,transform.end,'chOff','x','y',true);
-              groupX+=(off?.[0]??0)-(childOff?.[0]??0);
-              groupY+=(off?.[1]??0)-(childOff?.[1]??0);
-              if (![groupX,groupY].every(Number.isFinite)) throw new Error('Invalid PPTX group translation');
+              const extent=await pair(index,transform.open+1,transform.end,'ext','cx','cy');
+              const childExtent=await pair(index,transform.open+1,transform.end,'chExt','cx','cy');
+              // Missing/zero child extents retain unit scale on that axis.
+              const scaleX=extent && childExtent?.[0] ? extent[0]/childExtent[0] : 1;
+              const scaleY=extent && childExtent?.[1] ? extent[1]/childExtent[1] : 1;
+              groupX+=groupScaleX*((off?.[0]??0)-scaleX*(childOff?.[0]??0));
+              groupY+=groupScaleY*((off?.[1]??0)-scaleY*(childOff?.[1]??0));
+              groupScaleX*=scaleX; groupScaleY*=scaleY;
+              if (![groupX,groupY,groupScaleX,groupScaleY].every(Number.isFinite)) throw new Error('Invalid PPTX group transform');
               break;
             }
             break;
@@ -197,7 +203,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
       } else if (name === 'sp') {
         for await (const shape of index.elements(cursor,end,['sp'])) {
-          yield {...shape,groupX,groupY}; cursor=shape.end; break;
+          yield {...shape,groupX,groupY,groupScaleX,groupScaleY}; cursor=shape.end; break;
         }
       }
     }
@@ -463,7 +469,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               if (!await visibleShape(parent,shape,true)) continue;
               const off = await pair(parent,shape.open+1,shape.end,'off','x','y',true), extent = await pair(parent,shape.open+1,shape.end,'ext','cx','cy');
               if (!off || !extent) continue;
-              let top = (slideCy-off[1]-shape.groupY)/12700;
+              let top = (slideCy-off[1]*shape.groupScaleY-shape.groupY)/12700;
               for await (const para of parent.elements(shape.open+1,shape.end,['p'])) {
                 const value = await text(parent,para,shape); if (!value.size) continue;
                 let size = 18;
@@ -472,7 +478,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                   if (points !== undefined && points > 0) { size = points/100; break; }
                 }
                 top -= size;
-                await presentation.background.add([value.position,value.size,(off[0]+shape.groupX)/12700,top,extent[0]/12700,size]);
+                await presentation.background.add([value.position,value.size,(off[0]*shape.groupScaleX+shape.groupX)/12700,top,extent[0]*shape.groupScaleX/12700,size]);
                 top -= size*0.35;
               }
             }
@@ -480,7 +486,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         };
         await inherit(await key(row),'slideLayout');
       }
-      const slideShapes: AsyncIterable<OfficeElement & {groupX?: number; groupY?: number}> = presentation ? shapes(index) : index.elements(0,index.count,['sp']);
+      const slideShapes: AsyncIterable<OfficeElement & {groupX?: number; groupY?: number; groupScaleX?: number; groupScaleY?: number}> = presentation ? shapes(index) : index.elements(0,index.count,['sp']);
       for await(const shape of slideShapes){
         if (presentation && !await visibleShape(index,shape,false)) continue;
         const first=paragraphs;
@@ -600,8 +606,8 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 angle=Number(value);
                 if(!Number.isInteger(angle)||angle < -2147483648||angle > 2147483647)throw new Error('Invalid PPTX text box rotation');
               }
-              const groupX='groupX' in shape && typeof shape.groupX === 'number' ? shape.groupX : 0, groupY='groupY' in shape && typeof shape.groupY === 'number' ? shape.groupY : 0;
-              await presentation.boxes.add([first,paragraphs-first,(off[0]+groupX)/12700,(slideCy-off[1]-groupY)/12700,extent[0]/12700,extent[1]/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,Number(ellipse)]);
+              const {groupX=0,groupY=0,groupScaleX=1,groupScaleY=1}=shape;
+              await presentation.boxes.add([first,paragraphs-first,(off[0]*groupScaleX+groupX)/12700,(slideCy-off[1]*groupScaleY-groupY)/12700,extent[0]*groupScaleX/12700,extent[1]*groupScaleY/12700,18,(angle%21600000)/60000,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,Number(ellipse)]);
               break;
             }
             break;

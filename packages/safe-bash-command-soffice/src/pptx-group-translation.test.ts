@@ -64,3 +64,45 @@ it("moves the attached parent group's child text exactly 144 points on both axes
   assert.ok(base.length > 0);
   shifted(base, moved, 144, 144);
 });
+
+for (const [axis, x, y] of [["x", 108, 0], ["y", 0, 36]] as const) it(`scales the attached child position on the ${axis} axis without scaling glyphs`, async () => {
+  const base = await convert(new Uint8Array(await readFile(new URL("./fixtures/pptx-group-offset-base.pptx", import.meta.url))));
+  const moved = await convert(new Uint8Array(await readFile(new URL(`./fixtures/pptx-group-offset-${axis}.pptx`, import.meta.url))));
+  assert.ok(base.length > 0);
+  shifted(base, moved, x, y);
+});
+
+function scaledDeck(sx: number, sy: number, childExtent = '<a:chExt cx="5080000" cy="5080000"/>', anchored = false) {
+  const shape = (label: string) => `<p:sp><p:spPr><a:xfrm><a:off x="1270000" y="1270000"/><a:ext cx="3048000" cy="1016000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr wrap="none" anchor="${anchored ? 'b' : 't'}"/><a:p><a:pPr algn="${anchored ? 'r' : 'l'}"/><a:r><a:rPr sz="1800"/><a:t>${label}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  const group = (body: string, x: number, y: number, offX = 30, offY = 40) => `<p:grpSp><p:grpSpPr><a:xfrm><a:off x="${offX * 12700}" y="${offY * 12700}"/><a:ext cx="${5080000 * x}" cy="${5080000 * y}"/><a:chOff x="381000" y="508000"/>${childExtent}</a:xfrm></p:grpSpPr>${body}</p:grpSp>`;
+  return createStoredZipArchive({
+    "ppt/presentation.xml": encode('<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldSz cx="9144000" cy="6858000"/></p:presentation>'),
+    "ppt/slides/slide1.xml": encode('<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>'
+      + group(shape("DIRECT") + group(shape("NESTED"), 0.5, 3, 50, 60) + shape("AFTER"), sx, sy)
+      + shape("SIBLING") + '</p:spTree></p:cSld></p:sld>')
+  });
+}
+for (const anchored of [false, true]) it(`composes nested group scales and restores siblings, with frame anchoring ${anchored}`, async () => {
+  const base = await convert(scaledDeck(1, 1, undefined, anchored));
+  const moved = await convert(scaledDeck(2, 0.5, undefined, anchored));
+  assert.equal(base.map(g => g.unicode).join(""), "DIRECTNESTEDAFTERSIBLING");
+  let at = 0;
+  for (const [text, x, y] of [["DIRECT", 70 + (anchored ? 240 : 0), -30 - (anchored ? 40 : 0)], ["NESTED", 55 + (anchored ? 120 : 0), -100 - (anchored ? 120 : 0)], ["AFTER", 70 + (anchored ? 240 : 0), -30 - (anchored ? 40 : 0)], ["SIBLING", 0, 0]] as const) {
+    shifted(base.slice(at, at + text.length), moved.slice(at, at + text.length), x, y);
+    at += text.length;
+  }
+});
+// LibreOffice shape.cxx / Transform2DContext treats missing or zero chExt as unit scale.
+for (const childExtent of ['', '<a:chExt cx="0" cy="0"/>']) it(`uses unit scale for ${childExtent ? 'zero' : 'missing'} child extents`, async () => {
+  shifted(await convert(scaledDeck(1, 1, childExtent)), await convert(scaledDeck(2, 3, childExtent)), 0, 0);
+});
+for (const zeroAxis of ['x', 'y']) it(`keeps zero ${zeroAxis} child extent independent of the other axis`, async () => {
+  const childExtent = `<a:chExt cx="${zeroAxis === 'x' ? 0 : 5080000}" cy="${zeroAxis === 'y' ? 0 : 5080000}"/>`;
+  const base = await convert(scaledDeck(1, 1, childExtent));
+  const moved = await convert(scaledDeck(2, 3, childExtent));
+  let at = 0;
+  for (const [text, x, y] of [["DIRECT", 70, 120], ["NESTED", 55, 400], ["AFTER", 70, 120], ["SIBLING", 0, 0]] as const) {
+    shifted(base.slice(at, at + text.length), moved.slice(at, at + text.length), zeroAxis === 'x' ? 0 : x, zeroAxis === 'y' ? 0 : y);
+    at += text.length;
+  }
+});

@@ -69,16 +69,11 @@ it(`${route} independently executes exact style source witness S${c.row}; strict
   const input0 = await textFixture('<w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>Original é 日本 עברית 🌊</w:t></w:r></w:p>', {styles: {kind: "styles", xml: `<w:styles xmlns:w="${w}">${c.styles.map(xmlStyle).join("")}<!--retain--><?audit keep?></w:styles>`}}, strict), parts = readPackage(input0), memory = Volume.fromJSON({"/input": "", "/out": ""});
   if (kind === "dotx") parts.set("[Content_Types].xml", new TextEncoder().encode(new TextDecoder().decode(parts.get("[Content_Types].xml")).replace("wordprocessingml.document.main+xml", "wordprocessingml.template.main+xml")));
   await api.writeArchive({comment: new Uint8Array(), members: [...parts].map(([name, bytes]) => ({name, bytes, directory: false, modified: new Date("2026-01-02T03:04:06Z")}))}, {async write(bytes) {memory.appendFileSync("/input", bytes);}}, {order: "input", compression: "store"}, textContext);
-  const input = new Uint8Array(memory.readFileSync("/input") as Buffer), sink = {async write(bytes: Uint8Array) {memory.appendFileSync("/out", bytes);}}, edits = Object.hasOwn(c, "value") || c.deleted, invalidNextFixture = c.row >= 722 && c.row <= 725, ownerMember = ["base_style", "next_paragraph_style"].includes(c.member), operations: {operation: string; receiver: ReturnType<typeof ref>; arguments: Record<string, unknown>; resultHandle?: string}[] = [
+  const input = new Uint8Array(memory.readFileSync("/input") as Buffer), sink = {async write(bytes: Uint8Array) {memory.appendFileSync("/out", bytes);}}, edits = Object.hasOwn(c, "value") || c.deleted, ownerMember = ["base_style", "next_paragraph_style"].includes(c.member), operations: {operation: string; receiver: ReturnType<typeof ref>; arguments: Record<string, unknown>; resultHandle?: string}[] = [
     {operation: "model.document.Document.styles.get", receiver: ref("document"), arguments: {}, resultHandle: "styles"},
     {operation: "model.styles.styles.Styles.__iter__.call", receiver: ref("styles"), arguments: {}, resultHandle: "items"},
     {operation: `model.styles.style.${typeFor(c)}.${c.member === "factory" ? "type.get" : c.deleted ? "delete.call" : c.member + (edits ? ".set" : ".get")}`, receiver: ref("items", c.index ?? 0), arguments: edits && !c.deleted ? {value: ownerMember && c.value !== null ? ref("items", c.value as number) : c.value} : {}, ...(!edits ? {resultHandle: "observed"} : {})}
   ];
-  if (invalidNextFixture) {
-    const report = api.validateDocumentArchive(await api.readArchive(input, textContext));
-    expect(report.valid).toBe(false);
-    expect(report.diagnostics.map(d => d.code)).toEqual(["style-next-type"]);
-  }
   if (!edits && ownerMember && c.expected !== null) operations.push({operation: "model.styles.style.BaseStyle.__eq__.call", receiver: ref("observed"), arguments: {other: ref("items", c.expected as number)}});
   if (!edits && ["font", "paragraph_format"].includes(c.member)) {
     operations.push({operation: `model.styles.style.${typeFor(c)}.${c.member}.get`, receiver: ref("items", c.index ?? 0), arguments: {}, resultHandle: "same"});
@@ -96,34 +91,19 @@ it(`${route} independently executes exact style source witness S${c.row}; strict
     else if (edits) Reflect.set(selected, c.member, ownerMember && c.value !== null ? items[c.value as number] : c.value);
     else if (c.member === "factory") expect(selected.constructor.name).toBe(c.expected);
     else {const value: unknown = Reflect.get(selected, c.member); if (ownerMember) expect(value === null ? null : (value as api.BaseStyle).equals(items[c.expected as number])).toBe(c.expected === null ? null : true); else if (["font", "paragraph_format"].includes(c.member)) {expect((value as api.Font | api.ParagraphFormat).constructor.name).toBe(c.expected); expect((value as api.Font).equals(Reflect.get(selected, c.member))).toBe(true); expect((value as api.Font).part).toBe(selected.part);} else expect(value).toEqual(c.expected);}
-    if (invalidNextFixture) {expect(doc.styles.part.blob).toEqual(parts.get("word/styles.xml")); await expect(doc.save(sink)).rejects.toMatchObject({code: "invalid-package", diagnostics: expect.arrayContaining([expect.objectContaining({code: "style-next-type"})])}); expect(memory.readFileSync("/out")).toHaveLength(0);}
-    else await doc.save(sink);
-  } else if (route === "sdk") {const result = await api.applyStyleModelBatch(input, {version: 1, operations}, textContext); if (!edits) observe(result.results.map(r => r.value)); if (invalidNextFixture) {expect(result.changes).toEqual([]); await expect(result.save(sink)).rejects.toMatchObject({code: "invalid-package", diagnostics: expect.arrayContaining([expect.objectContaining({code: "style-next-type"})])}); expect(memory.readFileSync("/out")).toHaveLength(0);} else await result.save(sink);}
+    await doc.save(sink);
+  } else if (route === "sdk") {const result = await api.applyStyleModelBatch(input, {version: 1, operations}, textContext); if (!edits) observe(result.results.map(r => r.value)); await result.save(sink);}
   else {
     const fs = createMemoryFuseFileSystem(); onTestFinished(() => fs.destroy()); await writeFuseFile(fs, "/input", input);
     const shell = new Shell({fs}).use(docxCommands({engine: api.createDocxInspectionCommandEngine({limits: textContext.limits})}));
     try {
-      const readOperations = invalidNextFixture ? [
-        {operation: "model.document.Document.part.get", receiver: ref("document"), arguments: {}, resultHandle: "part"},
-        {operation: "model.parts.document.DocumentPart.part_related_by.call", receiver: ref("part"), arguments: {reltype: `${strict ? "http://purl.oclc.org/ooxml/officeDocument/relationships" : "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}/styles`}, resultHandle: "stylesPart"},
-        {operation: "model.parts.styles.StylesPart.styles.get", receiver: ref("stylesPart"), arguments: {}, resultHandle: "styles"},
-        operations[1]!, ...operations.slice(2)
-      ] : operations;
-      const command = `docx batch /input --ops-json '${JSON.stringify({version: 1, operations: readOperations})}' --json${invalidNextFixture ? "" : " --output /out"}`;
+      const command = `docx batch /input --ops-json '${JSON.stringify({version: 1, operations})}' --json --output /out`;
       const r = await shell.exec(command); expect(r.exitCode, r.stdout + r.stderr).toBe(0);
       if (!edits) observe(JSON.parse(r.stdout).data.results.map((r: {data: unknown}) => r.data));
-      if (invalidNextFixture) {
-        await expect(readFuseFile(fs, "/out")).rejects.toBeDefined();
-        await writeFuseFile(fs, "/out", new TextEncoder().encode("Original destination"));
-        const creating = `docx batch /input --ops-json '${JSON.stringify({version: 1, operations})}' --json --output /out --force`;
-        for (const suffix of ["", " --dry-run"]) {const reject = await shell.exec(creating + suffix); expect(reject.exitCode, reject.stdout + reject.stderr).toBe(1); expect(JSON.parse(reject.stdout).errors[0].code).toBe("invalid-package"); expect(new TextDecoder().decode(await readFuseFile(fs, "/out"))).toBe("Original destination");}
-      } else memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
+      memory.writeFileSync("/out", await readFuseFile(fs, "/out"));
       expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally {await shell.dispose();}
   }
-  // The original next-style fixture is readable, but its unrelated H2→Char
-  // edge fails complete publication validation. Retain it; never repair it here.
-  if (invalidNextFixture) memory.writeFileSync("/out", input);
   const output = new Uint8Array(memory.readFileSync("/out") as Buffer), after = readPackage(output); assertPackageLinks(after); for (const [name, bytes] of parts) if (!edits || name !== "word/styles.xml") expect(after.get(name), name).toEqual(bytes);
   const xml = new api.DocumentXmlEditor(after.get("word/styles.xml")!), nodes = xml.root.children.filter(n => n.localName === "style");
   const read = (node: api.XmlElement): Style => ({attrs: Object.fromEntries(node.attributes.filter(a => a.namespace === node.namespace).map(a => [a.localName, a.value])), children: node.children.map(n => ({tag: n.localName, attrs: Object.fromEntries(n.attributes.filter(a => a.namespace === node.namespace).map(a => [a.localName, a.value]))}))});

@@ -1,14 +1,19 @@
-import { createMemoryFuseFileSystem, mkdirFusePath, statFusePath } from "@poe-platform/safe-fs/core";
+import { createMemoryFuseFileSystem, statFusePath } from "@poe-platform/safe-fs/core";
 import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
 const backing = createMemoryFuseFileSystem();
-await mkdirFusePath(backing, "/existing", { mode: 0o755 });
+const existing = await backing.mkdir(backing.root, new TextEncoder().encode("existing"), 0o755);
+let implicit = true;
 const calls = [];
 const fs = new Proxy(backing, {
   get(target, property) {
     if (property === "lookup") return async (...args) => {
       const entry = await target.lookup(...args);
-      return new TextDecoder().decode(args[1]) === "existing" ? { ...entry, attr: { ...entry.attr, implicitDirectory: true } } : entry;
+      return entry.ino === existing.ino ? { ...entry, attr: { ...entry.attr, implicitDirectory: implicit } } : entry;
+    };
+    if (property === "getattr") return async (...args) => {
+      const attr = await target.getattr(...args);
+      return args[0] === existing.ino ? { ...attr, implicitDirectory: implicit } : attr;
     };
     if (property === "getattr") return async (...args) => {
       const attr = await target.getattr(...args);
@@ -16,7 +21,9 @@ const fs = new Proxy(backing, {
     };
     if (property === "mkdir") return async (parent, name, mode, options) => {
       calls.push({ name, mode, options });
-      return target.lookup(parent, name, options);
+      const entry = await target.lookup(parent, name, options);
+      if (entry.ino === existing.ino) implicit = false;
+      return entry;
     };
     const value = Reflect.get(target, property);
     return typeof value === "function" ? value.bind(target) : value;
@@ -33,4 +40,12 @@ try {
     throw new Error("Existing implicit mkdir did not materialize exactly once with its existing mode");
   }
   if (((await statFusePath(backing, "/existing")).mode & 0o777) !== 0o755) throw new Error("Existing mkdir changed permissions");
-} finally { await shell.dispose(); }
+  const repeated = await shell.exec("mkdir -pv -m700 /existing");
+  if (repeated.exitCode !== 0 || repeated.stdout !== "" || repeated.stderr !== "" || calls.length !== 1) {
+    throw new Error("Repeated mkdir changed an already materialized directory");
+  }
+} finally {
+  await shell.dispose();
+  await backing.forget(existing.ino, 1);
+  await backing.destroy();
+}

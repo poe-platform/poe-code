@@ -119,6 +119,37 @@ function inlineStyle(style: string, inherited: InlineStyle): InlineStyle {
   return result;
 }
 
+function paragraphSpacing(style: string): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing"> {
+  // Writer's HTML Text Body style: 115% leading and 5mm below, in twips.
+  const result = { spaceBefore: 0, spaceAfter: 283 / 20, lineSpacing: { line: 276, rule: "auto" as const } };
+  const declarations = parseCss(style, { context: "declarationList" });
+  const important = new Set<string>();
+  if (declarations.type !== "DeclarationList") return result;
+  declarations.children.forEach(declaration => {
+    if (declaration.type !== "Declaration" || declaration.value.type !== "Value") return;
+    const property = ident.decode(declaration.property).toLowerCase();
+    if (!["margin", "margin-top", "margin-bottom"].includes(property)) return;
+    const values = declaration.value.children.toArray().map(value => {
+      if (value.type === "Number" && Number(value.value) === 0) return 0;
+      if (value.type !== "Dimension") return undefined;
+      const unit = ident.decode(value.unit).toLowerCase();
+      const scale = unit === "pt" ? 1 : unit === "px" ? 0.75 : unit === "in" ? 72 : unit === "cm" ? 72 / 2.54 : unit === "mm" ? 72 / 25.4 : undefined;
+      const number = Number(value.value);
+      return scale !== undefined && Number.isFinite(number) && number >= 0 ? Math.round(number * scale * 20) / 20 : undefined;
+    });
+    if (!values.length || values.length > (property === "margin" ? 4 : 1) || values.some(value => value === undefined)) return;
+    for (const [name, field, value] of [
+      ["margin-top", "spaceBefore", values[0]],
+      ["margin-bottom", "spaceAfter", property === "margin" ? values[2] ?? values[0] : values[0]],
+    ] as const) {
+      if (property !== "margin" && property !== name || important.has(name) && !declaration.important) continue;
+      result[field] = value!;
+      if (declaration.important) important.add(name);
+    }
+  });
+  return result;
+}
+
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
 export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   const blocks: DocBlock[] = [];
@@ -128,6 +159,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   let marker = "";
   let preformatted = false;
   let alignment: DocBlock["alignment"];
+  let spacing: ReturnType<typeof paragraphSpacing> = {};
   let styles: NonNullable<DocBlock["styles"]> = [];
   const tables: { rows: string[][]; row: string[]; cell: string | undefined }[] = [];
   const flush = () => {
@@ -135,6 +167,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
     if (value) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
       if (alignment) block.alignment = alignment;
+      Object.assign(block, spacing);
       if (styles.length) {
         const normalized: NonNullable<DocBlock["styles"]> = [];
         let sourceOffset = 0, outputOffset = marker.length, styleIndex = 0;
@@ -224,6 +257,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (image) { flush(); blocks.push(image); }
     } else if (tag === "pre") {
       flush();
+      spacing = {};
       alignment = style.alignment;
       preformatted = !exit;
       kind = "paragraph";
@@ -231,6 +265,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       if (tag === "br" && !exit) append("\n", style);
     } else if (boundaries.has(tag) || tag === "body") {
       flush();
+      spacing = tag === "p" && !exit ? paragraphSpacing(attribute ?? "") : {};
       alignment = style.alignment;
       kind = !exit && headings.has(tag) ? "heading" : "paragraph";
       if (tag === "ul" || tag === "ol") {

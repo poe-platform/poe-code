@@ -103,7 +103,7 @@ for (const mode of ["sync", "async"]) {
 test("HTML pre preserves inline text, tabs, trailing spaces and HTML5 newline normalization", () => {
   assert.deepEqual(parseHtmlBlocks("<pre>\r\n  <code>A &amp; B</code>\t \r\n<br>end  </pre><p>  normal   text </p><pre>  </pre>"), [
     { kind: "paragraph", text: "  A & B\t \n\nend  ", preformatted: true },
-    { kind: "paragraph", text: "normal text", styles: [{ start: 0, end: 11, bold: false, italic: false, size: 12, fontFamily: "Times-Roman" }] },
+    { kind: "paragraph", text: "normal text", spaceBefore: 0, spaceAfter: 14.15, lineSpacing: {line: 276, rule: "auto"}, styles: [{ start: 0, end: 11, bold: false, italic: false, size: 12, fontFamily: "Times-Roman" }] },
     { kind: "paragraph", text: "  ", preformatted: true }
   ]);
 });

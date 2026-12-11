@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
+import { readFuseFile, resolveFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath, removeFusePath } from "../src/fs/fuse-path-mutations.js";
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+for (const depth of [100, 1000]) {
+  test.each(["empty", "whiteout", "opaque"])(`overlay copy-up bounds visibility probes at depth ${depth} with %s markers`, async markers => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    const overlay = createOverlayFuseFileSystem({ lower, upper });
+    let parent = lower.root;
+    try {
+      for (let index = 0; index < depth; index++) {
+        const entry = await lower.mkdir!(parent, bytes("d"), 0o755);
+        if (parent !== lower.root) await lower.forget(parent, 1);
+        parent = entry.ino;
+      }
+      const file = await lower.create!(parent, bytes("file"), { flag: "w" });
+      await lower.release(file.ino, file.fh);
+      await lower.forget(file.ino, 1);
+      await lower.forget(parent, 1);
+      const path = "/d".repeat(depth) + "/file";
+      const retained = await resolveFusePath(overlay, path);
+      try {
+        // Mutate after lookup so copy-up must refresh retained visibility.
+        if (markers !== "empty") {
+          await mkdirFusePath(lower, "/deleted");
+          await overlay.rmdir!(overlay.root, bytes("deleted"));
+          if (markers === "opaque") {
+            const recreated = await overlay.mkdir!(overlay.root, bytes("deleted"), 0o755);
+            await overlay.forget(recreated.ino, 1);
+          }
+        }
+        const original = Set.prototype.has;
+        let probes = 0, characters = 0;
+        Set.prototype.has = function (key) {
+          if (typeof key === "string" && key.startsWith("/d")) { probes++; characters += key.length; }
+          return original.call(this, key);
+        };
+        let handle;
+        try { handle = await overlay.open(retained.ino, { access: "readwrite" }); }
+        finally { Set.prototype.has = original; }
+        try {
+          assert.equal(await overlay.write!(retained.ino, handle, 0n, Uint8Array.of(7)), 1);
+        } finally { await overlay.release(retained.ino, handle); }
+        assert.deepEqual(await readFuseFile(upper, path), Uint8Array.of(7));
+        assert.deepEqual(await readFuseFile(lower, path), new Uint8Array());
+        assert.ok(probes <= 8 * (depth + 1), `expected linear visibility work, received ${probes} probes`);
+        assert.ok(characters <= 8 * (depth + 1) * path.length, `repeated ancestor scans processed ${characters} pathname characters`);
+      } finally { await retained.forget(); }
+    } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+  });
+}
+
+test.each([false, true])("overlay copy-up rejects retained lower descendants after ancestor removal, recreated: %s", async recreate => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  const overlay = createOverlayFuseFileSystem({ lower, upper });
+  await mkdirFusePath(lower, "/dir/nested", { recursive: true });
+  await writeFuseFile(lower, "/dir/nested/file", bytes("lower"));
+  const retained = await resolveFusePath(overlay, "/dir/nested/file");
+  try {
+    await removeFusePath(overlay, "/dir", { recursive: true });
+    if (recreate) await mkdirFusePath(overlay, "/dir");
+    await assert.rejects(overlay.open(retained.ino, { access: "readwrite" }), { code: "ENOENT" });
+    await assert.rejects(resolveFusePath(upper, "/dir/nested"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(lower, "/dir/nested/file"), bytes("lower"));
+  } finally { await retained.forget(); await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+});

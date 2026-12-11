@@ -370,7 +370,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   const ensureUpper = async (entry: Node, options: FsOptions, ownCleanup = false): Promise<Side> => {
     if (entry.upper) return entry.upper;
     if (!entry.parent || !entry.lower) return fail("EBADF");
-    if (entry.parent.children.get(decoder.decode(entry.name)) !== entry || !lowerVisible(entry.path)) return fail("ENOENT");
+    if (entry.parent.children.get(decoder.decode(entry.name)) !== entry
+      || !lowerChildrenVisible(entry.parent) || whiteouts.has(entry.path)) return fail("ENOENT");
     const guard = (options as FsOptions & { [fuseCommitGuard]?: () => void })[fuseCommitGuard];
     options = { ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey), ...(options.signal ? { signal: options.signal } : {}),
       ...(options.pathLimits ? { pathLimits: options.pathLimits } : {}),

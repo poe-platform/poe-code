@@ -21,8 +21,8 @@ const conversions: Readonly<Record<string, Conversion>> = {
   OCT2BIN: { source: 8, destination: 2, minimum: 0, maximum: 7777777777 },
   OCT2HEX: { source: 8, destination: 16, minimum: 0, maximum: 7777777777 },
   HEX2DEC: { source: 16, destination: 10, minimum: 0, maximum: 2 ** 40 - 1, numeric: true },
-  HEX2BIN: { source: 16, destination: 2, minimum: 0, maximum: 9999999999 },
-  HEX2OCT: { source: 16, destination: 8, minimum: 0, maximum: 9999999999 },
+  HEX2BIN: { source: 16, destination: 2, minimum: 0, maximum: 2 ** 40 - 1 },
+  HEX2OCT: { source: 16, destination: 8, minimum: 0, maximum: 2 ** 40 - 1 },
   DEC2BIN: { source: 10, destination: 2, minimum: -512, maximum: 511 },
   DEC2OCT: { source: 10, destination: 8, minimum: -(2 ** 29), maximum: 2 ** 29 - 1 },
   DEC2HEX: { source: 10, destination: 16, minimum: -(2 ** 39), maximum: 2 ** 39 - 1 }

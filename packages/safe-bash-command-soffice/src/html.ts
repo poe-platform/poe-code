@@ -8,7 +8,7 @@ export interface DocBlock {
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore";
   text?: string;
   preformatted?: boolean;
-  styles?: { start: number; end: number; bold: boolean; italic: boolean; uri?: string | undefined; math?: DocxMathBox | undefined }[];
+  styles?: { start: number; end: number; bold: boolean; italic: boolean; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];
   headerRows?: number;
   imageBytes?: Uint8Array;

@@ -118,17 +118,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   };
   const runStyle = async (run: OfficeElement) => {
     let bold = false, italic = false;
+    let verticalAlign: "superscript" | "subscript" | undefined;
     for await (const properties of xml.elements(run.open + 1, run.end, ["rPr"])) {
-      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i"], true)) {
+      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "vertAlign"], true)) {
         const value = await xml.attribute(property, "val");
         let setting = "";
-        if (value && value.length <= 5) for await (const bytes of xml.xml.read(value)) setting += new TextDecoder().decode(bytes);
+        if (value && value.length <= 11) for await (const bytes of xml.xml.read(value)) setting += new TextDecoder().decode(bytes);
         const enabled = !value || setting === "1" || setting === "true" || setting === "on";
         if (await xml.name(property.name) === "b") bold = enabled;
-        else italic = enabled;
+        else if (await xml.name(property.name) === "i") italic = enabled;
+        else verticalAlign = setting === "superscript" || setting === "subscript" ? setting : undefined;
       }
     }
-    return {bold, italic};
+    return {bold, italic, verticalAlign};
   };
   let caps: Awaited<ReturnType<typeof retainDocxCaps>>;
   let segmentNotes: string[] = [], referenceCount = 0, resolvedNotes = 0;
@@ -139,6 +141,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
     const owners = xml.elements(element.open + 1, element.end, ["r"])[Symbol.asyncIterator]();
     let owner = preserveStyles ? await owners.next() : undefined, bold = false, italic = false, styledOwner = -1, length = 0;
+    let verticalAlign: "superscript" | "subscript" | undefined;
     for await (const run of xml.elements(element.open + 1, element.end, ["t", "tab", "br", "cr", ...(documentBlocks ? ["oMath", "oMathPara"] : []), ...(resolveNote ? ["footnoteReference"] : [])], true)) {
       const name = await xml.name(run.name);
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
@@ -160,8 +163,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         while (owner && !owner.done && owner.value.end < run.first) owner = await owners.next();
         const current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
         if ((current?.first ?? -1) !== styledOwner) {
-          bold = false; italic = false; styledOwner = current?.first ?? -1;
-          if (current) ({bold, italic} = await runStyle(current));
+          bold = false; italic = false; verticalAlign = undefined; styledOwner = current?.first ?? -1;
+          if (current) ({bold, italic, verticalAlign} = await runStyle(current));
         }
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
@@ -170,11 +173,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
         }
-        if (bold || italic || uri?.size || math) {
+        if (bold || italic || verticalAlign || uri?.size || math) {
           const equation = math ? await literal(JSON.stringify(math)) : undefined;
-          const bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
-          for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0].entries()) view.setFloat64(index * 8, value);
-          const position = storage.allocate(64); await storage.write(position, bytes); await styles.add({position, size: 64});
+          const bytes = new Uint8Array(72), view = new DataView(bytes.buffer);
+          for (const [index, value] of [length, span.size, Number(bold), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0].entries()) view.setFloat64(index * 8, value);
+          const position = storage.allocate(72); await storage.write(position, bytes); await styles.add({position, size: 72});
         }
       }
       await runs.add(span); length += span.size;

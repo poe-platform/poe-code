@@ -123,6 +123,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const units = math ? Math.ceil(math.width * size * (columns ? 1000 : maximum / contentWidth)) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           if (columns && wordUnits + units > maximum) await finishWord();
+          if (measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position && measurementStyle.value.verticalAlign === "subscript")
+            descent = Math.max(descent, size * (0.65 * 0.25 + 0.2));
           if (math) { ascent = Math.max(ascent, math.ascent * size); descent = Math.max(descent, math.descent * size); }
           if (!wordBytes) start = position;
           wordBytes += bytes; wordUnits += units;
@@ -194,13 +196,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             x += math.width * size;
             await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${size} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
           } else {
+            const runSize = active?.verticalAlign ? size * 0.65 : size;
+            const rise = active?.verticalAlign === "superscript" ? size * 0.35 : active?.verticalAlign === "subscript" ? -size * 0.2 : 0;
+            if (rise) await pdf.append(`${rise} Ts\n`);
             const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
             for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
               const value = decoder.decode(bytes, { stream: true });
-              if (value) x += await pdf.text(value, heading || !!active?.bold, size, active?.italic);
+              if (value) x += await pdf.text(value, heading || !!active?.bold, runSize, active?.italic);
             }
             const tail = decoder.decode();
-            if (tail) x += await pdf.text(tail, heading || !!active?.bold, size, active?.italic);
+            if (tail) x += await pdf.text(tail, heading || !!active?.bold, runSize, active?.italic);
+            if (rise) {
+              await pdf.append("0 Ts\n");
+              await pdf.text("", heading || !!active?.bold, size, active?.italic);
+            }
           }
           if (link) link.right = x;
           offset = end;

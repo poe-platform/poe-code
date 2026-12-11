@@ -210,18 +210,22 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (value) blocks.push({... (pdf && styles.length ? {kind, text, styles} : {kind, text: value}), ...(footnotes.length ? {footnotes} : {})});
         text = ""; styles = []; footnotes = [];
       };
-      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, bold: false, italic: false, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         const {run} = current;
-        let {bold, italic, uri} = current;
+        let {bold, italic, verticalAlign, uri} = current;
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
-          bold = false; italic = false;
+          bold = false; italic = false; verticalAlign = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
             if (property.localName === "i") italic = enabled;
+            if (property.localName === "vertAlign") {
+              const value = attribute(property, "val");
+              verticalAlign = value === "superscript" || value === "subscript" ? value : undefined;
+            }
           }
         }
         if (pdf && (run.localName === "oMath" || run.localName === "oMathPara")) {
@@ -232,7 +236,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           if (math.display) flush();
         }
         else if (run.localName === "t") {
-          if (pdf && (bold || italic || uri)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic, uri});
+          if (pdf && (bold || italic || verticalAlign || uri)) styles.push({start: text.length, end: text.length + run.text.length, bold, italic, verticalAlign, uri});
           text += run.text;
         }
         else if (pdf && run.localName === "footnoteReference") {
@@ -254,7 +258,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           let height = docxImageDimension(extent && attribute(extent, "cy"), 226.8);
           if (width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
           blocks.push({kind: "image", imageBytes, width, height});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, verticalAlign, uri})));
       }
       flush();
       if (pdf && blocks.length === firstBlock) blocks.push({kind, text: ""});
@@ -628,7 +632,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           if (style.math && style.start >= start) equations.push(style.math);
         }
         const ascent = Math.max(size, ...equations.map(math => math.ascent * size));
-        const descent = Math.max(size * 0.25, ...equations.map(math => math.descent * size));
+        const subscript = styles.some(style => style.verticalAlign === "subscript" && style.start < end && style.end > start);
+        const descent = Math.max(size * (subscript ? 0.65 * 0.25 + 0.2 : 0.25), ...equations.map(math => math.descent * size));
         const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
         if (equations.length && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         ensureSpace((heading ? 26 : 16) + extraAbove + extraBelow);
@@ -661,8 +666,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 for (const bar of active.math.bars) page.drawLine({x1: x + bar.x * size, x2: x + (bar.x + bar.width) * size, y1: y + bar.y * size, y2: y + bar.y * size, stroke: color, strokeWidth: size * 0.045});
                 x += active.math.width * size;
               } else {
-                page.drawText(part, {x, y, size, font, color});
-                x += font.widthOfTextAtSize(part, size);
+                const runSize = active?.verticalAlign ? size * 0.65 : size;
+                const rise = active?.verticalAlign === "superscript" ? size * 0.35 : active?.verticalAlign === "subscript" ? -size * 0.2 : 0;
+                page.drawText(part, {x, y: y + rise, size: runSize, font, color});
+                x += font.widthOfTextAtSize(part, runSize);
               }
               if (link) link.right = x;
               offset = end;

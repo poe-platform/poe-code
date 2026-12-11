@@ -119,7 +119,7 @@
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"
   },
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
     "jpeg-js": "0.4.4"
   },
   "poeCode": {

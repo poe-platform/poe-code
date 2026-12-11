@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { type CommandContext, toByteSource } from "safe-bash-contracts";
@@ -44,9 +43,21 @@ for (const flag of ["-f", "-d", "-i", "-fdi"]) {
 }
 
 const page = 16 * 1024;
-for (const args of [
-  ["-f"], ["-d"], ["-i"], ["-fdi"], ["-fdi", "-z"], ["-fdr"], ["-fs"], ["-fu"], ["-dis"], ["-bf"],
-  ["-t:", "-k2,2f", "-k1,1r"], ["-df", "-t:", "-k2,2"], ["-f", "-t:", "-k2,2i"],
+// Row orders recorded from GNU coreutils sort 9.4 in the C locale.
+for (const { args, order } of [
+  { args: ["-f"], order: [11, 4, 3, 8, 9, 5, 2, 6, 0, 7, 1, 10 ] },
+  { args: ["-d"], order: [4, 5, 8, 9, 1, 11, 3, 2, 10, 0, 6, 7 ] },
+  { args: ["-i"], order: [4, 9, 5, 2, 1, 11, 3, 10, 6, 0, 8, 7 ] },
+  { args: ["-fdi"], order: [4, 5, 8, 9, 11, 3, 2, 10, 7, 6, 1, 0 ] },
+  { args: ["-fdi", "-z"], order: [4, 5, 8, 9, 3, 11, 2, 10, 7, 6, 1, 0 ] },
+  { args: ["-fdr"], order: [0, 1, 6, 7, 10, 2, 3, 11, 9, 8, 5, 4 ] },
+  { args: ["-fs"], order: [11, 4, 3, 8, 9, 5, 2, 6, 0, 7, 1, 10 ] },
+  { args: ["-fu"], order: [11, 4, 3, 8, 9, 5, 2, 6, 0, 7, 1, 10 ] },
+  { args: ["-dis"], order: [4, 5, 8, 9, 1, 2, 3, 10, 11, 0, 6, 7 ] },
+  { args: ["-bf"], order: [11, 4, 3, 5, 2, 6, 0, 8, 9, 7, 1, 10 ] },
+  { args: ["-t:", "-k2,2f", "-k1,1r"], order: [3, 2, 0, 1 ] },
+  { args: ["-df", "-t:", "-k2,2"], order: [3, 2, 1, 0 ] },
+  { args: ["-f", "-t:", "-k2,2i"], order: [2, 1, 3, 0 ] },
 ]) {
   test(`transformed page boundaries and ties match native sort (${args.join(" ")})`, async () => {
     const rows = [
@@ -57,20 +68,29 @@ for (const args of [
       "r:\t" + "a".repeat(page), "q: " + "a".repeat(page),
       "p:" + "\xff".repeat(page) + "a", "o:" + "\0".repeat(page) + "a",
     ];
-    const selected = args.includes("-t:") ? rows.slice(0, 4) : rows.map(row => row.slice(2));
     const delimiter = args.includes("-z") ? "\0" : "\n";
-    const input = Buffer.from(selected.map(row => delimiter === "\0" ? row.replaceAll("\0", "\x02") : row).join(delimiter) + delimiter, "latin1");
-    const expected = execFileSync("/usr/bin/sort", args, { input, env: { LC_ALL: "C", PATH: "/usr/bin:/bin" } });
+    const selected = (args.includes("-t:") ? rows.slice(0, 4) : rows.map(row => row.slice(2)))
+      .map(row => delimiter === "\0" ? row.replaceAll("\0", "\x02") : row);
+    const input = Buffer.from(selected.join(delimiter) + delimiter, "latin1");
+    const expected = Buffer.from(order.map(index => selected[index]).join(delimiter) + delimiter, "latin1");
     const ctx = context(args, input);
     assert.equal((await createSortCommand({ limits: { memoryBytes: 1024 * 1024 } }).execute(ctx)).exitCode, 0);
     assert.deepEqual(Buffer.concat(ctx.output), expected);
   });
 }
 
-for (const flag of ["-fn", "-fg", "-fh", "-fM", "-fV", "-diV"]) {
+for (const [flag, order] of [
+  ["-fn", [2, 1, 0, 3]],
+  ["-fg", [1, 0, 2, 3]],
+  ["-fh", [2, 1, 0, 3]],
+  ["-fM", [2, 3, 0, 1]],
+  ["-fV", [3, 1, 0, 2]],
+  ["-diV", [3, 2, 1, 0]],
+] as const) {
   test(`large transformed specialized ordering matches native sort (${flag})`, async () => {
-    const input = Buffer.from(["jan2", "Feb10", "-12", "3k"].map(token => token + "x".repeat(page) + "\n").join(""));
-    const expected = execFileSync("/usr/bin/sort", [flag], { input, env: { LC_ALL: "C", PATH: "/usr/bin:/bin" } });
+    const rows = ["jan2", "Feb10", "-12", "3k"].map(token => token + "x".repeat(page) + "\n");
+    const input = Buffer.from(rows.join(""));
+    const expected = Buffer.from(order.map(index => rows[index]).join(""));
     const ctx = context([flag], input);
     assert.equal((await createSortCommand().execute(ctx)).exitCode, 0);
     assert.deepEqual(Buffer.concat(ctx.output), expected);

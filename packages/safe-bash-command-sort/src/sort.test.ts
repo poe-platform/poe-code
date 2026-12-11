@@ -2,7 +2,6 @@ import { linkFusePath, mkdirFusePath, readFuseDirectory, readFuseFile, statFuseP
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { type ByteSource, type CommandContext, toByteSource } from "safe-bash-contracts";
@@ -125,14 +124,19 @@ test("merge fan-in spills intermediate groups and preserves native stable key or
   assert.deepEqual((await readFuseDirectory(ctx.backing, "/work")).map(entry => new TextDecoder().decode(entry.name)), ["a", "b", "c", "d", "e"]);
 });
 
-test("sort modes match the native utility after the storage refactor", async () => {
+test("sort modes match recorded GNU coreutils 9.4 output", async () => {
   const stdin = "3 x\n1 b\n2 q\n1 a\n-9 z\n";
-  for (const args of [[], ["-r"], ["-n"], ["-s", "-k1,1n"], ["-u", "-k1,1n"]]) {
-    const expected = execFileSync("/usr/bin/sort", args, { input: stdin, env: { LC_ALL: "C", PATH: "/usr/bin:/bin" } });
+  for (const [args, expected] of [
+    [[], "-9 z\n1 a\n1 b\n2 q\n3 x\n"],
+    [["-r"], "3 x\n2 q\n1 b\n1 a\n-9 z\n"],
+    [["-n"], "-9 z\n1 a\n1 b\n2 q\n3 x\n"],
+    [["-s", "-k1,1n"], "-9 z\n1 b\n1 a\n2 q\n3 x\n"],
+    [["-u", "-k1,1n"], "-9 z\n1 b\n2 q\n3 x\n"],
+  ] as const) {
     const ctx = await context(args);
     const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(stdin) });
     assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
-    assert.deepEqual(Buffer.concat(ctx.output), expected);
+    assert.equal(Buffer.concat(ctx.output).toString(), expected);
   }
 });
 
@@ -216,21 +220,28 @@ for (const separator of [",", " "]) {
   });
 }
 
-test("large-record key endpoints preserve native field and tie semantics", async () => {
+test("large-record key endpoints preserve recorded GNU sort field and tie semantics", async () => {
   for (const separator of [",", " "]) {
-    const input = ["  b", " a", "  a", " a"].map((key, i) =>
-      `${key}${separator}${3 - i}${separator}${"x".repeat(20_000)}\n`).join("");
-    for (const keys of [
-      ["-k1,1"], ["-b", "-k1,1"], ["-k1.2b,1.3b"], ["-k1.2,2.1"],
-      ["-k1,1", "-k2,2nr"], ["-s", "-k1b,1"], ["-u", "-k1b,1"],
-      ["-k4,4"], ["-k2,4"], ["-k2"],
-    ]) {
+    const rows = ["  b", " a", "  a", " a"].map((key, i) =>
+      `${key}${separator}${3 - i}${separator}${"x".repeat(20_000)}\n`);
+    for (const [keys, order] of [
+      [["-k1,1"], [2, 0, 3, 1]],
+      [["-b", "-k1,1"], [2, 3, 1, 0]],
+      [["-k1.2b,1.3b"], [3, 2, 1, 0]],
+      [["-k1.2,2.1"], [2, 0, 3, 1]],
+      [["-k1,1", "-k2,2nr"], [2, 0, 1, 3]],
+      [["-s", "-k1b,1"], [1, 2, 3, 0]],
+      [["-u", "-k1b,1"], [1, 0]],
+      [["-k4,4"], [2, 0, 3, 1]],
+      [["-k2,4"], [3, 2, 1, 0]],
+      [["-k2"], [3, 2, 1, 0]],
+    ] as const) {
       const args = [...(separator === "," ? ["-t,"] : []), ...keys];
-      const expected = execFileSync("/usr/bin/sort", args, { input, env: { LC_ALL: "C" } });
+      const expected = order.map(index => rows[index]).join("");
       const ctx = await context(args);
-      const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(input) });
+      const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource(rows.join("")) });
       assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
-      assert.deepEqual(Buffer.concat(ctx.output), expected, args.join(" "));
+      assert.equal(Buffer.concat(ctx.output).toString(), expected, args.join(" "));
     }
   }
 });

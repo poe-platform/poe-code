@@ -1,4 +1,5 @@
 import { parse, type DefaultTreeAdapterMap } from "parse5";
+import type { RetainedImage } from "./retained-blocks.js";
 import type { DocxMathBox } from "./docx-math.js";
 
 type Node = DefaultTreeAdapterMap["node"];
@@ -13,6 +14,7 @@ export interface DocBlock {
   rows?: string[][];
   headerRows?: number;
   imageBytes?: Uint8Array;
+  crop?: RetainedImage["crop"];
   rotation?: number;
   flipHorizontal?: boolean;
   flipVertical?: boolean;

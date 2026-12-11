@@ -11,6 +11,7 @@ import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
 import type { CellValue } from "@poe-code/spreadsheet-engine";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
+import { docxImageCropEdges } from "./docx-image-crop.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
@@ -284,7 +285,20 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           const rotation = pdf ? docxImageRotation(transforms[0] && attribute(transforms[0], "rot")) : 0;
           const flipHorizontal = pdf && docxImageFlip(transforms[0] && attribute(transforms[0], "flipH"));
           const flipVertical = pdf && docxImageFlip(transforms[0] && attribute(transforms[0], "flipV"));
-          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical});
+          let crop: DocBlock["crop"];
+          if (pdf) {
+            for (const rectangle of pptxElements(run, "srcRect")) {
+              if (crop) throw new Error("Unsupported DOCX image crop: multiple source rectangles");
+              crop = docxImageCropEdges(["l", "t", "r", "b"].map(name => attribute(rectangle, name)));
+            }
+            if (crop?.some(value => value !== 0)) {
+              for (const placement of [...pptxElements(run, "tile"), ...pptxElements(run, "fillRect")]) {
+                if (placement.localName === "tile" || placement.localName === "fillRect" && docxImageCropEdges(["l", "t", "r", "b"].map(name => attribute(placement, name))).some(value => value !== 0))
+                  throw new Error("Unsupported DOCX image crop: tiled or offset destination fill");
+              }
+            }
+          }
+          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
@@ -810,12 +824,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const w = block.width ?? 400;
       const h = block.height ?? 210;
       ensureSpace(h + 12);
-      page.drawImage(embedded, {
-        x: layout.left + (block.flipHorizontal ? w : 0),
-        y: block.flipVertical ? y : y - h,
-        width: block.flipHorizontal ? -w : w,
-        height: block.flipVertical ? -h : h
-      });
+      let imageX = layout.left + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? y : y - h;
+      let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;
+      const crop = block.crop?.some(value => value !== 0) ? block.crop : undefined;
+      if (crop) {
+        imageWidth *= 100000 / (100000 - crop[0] - crop[2]);
+        imageHeight *= 100000 / (100000 - crop[1] - crop[3]);
+        imageX -= imageWidth * crop[0] / 100000;
+        imageY -= imageHeight * crop[3] / 100000;
+      }
+      page.drawImage(embedded, {x: imageX, y: imageY, width: imageWidth, height: imageHeight});
+      if (crop) {
+        const nodes = page.getContentAst(), image = nodes.pop()!;
+        nodes.push({kind: "graphics-group", ops: [
+          {kind: "path-op", segments: [{kind: "rect", x: layout.left, y: y - h, width: w, height: h}], paint: "n", clip: "W"},
+          image
+        ]});
+        page.setContentAst(nodes);
+      }
       if (block.rotation) {
         const content = page.getContentAst(), drawing = content.pop()!;
         content.push({kind: "graphics-group", ops: [

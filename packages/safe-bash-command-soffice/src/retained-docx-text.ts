@@ -11,6 +11,7 @@ import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { validateFootnoteElement } from "./docx-footnotes.js";
 import { DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxImageFlip } from "./docx-image-flip.js";
+import { docxImageCrop } from "./docx-image-crop.js";
 import { docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
 import { docxPageDimension } from "./docx-page-size.js";
@@ -710,7 +711,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (transforms > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
                 const contentWidth = Math.max(1, documentBlocks.pageSize.width - 108);
                 if (width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
-                await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical);
+                await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, await docxImageCrop(xml, drawing));
               } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
             }
           }

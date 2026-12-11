@@ -53,7 +53,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         width: image.flipHorizontal ? -image.width : image.width,
         height: image.flipVertical ? -image.height : image.height,
         rotation: image.rotation ?? 0
-      });
+      }, image.crop);
       y -= image.height + 12;
       continue;
     }

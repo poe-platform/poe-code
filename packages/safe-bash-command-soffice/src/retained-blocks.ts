@@ -27,6 +27,7 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  readonly crop?: readonly [left: number, top: number, right: number, bottom: number] | undefined;
   readonly rotation?: number;
   readonly flipHorizontal?: boolean;
   readonly flipVertical?: boolean;

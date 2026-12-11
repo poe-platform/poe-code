@@ -192,24 +192,21 @@ test("mirrored shell exports retain canonical shared contracts", () => {
   assert.throws(() => distChecks.assertRootShellExports(manifest, root), /root export mismatch/);
 });
 
-test("committed workspace build metadata is authenticated with the source archive", (context) => {
-  let candidate;
-  try {
-    candidate = inspectCommittedCandidate(resolve(authority, "../.."), process.env.S3_HTTP_EXPORTS_REVISION ?? "HEAD", resolve(authority, "../../out"));
-  } catch (error) {
-    if (process.env.S3_HTTP_EXPORTS_REVISION === undefined && error instanceof assert.AssertionError &&
-        error.message.startsWith("committed build input differs from reviewed authority: ")) {
-      context.skip("Default HEAD does not contain the reviewed build authority; committed metadata qualification remains unverified");
-      return;
+test("committed workspace build metadata is authenticated with the source archive", async () => {
+  const prerequisites = workspacePrerequisiteFixture();
+  await withRepository(fixture => {
+    Object.assign(fixture.manifest.devDependencies, prerequisites.manifest.devDependencies);
+    fixture.manifest.poeCode.integration.privateWorkspaces = prerequisites.manifest.poeCode.integration.privateWorkspaces;
+    Object.assign(fixture.lock.packages, prerequisites.lock.packages);
+    for (const [path, bytes] of prerequisites.files) fixture.put(path, bytes);
+  }, fixture => {
+    const candidate = inspectCommittedCandidate(fixture.repository, "HEAD", fixture.output);
+    for (const [path, bytes] of prerequisites.files) {
+      assert.ok(candidate.blobReads.includes(path), `missing committed build metadata: ${path}`);
+      assert.deepEqual(candidate.files.get(path), bytes);
+      assert.deepEqual(candidate.workspaceMetadata.get(path), bytes);
     }
-    throw error;
-  }
-  const names = new Set(["safe-bash-command-pandoc", "safe-bash-pdf-engine", ...Object.keys(candidate.manifest.poeCode.integration.privateWorkspaces)]);
-  for (const name of names) {
-    const path = `${candidate.lock.packages[`node_modules/${name}`].resolved}/package.json`;
-    assert.ok(candidate.blobReads.includes(path), `missing committed build metadata: ${path}`);
-    assert.equal(JSON.parse(candidate.files.get(path)).name, name);
-  }
+  });
 });
 
 function workspacePrerequisiteFixture() {

@@ -2591,7 +2591,8 @@
       "tests/integration/safe-bash-command-exports.test.ts",
       "tests/integration/safe-bash-command-packages.test.ts",
       "scripts/package-safe-bash-consumers.test.ts",
-      "scripts/workerd-safe-bash.test.ts"
+      "scripts/workerd-safe-bash.test.ts",
+      "scripts/safe-bash-archive.test.ts"
     ]
   },
   "engines": {

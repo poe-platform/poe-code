@@ -274,7 +274,8 @@
         "$TURBO_ROOT$/scripts/vitest-batch-worker.mjs",
         "$TURBO_ROOT$/scripts/vitest-immediate-reporter.mjs",
         "$TURBO_ROOT$/scripts/wasm-vm.fixture.ts",
-        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
+        "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/scripts/safe-bash-archive.test.ts"
       ],
       "outputs": [],
       "cache": false

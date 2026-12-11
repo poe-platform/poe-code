@@ -7,26 +7,47 @@ import { squaredDeviations } from "./database.js";
 import { qrInverse } from "./matrix-qr.js";
 import type { CellValue } from "@poe-code/spreadsheet-ast";
 import type { FunctionHost, FunctionImplementation, Value } from "./types.js";
-interface Model { readonly coefficients:number[]; readonly errors:number[]; readonly residual:number; readonly regression:number; readonly total:number; readonly df:number; readonly dimensions:number; }
+interface Model { readonly coefficients:number[]; readonly errors:number[]; readonly residual:number; readonly regression:number; readonly total:number; readonly df:number; readonly dimensions:number; readonly rank:number; }
 function fit(ys:readonly number[], predictors:readonly (readonly number[])[], affine:boolean,host:FunctionHost):Model | undefined {
-  const n = ys.length, dim = predictors[0]?.length ?? 0, p = dim + Number(affine); if (!n || !p || n < p || n * p > host.context.limits.cells) return undefined;
+  const n = ys.length, dim = predictors[0]?.length ?? 0, p = dim + Number(affine);
+  if (!n || !p || n * p > host.context.limits.cells) return undefined;
   const r = predictors.map(row => affine ? [1,...row] : [...row]), qy = [...ys];
-  for (let k = 0; k < p; k++) {
-    host.tick(); const norm = Math.hypot(...r.slice(k).map(row => row[k]!)); if (!norm) return undefined;
+  const columns = Array.from({length:p},(_,i) => i);
+  const norms = columns.map(j => Math.hypot(...r.map(row => { host.tick(); return row[j]!; })));
+  let rank = 0;
+  for (let k = 0; k < Math.min(n,p); k++) {
+    // Keep the intercept, then pivot to the largest independent predictor.
+    let pivot = -1, norm = 0;
+    for (let j = k; j < (affine && k === 0 ? 1 : p); j++) {
+      const candidate = Math.hypot(...r.slice(k).map(row => { host.tick(); return row[j]!; }));
+      if (candidate > norm && candidate > Number.EPSILON * Math.max(n,p) * norms[columns[j]!]!) {
+        pivot = j; norm = candidate;
+      }
+    }
+    if (pivot < 0) break;
+    if (pivot !== k) {
+      [columns[k],columns[pivot]] = [columns[pivot]!,columns[k]!];
+      for (const row of r) { host.tick(); [row[k],row[pivot]] = [row[pivot]!,row[k]!]; }
+    }
     const sign = r[k]![k]! < 0 ? -norm : norm, v = r.slice(k).map(row => row[k]!); v[0] = v[0]! + sign;
     const divisor = sum(v.map(x => x * x),host.tick); if (!divisor || !Number.isFinite(divisor)) return undefined;
     for (let j = k; j < p; j++) { const scale = 2 * sum(v.map((x,i) => x * r[k + i]![j]!),host.tick) / divisor; for (let i = 0; i < v.length; i++) { host.tick(); r[k + i]![j] = r[k + i]![j]! - scale * v[i]!; } }
     const scale = 2 * sum(v.map((x,i) => x * qy[k + i]!),host.tick) / divisor;
     for (let i = 0; i < v.length; i++) { host.tick(); qy[k + i] = qy[k + i]! - scale * v[i]!; }
+    rank++;
   }
   const coefficients = Array.from({length:p},() => 0);
-  for (let i = p - 1; i >= 0; i--) { host.tick(); if (Math.abs(r[i]![i]!) < Number.EPSILON * Math.abs(r[0]![0]!)) return undefined; coefficients[i] = (qy[i]! - sum(coefficients.slice(i + 1).map((x,j) => x * r[i]![i + 1 + j]!),host.tick)) / r[i]![i]!; }
-  const residual = sum(ys.map((y,i) => (y - sum((affine ? [1,...predictors[i]!] : predictors[i]!).map((x,j) => x * coefficients[j]!),host.tick)) ** 2),host.tick), total = affine ? squaredDeviations(ys,host) : sum(ys.map(y => y * y),host.tick), regression = Math.max(0,total - residual), df = n - p;
-  const inverseR = Array.from({length:p},() => Array.from({length:p},() => 0));
-  if (p * p > host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded');
-  for (let column = 0; column < p; column++) for (let i = p - 1; i >= 0; i--) { host.tick(); inverseR[i]![column] = ((i === column ? 1 : 0) - sum(inverseR.slice(i + 1).map((row,j) => r[i]![i + j + 1]! * row[column]!),host.tick)) / r[i]![i]!; }
-  const errors = inverseR.map(row => Math.sqrt(sum(row.map(x => x * x),host.tick) * residual / df));
-  return {coefficients:affine ? coefficients : [0,...coefficients],errors:affine ? errors : [NaN,...errors],residual,regression,total,df,dimensions:dim};
+  for (let i = rank - 1; i >= 0; i--) {
+    host.tick();
+    coefficients[columns[i]!] = (qy[i]! - sum(columns.slice(i + 1,rank).map((column,j) => coefficients[column]! * r[i]![i + 1 + j]!),host.tick)) / r[i]![i]!;
+  }
+  const residual = sum(ys.map((y,i) => (y - sum((affine ? [1,...predictors[i]!] : predictors[i]!).map((x,j) => x * coefficients[j]!),host.tick)) ** 2),host.tick), total = affine ? squaredDeviations(ys,host) : sum(ys.map(y => y * y),host.tick), regression = Math.max(0,total - residual), df = n - rank;
+  if (rank * rank > host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded');
+  const inverseR = Array.from({length:rank},() => Array.from({length:rank},() => 0));
+  for (let column = 0; column < rank; column++) for (let i = rank - 1; i >= 0; i--) { host.tick(); inverseR[i]![column] = ((i === column ? 1 : 0) - sum(inverseR.slice(i + 1).map((row,j) => r[i]![i + j + 1]! * row[column]!),host.tick)) / r[i]![i]!; }
+  const errors = Array.from({length:p},() => 0);
+  for (let i = 0; i < rank; i++) errors[columns[i]!] = Math.sqrt(sum(inverseR[i]!.map(x => x * x),host.tick) * residual / df);
+  return {coefficients:affine ? coefficients : [0,...coefficients],errors:affine ? errors : [NaN,...errors],residual,regression,total,df,dimensions:dim,rank};
 }
 function regression(name:string,args:readonly (Value | undefined)[],host:FunctionHost):Value {
   const yMatrix = host.matrix(args[0]!), yCells = collect(args[0]!,host); if (!yCells.length || yCells.some(c => c.kind !== 'number')) return error('#VALUE!');
@@ -53,7 +74,7 @@ function regression(name:string,args:readonly (Value | undefined)[],host:Functio
   const coefficients = [...model.coefficients.slice(1)].reverse().concat(model.coefficients[0]!).map(x => numericResult(exponential ? Math.exp(x) : x));
   if (!numberArg(args,3,host)) return admitMatrix([coefficients],host);
   const row = (x:number,y:number) => Array.from({length:p + 1},(_,i) => i === 0 ? numericResult(x) : i === 1 ? numericResult(y) : error('#N/A'));
-  return admitMatrix([coefficients,[...model.errors.slice(1)].reverse().concat(model.errors[0]!).map((x,i) => !affine && i === p ? error('#N/A') : numericResult(x)),row(model.regression / model.total,Math.sqrt(model.residual / model.df)),row(model.regression / p / (model.residual / model.df),model.df),row(model.regression,model.residual)],host);
+  return admitMatrix([coefficients,[...model.errors.slice(1)].reverse().concat(model.errors[0]!).map((x,i) => !affine && i === p ? error('#N/A') : numericResult(x)),row(model.regression / model.total,Math.sqrt(model.residual / model.df)),row(model.regression / (model.rank - Number(affine)) / (model.residual / model.df),model.df),row(model.regression,model.residual)],host);
 }
 function logarithmicFit(args:readonly (Value | undefined)[],host:FunctionHost):Value {
   if (args[0]?.kind !== 'range' || args[1]?.kind !== 'range') return error('#VALUE!');

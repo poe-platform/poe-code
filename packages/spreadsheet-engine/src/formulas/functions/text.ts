@@ -352,7 +352,14 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
     return byteStringValue(substituteByteText(source, search, replacement, instance, host.context.limits.outputBytes, host.tick), host.tick, host.context.limits.outputBytes);
   },
   T: (args, host) => { const value = scalarArg(args, 0, host); return value.kind === "string" || value.kind === "byte-string" ? value : blank; },
-  VALUE: (args, host) => { const value = scalarArg(args, 0, host); if (value.kind === "blank" || value.kind === "number" || value.kind === "boolean") return value; const n = matchNumber(rendered(value), host); return n === undefined ? error("#VALUE!") : typeof n === "boolean" ? bool(n) : numericResult(n); },
+  VALUE: (args, host) => {
+    const value = scalarArg(args, 0, host);
+    if (value.kind === "blank") return numericResult(0);
+    if (value.kind === "boolean") return error("#VALUE!");
+    if (value.kind === "number") return value;
+    const n = matchNumber(rendered(value), host);
+    return n === undefined ? error("#VALUE!") : typeof n === "boolean" ? bool(n) : numericResult(n);
+  },
   NUMBERVALUE: (args, host) => {
     const locale = formattingLocale(host.context.environment.locale);
     const [separator] = args[1] === undefined ? locale.decimal : textArg(args, 1, host);

@@ -44,7 +44,7 @@ it.each<[string, CellValue]>([
   ] }] };
   expect(recalculateWorkbook(book, context).sheets[0]!.cells[0]!.value).toEqual(expected);
 });
-it("coerces numeric array operands matched as booleans without changing VALUE result types", () => {
+it("coerces numeric array operands matched as booleans but rejects them in VALUE", () => {
   const book: Workbook = { sheets: [{ id: "s", name: "Sheet1", cells: [], formulaGroups: [
     { id: "condition", kind: "array", expression: '=IF({"TRUE","FALSE"},7,9)',
       range: { startRow: 0, endRow: 0, startColumn: 0, endColumn: 1 } },
@@ -56,5 +56,7 @@ it("coerces numeric array operands matched as booleans without changing VALUE re
   const cells = recalculateWorkbook(book, context, true).sheets[0]!.cells;
   expect(cells.filter(cell => cell.row === 0).map(cell => cell.value)).toEqual([n(7), n(9)]);
   expect(cells.filter(cell => cell.row === 1).map(cell => cell.value)).toEqual([s("a"), s("")]);
-  expect(cells.filter(cell => cell.row === 2).map(cell => cell.value)).toEqual([b(true), b(false)]);
+  expect(cells.filter(cell => cell.row === 2).map(cell => cell.value)).toEqual([
+    { kind: "error", value: "#VALUE!" }, { kind: "error", value: "#VALUE!" }
+  ]);
 });

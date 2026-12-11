@@ -171,6 +171,24 @@ function nodeText(node: HtmlNode): string {
   return blockTags.has(node.nodeName) ? "\n" + text + "\n" : text;
 }
 
+// Source whitespace collapses, while only explicit br elements start a new line.
+function flowText(nodes: HtmlNode[]): string {
+  const lines = [""];
+  const append = (node: HtmlNode): void => {
+    if (hiddenTags.has(node.nodeName)) return;
+    if (node.nodeName === "br") { lines.push(""); return; }
+    if (node.nodeName === "#text") {
+      lines[lines.length - 1] += (node as DefaultTreeAdapterMap["textNode"]).value.replace(/\s+/g, " ");
+      return;
+    }
+    if (blockTags.has(node.nodeName)) lines[lines.length - 1] += " ";
+    children(node).forEach(append);
+    if (blockTags.has(node.nodeName)) lines[lines.length - 1] += " ";
+  };
+  nodes.forEach(append);
+  return lines.map(line => line.trim()).join("\n");
+}
+
 function extractLinks(nodes: HtmlNode[]): { text: string; href: string }[] {
   const links: { text: string; href: string }[] = [];
   const pending = [...nodes].reverse();
@@ -236,7 +254,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
   function* visit(nodes: HtmlNode[], depth = 0): Generator<void> {
     let inline: HtmlNode[] = [];
     const flush = () => {
-      const text = inline.map(nodeText).join("").trim();
+      const text = flowText(inline);
       if (text) blocks.push({ kind: "paragraph", text, links: extractLinks(inline) });
       inline = [];
     };
@@ -272,10 +290,10 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
           } catch { /* Ignore malformed data URL images. */ }
         }
       } else if (["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
-        const text = nodeText(node).trim();
+        const text = flowText(children(node));
         if (text) blocks.push({ kind: "heading", level: Number(tag[1]), text, links: extractLinks(children(node)) });
       } else if (tag === "pre" || tag === "blockquote") {
-        const text = nodeText(node).trim();
+        const text = tag === "pre" ? nodeText(node).trim() : flowText(children(node));
         if (text) blocks.push({ kind: tag === "pre" ? "code" : "blockquote", text, links: extractLinks(children(node)) });
       } else if (tag === "ul" || tag === "ol") {
         let ordinal = 0;
@@ -285,7 +303,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
           let marked = false;
           let fragment: HtmlNode[] = [];
           const flushItem = () => {
-            const itemText = fragment.map(nodeText).join("").trim();
+            const itemText = flowText(fragment);
             if (itemText || !marked) {
               blocks.push({ kind: "list", items: [itemText], ordered: tag === "ol", start: ordinal, depth, continuation: marked });
               marked = true;
@@ -304,9 +322,9 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
         const items: string[] = [];
         let term = "";
         for (const child of children(node)) {
-          if (child.nodeName === "dt") term = nodeText(child).trim();
+          if (child.nodeName === "dt") term = flowText(children(child));
           else if (child.nodeName === "dd") {
-            items.push((term ? term + ": " : "") + nodeText(child).trim());
+            items.push((term ? term + ": " : "") + flowText(children(child)));
             term = "";
           }
         }
@@ -351,20 +369,22 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
 }
 
 function wrapTextLines(text: string, maxCharsPerLine: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  if (words.length === 0) return [];
+  if (!text) return [];
   const lines: string[] = [];
-  let current = words[0]!;
-  for (let i = 1; i < words.length; i++) {
-    const word = words[i]!;
-    if (current.length + 1 + word.length <= maxCharsPerLine) {
-      current += " " + word;
-    } else {
-      lines.push(current);
-      current = word;
+  for (const hardLine of text.split("\n")) {
+    const words = hardLine.split(/\s+/).filter(Boolean);
+    let current = words[0] ?? "";
+    for (let i = 1; i < words.length; i++) {
+      const word = words[i]!;
+      if (current.length + 1 + word.length <= maxCharsPerLine) {
+        current += " " + word;
+      } else {
+        lines.push(current);
+        current = word;
+      }
     }
+    lines.push(current);
   }
-  lines.push(current);
   return lines;
 }
 

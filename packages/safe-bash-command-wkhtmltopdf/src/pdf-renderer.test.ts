@@ -270,3 +270,36 @@ test("nested tables preserve inner rows and all following outer cells", async t 
     assert.equal(text.split(value).length - 1, 1, text);
   }
 });
+
+for (const [tag, lineHeight] of [["p", 15], ["h1", 27], ["li", 15], ["blockquote", 14.5]] as const) {
+  for (const separator of ["<br>", "<br/>", "<br><br>", " \n ", " "]) {
+    test(`${tag} preserves hard breaks and collapses source whitespace: ${JSON.stringify(separator)}`, async t => {
+      const output = PdfDocument.create();
+      const page = output.addPage();
+      t.mock.method(PdfDocument, "create", () => output);
+      t.mock.method(output, "addPage", () => page);
+      const drawText = t.mock.method(page, "drawText");
+      const content = `<${tag}>FirstLine${separator}<span>SecondLine</span></${tag}>`;
+      await renderHtml(tag === "li" ? `<ul>${content}</ul>` : content);
+      const calls = drawText.mock.calls.map(call => ({ text: call.arguments[0], ...call.arguments[1] }));
+      const first = calls.find(call => call.text.includes("FirstLine"))!;
+      const second = calls.find(call => call.text.includes("SecondLine"))!;
+      assert.ok(first && second);
+      const breaks = separator.split("<br").length - 1;
+      assert.equal(first.y! - second.y!, breaks * lineHeight);
+    });
+  }
+}
+
+test("leading breaks and break-only paragraphs consume empty lines", async t => {
+  const output = PdfDocument.create();
+  const page = output.addPage();
+  t.mock.method(PdfDocument, "create", () => output);
+  t.mock.method(output, "addPage", () => page);
+  const drawText = t.mock.method(page, "drawText");
+  await renderHtml("<p>FirstLine</p><p><br><br></p><p><br>SecondLine</p>");
+  const calls = drawText.mock.calls.map(call => ({ text: call.arguments[0], ...call.arguments[1] }));
+  const first = calls.find(call => call.text === "FirstLine")!;
+  const second = calls.find(call => call.text === "SecondLine")!;
+  assert.equal(first.y! - second.y!, 5 * 15 + 2 * 6);
+});

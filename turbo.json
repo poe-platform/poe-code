@@ -1334,6 +1334,11 @@
       "dependsOn": [
         "toolcraft-design#build"
       ]
+    },
+    "@poe-code/poe-code-config-rust#test:unit": {
+      "dependsOn": [
+        "^build"
+      ]
     }
   }
 }

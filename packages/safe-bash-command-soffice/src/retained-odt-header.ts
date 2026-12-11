@@ -105,6 +105,14 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           story.add(decoder.decode(), {size});
         } else if (token.kind === "start-name") {
           const name = await styles.name(token.range), first = index;
+          if (name === "page-number") {
+            for await (const field of styles.elements(first, paragraph.end, [name], true)) {
+              story.simple("PAGE");
+              index = field.end;
+              break;
+            }
+            continue;
+          }
           while (++index < paragraph.end && (await styles.token(index)).kind !== "start-end") { /* Opening attributes. */ }
           if (!(await styles.token(index)).empty) {
             const saved = new DataView(new ArrayBuffer(16));

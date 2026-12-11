@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
 import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { readFuseFile, resolveFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
@@ -8,7 +8,7 @@ import { mkdirFusePath, removeFusePath } from "../src/fs/fuse-path-mutations.js"
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 for (const depth of [100, 1000]) {
-  test.each(["empty", "whiteout", "opaque"])(`overlay copy-up bounds visibility probes at depth ${depth} with %s markers`, async markers => {
+  test.each(["empty", "whiteout", "opaque"])(`overlay copy-up bounds visibility and authority work at depth ${depth} with %s markers`, async markers => {
     const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
     const overlay = createOverlayFuseFileSystem({ lower, upper });
     let parent = lower.root;
@@ -34,6 +34,7 @@ for (const depth of [100, 1000]) {
             await overlay.forget(recreated.ino, 1);
           }
         }
+        const access = vi.spyOn(lower, "access"), getattr = vi.spyOn(lower, "getattr");
         const original = Set.prototype.has;
         let probes = 0, characters = 0;
         Set.prototype.has = function (key) {
@@ -43,6 +44,8 @@ for (const depth of [100, 1000]) {
         let handle;
         try { handle = await overlay.open(retained.ino, { access: "readwrite" }); }
         finally { Set.prototype.has = original; }
+        const accesses = access.mock.calls.length, attributes = getattr.mock.calls.length;
+        access.mockRestore(); getattr.mockRestore();
         try {
           assert.equal(await overlay.write!(retained.ino, handle, 0n, Uint8Array.of(7)), 1);
         } finally { await overlay.release(retained.ino, handle); }
@@ -50,6 +53,8 @@ for (const depth of [100, 1000]) {
         assert.deepEqual(await readFuseFile(lower, path), new Uint8Array());
         assert.ok(probes <= 8 * (depth + 1), `expected linear visibility work, received ${probes} probes`);
         assert.ok(characters <= 8 * (depth + 1) * path.length, `repeated ancestor scans processed ${characters} pathname characters`);
+        assert.ok(accesses <= 8 * (depth + 1), `expected linear authority work, received ${accesses} lower access calls`);
+        assert.ok(attributes <= 8 * (depth + 1), `expected linear metadata work, received ${attributes} lower getattr calls`);
       } finally { await retained.forget(); }
     } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
   });

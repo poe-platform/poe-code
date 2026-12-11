@@ -242,15 +242,23 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     const side = selected(entry);
     return qualify(entry, side, await side.core.getattr(side.ino, undefined, metadataOptions(options)));
   };
-  const access = async (entry: Node, mask: number, options: FsOptions): Promise<void> => {
+  const accessEntry = async (entry: Node, mask: number, options: FsOptions): Promise<Node | undefined> => {
     if (!Number.isInteger(mask) || mask < 0 || mask > 7) fail("EINVAL");
     const side = selected(entry);
     const { synchronization: ignoredSynchronization, ...controls } = options as FuseOpenOptions;
-    if (entry.upper || !(mask & 2)) return side.core.access(side.ino, mask, controls);
+    if (entry.upper || !(mask & 2)) {
+      await side.core.access(side.ino, mask, controls);
+      return;
+    }
     await side.core.access(side.ino, mask & ~2, controls);
     const stat = await side.core.getattr(side.ino, undefined, metadataOptions(options));
     if (stat.permissions && ((stat.mode! >> 6) & mask) !== mask) fail("EACCES");
-    if (entry.parent) await access(entry.parent, 3, controls);
+    return entry.parent;
+  };
+  const access = async (entry: Node, mask: number, options: FsOptions): Promise<void> => {
+    for (let current: Node | undefined = entry; current; mask = 3) {
+      current = await accessEntry(current, mask, options);
+    }
   };
   const describe = (entry: Node, stat: FuseStat): FuseEntry => ({ ino: entry.ino, attr: stat,
     ...(entry.boundary ? { boundary: entry.boundary.ino } : {}) });
@@ -384,7 +392,9 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       ...(before.mtimeNs === undefined ? {} : { mtimeNs: before.mtimeNs }) };
     const origin = before.type === "symlink" ? await prepareLinkOrigin(entry, options) : undefined;
     try {
-      await access(entry.parent, 3, options);
+      // Each recursive copy checks its immediate parent before descending. This
+      // validates the whole chain before creating anything, without rescanning it.
+      await accessEntry(entry.parent, 3, options);
       const parent = await ensureUpper(entry.parent, options);
       let copied: FusePublishedEntry;
       if (before.type === "directory") {

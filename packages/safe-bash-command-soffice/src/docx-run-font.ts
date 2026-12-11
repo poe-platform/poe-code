@@ -16,7 +16,7 @@ export function docxRunFont(ascii?: string, hAnsi?: string, asciiTheme?: string,
     switch (name.trim().toLowerCase()) {
       case "arial": case "aptos": case "aptos display": case "calibri": case "calibri light": case "helvetica": case "liberation sans": return "Helvetica";
       case "courier new": case "courier": case "liberation mono": return "Courier";
-      case "times new roman": case "times": case "times-roman": case "liberation serif": return "Times-Roman";
+      case "cambria": case "times new roman": case "times": case "times-roman": case "liberation serif": return "Times-Roman";
       default: throw new Error("Unsupported DOCX run font family");
     }
   };

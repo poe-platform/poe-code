@@ -30,6 +30,34 @@ for (const mode of ["command", "async", "sync"] as const) {
     return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
   }
 
+  it(`renders the Cambria DOCX fixture with an honestly named serif fallback (${mode})`, async () => {
+    const input = new Uint8Array(readFileSync(new URL("./fixtures/run-fonts/cambria-font.docx", import.meta.url)));
+    const result = await convert(input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(pdf.pageCount, 1);
+    assert.equal(glyphs.map(g => g.unicode).join(""), "Cambria marker");
+    assert.ok(glyphs.every(g => g.fontName === "Times-Roman"));
+    assert.equal(glyphs[0]!.matrix[4], 90);
+    assert.equal(new Set(glyphs.map(g => g.baselineY)).size, 1);
+  });
+
+  for (const [properties, font] of [["", "Times-Roman"], ["<w:b/>", "Times-Bold"], ["<w:i/>", "Times-Italic"], ["<w:b/><w:i/>", "Times-BoldItalic"]] as const)
+    it(`uses stable serif metrics for Cambria ${font} wrapping (${mode})`, async () => {
+      const text = "Cambria marker café ".repeat(20);
+      const cambria = await convert(document(`<w:p>${run(text, face("Cambria") + properties)}</w:p>`));
+      const times = await convert(document(`<w:p>${run(text, face("Times New Roman") + properties)}</w:p>`));
+      assert.equal(cambria.exitCode, 0, cambria.stderr);
+      assert.equal(times.exitCode, 0, times.stderr);
+      const pdf = PdfDocument.load(cambria.output), control = PdfDocument.load(times.output);
+      assert.equal(pdf.pageCount, control.pageCount);
+      const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+      assert.ok(new Set(glyphs.map(g => g.baselineY)).size > 1);
+      assert.ok(glyphs.every(g => g.fontName === font));
+      for (let page = 0; page < pdf.pageCount; page++)
+        assert.deepEqual(pdf.getPage(page).evaluateDisplayList(), control.getPage(page).evaluateDisplayList());
+    });
+
   for (const [name, font] of [["font-mono", "Courier"], ["font-serif", "Times-Roman"], ["baseline", "Helvetica"], ["control-bold", "Helvetica-Bold"], ["control-italic", "Helvetica-Oblique"]])
     it(`preserves actual glyph fonts in supplied ${name} fixture (${mode})`, async () => {
       const input = new Uint8Array(readFileSync(new URL(`./fixtures/run-fonts/${name}.docx`, import.meta.url)));
@@ -95,10 +123,10 @@ for (const mode of ["command", "async", "sync"] as const) {
     });
 }
 
-for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves font-bearing DOCX and existing PDF on ${failure}`, async () => {
+for (const family of ["Courier New", "Cambria"]) for (const failure of ["input limit", "output limit", "cancel"] as const)
+it(`preserves ${family} DOCX and existing PDF on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document(`<w:p>${run("Target", face("Courier New"))}</w:p>`), previous = encode("existing PDF");
+  const input = document(`<w:p>${run("Target", face(family))}</w:p>`), previous = encode("existing PDF");
   await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
   const reason = new Error("cancel font PDF");
   const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});

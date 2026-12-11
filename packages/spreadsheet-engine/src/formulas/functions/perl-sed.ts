@@ -1,7 +1,7 @@
 import { runtimeFunctionScope, type RuntimeFunctionContext } from "../runtime-functions.js";
 import { SsconvertError } from "../../contracts.js";
 import type { CellValue } from "@poe-code/spreadsheet-ast";
-import { asBoolean, bool, boundedText, byteTextArg, numberArg, scalarArg, textArg } from "./common.js";
+import { admitMatrix, asBoolean, bool, boundedText, byteTextArg, numberArg, scalarArg, textArg } from "./common.js";
 import { byteStringValue } from "@poe-code/spreadsheet-ast/byte-value";
 import { error } from "../values.js";
 import type { FunctionHost, Value } from "./types.js";
@@ -36,7 +36,7 @@ function fold(point: number, unicode = false): number {
 
 /** A byte/code-point grammar and step-accounted ordered matcher. No guest pattern is
  * compiled by JavaScript or passed to a native runtime. */
-function compile(pattern: RegexText, host: FunctionHost, version: PerlSampleVersion): { node: Node; warning?: string } {
+function compile(pattern: RegexText, host: FunctionHost, version: PerlSampleVersion): { node: Node; captures: number; warning?: string } {
   const unicode = typeof pattern !== "string";
   const invalid = (): never => { if (unicode) throw new RegexSyntaxError(); return unsupported(); };
   let at = 0, depth = 0, nodes = 0, captures = 0, lookaroundDepth = 0;
@@ -488,7 +488,7 @@ function compile(pattern: RegexText, host: FunctionHost, version: PerlSampleVers
     host.tick(); const indices = names.get(reference.name); if (indices === undefined) return unsupported();
     for (const index of indices) { host.tick(); reference.indices.push(index); }
   }
-  return warning === undefined ? { node: result } : { node: result, warning };
+  return warning === undefined ? { node: result, captures } : { node: result, captures, warning };
 }
 
 type MatchReset = { position: number; order: number };
@@ -757,24 +757,29 @@ export function regexReplace(args: readonly (Value | undefined)[], host: Functio
   return boundedText(output.join(""), host);
 }
 
-/** Excel matches Unicode code points; native Perl and Gnumeric keep their byte profile. */
-export function regexTest(args: readonly (Value | undefined)[], host: FunctionHost): CellValue {
-  const source = textArg(args, 0, host), rawPattern = textArg(args, 1, host);
-  const insensitive = numberArg(args, 2, host, 0);
-  if (insensitive !== 0 && insensitive !== 1) return error("#VALUE!");
+function unicodeRegexInputs(inputs: readonly string[], host: FunctionHost): string[][] {
   const texts: string[][] = [];
   let size = 0;
-  for (const text of [source, insensitive ? "(?i)" + rawPattern : rawPattern]) {
+  for (const text of inputs) {
     const points: string[] = [];
     for (const character of text) {
       host.tick();
       const point = character.codePointAt(0)!;
       size += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-      if (size > host.context.limits.inputBytes) throw new SsconvertError("resource-limit", "ssconvert REGEXTEST input byte limit exceeded");
+      if (size > host.context.limits.inputBytes) throw new SsconvertError("resource-limit", "ssconvert regex input byte limit exceeded");
       points.push(character);
     }
     texts.push(points);
   }
+  return texts;
+}
+
+/** Excel matches Unicode code points; native Perl and Gnumeric keep their byte profile. */
+export function regexTest(args: readonly (Value | undefined)[], host: FunctionHost): CellValue {
+  const source = textArg(args, 0, host), rawPattern = textArg(args, 1, host);
+  const insensitive = numberArg(args, 2, host, 0);
+  if (insensitive !== 0 && insensitive !== 1) return error("#VALUE!");
+  const texts = unicodeRegexInputs([source, insensitive ? "(?i)" + rawPattern : rawPattern], host);
   let pattern: Node;
   try { pattern = compile(texts[1]!, host, "5.40.1").node; }
   catch (cause) { if (cause instanceof RegexSyntaxError) return error("#VALUE!"); throw cause; }
@@ -787,4 +792,52 @@ export function regexTest(args: readonly (Value | undefined)[], host: FunctionHo
     if (!result.done) return bool(true);
   }
   return bool(false);
+}
+
+/** Excel extraction retains horizontal match/capture arrays and Unicode code points. */
+export function regexExtract(args: readonly (Value | undefined)[], host: FunctionHost): Value {
+  const source = textArg(args, 0, host), rawPattern = textArg(args, 1, host);
+  const mode = Math.trunc(numberArg(args, 2, host, 0)), insensitive = Math.trunc(numberArg(args, 3, host, 0));
+  if (![0, 1, 2].includes(mode) || ![0, 1].includes(insensitive)) return error("#VALUE!");
+  const texts = unicodeRegexInputs([source, insensitive ? "(?i)" + rawPattern : rawPattern], host);
+  const input = texts[0]!;
+  let compiled: ReturnType<typeof compile>;
+  try { compiled = compile(texts[1]!, host, "5.40.1"); }
+  catch (cause) { if (cause instanceof RegexSyntaxError) return error("#VALUE!"); throw cause; }
+  const output: CellValue[] = [];
+  let size = 0;
+  const emit = (start: number, end: number) => {
+    host.tick();
+    if (output.length >= host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    const points: string[] = [];
+    for (let position = start; position < end; position++) {
+      host.tick(); const character = input[position]!, point = character.codePointAt(0)!;
+      size += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+      if (size > host.context.limits.outputBytes) throw new SsconvertError("resource-limit", "ssconvert calculation text limit exceeded");
+      points.push(character);
+    }
+    output.push({ kind: "string", value: points.join("") });
+  };
+  let position = 0, emptyAt = -1;
+  while (position <= input.length) {
+    host.tick();
+    let found = false;
+    for (const state of match(compiled.node, input, { position, captures: [] }, host, true, { order: 0 })) {
+      if (state.position === position && position === emptyAt) continue;
+      if (state.reset) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: REGEXEXTRACT match reset");
+      if (mode === 2) {
+        for (let index = 1; index <= compiled.captures; index++) {
+          const span = state.captures[index];
+          emit(span?.[0] ?? 0, span?.[1] ?? 0);
+        }
+        return output.length ? admitMatrix([output], host) : error("#N/A");
+      }
+      emit(position, state.position);
+      if (mode === 0) return output[0]!;
+      emptyAt = state.position === position ? position : -1;
+      position = state.position; found = true; break;
+    }
+    if (!found) position++;
+  }
+  return output.length ? admitMatrix([output], host) : error("#N/A");
 }

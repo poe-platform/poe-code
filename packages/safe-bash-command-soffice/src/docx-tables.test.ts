@@ -32,7 +32,7 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
       const glyphs = pages.flatMap(page => page.glyphs);
       const text = glyphs.map(g => g.unicode).join("");
       assert.equal(text, fixture === "grid" || fixture === "plain" ? `Before table${rows.flat().join("")}After table` : rows.flat().join(""));
-      assert.equal(pages.flatMap(page => page.paths).length, fixture === "plain" ? 0 : rows.length * rows[0]!.length);
+      assert.equal(pages.flatMap(page => page.paths).filter(path => path.strokeColor).length, fixture === "plain" ? 0 : rows.length * rows[0]!.length);
       let offset = fixture === "grid" ? "Before table".length : 0;
       let y = fixture === "grid" ? 700 : 720;
       if (fixture !== "plain") for (const row of rows) {

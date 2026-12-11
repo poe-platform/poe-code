@@ -35,7 +35,7 @@
     "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1"
   },
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
     "safe-bash-command-grep": "npm:@poe-platform/safe-bash-command-grep@0.0.1"
   }
 }

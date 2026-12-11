@@ -27,7 +27,7 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.1",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-command-unix2dos": "npm:@poe-platform/safe-bash-command-unix2dos@0.0.1"

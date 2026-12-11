@@ -1,6 +1,8 @@
 # docx commands
 
 Run Word document operations in a virtual filesystem using a built-in document engine.
+Created, edited, and packed documents use bounded ZIP compression to keep XML-heavy
+documents compact while preserving untouched XML and binary content.
 
 ```ts
 import { docxCommands } from "@poe-platform/safe-bash/commands/docx";

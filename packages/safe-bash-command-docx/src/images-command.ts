@@ -47,7 +47,7 @@ export async function executeImagesCommand(invocation: DocxInvocation, bytes: Ui
     return new ImageCommandPublicationError(error, new TextEncoder().encode(options.json ? JSON.stringify(envelope) + "\n" : ""), new TextEncoder().encode(diagnostic.human));
   };
   let inspected;
-  try { inspected = extraction ? await extractDocumentImages(bytes, { ...options, outputDir: resolvePath(request.cwd, options.outputDir!), ...(input ? { input } : {}) }, { ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, admitPublication }) : await inspectDocumentImages(bytes, { ...invocation.options, operation: invocation.operation } as ImageInspectionOptions, { ...settings, budget }); }
+  try { inspected = extraction ? await extractDocumentImages(bytes, { ...options, outputDir: resolvePath(request.cwd, options.outputDir!), ...(input ? { input } : {}) }, { ...settings, budget, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, admitPublication }) : await inspectDocumentImages(bytes, { ...invocation.options, operation: invocation.operation } as ImageInspectionOptions, { ...settings, budget }); }
   catch (error) { if (reserved && error instanceof ImageExtractionPublicationError) throw commandError(error); throw error; }
   if ("entries" in inspected && onExtraction) onExtraction(inspected);
   const { warnings, ...data } = inspected;

@@ -15,7 +15,7 @@ export async function executeSectionsCommand(invocation: DocxInvocation, bytes: 
   if ((options.inPlace || options.output !== undefined && options.output !== "-") && invocation.inputs[0] !== "-" && !input) throw new PublicationError("unsupported-publication", "File publication requires admitted input identity.");
   const output = options.output === undefined ? undefined : options.output === "-" ? "-" : resolvePath(request.cwd, options.output);
   const data = await editDocumentSections(bytes, { operation: invocation.operation, options: { ...options, ...(output === undefined ? {} : { output }) }, ...(input ? { input } : {}) } as SectionEditRequest,
-    { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout });
+    { ...context, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout });
   if (output === "-" && !data.dryRun) return new Uint8Array();
   return new TextEncoder().encode(options.json ? JSON.stringify({ version: 1, operation: invocation.operation, ok: true, data, affected: data.changes.length, locations: data.changes.map(c => c.after), warnings: [], errors: [] }) + "\n"
     : `docx ${invocation.operation.split(".").join(" ")}: ${data.dryRun ? "dry-run; " : ""}${data.changes.length} section(s) changed\n`);

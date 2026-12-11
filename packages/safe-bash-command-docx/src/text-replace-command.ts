@@ -12,7 +12,7 @@ export async function executeTextReplaceCommand(invocation: DocxInvocation, byte
     throw new PublicationError("unsupported-publication", "File publication requires admitted input identity.");
   const output = options.output === undefined ? undefined : options.output === "-" ? "-" : resolvePath(request.cwd, options.output);
   const data = await (invocation.operation === "lorem.set" ? setDocumentDummyText : replaceDocumentText)(bytes, { ...options, ...(input ? { input } : {}), ...(output === undefined ? {} : { output }) },
-    { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout });
+    { ...context, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout });
   if (output === "-" && !data.dryRun) return new Uint8Array();
   return new TextEncoder().encode(options.json ? JSON.stringify({ version: 1, operation: invocation.operation, ok: true, data,
     warnings: [], errors: [], affected: data.changes.length, locations: data.changes.map(change => change.after) }) + "\n"

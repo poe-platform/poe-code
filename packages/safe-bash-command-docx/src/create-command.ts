@@ -37,7 +37,7 @@ export async function executeCreateCommand(invocation: DocxInvocation, request: 
     ...(options.force === undefined ? {} : { force: options.force as boolean }),
     ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun as boolean }),
     ...(options.json === undefined ? {} : { json: options.json as boolean })
-  }, { ...context, encoding: { order: "name", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout });
+  }, { ...context, encoding: { order: "name", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout });
   if (output === "-" && !data.dryRun) return new Uint8Array();
   return new TextEncoder().encode(options.json ? JSON.stringify({ version: 1, operation: "create", ok: true, data, warnings: [], errors: [], affected: 1, locations: [] }) + "\n" : `docx create: ${data.dryRun ? "dry-run; " : ""}1 document created\n`);
 }

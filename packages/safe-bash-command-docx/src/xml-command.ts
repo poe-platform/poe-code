@@ -47,7 +47,7 @@ export async function executeXmlCommand(invocation: DocxInvocation, bytes: Uint8
     ...(options.force === undefined ? {} : { force: options.force as boolean }),
     ...(options.dryRun === undefined ? {} : { dryRun: options.dryRun as boolean }),
     ...(options.json === undefined ? {} : { json: options.json as boolean })
-  }, { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout });
+  }, { ...context, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout });
   if (output === "-" && !data.dryRun) return new Uint8Array();
   return new TextEncoder().encode(options.json ? JSON.stringify({ version: 1, operation: "xml.set", ok: true, data,
     warnings: [], errors: [], affected: data.changed ? 1 : 0, locations: data.changes.map(change => change.after) }) + "\n"

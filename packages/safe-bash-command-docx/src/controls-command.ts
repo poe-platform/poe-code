@@ -18,7 +18,7 @@ export async function executeControlsCommand(invocation: DocxInvocation, bytes: 
   const output = options.output === undefined || options.output === "-" ? options.output : resolvePath(request.cwd, options.output);
   if ((options.inPlace || output !== undefined && output !== "-") && invocation.inputs[0] !== "-" && !input) throw new PublicationError("unsupported-publication", "Control publication requires admitted input identity.");
     const data = await editDocumentControls(bytes, { ...options, ...(output === undefined ? {} : { output }), ...(input ? { input } : {}) },
-      { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
+      { ...context, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout,
         binaryResolver: { capability: "command", async *open(path, { signal, maxBytes }) {
           const source = { open: (inner: AbortSignal) => path === "-" ? request.stdin : readFuseFileStream(request.filesystem, resolvePath(request.cwd, path), { signal: inner }) };
           const bounded = new DocumentIo({ ...context, signal, limits: { ...context.limits, maxArchiveBytes: maxBytes }, ...(request.registerCleanup ? { registerCleanup: request.registerCleanup } : {}) });

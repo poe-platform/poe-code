@@ -8,6 +8,7 @@ import {
   Document,
   editDocumentStyles,
   inspectDocumentStyles,
+  readArchive,
   type DocxSchemaData
 } from "../../src/sdk.js";
 import { paragraph, textContext, textFixture } from "../engine-fixtures/fixtures/text.js";
@@ -91,8 +92,8 @@ it("executes all direct defaults and latent paths with SDK-equivalent edits and 
         }
       }
     );
-    expect(cli.bytes, edit.operation).toEqual(
-      new Uint8Array(volume.readFileSync("/sdk.docx") as Buffer)
+    expect((await readArchive(cli.bytes, textContext)).members, edit.operation).toEqual(
+      (await readArchive(new Uint8Array(volume.readFileSync("/sdk.docx") as Buffer), textContext)).members
     );
     input = cli.bytes;
   }

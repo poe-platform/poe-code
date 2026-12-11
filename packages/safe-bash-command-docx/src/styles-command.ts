@@ -16,7 +16,7 @@ export async function executeStylesCommand(invocation: DocxInvocation, bytes: Ui
   const output = options.output === undefined ? undefined : options.output === "-" ? "-" : resolvePath(request.cwd, options.output as string);
   const data = edit ? await editDocumentStyles(bytes, { ...options, operation: invocation.operation,
     ...(input ? { input } : {}), ...(output === undefined ? {} : { output }) } as Parameters<typeof editDocumentStyles>[1],
-    { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout })
+    { ...context, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout })
     : await inspectDocumentStyles(bytes, { ...options, ...(invocation.operation.startsWith("styles.latent.") ? { latent: true } : {}) } as Parameters<typeof inspectDocumentStyles>[1], context);
   if (edit && output === "-" && "dryRun" in data && !data.dryRun) return new Uint8Array();
   const affected = "changes" in data ? data.changes.length : 0;

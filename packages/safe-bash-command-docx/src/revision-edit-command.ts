@@ -11,7 +11,7 @@ export async function executeRevisionEditCommand(invocation: DocxInvocation, byt
   if ((options.inPlace || destination !== undefined && destination !== "-") && invocation.inputs[0] !== "-" && !input)
     throw new PublicationError("unsupported-publication", "Tracked file publication requires admitted input identity.");
   const data = await editDocumentRevisions(bytes, { ...options, ...(input ? { input } : {}), ...(destination === undefined ? {} : { output: destination }) },
-    { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout });
+    { ...context, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout });
   if (destination === "-" && !data.dryRun) return new Uint8Array();
   const message = options.json ? JSON.stringify({ version: 1, operation: "revisions.add", ok: true, data, affected: data.changes.length, locations: data.changes.map(change => change.after), warnings: [], errors: [] })
     : `docx revisions add: ${data.dryRun ? "dry-run; " : ""}${data.changes.length} tracked ${options.kind === "insert" ? "insertions" : "deletions"}`;

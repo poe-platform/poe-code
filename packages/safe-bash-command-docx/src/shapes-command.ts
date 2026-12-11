@@ -33,7 +33,7 @@ export async function executeShapesCommand(invocation: DocxInvocation, bytes: Ui
   const envelope = (data: ShapeEditData) => ({ version: 1, operation: "shapes.set", ok: true, data, affected: data.changes.length, locations: data.changes.map(change => change.after), warnings: [], errors: [] });
   const human = (data: ShapeEditData) => `docx shapes set: ${data.dryRun ? "dry-run; " : ""}${data.changes.length} ${data.changes.length === 1 ? "shape" : "shapes"} changed\n`;
   const data = await editDocumentShapes(bytes, { operation: "shapes.set", options: { ...options, ...(output === undefined ? {} : { output }) }, ...(input ? { input } : {}) }, {
-    ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
+    ...settings, budget, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout,
     ...(request.registerCleanup ? { registerCleanup: request.registerCleanup } : {}),
     admitPublication(planned: ShapeEditData): undefined {
       const size = output === "-" && !planned.dryRun ? 0 : options.json ? measurePackageResourceSerialization(envelope(planned), budget) + 1 : new TextEncoder().encode(human(planned)).length;

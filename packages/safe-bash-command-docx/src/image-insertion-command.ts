@@ -26,7 +26,7 @@ export async function executeImageInsertionCommand(invocation: DocxInvocation, b
   const envelope = (data: ImageInsertionData) => ({ version: 1, operation: invocation.operation, ok: true, data, affected: data.changes.length, locations: data.changes.map(c => c.after), warnings: [], errors: [] });
   const human = (data: ImageInsertionData) => `docx images add: ${data.dryRun ? "dry-run; " : ""}${data.changes.length} ${data.changes.length === 1 ? "selection" : "selections"} changed\n`;
   const data = await insertDocumentImage(bytes, { operation: "images.add", options: { ...options, file, ...(fallback === undefined ? {} : { fallback }), ...(output === undefined ? {} : { output }) }, ...(input ? { input } : {}) }, {
-    ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
+    ...settings, budget, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout,
     admitPublication(planned): undefined {
       const size = output === "-" && !planned.dryRun ? 0 : options.json ? measurePackageResourceSerialization(envelope(planned), budget) + 1 : new TextEncoder().encode(human(planned)).length;
       const diagnosticSize = new TextEncoder().encode("docx: unsupported-publication: Document operation failed: unsupported-publication\n").length;

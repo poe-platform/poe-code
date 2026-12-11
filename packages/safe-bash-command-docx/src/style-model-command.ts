@@ -19,7 +19,7 @@ export async function executeStyleModelCommand(invocation: DocxInvocation, bytes
     throw new PublicationError("unsupported-publication", "File publication requires admitted input identity.");
   const {version, operations: ignoredOperations, ...intent} = options;
   const data = await executeDocumentBatch(bytes, {version, operations}, {...intent, ...(input ? {input} : {}), ...(output === undefined ? {} : {output})} as DocumentBatchOptions, { ...context,
-    encoding: {order: "input", compression: "store"}, filesystem: request.filesystem, stdout: request.stdout,
+    encoding: {order: "input", compression: "deflate"}, filesystem: request.filesystem, stdout: request.stdout,
     ...(request.registerCleanup ? {registerCleanup: request.registerCleanup} : {}),
     binaryResolver: { capability: "command", filesystem: request.filesystem, async *open(path, { signal, maxBytes }) {
       const source = { open: (inner: AbortSignal) => readFuseFileStream(request.filesystem, path, { signal: inner }) };

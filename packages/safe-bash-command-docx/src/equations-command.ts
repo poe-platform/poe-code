@@ -43,7 +43,7 @@ export async function executeEquationsCommand(invocation: DocxInvocation, bytes:
   const envelope = (data: EquationMutationData) => ({ version: 1, operation, ok: true, data, affected: data.changes.length, locations: data.changes.map(change => change.after), warnings: [], errors: [] });
   const human = (data: EquationMutationData) => `docx ${operation.replace(".", " ")}: ${data.dryRun ? "dry-run; " : ""}${data.changes.length} selection changed\n`;
   const mutationContext: EquationMutationContext = {
-    ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
+    ...settings, budget, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout,
     admitPublication(planned): undefined {
       const size = output === "-" && !planned.dryRun ? 0 : options.json ? measurePackageResourceSerialization(envelope(planned), budget) + 1 : encoder.encode(human(planned)).length;
       budget.check("serializedOutput", size); budget.charge("retainedBytes", size * 8); budget.charge("work", size * 8);

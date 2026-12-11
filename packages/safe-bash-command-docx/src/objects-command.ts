@@ -153,7 +153,7 @@ export async function executeObjectsCommand(
           {
             ...settings,
             budget,
-            encoding: { order: "input", compression: "store" },
+            encoding: { order: "input", compression: "deflate" },
             filesystem: request.filesystem,
             admitPublication
           }

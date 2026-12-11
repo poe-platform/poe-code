@@ -206,7 +206,7 @@ it("preserves an anchored thread in the Strict dialect through SDK and CLI edits
   expect(data.changes[0]!.after!.value.generation).toBe(1);
   const cli = await command(input, ["comments", "set", "/input.docx", "--comment", "1", "--text", "New observation", "--output", "-"]);
   expect(cli.result.exitCode, cli.error).toBe(0);
-  expect(cli.bytes).toEqual(new Uint8Array(volume.readFileSync("/out") as Buffer));
+  expect((await docx.readArchive(cli.bytes, textContext)).members).toEqual((await docx.readArchive(new Uint8Array(volume.readFileSync("/out") as Buffer), textContext)).members);
   const removed = await command(cli.bytes, ["comments", "remove", "/input.docx", "--all", "--output", "-"]);
   expect(removed.result.exitCode, removed.error).toBe(0);
   expect((await docx.readDocumentArchive(removed.bytes, textContext)).dialect).toBe("strict");

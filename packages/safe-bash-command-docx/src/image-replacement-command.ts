@@ -20,7 +20,7 @@ export async function executeImageReplacementCommand(invocation: DocxInvocation,
   const envelope = (data: ImageReplacementData) => ({ version: 1, operation: "images.replace", ok: true, data, affected: data.changes.length, locations: data.changes.map(change => change.after), warnings: [], errors: [] });
   const human = (data: ImageReplacementData) => `docx images replace: ${data.dryRun ? "dry-run; " : ""}${data.changes.length} ${data.changes.length === 1 ? "occurrence" : "occurrences"} changed\n`;
   const data = await replaceDocumentImage(bytes, { operation: "images.replace", options: { ...options, file, ...(output === undefined ? {} : { output }) }, ...(input ? { input } : {}) }, {
-    ...settings, budget, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
+    ...settings, budget, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout,
     ...(request.registerCleanup ? { registerCleanup: request.registerCleanup } : {}),
     admitPublication(planned): undefined {
       const size = output === "-" && !planned.dryRun ? 0 : options.json ? measurePackageResourceSerialization(envelope(planned), budget) + 1 : new TextEncoder().encode(human(planned)).length;

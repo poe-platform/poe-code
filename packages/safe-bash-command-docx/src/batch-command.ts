@@ -18,7 +18,7 @@ export async function executeBatchCommand(invocation: DocxInvocation, bytes: Uin
   const output = options.output === undefined ? undefined : options.output === "-" ? "-" : resolvePath(request.cwd, options.output);
   const { version, operations, ...intent } = options;
   const data = await executeDocumentBatch(bytes, { version, operations }, { ...intent, ...(input ? { input } : {}), ...(output === undefined ? {} : { output }) },
-    { ...context, encoding: { order: "input", compression: "store" }, filesystem: request.filesystem, stdout: request.stdout,
+    { ...context, encoding: { order: "input", compression: "deflate" }, filesystem: request.filesystem, stdout: request.stdout,
       binaryResolver: { capability: "command", filesystem: request.filesystem, open(path, { signal }) {
         const absolute = resolvePath(request.cwd, path);
         return readFuseFileStream(request.filesystem, absolute, { signal });

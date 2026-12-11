@@ -159,7 +159,7 @@ it("executes lists through the command engine with SDK parity and explicit schem
   });
   expect({ code: result.exitCode, stderr }).toEqual({ code: 0, stderr: "" });
   const sdk = await edit(input, "lists.add", { kind: "decimal", text: "First" });
-  expect(new Uint8Array(volume.readFileSync("/output") as Buffer)).toEqual(sdk.bytes);
+  expect((await docx.readArchive(new Uint8Array(volume.readFileSync("/output") as Buffer), textContext)).members).toEqual(sdk.archive.members);
   const schema = docx.getDocxDiscovery(docx.parseDocxArguments(["schema", "lists", "set"].map(v => new TextEncoder().encode(v))))!;
   expect(JSON.stringify(schema.data)).toContain('"support":"edit"');
 });

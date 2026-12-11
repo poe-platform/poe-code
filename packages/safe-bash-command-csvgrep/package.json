@@ -27,9 +27,9 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "safe-bash-contracts": "*",
-    "safe-bash-csv-engine": "*",
-    "safe-bash-command-csvkit": "*",
-    "@poe-code/safe-fs": "*"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.1",
+    "safe-bash-csv-engine": "npm:@poe-platform/safe-bash-csv-engine@0.0.1",
+    "safe-bash-command-csvkit": "npm:@poe-platform/safe-bash-command-csvkit@0.0.1",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0"
   }
 }

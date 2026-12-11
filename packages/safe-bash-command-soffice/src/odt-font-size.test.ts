@@ -37,7 +37,7 @@ it("wraps 24pt paragraphs at measured widths and uses their line height", async 
   assert.equal(rows[0]!.map(g => g.unicode).join(""), Array<string>(9).fill("WW").join(" "));
   assert.ok(glyphs.every(g => g.bbox[2] <= 558.002));
   const baselines = [...lines.keys()];
-  assert.ok(baselines[0]! - baselines[1]! >= 28);
+  assert.ok(Math.abs(baselines[0]! - baselines[1]! - 27.6) < 0.002);
   assert.ok(rows.at(-1)!.every(g => g.fontSize === 11));
 });
 
@@ -62,7 +62,7 @@ it("wraps mixed sizes without overlapping the next line", async () => {
   assert.ok(first.slice(-4).every(g => g.fontSize === 8));
   const wrapped = glyphs[first.length]!;
   assert.equal(wrapped.fontSize, 24);
-  assert.ok(glyphs[0]!.baselineY - wrapped.baselineY >= 28);
+  assert.ok(Math.abs(glyphs[0]!.baselineY - wrapped.baselineY - 27.6) < 0.002);
 });
 it("resolves named parent sizes from styles.xml and paragraph defaults", async () => {
   const input = createStoredZipArchive({

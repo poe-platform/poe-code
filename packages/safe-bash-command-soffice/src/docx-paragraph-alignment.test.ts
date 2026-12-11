@@ -88,8 +88,8 @@ for (const route of routes) for (const alignment of [undefined, "left", "center"
       const width = [...text].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
       const shift = index === 1 || index === 2 ? alignment === "center" ? (504 - width) / 2 : alignment === "right" ? 504 - width : 0 : 0;
       assert.ok(Math.abs(line[0]!.matrix[4] - 54 - shift) < 0.002, `${text}: x=${line[0]!.matrix[4]}, expected ${54 + shift}`);
-      const baseline = [720, before ? 720 : 700, before ? 705 : 685, before ? 685 : 665][index];
-      assert.ok(line.every(g => g.baselineY === baseline), "alignment preserves vertical positions");
+      const baseline = [720, before ? 720 : 702.35, before ? 707.35 : 689.7, before ? 689.7 : 672.05][index];
+      assert.ok(line.every(g => Math.abs(g.baselineY - baseline!) < 0.002), "alignment preserves vertical positions");
     }
     if (before) assert.equal(pdf.getPage(0).extractText(), "Anchor before");
   });

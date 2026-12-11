@@ -1,3 +1,4 @@
+import { docxFontHeight } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
@@ -1059,7 +1060,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       if (!measuring && block.footnotes?.length) {
         const mathHeight = styles.reduce((height, style) => height + Math.max(0, (style.math?.ascent ?? 1) * (style.size ?? size) - size) + Math.max(0, (style.math?.descent ?? 0.25) * (style.size ?? size) - size * 0.25), 0);
-        const needed = lines.length * docxLineAdvance(heading ? 24 : 15, spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + block.footnotes.length * 15 + 10;
+        const needed = lines.length * docxLineAdvance(docxFontHeight(size, heading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + block.footnotes.length * 15 + 10;
         if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
         ensureSpace(needed);
         pageNotes.push(...block.footnotes);
@@ -1072,18 +1073,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let end = start;
         for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
         const equations = [];
-        let ascent = size, descent = size * 0.25;
+        let ascent = size, descent = size * 0.25, natural = 0, covered = start;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
           if (style.math && style.start >= start) equations.push(style.math);
           const runSize = style.size ?? size;
+          if (style.start > covered) natural = Math.max(natural, docxFontHeight(size, heading));
+          covered = Math.max(covered, style.end);
+          natural = Math.max(natural, docxFontHeight(runSize, heading || !!style.bold, !!style.italic, style.fontFamily));
           ascent = Math.max(ascent, (style.math?.ascent ?? 1) * runSize);
           descent = Math.max(descent, (style.math?.descent ?? (style.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25)) * runSize);
         }
-        const extraAbove = ascent - size, extraBelow = descent - size * 0.25;
+        if (covered < end || !natural) natural = Math.max(natural, docxFontHeight(size, heading));
+        if (equations.length) natural = Math.max(natural, ascent + descent);
+        const extraAbove = ascent - size;
         if ((equations.length || sized) && ascent + descent > layout.top - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
-        const advance = docxLineAdvance((heading ? 24 : 15) + extraAbove + extraBelow, spacingRule);
+        const advance = docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
         const border = lineIndex === lines.length - 1 ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;

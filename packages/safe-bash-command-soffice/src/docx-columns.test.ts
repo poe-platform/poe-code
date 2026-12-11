@@ -50,14 +50,14 @@ for (const route of routes) {
     assert.equal(pdf.pageCount, 2);
     for (let page = 0; page < pdf.pageCount; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
-      const expected = paragraphs.slice(page * 96, (page + 1) * 96);
+      const expected = paragraphs.slice(page * 108, (page + 1) * 108);
       assert.equal(glyphs.map(g => g.unicode).join(""), expected.join(""));
       let offset = 0;
       for (const [index, text] of expected.entries()) {
         const run = glyphs.slice(offset, offset + text.length); offset += text.length;
-        const left = 54 + Math.floor(index / 32) * (width + gap / 20);
+        const left = 54 + Math.floor(index / 36) * (width + gap / 20);
         assert.ok(Math.abs(run[0]!.matrix[4] - left) < 0.01);
-        assert.ok(run.every(g => g.baselineY === 709 - index % 32 * 20));
+        assert.ok(run.every(g => Math.abs(g.baselineY - (709 - index % 36 * 17.65)) < 0.002));
         assert.ok(run.every(g => g.bbox[2] <= left + width));
       }
     }
@@ -82,12 +82,13 @@ for (const route of routes) {
   });
   // Synthetic Pandoc paragraphs; the two-column copy was edited with `docx sections set --columns 2`.
   // BodyText inherits 12pt, 276/240 auto line spacing and 160 twips after each paragraph.
-  // LibreOffice WASM confirms 25 paragraphs per column; exact font baselines differ.
+  // Font-metric spacing: 13.8pt × 276/240 + 8pt after = 23.87pt per paragraph.
+  // The former 25-per-column expectation used the obsolete fixed-height calculation.
   for (const variant of ["one", "two"]) it(`preserves native ${variant}-column geometry (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/columns-${variant}.docx`, import.meta.url)));
     const result = await convert(input, route);
     assert.equal(result.exitCode, 0, result.stderr);
-    const pdf = PdfDocument.load(result.output), perPage = variant === "one" ? 25 : 50;
+    const pdf = PdfDocument.load(result.output), perPage = variant === "one" ? 28 : 56;
     assert.equal(pdf.pageCount, Math.ceil(80 / perPage));
     for (let page = 0; page < pdf.pageCount; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
@@ -95,10 +96,10 @@ for (const route of routes) {
       assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.join(""));
       for (const [index, paragraph] of paragraphs.entries()) {
         const run = glyphs.slice(index * paragraph.length, (index + 1) * paragraph.length);
-        const left = variant === "one" || index < 25 ? 72 : 324;
+        const left = variant === "one" || index < 28 ? 72 : 324;
         assert.equal(run[0]!.matrix[4], left);
         assert.ok(run.every(g => g.fontSize === 12));
-        assert.ok(run.every(g => g.baselineY === 726 - index % 25 * 26.6875));
+        assert.ok(run.every(g => Math.abs(g.baselineY - (726 - index % 28 * 23.87)) < 0.002));
         assert.ok(run.every(g => g.bbox[0] >= left && g.bbox[2] <= left + (variant === "one" ? 468 : 216)));
       }
     }
@@ -114,8 +115,8 @@ for (const route of routes) {
     let offset = 0;
     for (let i = 0; i < 40; i++) {
       const run = glyphs.slice(offset, offset + `Row ${i + 1}`.length); offset += run.length;
-      assert.equal(run[0]!.matrix[4], i < 24 ? 90 : right);
-      assert.ok(run.every(g => g.baselineY === 565 - i % 24 * 20));
+      assert.equal(run[0]!.matrix[4], i < 28 ? 90 : right);
+      assert.ok(run.every(g => Math.abs(g.baselineY - (565 - i % 28 * 17.65)) < 0.002));
     }
   });
   it(`starts explicit page breaks in the first column of a new page (${route})`, async () => {
@@ -135,17 +136,17 @@ for (const route of routes) {
     const result = await convert(document(paragraphs.map(p).join("")), route);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
-    assert.equal(pdf.pageCount, Math.ceil(count / 64));
+    assert.equal(pdf.pageCount, Math.ceil(count / 72));
     let offset = 0;
     for (let page = 0; page < pdf.pageCount; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
-      assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.slice(page * 64, (page + 1) * 64).join(""));
+      assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.slice(page * 72, (page + 1) * 72).join(""));
       let position = 0;
-      for (let index = 0; index < 64 && offset < count; index++, offset++) {
+      for (let index = 0; index < 72 && offset < count; index++, offset++) {
         const run = glyphs.slice(position, position + paragraphs[offset]!.length); position += run.length;
-        assert.equal(run[0]!.matrix[4], index < 32 ? 54 : 315);
-        assert.ok(run.every(g => g.baselineY === 709 - index % 32 * 20));
-        assert.ok(run.every(g => g.bbox[0] >= (index < 32 ? 54 : 315) && g.bbox[2] <= (index < 32 ? 279 : 540)));
+        assert.equal(run[0]!.matrix[4], index < 36 ? 54 : 315);
+        assert.ok(run.every(g => Math.abs(g.baselineY - (709 - index % 36 * 17.65)) < 0.002));
+        assert.ok(run.every(g => g.bbox[0] >= (index < 36 ? 54 : 315) && g.bbox[2] <= (index < 36 ? 279 : 540)));
       }
     }
     assert.equal(offset, count);
@@ -158,7 +159,7 @@ for (const route of routes) {
     assert.equal(pdf.pageCount, 3);
     for (let page = 0; page < 3; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
-      assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.slice(page * 32, (page + 1) * 32).join(""));
+      assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.slice(page * 36, (page + 1) * 36).join(""));
       assert.equal(glyphs[0]!.matrix[4], 54);
       assert.equal(glyphs[0]!.baselineY, 709);
     }

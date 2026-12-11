@@ -71,7 +71,7 @@ for (const mode of ["sync", "async", "filesystem"]) {
       const indent = second!.words[0]!.bbox[0] - first!.words[0]!.bbox[0];
       assert.ok(Math.abs(gap - 4 * characterWidth) < 0.001, "four spaces between words");
       assert.ok(Math.abs(indent - 2 * characterWidth) < 0.001, "two spaces of indentation");
-      assert.equal(second!.baselineY - last!.baselineY, 2 * (first!.baselineY - second!.baselineY), "blank line before end");
+      assert.ok(Math.abs(second!.baselineY - last!.baselineY - 2 * (first!.baselineY - second!.baselineY)) < 0.001, "blank line before end");
     } else {
       assert.equal(text, ["Before text", "alpha    beta\n  gamma\n\nend", "After text"].join("\n") + "\n");
     }

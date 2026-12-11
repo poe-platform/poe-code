@@ -39,19 +39,19 @@ for (const mode of ["sync", "async", "command"] as const) {
     } finally { await fs.destroy(); }
   };
   for (const [name, styles, properties, expected] of [
-    ["document defaults", defaults('w:before="720" w:after="480" w:line="480"'), "", [684, 654, 588]],
-    ["default paragraph style", style("Normal", 'w:before="720"', "", true), "", [684, 669, 618]],
-    ["named style without default leakage", style("Normal", 'w:before="720"', "", true) + style("Named", 'w:after="480"'), '<w:pStyle w:val="Named"/>', [720, 705, 666]],
-    ["basedOn and document defaults", defaults('w:after="480" w:line="480" w:lineRule="auto"') + style("Base", 'w:before="720" w:line="360"') + style("Middle", 'w:after="120"', "Base") + style("Child", "", "Middle"), '<w:pStyle w:val="Child"/>', [684, 661.5, 603]],
-    ["direct zero reset", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0" w:after="0" w:line="240"/>', [720, 705, 690]],
-    ["partial direct override", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0"/>', [720, 690, 636]],
+    ["document defaults", defaults('w:before="720" w:after="480" w:line="480"'), "", [684, 658.7, 597.4]],
+    ["default paragraph style", style("Normal", 'w:before="720"', "", true), "", [684, 671.35, 622.7]],
+    ["named style without default leakage", style("Normal", 'w:before="720"', "", true) + style("Named", 'w:after="480"'), '<w:pStyle w:val="Named"/>', [720, 707.35, 670.7]],
+    ["basedOn and document defaults", defaults('w:after="480" w:line="480" w:lineRule="auto"') + style("Base", 'w:before="720" w:line="360"') + style("Middle", 'w:after="120"', "Base") + style("Child", "", "Middle"), '<w:pStyle w:val="Child"/>', [684, 665.025, 610.05]],
+    ["direct zero reset", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0" w:after="0" w:line="240"/>', [720, 707.35, 694.7]],
+    ["partial direct override", style("Normal", 'w:before="720" w:after="480" w:line="480"', "", true), '<w:spacing w:before="0"/>', [720, 694.7, 645.4]],
     ["inherited exact line rule", defaults('w:line="280" w:lineRule="exact"') + style("Normal", 'w:line="360"', "", true), "", [720, 702, 679]],
     ["inherited minimum line rule", defaults('w:line="280" w:lineRule="atLeast"') + style("Base", 'w:line="600"') + style("Child", "", "Base"), '<w:pStyle w:val="Child"/>', [720, 690, 655]],
     ["direct minimum value", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:line="800"/>', [720, 680, 635]],
-    ["direct minimum rule override", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 682.5, 640]],
+    ["direct minimum rule override", style("Normal", 'w:line="600" w:lineRule="atLeast"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 688.375, 651.75]],
     ["direct minimum rule", style("Normal", 'w:line="600" w:lineRule="auto"', "", true), '<w:spacing w:lineRule="atLeast"/>', [720, 690, 655]],
-    ["direct line rule", style("Normal", 'w:line="480" w:lineRule="exact"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 690, 655]],
-    ["unrelated style", style("Unused", 'w:before="720" w:line="480"'), "", [720, 705, 685]]
+    ["direct line rule", style("Normal", 'w:line="480" w:lineRule="exact"', "", true), '<w:spacing w:lineRule="auto"/>', [720, 694.7, 664.4]],
+    ["unrelated style", style("Unused", 'w:before="720" w:line="480"'), "", [720, 707.35, 689.7]]
   ] as const) it(`resolves DOCX ${name} geometrically (${mode})`, async () => {
     const result = await convert(document(paragraph("A</w:t><w:br/><w:t>B", properties) + paragraph("C", properties), styles));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -59,7 +59,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(pdf.pageCount, 1);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABC");
-    assert.deepEqual(glyphs.map(g => g.baselineY), expected);
+    glyphs.forEach((g, index) => assert.ok(Math.abs(g.baselineY - expected[index]!) < 0.002));
     assert.ok(glyphs.every(g => g.matrix[4] === 54));
   });
 
@@ -69,12 +69,12 @@ for (const mode of ["sync", "async", "command"] as const) {
     const pdf = PdfDocument.load(result.output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(pdf.pageCount, 1);
     assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting markerSecond marker");
-    assert.deepEqual([...new Set(glyphs.map(g => g.baselineY))], [673, 619.75]);
+    assert.deepEqual([...new Set(glyphs.map(g => g.baselineY))], [673, 622.4525]);
   });
 
   for (const pageBreak of ["", "<w:pageBreakBefore/>"]) it(`preserves spacing pagination (${mode}, ${pageBreak})`, async () => {
     const attributes = 'w:before="720" w:after="240" w:line="480"';
-    const body = (properties: string) => paragraph("Filler", '<w:pStyle w:val="Plain"/>').repeat(30) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", pageBreak + properties);
+    const body = (properties: string) => paragraph("Filler", '<w:pStyle w:val="Plain"/>').repeat(34) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", pageBreak + properties);
     const inherited = await convert(document(body(""), style("Normal", attributes, "", true) + style("Plain", "")));
     const direct = await convert(document(body(`<w:spacing ${attributes}/>`), ""));
     assert.equal(inherited.exitCode, 0, inherited.stderr); assert.equal(direct.exitCode, 0, direct.stderr);

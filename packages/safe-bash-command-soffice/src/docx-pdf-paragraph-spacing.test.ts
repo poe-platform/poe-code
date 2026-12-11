@@ -25,17 +25,17 @@ for (const mode of ["sync", "async", "command"] as const) {
   };
 
   for (const [properties, firstProperties, expected, pages] of [
-    ["", "", [720, 700, 685, 665], 1],
-    ['<w:spacing/>', "", [720, 700, 685, 665], 1],
-    ['<w:spacing w:before="0" w:after="0"/>', "", [720, 700, 685, 670], 1],
-    ['<w:spacing w:before="720"/>', "", [720, 669, 654, 634], 1],
-    ['<w:spacing w:after="720"/>', "", [720, 700, 685, 634], 1],
-    ['<w:spacing w:before="720" w:after="720"/>', "", [720, 669, 654, 603], 1],
-    ['<w:spacing w:before="720"/>', '<w:spacing w:after="480"/>', [720, 669, 654, 634], 1],
-    ['<w:spacing w:before="480"/>', '<w:spacing w:after="720"/>', [720, 669, 654, 634], 1],
-    ['<w:spacing w:before="101" w:after="1"/>', "", [720, 699.95, 684.95, 669.9], 1],
-    ['<w:pageBreakBefore/>', "", [720, 720, 705, 685], 2],
-    ['<w:pageBreakBefore/><w:spacing w:before="720"/>', "", [720, 684, 669, 649], 2]
+    ["", "", [720, 702.35, 689.7, 672.05], 1],
+    ['<w:spacing/>', "", [720, 702.35, 689.7, 672.05], 1],
+    ['<w:spacing w:before="0" w:after="0"/>', "", [720, 702.35, 689.7, 677.05], 1],
+    ['<w:spacing w:before="720"/>', "", [720, 671.35, 658.7, 641.05], 1],
+    ['<w:spacing w:after="720"/>', "", [720, 702.35, 689.7, 641.05], 1],
+    ['<w:spacing w:before="720" w:after="720"/>', "", [720, 671.35, 658.7, 610.05], 1],
+    ['<w:spacing w:before="720"/>', '<w:spacing w:after="480"/>', [720, 671.35, 658.7, 641.05], 1],
+    ['<w:spacing w:before="480"/>', '<w:spacing w:after="720"/>', [720, 671.35, 658.7, 641.05], 1],
+    ['<w:spacing w:before="101" w:after="1"/>', "", [720, 702.3, 689.65, 676.95], 1],
+    ['<w:pageBreakBefore/>', "", [720, 720, 707.35, 689.7], 2],
+    ['<w:pageBreakBefore/><w:spacing w:before="720"/>', "", [720, 684, 671.35, 653.7], 2]
   ] as const) it(`preserves DOCX paragraph spacing and line positions (${mode}, ${properties}, previous=${firstProperties})`, async () => {
     const input = document(paragraph("Anchor before", firstProperties) + paragraph('Target paragraph</w:t><w:br/><w:t>Continuation line', properties) + paragraph("Anchor after"));
     const result = await convert(input);
@@ -60,12 +60,12 @@ for (const mode of ["sync", "async", "command"] as const) {
   });
 
   for (const properties of ['<w:spacing w:before="720"/>', '<w:spacing w:after="720"/>']) it(`paginates paragraph spacing without changing internal lines (${mode}, ${properties})`, async () => {
-    const result = await convert(document(paragraph("Filler").repeat(32) + paragraph('Target</w:t><w:br/><w:t>Continuation', properties) + paragraph("Last")));
+    const result = await convert(document(paragraph("Filler").repeat(36) + paragraph('Target</w:t><w:br/><w:t>Continuation', properties) + paragraph("Last")));
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
     assert.equal(pdf.pageCount, 2);
     const text = Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs.map(g => g.unicode).join("")).join("");
-    assert.equal(text, "Filler".repeat(32) + "TargetContinuationLast");
+    assert.equal(text, "Filler".repeat(36) + "TargetContinuationLast");
   });
 
   for (const value of ["-1", "NaN", "Infinity", "1.5", "9007199254740992", ""]) it(`rejects invalid paragraph spacing atomically (${mode}, ${value})`, async () => {

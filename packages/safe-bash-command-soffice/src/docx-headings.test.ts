@@ -9,7 +9,7 @@ for (const mode of ["sync", "async", "command"] as const)
 for (const style of ["Normal", "Heading1", "Title", "Custom", "BodyCustom"])
 for (const bottom of [false, true]) it(`preserves DOCX heading layout (${mode}, ${style}, bottom=${bottom})`, async () => {
   const heading = !["Normal", "BodyCustom"].includes(style);
-  const prefix = '<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(bottom ? 32 : 0);
+  const prefix = '<w:p><w:pPr><w:spacing w:after="103"/></w:pPr><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(bottom ? 36 : 0);
   const input = createStoredZipArchive({
     "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="w"><w:style w:styleId="Custom"><w:name w:val="Heading 2"/></w:style><w:style w:styleId="BodyCustom"><w:name w:val="Body Text"/></w:style></w:styles>'),
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${prefix}<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr><w:r><w:t>Start </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>Italic </w:t></w:r><w:r><w:rPr><w:i w:val="0"/></w:rPr><w:t>Reset ${"word ".repeat(18)}</w:t><w:br/><w:t>Break</w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Boldbody</w:t></w:r></w:p></w:body></w:document>`)
@@ -32,9 +32,9 @@ for (const bottom of [false, true]) it(`preserves DOCX heading layout (${mode}, 
   assert.equal(breaks.at(-1)!.fontSize, 11);
   assert.equal(breaks.at(-1)!.fontName, "Helvetica-Bold");
   assert.equal(pdf.pageCount, bottom ? 2 : 1);
-  assert.equal(start.baselineY, bottom ? 80 : 720);
-  assert.equal(breaks[0]!.baselineY, bottom ? (heading ? 672 : 705) : (heading ? 648 : 690));
-  assert.equal(breaks[1]!.baselineY, breaks[0]!.baselineY - (heading ? 28 : 20));
+  assert.ok(Math.abs(start.baselineY - (bottom ? 79.2 : 720)) < 0.002);
+  assert.ok(Math.abs(breaks[0]!.baselineY - (bottom ? (heading ? 678.6 : 707.35) : (heading ? 657.9 : 694.7))) < 0.002);
+  assert.ok(Math.abs(breaks[1]!.baselineY - (breaks[0]!.baselineY - (heading ? 24.7 : 17.65))) < 0.002);
   assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(e => new TextDecoder().decode(e.name)).sort(), mode === "command" ? ["doc.docx", "doc.pdf"] : ["doc.docx"]);
 });

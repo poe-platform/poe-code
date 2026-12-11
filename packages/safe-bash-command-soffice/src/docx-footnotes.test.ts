@@ -12,7 +12,7 @@ function fixture(problem = "", crowded = false) {
   const ref = (id: number) => `<w:r><w:footnoteReference w:id="${id}"/></w:r>`;
   const note = (id: number, text: string) => `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/><w:t>${text}</w:t></w:r></w:p></w:footnote>`;
   const entries: Record<string, string> = {
-    "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${crowded ? p("Filler").repeat(31) : ""}<w:p><w:r><w:t>Result confirmed.</w:t></w:r>${ref(7)}</w:p><w:p><w:r><w:br w:type="page"/><w:t>Second result.</w:t></w:r>${ref(12)}</w:p><w:sectPr/></w:body></w:document>`,
+    "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${crowded ? p("Filler").repeat(35) : ""}<w:p><w:r><w:t>Result confirmed.</w:t></w:r>${ref(7)}</w:p><w:p><w:r><w:br w:type="page"/><w:t>Second result.</w:t></w:r>${ref(12)}</w:p><w:sectPr/></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="${r}/footnotes" Target="notes/footnotes1.xml"/></Relationships>`,
     "word/notes/footnotes1.xml": `<w:footnotes xmlns:w="${w}"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>${note(7, "Evidence verified by Ada.")}${note(12, "Second evidence.")}</w:footnotes>`
   };

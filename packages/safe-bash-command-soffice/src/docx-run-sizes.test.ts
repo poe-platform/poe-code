@@ -67,8 +67,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) it(`wraps mixed run si
   assert.deepEqual([...lines.values()].map(line => line.map(g => g.unicode).join("")), ["A WW", "WW WW", "end", "Next"]);
   for (const line of lines.values()) assert.ok(line.every(g => g.bbox[2] <= 154.002), "text must fit content width");
   const baselines = [...lines.keys()];
-  assert.ok(baselines[0]! - baselines[1]! >= 28);
-  assert.ok(baselines[1]! - baselines[2]! >= 18);
+  assert.ok(Math.abs(baselines[0]! - baselines[1]! - 27.6) < 0.002);
+  assert.ok(Math.abs(baselines[1]! - baselines[2]! - 14.6) < 0.002);
 });
 
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves sized DOCX source and existing output on ${failure}`, async () => {
@@ -101,7 +101,7 @@ it("keeps sized bold/italic runs and long-word pagination identical across rende
     assert.ok(glyphs.every(g => g.bbox[0] >= 54 && g.bbox[2] <= 154.002));
     assert.ok(glyphs.slice(7, 107).every(g => g.fontSize === 24 && g.fontName === "Helvetica-Bold"));
     assert.ok(glyphs.slice(107, 111).every(g => g.fontSize === 8 && g.fontName === "Helvetica-Oblique"));
-    const geometry = pages.map(page => page.filter(g => g.unicode.trim()).map(g => [g.unicode, g.fontName, g.fontSize, Number(g.matrix[4].toFixed(3)), g.baselineY]));
+    const geometry = pages.map(page => page.filter(g => g.unicode.trim()).map(g => [g.unicode, g.fontName, g.fontSize, Number(g.matrix[4].toFixed(3)), Number(g.baselineY.toFixed(3))]));
     if (reference) assert.deepEqual(geometry, reference);
     reference = geometry;
   }

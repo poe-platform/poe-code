@@ -41,7 +41,7 @@ for (const scenario of route === "sync" || route === "file" ? scenarios : scenar
   const remaining = firstRows.slice();
   expectedPages.push({rows: remaining.splice(0, 30), top: 704});
   while (remaining.length) expectedPages.push({rows: [...firstRows.slice(0, scenario.repeats), ...remaining.splice(0, 30 - scenario.repeats)], top: 704});
-  if (following) expectedPages.push({rows: secondRows.slice(0, 29), top: 684}, {rows: secondRows.slice(29), top: 704});
+  if (following) expectedPages.push({rows: secondRows.slice(0, 29), top: 686.35}, {rows: secondRows.slice(29), top: 704});
   assert.equal(pdf.pageCount, expectedPages.length);
   let headerGeometry: unknown;
   for (const [pageIndex, expected] of expectedPages.entries()) {
@@ -55,7 +55,7 @@ for (const scenario of route === "sync" || route === "file" ? scenarios : scenar
         const run = glyphs.slice(offset, offset + cell.length);
         assert.equal(run.map(g => g.unicode).join(""), cell);
         assert.equal(run[0]!.matrix[4], 60 + column * 252);
-        assert.ok(run.every(g => g.baselineY === baseline && g.fontSize === 10));
+        assert.ok(run.every(g => Math.abs(g.baselineY - baseline) < 0.002 && g.fontSize === 10));
         offset += cell.length;
       }
     }
@@ -79,7 +79,7 @@ for (const kind of ["near bottom", "headers only", "oversized"] as const) it(`ke
   const count = kind === "oversized" ? 30 : 2;
   const head = Array.from({length: count}, (_, i) => row([`Header ${i + 1}`, "Value"], "true")).join("");
   const body = kind === "headers only" ? "" : row(["Data", "One"]);
-  const before = kind === "near bottom" ? '<w:p><w:r><w:t>Before</w:t></w:r></w:p>'.repeat(30) : "";
+  const before = kind === "near bottom" ? '<w:p><w:r><w:t>Before</w:t></w:r></w:p>'.repeat(34) : "";
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${before}<w:tbl>${head}${body}</w:tbl><w:sectPr><w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1080"/></w:sectPr></w:body></w:document>`)});
   const previous = Uint8Array.of(9, 8, 7), files = new Map([["/input.docx", input], ["/input.pdf", previous]]), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
@@ -91,7 +91,7 @@ for (const kind of ["near bottom", "headers only", "oversized"] as const) it(`ke
   else {
     const pdf = PdfDocument.load(output);
     assert.equal(pdf.pageCount, kind === "near bottom" ? 2 : 1);
-    if (kind === "near bottom") assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Before".repeat(30));
+    if (kind === "near bottom") assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Before".repeat(34));
     const glyphs = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Header 1ValueHeader 2Value" + (body ? "DataOne" : ""));
     assert.equal(glyphs[0]!.baselineY, 704);

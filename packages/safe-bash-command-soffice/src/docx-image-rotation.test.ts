@@ -48,7 +48,7 @@ for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as co
         if (!control) control = matrix;
         const [a, b, c, d, e, f] = control as readonly [number, number, number, number, number, number];
         const cos = Math.cos(degrees * Math.PI / 180), sin = Math.sin(degrees * Math.PI / 180);
-        assert.deepEqual(control, [144, 0, 0, 72, 54, 628]);
+        assert.deepEqual(control, [144, 0, 0, 72, 54, 630.35]);
         const bottom = f + d * (1 - scale), cx = e + (a + c) * scale / 2, cy = bottom + (b + d) * scale / 2;
         const expected = [scale * (cos * a + sin * b), scale * (-sin * a + cos * b), scale * (cos * c + sin * d), scale * (-sin * c + cos * d), cx + cos * (e - cx) + sin * (bottom - cy), cy - sin * (e - cx) + cos * (bottom - cy)];
         for (let i = 0; i < 6; i++) assert.ok(Math.abs(matrix[i]! - expected[i]!) < 0.001, `${rotation}, scale ${scale}: matrix ${matrix}, expected ${expected}`);

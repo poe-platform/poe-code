@@ -100,7 +100,7 @@ for (const mode of ['sync','async','retained','command','libreoffice'] as const)
   });
   for (const [twips, expectedHeight, heightPages, widthPages] of [[15840, 792, 1, 2], [12240, 612, 2, 1]] as const)
   for (const layout of ['height', 'width'] as const) it(`uses DOCX ${layout} for automatic layout (${mode}, ${expectedHeight})`, async () => {
-    const body = Array.from({length: layout === 'height' ? 30 : 20}, (_, index) => `<w:p><w:r><w:t>${layout === 'height' ? 'ROW ' + index : Array(20).fill('word').join(' ')}</w:t></w:r></w:p>`).join('');
+    const body = Array.from({length: layout === 'height' ? 30 : 23}, (_, index) => `<w:p><w:r><w:t>${layout === 'height' ? 'ROW ' + index : Array(20).fill('word').join(' ')}</w:t></w:r></w:p>`).join('');
     const input = createStoredZipArchive({'word/document.xml': new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${body}<w:sectPr><w:pgSz w:w="${twips === 15840 ? 12240 : 15840}" w:h="${twips}"/></w:sectPr></w:body></w:document>`)});
     const files = new Map([['/doc.docx', input]]), fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, '/doc.docx', input);

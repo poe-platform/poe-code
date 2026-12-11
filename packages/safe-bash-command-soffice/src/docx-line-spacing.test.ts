@@ -44,21 +44,22 @@ for (const route of routes) {
     // The fixtures inherit 276/240 line spacing and 200 twips after each paragraph.
     if (name === "page-break") {
       assert.equal(pages[0]!.map(g => g.unicode).join(""), "Anchor before");
-      assert.deepEqual(baselines.map(y => baselines[0]! - y), [0, 0, 17.25, 44.5]);
-    } else assert.deepEqual(baselines.map(y => baselines[0]! - y), [0, 27.25, name === "double" ? 57.25 : 44.5, name === "double" ? 97.25 : 71.75]);
+      assert.deepEqual(baselines.map(y => Math.round((baselines[0]! - y) * 100) / 100), [0, 0, 14.55, 39.1]);
+    } else assert.deepEqual(baselines.map(y => Math.round((baselines[0]! - y) * 100) / 100), [0, 24.55, name === "double" ? 49.85 : 39.1, name === "double" ? 85.15 : 63.64]);
     assert.ok(glyphs.every(g => g.fontSize === 11));
   });
   for (const [properties, advance] of [
-    ["", 15], ["<w:spacing/>", 15], ['<w:spacing w:lineRule="auto"/>', 15],
-    ['<w:spacing w:line="240" w:lineRule="auto"/>', 15],
-    ['<w:spacing w:line="480" w:lineRule="auto"/>', 30],
-    ['<w:spacing w:line="480"/>', 30], ['<w:spacing w:line="600" w:lineRule="atLeast"/>', 30], ['<w:spacing w:line="100" w:lineRule="atLeast"/>', 15], ['<w:spacing w:line="280" w:lineRule="exact"/>', 14], ['<w:spacing w:line="360" w:lineRule="auto"/>', 22.5]
+    ["", 12.65], ["<w:spacing/>", 12.65], ['<w:spacing w:lineRule="auto"/>', 12.65],
+    ['<w:spacing w:line="240" w:lineRule="auto"/>', 12.65],
+    ['<w:spacing w:line="480" w:lineRule="auto"/>', 25.3],
+    ['<w:spacing w:line="480"/>', 25.3], ['<w:spacing w:line="600" w:lineRule="atLeast"/>', 30], ['<w:spacing w:line="100" w:lineRule="atLeast"/>', 12.65], ['<w:spacing w:line="280" w:lineRule="exact"/>', 14], ['<w:spacing w:line="360" w:lineRule="auto"/>', 18.975]
   ] as const) it(`keeps neighboring paragraphs single-spaced (${route}, ${properties})`, async () => {
     const pages = await convert(document(paragraph("A</w:t><w:br/><w:t>B") + paragraph("T</w:t><w:br/><w:t>U", properties) + paragraph("C</w:t><w:br/><w:t>D")), route);
     assert.equal(pages.length, 1);
     const glyphs = pages[0]!;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABTUCD");
-    assert.deepEqual(glyphs.map(g => g.baselineY), [720, 705, 685, 685 - advance, 680 - 2 * advance, 665 - 2 * advance]);
+    const expected = [720, 707.35, 689.7, 689.7 - advance, 684.7 - 2 * advance, 672.05 - 2 * advance];
+    glyphs.forEach((g, index) => assert.ok(Math.abs(g.baselineY - expected[index]!) < 0.002));
     assert.ok(glyphs.every(g => g.matrix[4] === 54));
   });
 }
@@ -67,24 +68,24 @@ for (const route of ["sync", "soffice"] as const) {
   it(`double-spaces wrapped, blank, empty and sized lines (${route})`, async () => {
     const spacing = '<w:spacing w:line="480" w:lineRule="auto"/>';
     for (const [body, expected] of [
-      [paragraph("word ".repeat(50), spacing), [30, 30]],
-      [paragraph("A</w:t><w:br/><w:br/><w:t>B", spacing), [60]],
-      [paragraph("A") + paragraph("", spacing) + paragraph("B"), [55]],
-      [paragraph("A</w:t><w:br/><w:t>B", spacing, '<w:sz w:val="48"/>'), [62.5]]
+      [paragraph("word ".repeat(50), spacing), [25.3, 25.3]],
+      [paragraph("A</w:t><w:br/><w:br/><w:t>B", spacing), [50.6]],
+      [paragraph("A") + paragraph("", spacing) + paragraph("B"), [47.95]],
+      [paragraph("A</w:t><w:br/><w:t>B", spacing, '<w:sz w:val="48"/>'), [55.2]]
     ] as const) {
       const pages = await convert(document(body), route);
       assert.equal(pages.length, 1);
       const baselines = [...new Set(pages[0]!.map(g => g.baselineY))];
-      assert.deepEqual(baselines.slice(1).map((y, index) => baselines[index]! - y), expected);
+      assert.deepEqual(baselines.slice(1).map((y, index) => Math.round((baselines[index]! - y) * 100) / 100), expected);
     }
   });
   it(`paginates double-spaced lines without losing text (${route})`, async () => {
-    const body = paragraph("Filler").repeat(30) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", '<w:spacing w:line="480"/>') + paragraph("D</w:t><w:br/><w:t>E");
+    const body = paragraph("Filler").repeat(34) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", '<w:spacing w:line="480"/>') + paragraph("D</w:t><w:br/><w:t>E");
     const pages = await convert(document(body), route);
     assert.equal(pages.length, 2);
-    assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(30) + "ABCDE");
-    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => g.baselineY), [120, 90]);
-    assert.deepEqual(pages[1]!.map(g => g.baselineY), [720, 685, 670]);
+    assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(34) + "ABCDE");
+    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [119.9, 94.6]);
+    assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), [720, 689.7, 677.05]);
   });
 }
 
@@ -128,7 +129,7 @@ for (const route of ["sync", "soffice"] as const) it(`keeps spacing after a page
   const pages = await convert(document(paragraph('A</w:t><w:br w:type="page"/><w:t>B</w:t><w:br/><w:t>C', `<w:spacing ${spacing}/>`)), route);
   assert.equal(pages.length, 2);
   assert.equal(pages.flat().map(g => g.unicode).join(""), "ABC");
-  assert.deepEqual(pages[1]!.map(g => g.baselineY), [720, 690]);
+  assert.deepEqual(pages[1]!.map(g => g.baselineY), [720, spacing.includes("atLeast") ? 690 : 694.7]);
 });
 
 for (const route of routes) it(`honors the supplied atLeast minimum (${route})`, async () => {
@@ -141,20 +142,53 @@ for (const route of routes) it(`honors the supplied atLeast minimum (${route})`,
 });
 
 for (const route of ["sync", "soffice"] as const) {
-  for (const [rule, line, advance] of [["atLeast", 600, 46.25], ["exact", 600, 30], ["auto", 240, 46.25]] as const)
+  for (const [rule, line, advance] of [["atLeast", 600, 41.4], ["exact", 600, 30], ["auto", 240, 41.4]] as const)
     it(`lets a 36pt font exceed minimum spacing but preserves ${rule} semantics (${route})`, async () => {
       const pages = await convert(document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing w:line="${line}" w:lineRule="${rule}"/>`, '<w:sz w:val="72"/>')), route);
       assert.equal(pages.length, 1);
       assert.equal(pages[0]!.map(g => g.unicode).join(""), "AB");
       assert.ok(pages[0]!.every(g => g.fontSize === 36));
-      assert.equal(pages[0]![0]!.baselineY - pages[0]![1]!.baselineY, advance);
+      assert.ok(Math.abs(pages[0]![0]!.baselineY - pages[0]![1]!.baselineY - advance) < 0.002);
     });
   it(`paginates atLeast spacing without losing text (${route})`, async () => {
-    const body = paragraph("Filler").repeat(30) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", '<w:spacing w:line="600" w:lineRule="atLeast"/>') + paragraph("D</w:t><w:br/><w:t>E");
+    const body = paragraph("Filler").repeat(34) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", '<w:spacing w:line="600" w:lineRule="atLeast"/>') + paragraph("D</w:t><w:br/><w:t>E");
     const pages = await convert(document(body), route);
     assert.equal(pages.length, 2);
-    assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(30) + "ABCDE");
-    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => g.baselineY), [120, 90]);
-    assert.deepEqual(pages[1]!.map(g => g.baselineY), [720, 685, 670]);
+    assert.equal(pages.flat().map(g => g.unicode).join(""), "Filler".repeat(34) + "ABCDE");
+    assert.deepEqual(pages[0]!.filter(g => "AB".includes(g.unicode)).map(g => Math.round(g.baselineY * 100) / 100), [119.9, 89.9]);
+    assert.deepEqual(pages[1]!.map(g => Math.round(g.baselineY * 100) / 100), [720, 685, 672.35]);
+  });
+}
+
+// LibreOffice WASM 24.8.8 (@matbee/libreoffice-converter 2.7.2) oracle:
+// Arial 11pt: 12.65pt single / 25.3pt double; Arial 24pt: 27.6pt single.
+for (const route of routes) for (const [name, advance, size, lines] of [
+  ["11-240", 12.65, 11, 20], ["11-480", 25.3, 11, 20],
+  ["24-240", 27.6, 24, 20], ["50-lines", 12.65, 11, 50]
+] as const) it(`matches font-metric oracle (${route}, ${name})`, async () => {
+  const pages = await convert(readFileSync(new URL(`./fixtures/line-spacing/line-metrics-${name}.docx`, import.meta.url)), route);
+  assert.equal(pages.length, 1);
+  const glyphs = pages[0]!;
+  assert.ok(glyphs.every(g => g.fontSize === size));
+  const baselines = [...new Set(glyphs.map(g => g.baselineY))];
+  assert.equal(baselines.length, lines);
+  assert.equal(glyphs.map(g => g.unicode).join(""), Array.from({length: lines}, (_, index) => `Line ${String(index + 1).padStart(2, "0")}`).join(""));
+  for (let index = 1; index < baselines.length; index++)
+    assert.ok(Math.abs(baselines[index - 1]! - baselines[index]! - advance) < 0.051);
+});
+
+for (const route of ["sync", "soffice"] as const) {
+  for (const family of ["Arial", "Times New Roman", "Courier New"])
+  it(`uses resolved metrics for mixed sizes and ${family} (${route})`, async () => {
+    const run = (size: number, text: string) => `<w:r><w:rPr><w:rFonts w:ascii="${family}"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>${text}</w:t></w:r>`;
+    const line = run(11, "small") + run(24, "LARGE");
+    const pages = await convert(document(`<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${line}<w:r><w:br/></w:r>${line}</w:p>`), route);
+    assert.equal(pages.length, 1);
+    const glyphs = pages[0]!;
+    assert.equal(glyphs.map(g => g.unicode).join(""), "smallLARGEsmallLARGE");
+    assert.deepEqual([...new Set(glyphs.map(g => g.fontSize))], [11, 24]);
+    // Liberation Sans/Serif hhea: 2355/2048 em; Mono: 2320/2048 em.
+    const advance = family === "Courier New" ? 27.2 : 27.6;
+    assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[10]!.baselineY - advance) < 0.002);
   });
 }

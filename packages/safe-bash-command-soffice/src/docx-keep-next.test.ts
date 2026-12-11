@@ -6,7 +6,8 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
-const paragraph = (lines: string[], properties = "") => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="224" w:lineRule="auto"/><w:widowControl w:val="0"/>${properties}</w:pPr><w:r><w:t>${lines.join("</w:t><w:br/><w:t>")}</w:t></w:r></w:p>`;
+// Keep the synthetic boundary near 14pt using the 12.65pt font-derived height.
+const paragraph = (lines: string[], properties = "") => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="266" w:lineRule="auto"/><w:widowControl w:val="0"/>${properties}</w:pPr><w:r><w:t>${lines.join("</w:t><w:br/><w:t>")}</w:t></w:r></w:p>`;
 const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="8640" w:h="5760"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`)});
 const keep = "<w:keepNext/>";
 const filler = paragraph(Array.from({length: 8}, (_, i) => `Filler${i}`));

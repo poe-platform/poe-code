@@ -82,10 +82,10 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
 
   it(`keeps the final line and border on the same page (${mode})`, async () => {
     const filler = paragraph("Filler</w:t><w:br/><w:t>Filler</w:t><w:br/><w:t>Filler");
-    const control = await convert(document(filler + paragraph("Target") + paragraph("After"), 4500));
+    const control = await convert(document(filler + paragraph("Target") + paragraph("After"), 4350));
     assert.equal(control.exitCode, 0, control.stderr);
     assert.ok(PdfDocument.load(control.output).getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join("").endsWith("Target"));
-    const result = await convert(document(filler + paragraph("Target", border()) + paragraph("After"), 4500));
+    const result = await convert(document(filler + paragraph("Target", border()) + paragraph("After"), 4350));
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
     assert.equal(pdf.pageCount, 2);

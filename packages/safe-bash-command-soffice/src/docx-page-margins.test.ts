@@ -49,7 +49,7 @@ for (const route of routes) {
         assert.ok(run.every(g => Math.abs(g.baselineY - y) < 0.001));
         assert.ok(run.every(g => g.bbox[0] >= margin && g.bbox[2] <= sheet.width - margin && g.bbox[1] >= margin && g.bbox[3] <= sheet.height - margin));
         // The fixture defaults specify 276/240 line spacing and 200 twips after each paragraph.
-        y -= 15 * 276 / 240 + (line === "Target paragraph" ? 0 : 10);
+        y -= 12.65 * 276 / 240 + (line === "Target paragraph" ? 0 : 10);
       }
     }
   });
@@ -66,7 +66,7 @@ for (const route of routes) {
     assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeTargetAfter");
     for (const [index, offset] of [0, 6, 12].entries()) {
       assert.equal(glyphs[offset]!.matrix[4], left);
-      assert.equal(glyphs[offset]!.baselineY, top - index * 20);
+      assert.ok(Math.abs(glyphs[offset]!.baselineY - (top - index * 17.65)) < 0.002);
     }
   });
   it(`wraps and paginates inside all four margins (${route})`, async () => {

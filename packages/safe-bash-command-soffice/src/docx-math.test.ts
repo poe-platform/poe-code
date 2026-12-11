@@ -103,7 +103,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
   });
 
   it(`reserves line and page space for equations (${convert.name})`, async () => {
-    const input = archive('<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(32) +
+    const input = archive('<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(37) +
       `<w:p><w:r><w:t>${'word '.repeat(16)}</w:t></w:r><m:oMath>${fraction}</m:oMath><w:r><w:t> tail</w:t></w:r></w:p>`);
     const files = new Map([["/input.docx", input]]);
     const result = await convert(["--convert-to", "pdf", "/input.docx"], files);

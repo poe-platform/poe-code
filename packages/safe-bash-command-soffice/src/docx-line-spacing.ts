@@ -11,6 +11,7 @@ export function docxLineSpacing(line: string | undefined, rule: string | undefin
 
 export function docxLineAdvance(natural: number, spacing: DocxLineSpacing | undefined): number {
   if (spacing?.rule === "exact") return spacing.line / 20;
+  natural = Math.round(natural * 20) / 20;
   if (spacing?.rule === "atLeast") return Math.max(natural, spacing.line / 20);
   return natural * (spacing?.line ?? 240) / 240;
 }

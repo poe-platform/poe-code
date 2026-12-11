@@ -82,7 +82,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
   });
   it(`records a wrapped heading once on its actual overflow page (${convert.name})`, async () => {
     const title = "Wrapped heading ".repeat(8).trim();
-    const source = document(paragraph("Filler").repeat(32) + paragraph(title, '<w:pStyle w:val="Heading1"/><w:keepLines/>'));
+    const source = document(paragraph("Filler").repeat(36) + paragraph(title, '<w:pStyle w:val="Heading1"/><w:keepLines/>'));
     const files = new Map([["/input.docx", source]]);
     assert.equal((await convert(["--convert-to", "pdf", "/input.docx"], files)).exitCode, 0);
     assert.deepEqual(await outlines(files.get("/input.pdf")!), [{title, depth: 0, page: 1}]);

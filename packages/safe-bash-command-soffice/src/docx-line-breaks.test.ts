@@ -6,9 +6,9 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 for (const mode of ["sync", "async", "command"] as const)
-for (const [separator, spacing] of [["<w:br/>", 15], ['<w:br w:type="textWrapping"/>', 15], ["<w:cr/>", 15], ["<w:br/><w:br/>", 30], ["<w:t> </w:t>", 0], ["</w:r></w:p><w:p><w:r>", 20]] as const)
+for (const [separator, spacing] of [["<w:br/>", 12.65], ['<w:br w:type="textWrapping"/>', 12.65], ["<w:cr/>", 12.65], ["<w:br/><w:br/>", 25.3], ["<w:t> </w:t>", 0], ["</w:r></w:p><w:p><w:r>", 17.65]] as const)
 for (const bottom of [false, true]) it(`preserves DOCX line positions (${mode}, ${separator}, bottom=${bottom})`, async () => {
-  const prefix = bottom ? '<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(32) : "";
+  const prefix = bottom ? '<w:p><w:pPr><w:spacing w:after="103"/></w:pPr><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(36) : "";
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${prefix}<w:p><w:r><w:t>FIRST LINE</w:t>${separator}<w:t>SECOND LINE</w:t></w:r></w:p></w:body></w:document>`)});
   const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/doc.docx", input);
@@ -18,10 +18,10 @@ for (const bottom of [false, true]) it(`preserves DOCX line positions (${mode}, 
   const pdf = PdfDocument.load(mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
   const secondPage = bottom && spacing > 0;
   assert.equal(pdf.pageCount, secondPage ? 2 : 1);
-  const first = pdf.getPage(0).evaluateDisplayList().glyphs.find(glyph => glyph.unicode === "F" && glyph.baselineY === (bottom ? 80 : 720));
+  const first = pdf.getPage(0).evaluateDisplayList().glyphs.find(glyph => glyph.unicode === "F" && Math.abs(glyph.baselineY - (bottom ? 79.2 : 720)) < 0.002);
   const second = pdf.getPage(secondPage ? 1 : 0).evaluateDisplayList().glyphs.filter(glyph => glyph.unicode === "S").at(-1);
   assert.ok(first); assert.ok(second);
-  assert.equal(second.baselineY, secondPage ? 720 - (spacing === 30 ? 15 : 0) : first.baselineY - spacing);
+  assert.ok(Math.abs(second.baselineY - (secondPage ? 720 - (spacing === 25.3 ? 12.65 : 0) : first.baselineY - spacing)) < 0.002);
   assert.equal(first.matrix[4], 54);
   if (spacing) assert.equal(second.matrix[4], 54);
   else assert.ok(second.matrix[4] > first.matrix[4]);
@@ -32,7 +32,7 @@ for (const bottom of [false, true]) it(`preserves DOCX line positions (${mode}, 
 for (const mode of ["sync", "async", "command"] as const)
 for (const [separator, lines] of [["<w:br/>", 1], ['<w:br w:type="textWrapping"/>', 1], ["<w:cr/>", 1], ["<w:br/><w:br/>", 2], ["", 0]] as const)
 for (const bottom of [false, true]) it(`preserves leading DOCX breaks (${mode}, ${separator}, bottom=${bottom})`, async () => {
-  const prefix = '<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(bottom ? 32 : 0);
+  const prefix = '<w:p><w:pPr><w:spacing w:after="103"/></w:pPr><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(bottom ? 36 : 0);
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${prefix}<w:p>
     <w:r>
       ${separator}<w:t>FIRST LINE</w:t>
@@ -47,7 +47,7 @@ for (const bottom of [false, true]) it(`preserves leading DOCX breaks (${mode}, 
   assert.equal(pdf.pageCount, bottom && lines > 0 ? 2 : 1);
   const glyph = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs.find(glyph => glyph.unicode === "L");
   assert.ok(glyph);
-  assert.equal(glyph.baselineY, bottom ? (lines ? 720 - (lines - 1) * 15 : 80) : 720 - lines * 15);
+  assert.ok(Math.abs(glyph.baselineY - (bottom ? (lines ? 720 - (lines - 1) * 12.65 : 79.2) : 720 - lines * 12.65)) < 0.002);
   assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), mode === "command" ? ["doc.docx", "doc.pdf"] : ["doc.docx"]);
 });
@@ -55,7 +55,7 @@ for (const bottom of [false, true]) it(`preserves leading DOCX breaks (${mode}, 
 for (const mode of ["sync", "async", "command"] as const)
 for (const [separator, lines] of [["<w:br/>", 1], ['<w:br w:type="textWrapping"/>', 1], ["<w:cr/>", 1], ["<w:br/><w:br/>", 2], ["", 0]] as const)
 for (const bottom of [false, true]) it(`preserves trailing DOCX breaks (${mode}, ${separator}, bottom=${bottom})`, async () => {
-  const prefix = '<w:p><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(bottom ? 32 : 0);
+  const prefix = '<w:p><w:pPr><w:spacing w:after="103"/></w:pPr><w:r><w:t>Filler</w:t></w:r></w:p>'.repeat(bottom ? 36 : 0);
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="w"><w:body>${prefix}<w:p>
     <w:r>
       <w:t>FIRST LINE</w:t>${separator}
@@ -70,7 +70,7 @@ for (const bottom of [false, true]) it(`preserves trailing DOCX breaks (${mode},
   assert.equal(pdf.pageCount, bottom ? 2 : 1);
   const glyph = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs.filter(glyph => glyph.unicode === "S").at(-1);
   assert.ok(glyph);
-  assert.equal(glyph.baselineY, bottom ? (lines ? 700 - (lines - 1) * 15 : 720) : 700 - lines * 15);
+  assert.ok(Math.abs(glyph.baselineY - (bottom ? (lines ? 702.35 - (lines - 1) * 12.65 : 720) : 702.35 - lines * 12.65)) < 0.002);
   assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), mode === "command" ? ["doc.docx", "doc.pdf"] : ["doc.docx"]);
 });

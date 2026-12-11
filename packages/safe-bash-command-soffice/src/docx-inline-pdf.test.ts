@@ -75,7 +75,7 @@ it(`preserves DOCX inline fonts around ${boundary} boundaries (${mode})`, async 
   const pages = Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).evaluateDisplayList());
   assert.deepEqual(pages.flatMap(page => page.glyphs).map(glyph => [glyph.unicode, glyph.fontName, glyph.fontSize, glyph.baselineY]), [
     ...Array.from("Before", char => [char, "Helvetica-Bold", 11, 720]),
-    ...Array.from("After", char => [char, "Helvetica-Oblique", 11, boundary === "page" ? 720 : 616])
+    ...Array.from("After", char => [char, "Helvetica-Oblique", 11, boundary === "page" ? 720 : 618.35])
   ]);
   assert.equal(pages.flatMap(page => page.images).length, boundary === "image" ? 1 : 0);
 });

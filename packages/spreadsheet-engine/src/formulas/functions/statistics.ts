@@ -10,7 +10,7 @@ import { parseExpression } from "../parser.js";
 import type { FormulaNode } from "../ast.js";
 import type { CellValue } from "@poe-code/spreadsheet-ast";
 
-const aggregates = ['AVEDEV', 'AVERAGE', 'AVERAGEA', 'COUNT', 'EXCEL.COUNT', 'COUNTA', 'DEVSQ', 'GEOMEAN', 'HARMEAN', 'KURT', 'KURTP', 'MAX', 'MAXA', 'MEDIAN', 'MIN', 'MINA', 'MODE', 'MODE.MULT', 'SKEW', 'SKEWP', 'STDEV', 'STDEVA', 'STDEVP', 'STDEVPA', 'VAR', 'VARA', 'VARP', 'VARPA'];
+const aggregates = ['AVEDEV', 'AVERAGE', 'EXCEL.AVERAGE', 'AVERAGEA', 'COUNT', 'EXCEL.COUNT', 'COUNTA', 'DEVSQ', 'GEOMEAN', 'HARMEAN', 'KURT', 'KURTP', 'MAX', 'MAXA', 'MEDIAN', 'MIN', 'MINA', 'MODE', 'MODE.MULT', 'SKEW', 'SKEWP', 'STDEV', 'STDEVA', 'STDEVP', 'STDEVPA', 'VAR', 'VARA', 'VARP', 'VARPA'];
 export function statisticalAggregate(name: string, values: readonly Value[], host: FunctionHost): Value {
   const xs: number[] = [], includeText = ['AVERAGEA','COUNTA','MAXA','MINA','STDEVA','STDEVPA','VARA','VARPA'].includes(name);
   const count = name === 'COUNT' || name === 'EXCEL.COUNT';
@@ -33,6 +33,8 @@ export function statisticalAggregate(name: string, values: readonly Value[], hos
   if (['MAX','MAXA','MIN','MINA'].includes(name)) return numericResult(n ? xs.reduce((a,b) => name.startsWith('MAX') ? Math.max(a,b) : Math.min(a,b)) : 0);
   if (!n && name === 'GEOMEAN' && values.length) return error('#NUM!');
   if (!n) return error(['MEDIAN','MODE','MODE.MULT'].includes(name) ? '#N/A' : '#DIV/0!');
+  // Excel exposes intermediate sum overflow; native means retain their stable shortcut.
+  if (name === 'EXCEL.AVERAGE') return numericResult(sum(xs, host.tick) / n);
   const mean = statisticalMean(xs, host);
   if (name === 'AVERAGE' || name === 'AVERAGEA') return numericResult(mean);
   if (name === 'GEOMEAN') return xs.some(x => x <= 0) ? error('#NUM!') : numericResult(Math.exp(statisticalMean(xs.map(Math.log), host)));

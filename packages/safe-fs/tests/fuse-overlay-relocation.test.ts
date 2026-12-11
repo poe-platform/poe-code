@@ -8,9 +8,109 @@ import { createOverlayFuseFileSystem } from "../src/fs/overlay/fuse.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { mkdirFusePath, removeFusePath, renameFusePath, symlinkFusePath } from "../src/fs/fuse-path-mutations.js";
 import { readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { createNodeFsBridge } from "../src/node/filesystem.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 const denied = (error: unknown) => error instanceof FsError && ["ENOTSUP", "ENOENT", "EACCES"].includes(error.code);
+
+for (const target of ["/file", "file", "/dir", "dir"]) test(`renamed lower link preserves access to its lower-only target ${target}`, async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/dir");
+  await writeFuseFile(lower, "/file", bytes("content"));
+  await writeFuseFile(lower, "/dir/file", bytes("content"));
+  await symlinkFusePath(lower, target, "/source");
+  const overlay = createOverlayFuseFileSystem({ upper, lower }), bridge = createNodeFsBridge(overlay);
+  const suffix = target.endsWith("dir") ? "/file" : "";
+  try {
+    assert.deepEqual(await readFuseFile(overlay, `/source${suffix}`), bytes("content"));
+    await renameFusePath(overlay, "/source", "/destination");
+    await assert.rejects(statFusePath(overlay, "/source", { followFinal: false }), { code: "ENOENT" });
+    assert.equal(await bridge.readlink("/destination"), target);
+    assert.deepEqual(await readFuseFile(lower, `/source${suffix}`), bytes("content"));
+    assert.deepEqual(await readFuseFile(overlay, suffix ? "/dir/file" : "/file"), bytes("content"));
+    await assert.rejects(statFusePath(upper, suffix ? "/dir" : "/file"), { code: "ENOENT" });
+    assert.deepEqual(await readFuseFile(overlay, `/destination${suffix}`), bytes("content"));
+    assert.equal(await bridge.readFile(`/destination${suffix}`, "utf8"), "content");
+    await bridge.rename("/destination", "/again");
+    assert.equal(await bridge.readFile(`/again${suffix}`, "utf8"), "content");
+    if (target.startsWith("/")) {
+      await bridge.rename("/again", "/dir/destination");
+      assert.equal(await bridge.readFile(`/dir/destination${suffix}`, "utf8"), "content");
+    }
+  } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+for (const change of ["remove lower link", "replace lower link", "replace upper link", "redirect target", "hide target"] as const)
+  test(`renamed lower link rejects ${change}`, async () => {
+    const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+    await writeFuseFile(lower, "/file", bytes("content"));
+    await writeFuseFile(lower, "/foreign", bytes("foreign"));
+    await writeFuseFile(upper, "/foreign", bytes("foreign"));
+    await symlinkFusePath(lower, "file", "/source");
+    const overlay = createOverlayFuseFileSystem({ upper, lower });
+    try {
+      await renameFusePath(overlay, "/source", "/destination");
+      assert.deepEqual(await readFuseFile(overlay, "/destination"), bytes("content"));
+      if (change === "remove lower link" || change === "replace lower link") {
+        await removeFusePath(lower, "/source");
+        if (change === "replace lower link") await symlinkFusePath(lower, "file", "/source");
+      } else if (change === "replace upper link") {
+        await removeFusePath(upper, "/destination");
+        await symlinkFusePath(upper, "file", "/destination");
+      } else if (change === "redirect target") await symlinkFusePath(upper, "foreign", "/file");
+      else await removeFusePath(overlay, "/file");
+      await assert.rejects(readFuseFile(overlay, "/destination"), error => denied(error) || error instanceof FsError && error.code === "EAGAIN");
+    } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+  });
+
+test("renamed lower directory links still validate the full lower operand", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/dir");
+  await mkdirFusePath(upper, "/dir");
+  await writeFuseFile(lower, "/dir/file", bytes("content"));
+  await writeFuseFile(upper, "/dir/foreign", bytes("foreign"));
+  await symlinkFusePath(lower, "dir", "/source");
+  const overlay = createOverlayFuseFileSystem({ upper, lower });
+  try {
+    await renameFusePath(overlay, "/source", "/destination");
+    assert.deepEqual(await readFuseFile(overlay, "/destination/file"), bytes("content"));
+    await assert.rejects(readFuseFile(overlay, "/destination/foreign"), { code: "ENOENT" });
+  } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+test("a relative link move that changes its target rolls back copy-up", async () => {
+  const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(lower, "/dir");
+  await writeFuseFile(lower, "/file", bytes("content"));
+  await writeFuseFile(lower, "/dir/file", bytes("foreign"));
+  await symlinkFusePath(lower, "file", "/source");
+  const overlay = createOverlayFuseFileSystem({ upper, lower });
+  try {
+    await assert.rejects(renameFusePath(overlay, "/source", "/dir/destination"), { code: "ENOTSUP" });
+    assert.deepEqual(await readFuseFile(overlay, "/source"), bytes("content"));
+    await assert.rejects(statFusePath(overlay, "/dir/destination", { followFinal: false }), { code: "ENOENT" });
+    await assert.rejects(statFusePath(upper, "/source", { followFinal: false }), { code: "ENOENT" });
+    await assert.rejects(statFusePath(upper, "/dir"), { code: "ENOENT" });
+  } finally { await overlay.destroy(); await lower.destroy(); await upper.destroy(); }
+});
+
+for (const readonly of [false, true]) test(`renamed lower link retains its mount boundary, readonly=${readonly}`, async () => {
+  const root = createMemoryFuseFileSystem(), mounted = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();
+  await mkdirFusePath(mounted, "/sub");
+  await writeFuseFile(mounted, "/sub/file", bytes("mounted value"));
+  await symlinkFusePath(mounted, "sub", "/source");
+  await writeFuseFile(upper, "/file", bytes("foreign"));
+  const mount = createMountFuseFileSystem([{ path: "/", core: root, readOnly: false }, { path: "/mount", core: mounted, readOnly: false }]);
+  const lower = readonly ? createReadOnlyFuseFileSystem(mount) : mount;
+  const overlay = createOverlayFuseFileSystem({ upper, lower });
+  try {
+    await renameFusePath(overlay, "/mount/source", "/mount/destination");
+    assert.deepEqual(await readFuseFile(overlay, "/mount/destination/file"), bytes("mounted value"));
+    await assert.rejects(statFusePath(upper, "/mount/sub"), { code: "ENOENT" });
+    await assert.rejects(readFuseFile(overlay, "/mount/destination/../../file"), denied);
+    assert.deepEqual(await readFuseFile(lower, "/mount/source/file"), bytes("mounted value"));
+  } finally { await overlay.destroy(); await lower.destroy(); await mount.destroy(); await root.destroy(); await mounted.destroy(); await upper.destroy(); }
+});
 
 for (const readonly of [false, true]) test(`mounted directory relocation preserves relative link boundaries, readonly=${readonly}`, async () => {
   const root = createMemoryFuseFileSystem(), mounted = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();

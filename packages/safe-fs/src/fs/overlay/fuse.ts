@@ -812,9 +812,14 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         && (await lower.readlink(side.ino, options))[0] === 47) fail("ENOTSUP");
       const layerRoot = scope[layer]?.ino, owner = parent[layer]?.ino;
       if (!layerRoot || !owner) return fail("ENOENT");
+      const origin = linkOrigins.get(entry), prefix = entry.path.slice(scope.path === "/" ? 0 : scope.path.length) || "/";
       let confirmed;
       try {
-        confirmed = await resolveOwningLayerOperand(side.core, proof, layerRoot, options);
+        // A copied link keeps its lower authority: check its current upper binding
+        // here, then replay the complete operand against the retained origin below.
+        confirmed = origin
+          ? await resolveFusePath(side.core, prefix, { ...options, root: layerRoot, followFinal: false })
+          : await resolveOwningLayerOperand(side.core, proof, layerRoot, options);
       } catch (error) {
         options.signal?.throwIfAborted();
         if (isFsError(error, "ENOENT")) throw new FsError("ENOENT", { path: decoder.decode(proof.operand), syscall: "realpath", cause: error });
@@ -824,12 +829,13 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       try {
         options.signal?.throwIfAborted();
         if (!confirmed.ancestors.some(link => link.parent === owner && link.ino === side.ino && sameBytes(link.name, proof.link.name))) fail("EAGAIN");
-        if (!sameBytes(confirmed.canonicalPath.bytes(), proof.canonical)) fail("ENOTSUP");
+        if (origin) {
+          if (decoder.decode(await side.core.readlink(side.ino, options)) !== origin.target) fail("EAGAIN");
+        } else if (!sameBytes(confirmed.canonicalPath.bytes(), proof.canonical)) fail("ENOTSUP");
       } catch (error) { failed = true; throw error; }
       finally { await finishCleanup(confirmed.forget, failed); }
-      const origin = linkOrigins.get(entry);
       if (origin) {
-        const operand = decoder.decode(proof.operand), prefix = entry.path.slice(scope.path === "/" ? 0 : scope.path.length);
+        const operand = decoder.decode(proof.operand);
         if (!operand.startsWith(prefix) || operand.length > prefix.length && operand[prefix.length] !== "/") fail("EAGAIN");
         const originalOperand = decoder.decode(origin.source.canonicalPath.bytes()) + operand.slice(prefix.length);
         const original = await resolveOwningLayerOperand(lower, { ...proof, confined: false,

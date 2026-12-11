@@ -1,7 +1,7 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { ZipDirectoryIndex } from "@poe-code/office-package/zip";
 import { RetainedValues, literal, equal, digest, characters as streamCharacters } from "./retained-values.js";
-import type { ByteSource } from "@poe-code/office-package";
+import { yieldEventLoop, type ByteSource } from "@poe-code/office-package";
 import { OfficeError } from "./office-errors.js";
 import { openRetainedXml, type XmlRange } from "./retained-xml.js";
 import type { RetainedXmlContext as RetainedPackageContext } from "./office-resources.js";
@@ -269,7 +269,10 @@ export async function openRetainedXmlDocument(source: ByteSource, settings: Reta
     : new OfficeError(signal.aborted ? "cancelled" : "io-failure", "XML index operation failed.", "parse");
   try {
     const document = await create(0, 0); let current = document, root = 0, depth = 0, attribute = 0;
+    let admittedTokens = 0;
     for await (const token of xml.tokens()) {
+      // Cached storage awaits only schedule microtasks; let cancellation timers run.
+      if (++admittedTokens % 256 === 0) await yieldEventLoop();
       check();
       if (token.kind === "start-name") {
         if (current === document && root) invalid();

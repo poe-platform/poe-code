@@ -59,6 +59,14 @@ function run(data: Data): Data {
 }
 
 
+const SEARCH_JSON_FIELDS: Record<string, readonly string[]> = {
+  code: ["path", "repository", "sha", "textMatches", "url"],
+  commits: ["author", "commit", "committer", "sha", "id", "parents", "repository", "url"],
+  repos: ["createdAt", "defaultBranch", "description", "forksCount", "fullName", "hasDownloads", "hasIssues", "hasPages", "hasProjects", "hasWiki", "homepage", "id", "isArchived", "isDisabled", "isFork", "isPrivate", "language", "license", "name", "openIssuesCount", "owner", "pushedAt", "size", "stargazersCount", "updatedAt", "url", "visibility", "watchersCount"],
+  issues: ["assignees", "author", "authorAssociation", "body", "closedAt", "commentsCount", "createdAt", "id", "isLocked", "isPullRequest", "labels", "number", "repository", "state", "title", "updatedAt", "url"],
+};
+SEARCH_JSON_FIELDS.prs = [...SEARCH_JSON_FIELDS.issues!, "isDraft"];
+
 export async function handleRemoteCommand(
   env: ApiHandlerEnv & { readonly http: GhHttpTransport; readonly openBrowser?: GhBrowserOpener | undefined },
   command: string,
@@ -111,7 +119,7 @@ export async function handleRemoteCommand(
   const outputFlags = ["view", "list", "checks", "get"].includes(sub) || command === "search" ? ["json", "jq", "template"] : [];
   const allowed = new Set(["repo", "help", "yes", ...outputFlags, ...(sub === "view" ? ["web"] : []), ...operation!.split(" ")]);
   for (const name of parsed.flags.keys()) if (!allowed.has(name)) unsupported(`${command} ${sub} --${name}`);
-  const jsonFields = command === "pr" ? sub === "checks" ? CHECK_JSON_FIELDS : PR_JSON_FIELDS : command === "issue" ? ISSUE_JSON_FIELDS : command === "repo" ? REPO_JSON_FIELDS : command === "release" ? RELEASE_JSON_FIELDS : command === "run" ? RUN_JSON_FIELDS : command === "workflow" ? WORKFLOW_JSON_FIELDS : undefined;
+  const jsonFields = command === "search" ? SEARCH_JSON_FIELDS[sub] : command === "pr" ? sub === "checks" ? CHECK_JSON_FIELDS : PR_JSON_FIELDS : command === "issue" ? ISSUE_JSON_FIELDS : command === "repo" ? REPO_JSON_FIELDS : command === "release" ? RELEASE_JSON_FIELDS : command === "run" ? RUN_JSON_FIELDS : command === "workflow" ? WORKFLOW_JSON_FIELDS : undefined;
   if (jsonFields) for (const field of flag("json")?.split(",").map(value => value.trim()).filter(Boolean) ?? []) {
     if (!jsonFields.includes(field)) throw new Error(`Unknown JSON field: ${field}`);
   }
@@ -234,7 +242,7 @@ export async function handleRemoteCommand(
         repository: { id: repo.node_id, nameWithOwner: repo.full_name, url: repo.html_url, isPrivate: repo.private, isFork: repo.fork },
         textMatches: records(item.text_matches ?? []).map(match => ({ fragment: match.fragment, matches: match.matches, type: match.object_type, property: match.property })) };
     });
-    await emit(items, undefined, () => lines(items, item => sub === "code" ? `${optionalObject(item.repository).nameWithOwner ?? ""}:${item.path}` : sub === "repos" ? `${item.fullName}\t${item.description ?? ""}` : sub === "commits" ? `${item.sha}\t${optionalObject(item.commit).message}` : `${item.number}\t${item.state}\t${item.title}`));
+    await emit(items, SEARCH_JSON_FIELDS[sub], () => lines(items, item => sub === "code" ? `${optionalObject(item.repository).nameWithOwner ?? ""}:${item.path}` : sub === "repos" ? `${item.fullName}\t${item.description ?? ""}` : sub === "commits" ? `${item.sha}\t${optionalObject(item.commit).message}` : `${item.number}\t${item.state}\t${item.title}`));
     return 0;
   }
   if (command === "repo") {

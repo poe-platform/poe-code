@@ -281,3 +281,23 @@ test("HTTP PR creation uses explicit remote branches without a local Git reposit
   assert.equal(h.requests[0]?.method, "POST");
   assert.deepEqual(JSON.parse(new TextDecoder().decode(h.requests[0]!.body)), { title: "Live PR", body: "From GitHub", head: "feature", base: "live-branch", draft: true });
 });
+
+test("HTTP API preserves page boundaries, per-page jq and raw output", async () => {
+  const h = harness(request => new URL(request.url).searchParams.has("page") ? json([{ n: 2 }]) : json([{ n: 1 }], { link: '<https://api.github.com/items?page=2>; rel="next"' }));
+  const raw = await h.run(["api", "items", "--paginate"]);
+  assert.equal(raw.exitCode, 0, raw.stderr);
+  assert.equal(raw.stdout, '[{"n":1}][{"n":2}]');
+  assert.equal(new URL(h.requests[0]!.url).searchParams.get("per_page"), "100");
+  assert.equal((await h.run(["api", "items", "--paginate", "--jq", ".[0].n"])).stdout, "1\n2\n");
+  assert.deepEqual(JSON.parse((await h.run(["api", "items", "--paginate", "--slurp"])).stdout), [[{ n: 1 }], [{ n: 2 }]]);
+});
+
+test("HTTP empty search results accept the fixed field schema and reject invalid fields", async () => {
+  const h = harness(() => json({ items: [] }));
+  const empty = await h.run(["search", "code", "missing", "--json", "path,repository,textMatches"]);
+  assert.equal(empty.exitCode, 0, empty.stderr);
+  assert.equal(empty.stdout, "[]\n");
+  const invalid = await h.run(["search", "code", "missing", "--json", "invented"]);
+  assert.equal(invalid.exitCode, 1);
+  assert.match(invalid.stderr, /Unknown JSON field/u);
+});

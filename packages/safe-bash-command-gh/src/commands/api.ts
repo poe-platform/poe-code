@@ -243,11 +243,21 @@ export async function handleApiCommand(
   const templateFlag = getStringFlag(parsed, "template");
 
   const collectedPages: unknown[] = [];
-  let hasArrayPage = false;
+  if (paginate && method === "GET") {
+    const url = new URL(fullUrl);
+    if (!url.searchParams.has("per_page")) url.searchParams.set("per_page", "100");
+    fullUrl = url.href;
+  }
   let nextUrl: string | undefined = fullUrl;
-  let lastStatus = 200;
-  let lastHeaders: Readonly<Record<string, string>> = {};
-  let lastBodyText = "";
+  const writePage = async (data: unknown, raw: string, status: number, responseHeaders: Readonly<Record<string, string>>) => {
+    if (silent) return;
+    const prefix = includeHeaders ? [`HTTP/2.0 ${status}`, ...Object.entries(responseHeaders).map(([name, value]) => `${name}: ${value}`), "", ""].join("\r\n") : "";
+    if (jqFlag) await writeOut(prefix + await evaluateJqExpression(data, jqFlag, context.signal, limits.maxOutputBytes));
+    else if (templateFlag) {
+      const output = evaluateGoTemplate(data, templateFlag);
+      await writeOut(prefix + (output.endsWith("\n") ? output : `${output}\n`));
+    } else await writeOut(prefix + raw);
+  };
   const visitedPages = new Set<string>();
   let itemCount = 0;
 
@@ -268,11 +278,10 @@ export async function handleApiCommand(
       limits
     );
     context.signal.throwIfAborted();
-    lastStatus = response.status;
-    lastHeaders = response.headers;
-    lastBodyText = decodeUtf8(response.body);
+    const lastStatus = response.status;
+    const lastBodyText = decodeUtf8(response.body);
 
-    if (lastStatus >= 400) {
+    if (lastStatus < 200 || lastStatus >= 300) {
       await writeErr(`gh: HTTP ${lastStatus}: ${lastBodyText}\n`);
       return 1;
     }
@@ -289,13 +298,9 @@ export async function handleApiCommand(
       }
       itemCount += Array.isArray(parsedPage) ? parsedPage.length : 1;
       if (itemCount > limits.maxItems) throw new Error("gh item limit exceeded");
-      if (Array.isArray(parsedPage) && paginate && !slurp) {
-        hasArrayPage = true;
-        collectedPages.push(...parsedPage);
-      } else {
-        collectedPages.push(parsedPage);
-      }
+      if (slurp) collectedPages.push(parsedPage);
     }
+    if (!slurp) await writePage(parsedPage, lastBodyText, response.status, response.headers);
 
     if (!paginate) break;
     if (isGraphQl) {
@@ -321,48 +326,6 @@ export async function handleApiCommand(
     }
   }
 
-  if (silent) return 0;
-
-  let outputPrefix = "";
-  if (includeHeaders) {
-    const headerLines = [`HTTP/2.0 ${lastStatus} OK`];
-    for (const [k, v] of Object.entries(lastHeaders)) {
-      headerLines.push(`${k}: ${v}`);
-    }
-    outputPrefix = headerLines.join("\r\n") + "\r\n\r\n";
-  }
-
-  const finalData =
-    paginate
-      ? slurp
-        ? collectedPages
-        : !hasArrayPage && collectedPages.length === 1 && !Array.isArray(collectedPages[0])
-          ? collectedPages[0]
-          : collectedPages
-      : collectedPages[0];
-
-  if (jqFlag) {
-    const jqOut = await evaluateJqExpression(finalData, jqFlag, context.signal, limits.maxOutputBytes);
-    await writeOut(outputPrefix + jqOut);
-    return 0;
-  }
-
-  if (templateFlag) {
-    const tmplOut = evaluateGoTemplate(finalData, templateFlag);
-    await writeOut(outputPrefix + (tmplOut.endsWith("\n") ? tmplOut : `${tmplOut}\n`));
-    return 0;
-  }
-
-  if (finalData === undefined) {
-    await writeOut(outputPrefix);
-    return 0;
-  }
-
-  if (typeof finalData === "string") {
-    await writeOut(outputPrefix + (finalData.endsWith("\n") ? finalData : `${finalData}\n`));
-    return 0;
-  }
-
-  await writeOut(outputPrefix + `${JSON.stringify(finalData, null, 2)}\n`);
+  if (slurp) await writePage(collectedPages, `${JSON.stringify(collectedPages, null, 2)}\n`, 200, {});
   return 0;
 }

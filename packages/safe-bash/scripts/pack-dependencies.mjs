@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 export function normalizeSharedRuntimes(directory, packages) {
-  if (!["safe-bash", "safe-js"].includes(directory)) return;
+  if (!["safe-bash", "safe-js", "safe-bash-command-python"].includes(directory)) return;
   const semver = createRequire(import.meta.url)("semver");
   const read = filename => JSON.parse(fs.readFileSync(filename, "utf8"));
   assert.deepEqual(read("package.json").workspaces, ["packages/" + directory], "Expected an isolated Safe Bash installation");

@@ -38,7 +38,7 @@ jobs:
       - name: Install published dependencies and build tools
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Use the published shared command runtime
-        if: inputs.package == 'safe-bash'
+        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-python'
         run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"
       - name: Install Rust WebAssembly target
         if: hashFiles(format('packages/{0}/Cargo.toml', inputs.package)) != ''

@@ -65,16 +65,16 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4));
     return kind === 4n ? "always" : kind === 5n ? "before" : undefined;
   }
-  async addImage(span: SofficeSnapshot, width: number, height: number): Promise<void> {
-    const pointer = this.storage.allocate(32), bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
-    for (const [index, value] of [span.position, span.size, width, height].entries()) view.setFloat64(index * 8, value);
+  async addImage(span: SofficeSnapshot, width: number, height: number, rotation: number): Promise<void> {
+    const pointer = this.storage.allocate(40), bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+    for (const [index, value] of [span.position, span.size, width, height, rotation].entries()) view.setFloat64(index * 8, value);
     await this.storage.write(pointer, bytes); await this.record(3, pointer, 0, 0);
   }
   async image(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedImage | undefined> {
     const block = (snapshot.firstBlock + index) * 4;
     if (await this.blocks.get(BigInt(block)) !== 3n) return undefined;
-    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
-    return {position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24)};
+    const bytes = await this.storage.read(Number(await this.blocks.get(BigInt(block + 1))), 40), view = new DataView(bytes.buffer, bytes.byteOffset, 40);
+    return {position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), rotation: view.getFloat64(32)};
   }
   beginTable(): void { this.tableFirst = this.rowCount; this.columns = 0; }
   async cell(span: SofficeSnapshot, numeric = false, text = !numeric): Promise<void> {

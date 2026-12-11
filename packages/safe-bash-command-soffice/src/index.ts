@@ -11,6 +11,7 @@ import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strin
 import type { CellValue } from "@poe-code/spreadsheet-engine";
 import { calculateMissingXlsxFormulas } from "./xlsx-formulas.js";
 import { docxImageDimension } from "./docx-image-size.js";
+import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { footnoteLines, validateFootnoteElement } from "./docx-footnotes.js";
 import { parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageDimension } from "./docx-page-size.js";
@@ -43,7 +44,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfDocument, rgb } from "@poe-code/pdf-ast";
+import { PdfDocument, rgb, cosNumber } from "@poe-code/pdf-ast";
 
 export interface SofficeLimits {
   readonly maxInputBytes: number;
@@ -272,7 +273,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           let width = docxImageDimension(extent && attribute(extent, "cx"), 432);
           let height = docxImageDimension(extent && attribute(extent, "cy"), 226.8);
           if (width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
-          blocks.push({kind: "image", imageBytes, width, height});
+          const transforms = [...pptxElements(run, "xfrm")];
+          if (pdf && transforms.length > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
+          const rotation = pdf ? docxImageRotation(transforms[0] && attribute(transforms[0], "rot")) : 0;
+          blocks.push({kind: "image", imageBytes, width, height, rotation});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
@@ -801,6 +805,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         width: w,
         height: h
       });
+      if (block.rotation) {
+        const content = page.getContentAst(), drawing = content.pop()!;
+        content.push({kind: "graphics-group", ops: [
+          {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(block.rotation, layout.left, y - h, w, h).map(value => cosNumber(value))}, drawing
+        ]});
+        page.setContentAst(content);
+      }
       y -= h + 12;
     }
   }

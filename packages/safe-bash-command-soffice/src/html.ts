@@ -12,6 +12,7 @@ export interface DocBlock {
   rows?: string[][];
   headerRows?: number;
   imageBytes?: Uint8Array;
+  rotation?: number;
   width?: number;
   height?: number;
 }

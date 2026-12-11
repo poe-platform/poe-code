@@ -1,4 +1,5 @@
 import { pdfPageIndices } from "./pdf-filter.js";
+import { docxImageRotationMatrix } from "./docx-image-rotation.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { measureStandard14TextWidth, createStandard14FontDict, encodeWinAnsiChar, encodeWinAnsiBytes, serializeCosNodeBytes, cosArray, formatPdfNumber, cosDict, cosName, cosNumber, cosRef, cosString, serializeRetainedCosDocumentChunks, type PdfRetainedOutputObject, type PdfSerializedOutputObject } from "@poe-code/pdf-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -117,10 +118,11 @@ export class RetainedPdf {
     await this.pages.set(BigInt(this.pageCount * 2), BigInt(this.page.first)); await this.pages.set(BigInt(this.pageCount * 2 + 1), BigInt(this.page.size)); this.pageCount++;
     this.page = new ByteChain(this.storage, this.signal);
   }
-  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number}): Promise<void> {
+  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}): Promise<void> {
     const values = [image.width, image.height, image.components, Number(image.jpeg), image.position, image.size, image.alpha];
     for (const [offset, value] of values.entries()) await this.images.set(BigInt(this.imageCount * 7 + offset), BigInt(value));
-    await this.append(`q\n${formatPdfNumber(placement.width)} 0 0 ${formatPdfNumber(placement.height)} ${formatPdfNumber(placement.x)} ${formatPdfNumber(placement.y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
+    const rotation = placement.rotation ? docxImageRotationMatrix(placement.rotation, placement.x, placement.y, placement.width, placement.height).map(formatPdfNumber).join(" ") + " cm\n" : "";
+    await this.append(`q\n${rotation}${formatPdfNumber(placement.width)} 0 0 ${formatPdfNumber(placement.height)} ${formatPdfNumber(placement.x)} ${formatPdfNumber(placement.y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
   async save(options: {title?: string; creator: string; width?: number; height?: number; filterOptions?: string | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const {storage, context, signal, encoder, pages, images, pageImages, imageCount, pageCount, unicodeMappings, pageAnnotations} = this;

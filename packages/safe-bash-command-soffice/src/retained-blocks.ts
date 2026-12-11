@@ -26,6 +26,7 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  readonly rotation?: number;
   readonly position: number;
   readonly size: number;
   readonly width: number;

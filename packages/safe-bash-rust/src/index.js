@@ -406,6 +406,7 @@ function bindHostCommands(shell, definitions, commandContract, diagnostics, scop
                 const failures = settled.filter(result => result.status === "rejected").map(result => result.reason);
                 if (failures.length) {
                   if (childFailed) cleanupFailures.push(...failures);
+                  // eslint-disable-next-line no-unsafe-finally -- This branch only replaces success; child failures are preserved above.
                   else throw new AggregateError(failures, "Child descriptor filesystem cleanup failed");
                 }
               }

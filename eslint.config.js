@@ -343,7 +343,8 @@ function policyConfig(safeBashInputs, compatibility = []) {
     },
   },
   {
-    files: jsFiles.map(pattern => `packages/safe-bash/${pattern}`),
+    files: ['safe-bash', 'safe-bash-rust'].flatMap(directory =>
+      jsFiles.map(pattern => `packages/${directory}/${pattern}`)),
     languageOptions: {
       ecmaVersion: 'latest',
     },

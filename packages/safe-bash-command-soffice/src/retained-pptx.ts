@@ -574,10 +574,13 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           for await(const transform of index.elements(pic.open+1,pic.end,['xfrm'])){
             for (const name of ['flipH','flipV']) {
               const range=await index.attribute(transform,name);
-              if(range && range.length>64)throw new Error('Invalid PPTX picture reflection');
+              if(!range)continue;
+              if(range.length>64)throw new Error('Invalid PPTX picture reflection');
+              const value=(await attributeText(index,transform,name))!.trim();
+              if(!['1','0','true','false'].includes(value))throw new Error('Invalid PPTX picture reflection');
+              const flipped=value==='1'||value==='true';
+              if(name==='flipH')flipH=flipped;else flipV=flipped;
             }
-            flipH=['1','true'].includes(await attributeText(index,transform,'flipH') ?? '');
-            flipV=['1','true'].includes(await attributeText(index,transform,'flipV') ?? '');
             const range=await index.attribute(transform,'rot');
             if(range){
               let value='';

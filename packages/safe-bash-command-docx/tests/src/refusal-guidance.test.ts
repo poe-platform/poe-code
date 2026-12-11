@@ -1,4 +1,3 @@
-import * as fuse from "@poe-code/safe-fs/core";
 import { SelectionError } from "safe-bash-docx-engine/location-token";
 import { UnsupportedEditError } from "safe-bash-docx-engine/xml-write";
 import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
@@ -10,9 +9,10 @@ import { paragraph, run, textContext, textFixture } from "../engine-fixtures/fix
 
 afterEach(() => vi.restoreAllMocks());
 
-async function command(input: Uint8Array, json: boolean, paragraphNumber = "2") {
+async function command(input: Uint8Array, json: boolean, paragraphNumber = "2", sourceFailure?: Error) {
   const { fs, backing } = await saveFixture();
   await writeFuseFile(backing, "/work/input.docx", input);
+  if (sourceFailure) fs.lookup.mockRejectedValueOnce(sourceFailure);
   let stdout = "", stderr = "";
   const result = await createDocxInspectionCommandEngine({ limits: textContext.limits }).execute({
     args: ["paragraphs", "remove", "/work/input.docx", "--paragraph", paragraphNumber, "-o", "/work/rejected.docx", ...(json ? ["--json"] : [])].map(value => new TextEncoder().encode(value)),
@@ -97,8 +97,7 @@ for (const json of [false, true]) {
 
   it("sanitizes filesystem failures even when they use a refusal type (json=" + json + ")", async () => {
     const input = await textFixture(paragraph("Keep") + paragraph("Remove"));
-    vi.spyOn(fuse, "readFuseFileStream").mockImplementation(() => { throw new UnsupportedEditError("PrivateSecret at /private/credentials"); });
-    const result = await command(input, json);
+    const result = await command(input, json, "2", new UnsupportedEditError("PrivateSecret at /private/credentials"));
     expect(result.exitCode).toBe(3);
     expect(result.stderr).toContain("Unable to read the declared document input.");
     expect(result.stderr + result.stdout).not.toContain("PrivateSecret");

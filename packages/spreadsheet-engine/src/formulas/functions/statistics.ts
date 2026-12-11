@@ -31,6 +31,7 @@ export function statisticalAggregate(name: string, values: readonly Value[], hos
   const n = xs.length;
   if (count || name === 'COUNTA') return numericResult(n);
   if (['MAX','MAXA','MIN','MINA'].includes(name)) return numericResult(n ? xs.reduce((a,b) => name.startsWith('MAX') ? Math.max(a,b) : Math.min(a,b)) : 0);
+  if (!n && name === 'GEOMEAN' && values.length) return error('#NUM!');
   if (!n) return error(['MEDIAN','MODE','MODE.MULT'].includes(name) ? '#N/A' : '#DIV/0!');
   const mean = statisticalMean(xs, host);
   if (name === 'AVERAGE' || name === 'AVERAGEA') return numericResult(mean);

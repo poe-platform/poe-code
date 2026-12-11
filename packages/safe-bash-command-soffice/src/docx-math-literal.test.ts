@@ -52,7 +52,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) {
     for (let index = 0; index < settings.length; index++) {
       assert.equal(math[index * 3]!.fontName, index < 5 ? "Times-Italic" : "Times-Roman");
       assert.equal(math[index * 3 + 1]!.fontName, "Times-Roman");
-      assert.equal(math[index * 3 + 2]!.fontName, "Times-Roman");
+      assert.equal(math[index * 3 + 2]!.fontName, index < 5 ? "OpenSymbol" : "Times-Roman");
     }
     assert.equal(glyphs[0]!.fontSize, 24);
     assert.deepEqual(files.get("/input.docx"), input);

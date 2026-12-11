@@ -1,4 +1,5 @@
 import { cosDict, cosName, PdfDocument, resolvePageFonts, measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxPdfFont } from "./docx-pdf-font.js";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
 import { docxFontAscent, docxFontHeight, docxFontInkAscent, docxParagraphAscent } from "./docx-font-height.js";
@@ -20,7 +21,7 @@ export interface DocxMathBox {
   ascent: number;
   descent: number;
   display: boolean;
-  runs: { text: string; italic: boolean; actualText?: string; x: number; y: number; size: number; scaleX?: number }[];
+  runs: { text: string; italic: boolean; symbol?: boolean; actualText?: string; x: number; y: number; size: number; scaleX?: number }[];
   bars: { x: number; y: number; width: number; rise?: number; thickness?: number }[];
 }
 
@@ -35,7 +36,7 @@ function mathInk(box: DocxMathBox) {
   for (const run of box.runs) {
     let x = run.x;
     for (const character of run.text) {
-      const font = docxPdfFont(character, false, run.italic, docxMathFont);
+      const font = run.symbol ? docxMathSymbolFont() : docxPdfFont(character, false, run.italic, docxMathFont);
       const outline = typeof font === "string"
         ? mathFonts.get(run.italic ? "Times-Italic" : docxMathFont)!.standardOutlines!.getGlyphOutline(character.codePointAt(0)!)
         : font.getGlyphOutline(character.codePointAt(0)!);
@@ -72,7 +73,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     if (node.localName !== "t" && node.text.trim()) unsupported(`text outside a run in ${node.localName}`);
     for (const child of node.children) pending.push({node: child, depth: depth + 1});
   }
-  const visit = (node: MathElement, size: number, normal = false): DocxMathBox => {
+  const visit = (node: MathElement, size: number, normal = false, context = {operand: false}): DocxMathBox => {
     const box: DocxMathBox = {width: 0, ascent: 0, descent: 0, runs: [], bars: [], display: node.localName === "oMathPara"};
     const place = (child: DocxMathBox, x: number, y: number) => {
       box.runs.push(...child.runs.map(run => ({...run, x: run.x + x, y: run.y + y})));
@@ -82,16 +83,36 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       box.descent = Math.max(box.descent, child.descent - y);
     };
     const sequence = (children: readonly MathElement[]) => {
-      for (const child of children) place(visit(child, size, normal), box.width, 0);
+      for (const child of children) {
+        const part = visit(child, size, normal, context);
+        place(part, box.width, 0);
+        // Runs share lexical context; structured operands have their own inner
+        // expressions but count as one operand in the enclosing expression.
+        if (!["r", "t"].includes(child.localName) && part.width) context.operand = true;
+      }
     };
     if (node.localName === "t") {
       if (node.children.length || node.text.includes("\n") || node.text.includes("\t")) unsupported("non-text math run");
       for (const character of node.text) {
+        const symbol = !normal && "+-=−".includes(character);
         const italic = !normal && character.toUpperCase() !== character.toLowerCase();
-        const previous = box.runs.at(-1);
-        if (previous?.italic === italic) previous.text += character;
-        else box.runs.push({text: character, italic, x: box.width, y: 0, size});
-        box.width += measureStandard14TextWidth(character, italic ? "Times-Italic" : docxMathFont, size);
+        if (symbol) {
+          // OpenSymbol side bearings plus SmBinHorNode's horizontal distance.
+          // At 12pt, the pinned WASM places + at 6.65pt and its right operand
+          // at 14.45pt; = (and the same-width minus) at 6.30pt and 16.25pt.
+          const left = size * (character === "+" ? 0.65 : 0.3) / 12;
+          const right = size * (character === "+" ? 0.8 : 0.42) / 12;
+          if (context.operand) box.width += left;
+          box.runs.push({text: character, italic: false, symbol: true, x: box.width, y: 0, size});
+          box.width += docxMathSymbolFont().measureTextWidth(character, size) + right;
+          context.operand = false;
+        } else {
+          const previous = box.runs.at(-1);
+          if (previous?.italic === italic && !previous.symbol) previous.text += character;
+          else box.runs.push({text: character, italic, x: box.width, y: 0, size});
+          box.width += measureStandard14TextWidth(character, italic ? "Times-Italic" : docxMathFont, size);
+          if (character.trim()) context.operand = normal || !"([{,;*/<>≤≥≠×÷".includes(character);
+        }
       }
       box.ascent = size * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
       box.descent = size * (docxFontHeight(docxMathSize, false, false, docxMathFont) - docxParagraphAscent(docxMathSize, false, false, docxMathFont)) / docxMathSize;
@@ -116,7 +137,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       const children = properties ? node.children.slice(1) : node.children;
       if (properties?.children.length || children.length !== 1 || children[0]?.localName !== "e") unsupported("box properties or operand");
       // LibreOffice preserves the operand without adding a border or spacing.
-      return visit(children[0], size, normal);
+      return visit(children[0], size, normal, context);
     } else if (node.localName === "limLow") {
       const properties = node.children[0]?.localName === "limLowPr" ? node.children[0] : undefined;
       const children = properties ? node.children.slice(1) : node.children;
@@ -229,7 +250,9 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       // rather than the font ascent (which reserves room for taller glyphs).
       const thickness = size / 30, border = size / 20;
       const inkTop = Math.max(0,
-        ...box.runs.map(run => run.y + docxFontInkAscent(run.text, run.size, run.italic, docxMathFont)),
+        ...box.runs.filter(run => run.symbol).flatMap(run => docxMathSymbolFont().getGlyphOutline(run.text.codePointAt(0)!)
+          .flatMap(point => "y" in point ? [run.y + point.y * run.size] : [])),
+        ...box.runs.filter(run => !run.symbol).map(run => run.y + docxFontInkAscent(run.text, run.size, run.italic, docxMathFont)),
         ...box.bars.map(bar => bar.y + Math.max(0, bar.rise ?? 0) + (bar.thickness ?? 0.045) / 2));
       const top = inkTop + 2 * border + thickness / 2;
       box.bars.push({x: border, y: top, width: Math.max(0, box.width - 2 * border), thickness});

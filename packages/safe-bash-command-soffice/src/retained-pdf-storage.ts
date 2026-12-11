@@ -134,9 +134,9 @@ export class RetainedPdf {
     this.page = page;
     await this.append(`ET\n/ShapedLine${this.shapedLineCount++} Do\nBT\n`);
   }
-  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily): Promise<number> {
+  async text(value: string, heading: boolean, size: number, italic = false, family?: DocxFontFamily | ParsedTrueTypeFont): Promise<number> {
     // Preserve standard faces; embed supported Unicode and validate CJK coverage.
-    const name = docxFontName(family, heading, italic);
+    const name = docxFontName(typeof family === "object" ? undefined : family, heading, italic);
     const font = family && family !== "Helvetica" ? name : italic ? heading ? "BoldItalic" : "Italic" : heading ? "Heading" : "Body";
     if (family && family !== "Helvetica") this.standardFonts.add(name);
     await this.append(`/${font} ${size} Tf\n`);
@@ -169,7 +169,7 @@ export class RetainedPdf {
     };
     for (const character of value) {
       this.signal.throwIfAborted();
-      const next = docxPdfFont(character, heading, italic, family);
+      const next = typeof family === "object" ? family : docxPdfFont(character, heading, italic, family);
       if (next !== selected) await flush();
       if (next === "cjk") {
         const code = BigInt(character.codePointAt(0)!);

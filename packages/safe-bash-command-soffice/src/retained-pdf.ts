@@ -1,6 +1,7 @@
+import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise } from "./docx-math.js";
 import { cosString, serializeCosNodeBytes } from "@poe-code/pdf-ast";
-import { docxFontHeight, docxFontAscent, docxParagraphAscent, docxDoubleStrikeWidth } from "./docx-font-height.js";
+import { docxFontHeight, docxFontAscent, docxParagraphAscent, docxDoubleStrikeWidth, docxFontStrike } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
 import { docxLineAdvance } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
@@ -650,7 +651,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.append(" >> BDC\n");
                 }
                 await pdf.append(`BT\n${run.scaleX ?? 1} 0 0 1 ${x + run.x * runSize} ${mathY + run.y * runSize} Tm\n`);
-                await pdf.text(run.text, false, run.size * runSize, run.italic, docxMathFont);
+                await pdf.text(run.text, false, run.size * runSize, run.italic, run.symbol ? docxMathSymbolFont() : docxMathFont);
                 await pdf.append("ET\n");
                 if (run.actualText) await pdf.append("EMC\n");
               }
@@ -783,6 +784,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // Writer's single underline: 0.6pt thick and 1.3pt below a 12pt baseline.
               const bottom = baseline - size * 13 / 120;
               await pdf.append(`${rgb} RG\n${size * 0.05} w\n${left} ${bottom} m ${left + advance} ${bottom} l S\n`);
+            }
+            if (run.strike) {
+              const metrics = docxFontStrike(run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
+              const left = finalLayout.left + run.x, y = baseline + Math.round(metrics.offset * 20) / 20;
+              await pdf.append(`${rgb} RG\n${Math.round(metrics.width * 20) / 20} w\n${left} ${y} m ${left + advance} ${y} l S\n`);
             }
             await pdf.append("Q\n");
           } else {

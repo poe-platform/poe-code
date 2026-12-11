@@ -24,7 +24,8 @@
     "LICENSE.ICC",
     "LICENSE.Noto",
     "LICENSE.Carlito",
-    "LICENSE.NotoSerif"
+    "LICENSE.NotoSerif",
+    "LICENSE.OpenSymbol"
   ],
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
@@ -70,7 +71,8 @@
         "./LICENSE.ICC",
         "./LICENSE.Noto",
         "./LICENSE.Carlito",
-        "./LICENSE.NotoSerif"
+        "./LICENSE.NotoSerif",
+        "./LICENSE.OpenSymbol"
       ]
     },
     "scriptTests": [

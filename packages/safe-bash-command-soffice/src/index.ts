@@ -1,3 +1,4 @@
+import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxFontHeight, docxParagraphAscent, docxDoubleStrikeWidth, rtfSuperscript, rtfSubscript } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
 import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
@@ -868,15 +869,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const doc = PdfDocument.create();
   const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
-  const runFont = (family?: DocxFontFamily, bold = false, italic = false, text = "") => {
-    let embedded = family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
+  const runFont = (family?: DocxFontFamily | ReturnType<typeof docxEmbeddedFont>, bold = false, italic = false, text = "") => {
+    let embedded = typeof family === "object" ? family : family === "NotoSerif" || family === "Caladea" || family === "Carlito" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
     for (const character of text) {
       if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
-      const selected = docxPdfFont(character, bold, italic, family);
+      const selected = typeof family === "object" ? family : docxPdfFont(character, bold, italic, family);
       if (selected === "cjk") return cjkFont ??= doc.embedFont(decodeFlate(Uint8Array.from(atob(pdfaCjkData), char => char.charCodeAt(0))));
       if (typeof selected !== "string") embedded = selected;
     }
-    if (!embedded) return doc.embedStandardFont(docxFontName(family, bold, italic));
+    if (!embedded) return doc.embedStandardFont(docxFontName(typeof family === "object" ? undefined : family, bold, italic));
     let font = embeddedFonts.get(embedded.bytes);
     if (!font) { font = doc.embedFont(embedded.bytes); embeddedFonts.set(embedded.bytes, font); }
     return font;
@@ -1232,7 +1233,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active?.math) {
                 const mathY = y + docxMathRise(active.math, textAscent, textDescent);
                 for (const run of active.math.runs) {
-                  page.drawText(run.text, {x: x + run.x * runSize, y: mathY + run.y * runSize, size: run.size * runSize, font: runFont(docxMathFont, false, run.italic, run.text), color});
+                  page.drawText(run.text, {x: x + run.x * runSize, y: mathY + run.y * runSize, size: run.size * runSize, font: runFont(run.symbol ? docxMathSymbolFont() : docxMathFont, false, run.italic, run.text), color});
                   if (run.scaleX !== undefined) {
                     const content = page.getContentAst(), drawing = content.pop()!;
                     const origin = x + run.x * runSize;

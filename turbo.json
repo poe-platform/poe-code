@@ -1157,6 +1157,11 @@
         "src/browser-provider.generated.js"
       ]
     },
+    "@poe-code/safe-playwright-cloudflare#test:unit": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
     "@poe-code/config-extends-rust#build": {
       "dependsOn": [
         "^build"

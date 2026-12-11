@@ -40,6 +40,32 @@ function createSafeBashFixture() {
 }
 
 describe("safe-bash sharded unit runner", () => {
+  it("keys isolated checks from published pins without reading dependency workspaces", () => {
+    const fileSystem = createSafeBashFixture();
+    const root = "/repo/packages/safe-bash";
+    const manifest = {
+      name: "@poe-platform/safe-bash", version: "1.0.0",
+      devDependencies: { "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2" },
+      poeCode: { integration: { privateWorkspaces: { "safe-bash-contracts": { version: "0.0.2" } } } }
+    };
+    fileSystem.writeFileSync(`${root}/package.json`, JSON.stringify(manifest));
+    fileSystem.writeFileSync("/repo/package.json", JSON.stringify({ workspaces: ["packages/safe-bash"] }));
+    fileSystem.writeFileSync("/repo/turbo.json", JSON.stringify({ tasks: { build: { dependsOn: [] } } }));
+    fileSystem.mkdirSync("/repo/packages/safe-bash-contracts/src", { recursive: true });
+    fileSystem.writeFileSync("/repo/packages/safe-bash-contracts/src/index.ts", "unpublished source");
+    fileSystem.writeFileSync("/repo/package-lock.json", JSON.stringify({ integrity: "first" }));
+    const shards = [{ index: 0, isolate: false, files: ["src/a.test.ts"] }];
+    const before = computeSafeBashShardKeys(root, shards, { fileSystem, env: {} });
+    fileSystem.writeFileSync("/repo/packages/safe-bash-contracts/src/index.ts", "changed unpublished source");
+    expect(computeSafeBashShardKeys(root, shards, { fileSystem, env: {} })).toEqual(before);
+    manifest.devDependencies["safe-bash-contracts"] = "npm:@poe-platform/safe-bash-contracts@0.0.3";
+    fileSystem.writeFileSync(`${root}/package.json`, JSON.stringify(manifest));
+    const repinned = computeSafeBashShardKeys(root, shards, { fileSystem, env: {} });
+    expect(repinned[0].key).not.toBe(before[0].key);
+    fileSystem.writeFileSync("/repo/package-lock.json", JSON.stringify({ integrity: "second" }));
+    expect(computeSafeBashShardKeys(root, shards, { fileSystem, env: {} })[0].key).not.toBe(repinned[0].key);
+  });
+
   it.each([
     ["command", "src/index.ts"],
     ["pdf-engine", "src/index.ts"],

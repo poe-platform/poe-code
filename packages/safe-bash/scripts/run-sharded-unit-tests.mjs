@@ -94,7 +94,7 @@ export function partitionSafeBashTestShards(
 
 export function computeSafeBashBaseDigest(root, { fileSystem = fs, env = process.env } = {}) {
   const baseHash = crypto.createHash("sha256");
-  baseHash.update(`safe-bash-unit-shard-v2\0${process.version}\0${process.platform}\0${process.arch}\0`);
+  baseHash.update(`safe-bash-unit-shard-v3\0${process.version}\0${process.platform}\0${process.arch}\0`);
   for (const key of SCOPED_SAFE_BASH_ENV_KEYS) {
     if (Object.hasOwn(env, key)) {
       baseHash.update(`env:${key}=${env[key] ?? ""}\0`);
@@ -102,20 +102,29 @@ export function computeSafeBashBaseDigest(root, { fileSystem = fs, env = process
   }
 
   const repositoryRoot = path.resolve(root, "../..");
-  const plan = createWorkspaceBuildPlan(repositoryRoot, fileSystem);
-  const workspaces = new Map(plan.workspaces.map(workspace => [workspace.name, workspace]));
-  const owner = plan.workspaces.find(workspace => path.join(repositoryRoot, workspace.path) === path.resolve(root));
-  assert.ok(owner, `Missing test workspace: ${root}`);
   const boundaries = loadBoundaries(root, fileSystem);
-  const privateDeclaration = owner.manifest.poeCode?.integration?.privateWorkspaces;
-  const privateWorkspaces = privateDeclaration === undefined ? {} : privateDeclaration;
-  assert.ok(privateWorkspaces && typeof privateWorkspaces === "object" && !Array.isArray(privateWorkspaces), "Invalid private workspace declarations");
-  const selected = new Set([owner.name, ...Object.keys(privateWorkspaces)]);
-  const dependencies = new Map(plan.workspaces.map(workspace => [workspace.name, []]));
-  for (const edge of plan.edges) dependencies.get(edge.from).push(edge.to);
-  for (const name of selected) {
-    assert.ok(workspaces.has(name), `Missing private workspace: ${name}`);
-    for (const dependency of dependencies.get(name)) selected.add(dependency);
+  const manifest = JSON.parse(fileSystem.readFileSync(path.join(root, "package.json"), "utf8"));
+  const published = manifest.devDependencies?.["safe-bash-contracts"]?.startsWith("npm:");
+  let selectedWorkspaces;
+  if (published) {
+    selectedWorkspaces = [{ name: manifest.name, path: path.relative(repositoryRoot, root), manifest }];
+  } else {
+    const plan = createWorkspaceBuildPlan(repositoryRoot, fileSystem);
+    const workspaces = new Map(plan.workspaces.map(workspace => [workspace.name, workspace]));
+    const owner = plan.workspaces.find(workspace => path.join(repositoryRoot, workspace.path) === path.resolve(root));
+    assert.ok(owner, `Missing test workspace: ${root}`);
+    const privateDeclaration = owner.manifest.poeCode?.integration?.privateWorkspaces;
+    const privateWorkspaces = privateDeclaration === undefined ? {} : privateDeclaration;
+    assert.ok(privateWorkspaces && typeof privateWorkspaces === "object" && !Array.isArray(privateWorkspaces), "Invalid private workspace declarations");
+    const selected = new Set([owner.name, ...Object.keys(privateWorkspaces)]);
+    const dependencies = new Map(plan.workspaces.map(workspace => [workspace.name, []]));
+    for (const edge of plan.edges) dependencies.get(edge.from).push(edge.to);
+    for (const name of selected) {
+      assert.ok(workspaces.has(name), `Missing private workspace: ${name}`);
+      for (const dependency of dependencies.get(name)) selected.add(dependency);
+    }
+
+    selectedWorkspaces = [...selected].map(name => workspaces.get(name));
   }
 
   const inputs = new Set([
@@ -124,10 +133,9 @@ export function computeSafeBashBaseDigest(root, { fileSystem = fs, env = process
     "scripts/guard-package-dist.mjs", "scripts/set-bin-executable.mjs",
     "packages/mcp-protocol-rust/scripts/cargo.mjs"
   ]);
-  for (const name of selected) {
-    const workspace = workspaces.get(name);
+  for (const workspace of selectedWorkspaces) {
     const directory = path.join(repositoryRoot, workspace.path);
-    const files = walkFiles(fileSystem, directory, "", name === owner.name ? boundaries : undefined);
+    const files = walkFiles(fileSystem, directory, "", workspace.name === manifest.name ? boundaries : undefined);
     for (const file of files) inputs.add(path.posix.join(workspace.path, file));
   }
   for (const file of [...inputs].sort()) {

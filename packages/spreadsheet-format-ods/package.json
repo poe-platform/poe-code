@@ -33,7 +33,7 @@
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.6",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
-    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
+    "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "@noble/ciphers": "2.4.0",
     "@noble/hashes": "2.4.0",
     "@poe-code/xml-ast": "npm:@poe-platform/xml-ast@0.0.1"

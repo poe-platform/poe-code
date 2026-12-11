@@ -84,10 +84,11 @@ for (const extension of ["odt", "ods", "odp"]) for (const format of extension ==
   const output = await readFuseFile(fs, `/input.${format}`), expectedOutput = files.get(`/input.${format}`)!;
   if (format === "docx") {
     const actualParts = readZipArchiveEntries(output), expectedParts = readZipArchiveEntries(expectedOutput);
-    // Explicit default alignment has the same meaning as omitted alignment in
+    // Explicit default alignment and zero spacing have the same meaning as omitted properties in
     // these minimal documents, which contain no paragraph-style defaults.
     const document = (element: XmlElement): unknown => {
       if (element.localName === "jc" && element.attributes.length === 1 && element.attributes[0]?.value === "left") return undefined;
+      if (element.localName === "spacing" && element.attributes.length === 2 && element.attributes.every(attribute => ["before", "after"].includes(attribute.localName) && attribute.value === "0")) return undefined;
       const children = element.children.map(document).filter(child => child !== undefined);
       if (element.localName === "pPr" && !children.length && !element.attributes.length && !element.text) return undefined;
       return {name: element.name, namespace: element.namespace, attributes: element.attributes, text: element.text, children};

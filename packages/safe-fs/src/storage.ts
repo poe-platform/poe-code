@@ -11,7 +11,7 @@ export interface PagedStorageContext {
 }
 
 /** Per-cache resident byte budget; shared caches apply it across their stores. */
-export const defaultStorageCacheBytes = 4 * 1024 * 1024;
+export const defaultStorageCacheBytes = 8 * 1024 * 1024;
 
 const defaultPageBytes = 16 * 1024;
 type Page = { bytes: Uint8Array; dirty: boolean };

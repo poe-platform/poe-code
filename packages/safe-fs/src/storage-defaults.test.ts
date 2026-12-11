@@ -2,6 +2,10 @@ import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "./fs/memory/index.js";
 import { defaultStorageCacheBytes, PagedStorage, PagedStorageCache } from "./storage.js";
 
+it("defaults to an 8 MiB resident cache budget", () => {
+  expect(defaultStorageCacheBytes).toBe(8388608);
+});
+
 it("allocates the independent byte budget lazily and spills only beyond it", async () => {
   const fs = createMemoryFuseFileSystem();
   const open = vi.spyOn(fs, "createAnonymous");

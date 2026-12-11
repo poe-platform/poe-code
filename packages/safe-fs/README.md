@@ -6,7 +6,7 @@ The `browser` and `workerd` export conditions select portable backends without N
 
 The `storage` subpath exposes `PagedStorage` and `IntegerTable` for temporary
 working data. Supply `{fs, cwd, env, signal}` and an optional page-cache count
-(defaults to `defaultStorageCacheBytes`, currently 4 MiB, in 16 KiB pages). `fs` is an inode filesystem; scratch data uses
+(defaults to `defaultStorageCacheBytes`, currently 8 MiB, in 16 KiB pages). `fs` is an inode filesystem; scratch data uses
 anonymous retained read/write handles in the storage domain of `env.TMPDIR` or
 `cwd`, with cleanup through `close()`. Providers must support `createAnonymous`;
 there is no host fallback. Use an

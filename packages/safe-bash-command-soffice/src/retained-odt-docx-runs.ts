@@ -16,7 +16,7 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   const colors = new IntegerTable(storage);
   const formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
   let format = 0n, depth = 0, hasRuns = false;
-  // Bits: bold, italic, explicit upright. Keep both properties in the same pass.
+  // Low bits: bold, italic, explicit upright. Remaining bits: size in DOCX half-points.
   for (let at = 0; at < content.count; at++) {
     const token = await content.token(at);
     if (token.kind === "start-name") {
@@ -27,8 +27,9 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       await scopes.set(BigInt(depth++), format);
       if (name === "p" || name === "h" || name === "span") {
         const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
-        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {bold: Boolean(format & 1n), size: undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : undefined);
-        format = (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n);
+        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {bold: Boolean(format & 1n), size: format >> 3n ? Number(format >> 3n) / 2 : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : undefined);
+        const size = resolved.size === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.size * 2)));
+        format = (size << 3n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n);
       }
     } else if (token.kind === "end-name" && depth) format = await scopes.get(BigInt(--depth)) ?? 0n;
     else if (token.kind === "text") {

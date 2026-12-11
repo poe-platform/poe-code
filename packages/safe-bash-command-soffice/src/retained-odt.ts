@@ -156,7 +156,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const span = await retainXmlText(storage, xml.read(token.range), signal, false);
         const format = await runs?.fonts.get(BigInt(token.range.start)) ?? 0n;
         const color = await runs?.colors.get(BigInt(token.range.start));
-        const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
+        const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
+          (format >> 3n ? `<w:sz w:val="${format >> 3n}"/>` : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
         await markup(`<w:r>${properties ? `<w:rPr>${properties}</w:rPr>` : ""}<w:t xml:space="preserve">`);
         await add(await escaped(span));
         await markup("</w:t></w:r>");

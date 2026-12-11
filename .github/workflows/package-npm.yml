@@ -77,7 +77,7 @@ jobs:
       - name: Select package and published dependencies
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm install --omit=peer --ignore-scripts --no-audit --no-fund
       - name: Use the published shared command runtime
         if: inputs.package != 'safe-fs'
         run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"

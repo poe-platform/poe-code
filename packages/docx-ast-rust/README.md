@@ -17,7 +17,8 @@ let bytes = package.write()?;
 # Ok::<(), String>(())
 ```
 
-`to_package_async` and `write_docx_async` provide cooperative variants for hosts
+`to_package_async(document, creator)` accepts optional creator text for the core properties.
+It and `write_docx_async` provide cooperative variants for hosts
 that need cancellation between bounded work batches. The synchronous APIs drive
 the same implementations. Body defaults follow modern Microsoft Word: regular
 12-point Aptos from the document's body theme, automatic text color, 1.15 line

@@ -960,11 +960,11 @@ fn styles() -> String {
 
 /// Write a complete editable Word document, including styles and embedded media.
 pub fn to_package(document: &Document) -> Result<Package, String> {
-    block_on(to_package_async(document))
+    block_on(to_package_async(document, None))
 }
 
 /// Build Word package parts while yielding between bounded processing batches.
-pub async fn to_package_async(document: &Document) -> Result<Package, String> {
+pub async fn to_package_async(document: &Document, creator: Option<&str>) -> Result<Package, String> {
     document_ast_rust::validate_async(document).await?;
     let mut w = Writer {
         body: format!(
@@ -1042,10 +1042,14 @@ pub async fn to_package_async(document: &Document) -> Result<Package, String> {
     let root = format!(
         r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="document" Type="{REL}/officeDocument" Target="word/document.xml"/><Relationship Id="metadata" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>"#
     );
-    let core = format!(
-        r#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{}</dc:title></cp:coreProperties>"#,
+    let mut core = format!(
+        r#"<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{}</dc:title>"#,
         xml(&document.title).await
     );
+    if let Some(creator) = creator {
+        write!(core, "<dc:creator>{}</dc:creator>", xml(creator).await).unwrap();
+    }
+    core.push_str("</cp:coreProperties>");
     let style = styles();
     let mut parts = vec![
         Part::new("[Content_Types].xml", types.into_bytes()),
@@ -1081,7 +1085,7 @@ pub fn write_docx(document: &Document) -> Result<Vec<u8>, String> {
 
 /// Serialize a Word document while yielding during rendering and ZIP encoding.
 pub async fn write_docx_async(document: &Document) -> Result<Vec<u8>, String> {
-    to_package_async(document).await?.write_async().await
+    to_package_async(document, None).await?.write_async().await
 }
 
 #[cfg(test)]

@@ -379,7 +379,14 @@ pub async fn convert_async(input: &[u8], format: Format) -> Result<Output> {
         document.title = string(title)?;
     }
     let (bytes, usage) = match format {
-        Format::Docx => docx(&document, request.get("limits")).await?,
+        Format::Docx => {
+            docx(
+                &document,
+                options.metadata.author.as_deref(),
+                request.get("limits"),
+            )
+            .await?
+        }
         Format::Pdf => {
             let result = pdf_ast_rust::write_pdf_with_usage_async(&document, &options)
                 .await
@@ -422,9 +429,10 @@ fn bound(limits: Option<&Value>, key: &str, amount: usize) -> Result<()> {
 }
 async fn docx(
     document: &document_ast_rust::Document,
+    creator: Option<&str>,
     limits: Option<&Value>,
 ) -> Result<(Vec<u8>, Vec<(&'static str, usize)>)> {
-    let package = docx_ast_rust::to_package_async(document)
+    let package = docx_ast_rust::to_package_async(document, creator)
         .await
         .map_err(|e| writer_error(Format::Docx, e))?;
     bound(limits, "parts", package.parts.len())?;

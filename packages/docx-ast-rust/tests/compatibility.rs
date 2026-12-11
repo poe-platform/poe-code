@@ -191,7 +191,7 @@ fn async_package_builder_yields_within_large_text_and_matches_sync_output() {
         blocks: vec![paragraph(vec![text(&"A & B ".repeat(12000))])],
     };
     let expected = docx_ast_rust::write_docx(&d).unwrap();
-    let mut future = pin!(docx_ast_rust::to_package_async(&d));
+    let mut future = pin!(docx_ast_rust::to_package_async(&d, None));
     let mut context = Context::from_waker(Waker::noop());
     let mut yields = 0;
     let actual = loop {

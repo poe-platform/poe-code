@@ -65,7 +65,7 @@ for (const extension of ["odt", "odp"]) it(`retains ${extension} PDF headings an
 
 for (const filter of ["pdf", 'pdf:writer_pdf_Export:{"PageRange":"2-3","SelectPdfVersion":15}']) it(`spills OpenDocument PDF tables and preserves page filters: ${filter}`, async () => {
   const fs = createMemoryFuseFileSystem();
-  const xml = '<office><text:h>Pages</text:h><table:table>' + '<table:table-row><table:table-cell>A</table:table-cell><table:table-cell>B</table:table-cell></table:table-row>'.repeat(100) + (filter === "pdf" ? '<table:table-row><table:table-cell>' + 'x'.repeat(1100000) + '</table:table-cell></table:table-row>' : '') + '</table:table></office>';
+  const xml = '<office><text:h>Pages</text:h><table:table>' + '<table:table-row><table:table-cell>A</table:table-cell><table:table-cell>B</table:table-cell></table:table-row>'.repeat(100) + (filter === "pdf" ? '<table:table-row><table:table-cell>' + ' '.repeat(1100000) + 'Spilled cell</table:table-cell></table:table-row>' : '') + '</table:table></office>';
   const bytes = createStoredZipArchive({ "content.xml": new TextEncoder().encode(xml) });
   await writeFuseFile(fs, "/input.odt", bytes);
   const files = new Map([["/input.odt", bytes]]), args = ["--convert-to", filter, "/input.odt"];

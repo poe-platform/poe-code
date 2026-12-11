@@ -1,6 +1,6 @@
 {
   "name": "@poe-code/spreadsheet-format-xlsx",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "private": true,
   "license": "GPL-2.0-or-later",
   "type": "module",

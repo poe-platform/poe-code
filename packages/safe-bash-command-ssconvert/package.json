@@ -108,7 +108,7 @@
     "pdf-lib": "1.17.1",
     "@poe-code/spreadsheet-ast": "npm:@poe-platform/spreadsheet-ast@0.0.1",
     "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.4",
-    "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.5",
+    "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.6",
     "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.4",
     "@poe-code/spreadsheet-format-ods": "npm:@poe-platform/spreadsheet-format-ods@0.0.3",
     "@poe-code/spreadsheet-format-xls": "npm:@poe-platform/spreadsheet-format-xls@0.0.3",

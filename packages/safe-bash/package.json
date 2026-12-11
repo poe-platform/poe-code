@@ -40,7 +40,7 @@
           "portable": true
         },
         "safe-bash-command-mktemp": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",

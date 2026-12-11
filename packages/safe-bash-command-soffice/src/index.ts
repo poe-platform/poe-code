@@ -758,7 +758,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
     if (!target || !entries.has(target)) throw new Error('Missing referenced PPTX slide');
     return target;
   }) : [...entries.keys()].filter(key => key.startsWith('ppt/slides/slide') && key.endsWith('.xml') && key.slice(16,-4).length > 0 && [...key.slice(16,-4)].every(char => char >= '0' && char <= '9')).sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));
-  const slides: Array<{ title: string; bullets: string[]; images: SlideImagePlacement[]; textBoxes: SlideTextBoxPlacement[]; tables: SlideTablePlacement[]; pageWidth: number; pageHeight: number }> = [];
+  const slides: Array<{ name: string | undefined; title: string; bullets: string[]; images: SlideImagePlacement[]; textBoxes: SlideTextBoxPlacement[]; tables: SlideTablePlacement[]; pageWidth: number; pageHeight: number }> = [];
   for (const key of slideKeys) {
     const xml = new TextDecoder().decode(entries.get(key)!);
     const slideRoot = pptxXml(entries.get(key)!);
@@ -847,7 +847,8 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
 
     const title = shapes[0]?.[0] ?? (pdf ? "" : `Slide ${slides.length + 1}`);
     const bullets = [...(shapes[0]?.slice(1) ?? []), ...shapes.slice(1).flat(), ...tableLines];
-    slides.push({ title, bullets, images, textBoxes, tables, pageWidth: slideCx / 12700, pageHeight: slideCy / 12700 });
+    const name = pptxAttribute(pptxElements(slideRoot, "cSld").next().value, "name");
+    slides.push({ name, title, bullets, images, textBoxes, tables, pageWidth: slideCx / 12700, pageHeight: slideCy / 12700 });
   }
   return slides;
 }
@@ -1486,12 +1487,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   return doc.save();
 }
 
-function renderSlidesToPdf(slides: readonly { title: string; bullets: string[]; images?: readonly SlideImagePlacement[]; textBoxes?: readonly SlideTextBoxPlacement[]; tables?: readonly SlideTablePlacement[]; pageWidth: number; pageHeight: number }[]): Uint8Array {
+function renderSlidesToPdf(slides: readonly { name: string | undefined; title: string; bullets: string[]; images?: readonly SlideImagePlacement[]; textBoxes?: readonly SlideTextBoxPlacement[]; tables?: readonly SlideTablePlacement[]; pageWidth: number; pageHeight: number }[]): Uint8Array {
   const doc = PdfDocument.create();
   doc.setCreator("LibreOffice Impress (@poe-code/pdf-ast)");
+  const outline = new PdfOutline(doc.cos);
 
   for (const slide of slides) {
     const page = doc.addPage([slide.pageWidth, slide.pageHeight]);
+    if (slide.name) outline.add(1, slide.name, page.ref, slide.pageHeight);
     if (slide.title) page.drawText(slide.title, {x:40, y:slide.pageHeight - 40, size:22, font:"Helvetica-Bold"});
     for (const img of slide.images ?? []) {
       const isPng = img.bytes[0] === 0x89 && img.bytes[1] === 0x50;

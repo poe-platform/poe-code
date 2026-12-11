@@ -260,6 +260,11 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
       }
       let paragraphs=0; const presentation=pdf?new RetainedSlide(storage,signal):undefined;
       if (pdf) {
+        for await (const common of index.elements(0,index.count,['cSld'])) {
+          const name = await index.attribute(common,'name');
+          if (name?.length) await pdf.outline(1,index.xml.value(name,true),slideCy/12700);
+          break;
+        }
         let fill = await background(index), path = await key(row);
         for (const type of ['slideLayout','slideMaster'] as const) {
           if (fill !== undefined) break;

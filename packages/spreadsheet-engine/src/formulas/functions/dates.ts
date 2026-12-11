@@ -173,6 +173,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
   },
   ...Object.fromEntries(["YEAR", "MONTH", "DAY"].map(name => [name, ((a, h) => {
     const serial = Math.floor(numberArg(a, 0, h));
+    if (serial < 0) return error("#NUM!");
     // Excel's January 0 and fictitious leap day have no Gregorian Date.
     if (h.book.dateSystem !== "1904" && (serial === 0 || serial === 60))
       return numericResult(name === "YEAR" ? 1900 : name === "MONTH" ? (serial === 0 ? 1 : 2) : (serial === 0 ? 0 : 29));

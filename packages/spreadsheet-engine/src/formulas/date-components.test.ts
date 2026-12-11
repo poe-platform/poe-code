@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { CapabilityContext } from "../contracts.js";
 import { recalculateWorkbook } from "./evaluator.js";
 
@@ -27,7 +27,7 @@ it.each([
 });
 
 it.each([
-  [0, 1, 1, 1904], [0.999999, 1, 1, 1904], [59, 29, 2, 1904],
+  [0, 1, 1, 1904], [0.999999, 1, 1, 1904], [1, 2, 1, 1904], [59, 29, 2, 1904],
   [60, 1, 3, 1904], [60.999999, 1, 3, 1904], [61, 2, 3, 1904]
 ])("preserves the 1904 calendar for serial %s", (serial, day, month, year) => {
   const output = recalculateWorkbook({ dateSystem: "1904", sheets: [{ id: "s", name: "Dates", cells:
@@ -49,4 +49,19 @@ it.each(["DAY", "MONTH", "YEAR"])("preserves %s argument errors", name => {
   expect(output.sheets[0]!.cells.map(cell => cell.value)).toEqual(
     ["#DIV/0!", "#VALUE!", "#NUM!"].map(value => ({ kind: "error", value }))
   );
+});
+
+// IronCalc cbb40012a4e3a69a989058ce0e24e17438668522 Excel caches:
+// DATE_DAY_MONTH_YEAR.xlsx row 6 and DATE_excel_1904.xlsx rows 6/9.
+describe.each(["1900", "1904"] as const)("negative date components in %s", dateSystem => {
+  it.each([-1, -0.1, -0.000001, -1462])("rejects serial %s", serial => {
+    const output = recalculateWorkbook({ dateSystem, sheets: [{ id: "s", name: "Dates", cells:
+      ["DAY", "MONTH", "YEAR"].map((name, row) => ({
+        row, column: 0, formula: `=${name}(${serial})`, value: { kind: "blank" as const }
+      }))
+    }] }, context, true);
+    expect(output.sheets[0]!.cells.map(cell => cell.value)).toEqual(
+      Array.from({ length: 3 }, () => ({ kind: "error", value: "#NUM!" }))
+    );
+  });
 });

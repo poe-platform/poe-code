@@ -72,3 +72,21 @@ it("updates every command's internal dependencies and locks without editing thir
   expect(read(command+"/package.json")).toMatchObject({version:"0.0.1",dependencies:{engine:"npm:@poe-platform/engine@0.0.2",typescript:"^5.0.0"},devDependencies:{"@poe-code/safe-fs":"https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.7.tgz"}});
   expect(refresh).toHaveBeenCalledWith(command);
 });
+
+
+it.each(["1.0.6","1.0.7"])("keeps Safe runtime pins matched when the registry has SafeJS %s", async version => {
+  memoryFs.mkdirSync("/repo/packages/safe-js",{recursive:true});
+  write("/repo/packages/safe-js/package.json",{name:"@poe-code/safe-js",private:true,version:"1.0.6"});
+  const source=read("/repo/packages/safe-bash/package.json");
+  source.devDependencies={"@poe-code/safe-js":"npm:@poe-platform/safe-js@1.0.6"};
+  write("/repo/packages/safe-bash/package.json",source);
+  const before=vol.toJSON();const refresh=vi.fn();
+  const update=updatePublishedPackages("/repo",async(name,registry)=>name.endsWith("safe-js")?{name,version,dist:{tarball:"https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-"+version+".tgz"}}:metadata(name,registry),refresh);
+  if(version==="1.0.6") {
+    await expect(update).rejects.toThrow("matching versions");
+    expect(vol.toJSON()).toEqual(before);expect(refresh).not.toHaveBeenCalled();
+  } else {
+    await update;
+    expect(read("/repo/packages/safe-bash/package.json").devDependencies["@poe-code/safe-js"]).toBe("https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.7.tgz");
+  }
+});

@@ -40,7 +40,8 @@
     "safe-bash-command-ssconvert": "npm:@poe-platform/safe-bash-command-ssconvert@0.0.4",
     "@pdf-lib/fontkit": "1.1.1",
     "safe-bash-command-pandoc": "0.0.2",
-    "bidi-js": "https://registry.npmjs.org/bidi-js/-/bidi-js-1.1.0.tgz"
+    "bidi-js": "https://registry.npmjs.org/bidi-js/-/bidi-js-1.1.0.tgz",
+    "css-tree": "https://registry.npmjs.org/css-tree/-/css-tree-3.2.1.tgz"
   },
   "devDependencies": {
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
@@ -49,7 +50,8 @@
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.2",
     "safe-bash-command-unrtf": "0.0.2",
     "esbuild": "0.28.1",
-    "miniflare": "4.20260708.1"
+    "miniflare": "4.20260708.1",
+    "@types/css-tree": "https://registry.npmjs.org/@types/css-tree/-/css-tree-3.2.0.tgz"
   },
   "sideEffects": false,
   "poeCode": {

@@ -21,6 +21,9 @@ ODS HTML exports preserve explicit horizontal cell alignment, default and inheri
 
 HTML/HTM inputs parse headings, paragraphs, lists, and tables and decode HTML entities
 for TXT, PDF, DOCX, and `--cat` output. Scripts, styles, and document metadata are omitted.
+PDF paragraphs, headings, and list text preserve inline CSS `color: #RGB` and
+`color: #RRGGBB`, including inherited colors and nested span overrides. Invalid
+color declarations leave inherited or default text paint unchanged.
 Asynchronous DOCX conversion preserves bullet and decimal list markers in TXT and PDF,
 and emits nested HTML lists with their starting numbers. DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.

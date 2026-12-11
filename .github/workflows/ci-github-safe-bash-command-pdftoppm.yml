@@ -72,8 +72,13 @@ jobs:
           const npm = (...args) => JSON.parse(execFileSync('npm', [...args, '--json', '--registry=https://npm.pkg.github.com', '--cache=' + process.cwd() + '/' + consumer + '/cache'], { encoding: 'utf8' }));
           const metadata = npm('view', name + '@' + source.version);
           assert.equal(metadata.version, source.version);
-          assert.deepEqual(metadata.dependencies, source.devDependencies);
-          assert.match(metadata.gitHead, /^[a-f0-9]{40}$/);
+          assert.deepEqual(metadata.dependencies, {
+            '@poe-code/pdf-ast': 'npm:@poe-platform/pdf-ast@0.0.7',
+            'safe-bash-contracts': 'npm:@poe-platform/safe-bash-contracts@0.0.3',
+            '@poe-code/safe-fs': 'npm:@poe-platform/safe-fs@1.0.0'
+          });
+          for (const [alias, pin] of Object.entries(metadata.dependencies)) assert.equal(source.devDependencies[alias], pin);
+          assert.equal(metadata.gitHead, 'c690e7590747871f64bf4d84d41b2062afc99b9d');
           execFileSync('git', ['merge-base', '--is-ancestor', metadata.gitHead, 'HEAD']);
           execFileSync('git', ['diff', '--exit-code', metadata.gitHead, 'HEAD', '--', directory + '/src']);
           const [packed] = npm('pack', name + '@' + source.version, '--ignore-scripts', '--pack-destination=' + consumer);
@@ -83,12 +88,14 @@ jobs:
           const manifest = JSON.parse(execFileSync('tar', ['-xOf', tarball, 'package/package.json'], { encoding: 'utf8' }));
           assert.equal(manifest.name, name);
           assert.equal(manifest.version, source.version);
-          assert.deepEqual(manifest.dependencies, source.devDependencies);
+          assert.deepEqual(manifest.dependencies, metadata.dependencies);
           writeFileSync(consumer + '/package.json', JSON.stringify({
             private: true, type: 'module',
             dependencies: { [name]: 'file:./' + packed.filename, ...manifest.dependencies }
           }, null, 2) + '\n');
-          console.log(JSON.stringify({ name, version: metadata.version, gitHead: metadata.gitHead, integrity, dependencies: manifest.dependencies }, null, 2));
+          const receipt = { name, version: metadata.version, gitHead: metadata.gitHead, integrity, dependencies: manifest.dependencies };
+          writeFileSync(consumer + '/receipt.json', JSON.stringify(receipt, null, 2) + '\n');
+          console.log(JSON.stringify(receipt, null, 2));
           NODE
       - name: Install only the published consumer dependencies
         working-directory: out/pdftoppm-consumer
@@ -98,11 +105,14 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { execFileSync } from 'node:child_process';
-          import { lstatSync, readFileSync } from 'node:fs';
+          import { appendFileSync, lstatSync, readFileSync } from 'node:fs';
           const consumer = 'out/pdftoppm-consumer';
           const source = JSON.parse(readFileSync('packages/safe-bash-command-pdftoppm/package.json', 'utf8'));
           const lock = JSON.parse(readFileSync(consumer + '/package-lock.json', 'utf8'));
-          for (const [alias, pin] of Object.entries(source.devDependencies)) {
+          const receipt = JSON.parse(readFileSync(consumer + '/receipt.json', 'utf8'));
+          assert.equal(lock.packages['node_modules/' + receipt.name].integrity, receipt.integrity);
+          assert.equal(lstatSync(consumer + '/node_modules/' + receipt.name).isSymbolicLink(), false);
+          for (const [alias, pin] of Object.entries(receipt.dependencies)) {
             const specifier = pin.slice('npm:'.length);
             const metadata = JSON.parse(execFileSync('npm', ['view', specifier, '--json', '--registry=https://npm.pkg.github.com', '--cache=' + consumer + '/cache'], { encoding: 'utf8' }));
             const entry = lock.packages['node_modules/' + alias];
@@ -114,6 +124,11 @@ jobs:
             assert.equal(entry.integrity, metadata.dist.integrity);
             console.log(JSON.stringify({ alias, name: metadata.name, version: metadata.version, gitHead: metadata.gitHead, integrity: entry.integrity }));
           }
+          for (const entry of Object.values(lock.packages)) {
+            if (entry.name === '@poe-platform/safe-fs') assert.equal(entry.version, '1.0.0');
+            if (entry.name === '@poe-platform/safe-bash-contracts') assert.equal(entry.version, '0.0.3');
+          }
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, 'Verified published package and dependency identities:\n\n' + JSON.stringify(receipt, null, 2) + '\n');
           const ast = JSON.parse(execFileSync('npm', ['view', '@poe-platform/pdf-ast@0.0.7', '--json', '--registry=https://npm.pkg.github.com', '--cache=' + consumer + '/cache'], { encoding: 'utf8' }));
           assert.equal(ast.gitHead, '79244af8c50c9dc94420756065b7d4c86b259484');
           assert.equal(ast.dist.integrity, 'sha512-XPIDUMFJqvASFs72IE+j7awMUU1na58D+mrL8reM3Z3lvYsHVLebniskN+djsV9j+CsRZIZKvK58nX0rEtREXA==');

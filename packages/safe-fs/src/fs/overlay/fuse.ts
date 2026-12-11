@@ -493,7 +493,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     nodes.set(entry.ino, entry); parent.children.set(name, entry); parent.dependents.add(entry);
     return entry;
   };
-  const ensureUpper = async (entry: Node, options: FsOptions, ownCleanup = false): Promise<Side> => {
+  const ensureUpper = async (entry: Node, options: FsOptions, ownCleanup = false, size?: bigint): Promise<Side> => {
     if (entry.upper) return entry.upper;
     if (!entry.parent || !entry.lower) return fail("EBADF");
     if (entry.parent.children.get(decoder.decode(entry.name)) !== entry
@@ -529,8 +529,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         try {
           copied = await upper.publish(parent.ino, entry.name, (async function* () {
             let offset = 0n;
-            for (;;) {
-              const bytes = await source.core.read(source.ino, fh, offset, 65536, options);
+            // Truncate only needs the surviving prefix; discarded bytes must not
+            // consume the upper provider's file limit or the copy-up budget.
+            while (size === undefined || offset < size) {
+              const length = size !== undefined && size - offset < 65536n ? Number(size - offset) : 65536;
+              const bytes = await source.core.read(source.ino, fh, offset, length, options);
               if (!bytes.length) break;
               offset += BigInt(bytes.length);
               if (maxBufferBytes !== Infinity && offset > BigInt(maxBufferBytes)) fail("EFBIG");
@@ -925,7 +928,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         const controls = { ...options,
           ...(expected?.side.core === lower ? { [fuseCommitGuard]: () => { ancestorGuard?.(); check!(); } } : {}) };
         const originalUpper = entry.upper;
-        const side = held?.side.core === upper ? held.side : await ensureUpper(entry, controls, changes.size !== undefined);
+        const side = held?.side.core === upper ? held.side : await ensureUpper(entry, controls, changes.size !== undefined, changes.size);
         const cleanup = !originalUpper && changes.size !== undefined ? side.copy?.cleanup : undefined;
         let committed = false;
         try {

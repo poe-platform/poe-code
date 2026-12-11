@@ -10,6 +10,7 @@ import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
+import { docxCellShading } from "./docx-cell-shading.js";
 import { retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
@@ -693,7 +694,26 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           for await (const cell of xml.elements(row.open + 1, row.end, ["tc"])) {
             if (geometry && !columnWidths) for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr"]))
               for await (const width of xml.elements(properties.open + 1, properties.end, ["tcW"], true)) geometry.add("tcW", await tableAttribute(width, "w"), await tableAttribute(width, "type"));
-            if (documentBlocks) { await documentBlocks.cell(await text(cell)); cells++; } else if (markup) {
+            if (documentBlocks) {
+              let fill: string | undefined;
+              for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr"], true)) {
+                for await (const shading of xml.elements(properties.open + 1, properties.end, ["shd"], true)) {
+                  const attribute = async (name: string) => {
+                    const range = await xml.attribute(shading, name);
+                    if (!range) return undefined;
+                    if (range.length > 64) throw new Error("Unsupported DOCX cell shading: oversized attribute");
+                    let value = "";
+                    for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                    return value;
+                  };
+                  let themed = false;
+                  for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
+                    if (await xml.attribute(shading, name)) themed = true;
+                  fill = docxCellShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed);
+                }
+              }
+              await documentBlocks.cell(await text(cell), false, true, fill); cells++;
+            } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? "<table>\n" : "<w:tbl>"));
                 rows++; await table.add(await literal(html ? "  <tr>" : "<w:tr>"));

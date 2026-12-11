@@ -1,0 +1,104 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+function document(shading: string, repeated = false, selected = 0) {
+  const rows = Array.from({length: repeated ? 5 : 2}, (_, row) => `<w:tr>${repeated && row === 0 ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}${[0, 1].map(column => `<w:tc><w:tcPr>${row * 2 + column === selected ? shading : ""}</w:tcPr><w:p><w:r><w:t>${row === 0 ? ["Target", "Neighbor"][column] : ["Below", "Other"][column]}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`).join("");
+  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>${rows}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p>${repeated ? '<w:sectPr><w:pgSz w:w="12240" w:h="4800"/></w:sectPr>' : ""}</w:body></w:document>`)});
+}
+const red = '<w:shd w:val="clear" w:fill="FF0000" w:color="auto"/>';
+
+for (const mode of ["sync", "async", "command"] as const) {
+  async function convert(input: Uint8Array) {
+    const original = input.slice(), previous = encode("previous PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
+    const fs = createMemoryFuseFileSystem();
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    const args = ["--headless", "--convert-to", "pdf:writer_pdf_Export", "/doc.docx"];
+    let stderr = "";
+    const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
+        stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
+    const output = mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!;
+    assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), original);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+    if (result.exitCode) assert.deepEqual(output, previous);
+    return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
+  }
+
+  for (const shading of [red, '<w:shd w:val="solid" w:color="FF0000" w:fill="00FF00"/>'])
+  it(`paints direct cell shading behind text within only the selected cell (${mode}, ${shading})`, async () => {
+    const control = await convert(document("")), actual = await convert(document(shading));
+    assert.equal(control.exitCode, 0, control.stderr);
+    assert.equal(actual.exitCode, 0, actual.stderr);
+    assert.equal(actual.stderr, "");
+    const baseline = PdfDocument.load(control.output).getPage(0).evaluateDisplayList();
+    const display = PdfDocument.load(actual.output).getPage(0).evaluateDisplayList();
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "TargetNeighborBelowOtherAfter");
+    assert.deepEqual(display.glyphs, baseline.glyphs, "shading preserves all text, colors and positions");
+    const fills = display.paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 0 && path.fillColor.b === 0);
+    assert.equal(fills.length, 1, "selected cell has one red background");
+    assert.deepEqual(fills[0]!.segments, [{kind: "rect", x: 54, y: 698, width: 252, height: 22}]);
+    assert.equal(baseline.paths.some(path => path.fillColor?.r === 1 && path.fillColor.g === 0), false);
+    assert.deepEqual(display.paths.filter(path => path !== fills[0]), baseline.paths, "neighboring cells and borders are unchanged");
+    const paint = display.operations!.findIndex(op => op.kind === "path" && op.value === fills[0]);
+    assert.ok(display.operations!.slice(paint + 1).some(op => op.kind === "glyph" && op.value.unicode === "T"), "fill precedes retained cell text");
+  });
+
+  for (const [fill, color] of [["000000", {r: 0, g: 0, b: 0}], ["1234ab", {r: 18 / 255, g: 52 / 255, b: 171 / 255}]] as const)
+  it(`preserves RGB ${fill} in a non-header cell (${mode})`, async () => {
+    const result = await convert(document(`<w:shd w:fill="${fill}"/>`, false, 3));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    const background = display.paths.find(path => path.segments.some(segment => segment.kind === "rect" && segment.x === 306 && segment.y === 676));
+    assert.ok(background?.fillColor);
+    for (const channel of ["r", "g", "b"] as const) assert.ok(Math.abs(background.fillColor[channel] - color[channel]) < 0.00001);
+    assert.deepEqual(background.segments, [{kind: "rect", x: 306, y: 676, width: 252, height: 22}]);
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "TargetNeighborBelowOtherAfter");
+  });
+
+  it(`repeats shaded table headers on each page (${mode})`, async () => {
+    const result = await convert(document(red, true));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, 2);
+    for (let page = 0; page < pdf.pageCount; page++) {
+      const display = pdf.getPage(page).evaluateDisplayList();
+      assert.ok(display.glyphs.map(glyph => glyph.unicode).join("").startsWith("TargetNeighbor"));
+      assert.equal(display.paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 0).length, 1);
+    }
+  });
+
+  for (const shading of ['<w:shd w:val="nil" w:fill="FF0000"/>', '<w:shd w:val="clear" w:fill="auto"/>'])
+  it(`keeps absent cell shading unpainted (${mode}, ${shading})`, async () => {
+    const control = await convert(document("")), result = await convert(document(shading));
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(PdfDocument.load(result.output).getPage(0).evaluateDisplayList(), PdfDocument.load(control.output).getPage(0).evaluateDisplayList());
+  });
+
+  for (const shading of ['<w:shd w:val="clear" w:fill="invalid"/>', '<w:shd w:val="clear" w:themeFill="accent1"/>', '<w:shd w:val="pct50" w:fill="FF0000"/>'])
+  it(`rejects unsupported cell shading atomically (${mode}, ${shading})`, async () => {
+    const result = await convert(document(shading));
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes("DOCX cell shading"), result.stderr);
+  });
+}
+
+for (const failure of ["input limit", "output limit", "cancel"] as const)
+it(`preserves shaded source and existing PDF on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = document(red), previous = encode("previous PDF"), reason = new Error("cancel shaded PDF");
+  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
+  const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
+  await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},
+    fs: {...fs, async publish(...args) { controller.abort(reason); return fs.publish!(...args); }},
+    ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
+    stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+    error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+  assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
+  assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+});

@@ -12,6 +12,7 @@ import { docxMathBox } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
+import { docxCellShading } from "./docx-cell-shading.js";
 import {readFuseFile,writeFuseFile,mkdirFusePath,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
@@ -221,6 +222,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         }
       const tableRows = [...pptxElements(element, "tr")];
       const rows = tableRows.map(row => [...pptxElements(row, "tc")].map(cell => [...pptxElements(cell, "t")].map(text => text.text).join("").trim()));
+      const cellFills = pdf ? tableRows.map(row => [...pptxElements(row, "tc")].map(cell => {
+        const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
+        return shading ? docxCellShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
+          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined)) : undefined;
+      })) : undefined;
       let headerRows = 0;
       for (const row of tableRows) {
         const header = row.children.find(child => child.localName === "trPr")?.children.find(child => child.localName === "tblHeader");
@@ -252,7 +258,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
           if (border) borders[edge] = border;
         }
       }
-      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, borders});
+      if (rows.length) blocks.push({kind: "table", rows, headerRows, columnWidths, borders, ...(cellFills ? {cellFills} : {})});
     } else if (element.localName === "p") {
       const style = [...pptxElements(element, "pStyle")][0];
       const styleName = style ? (attribute(style, "val") ?? "").toLowerCase() : "";
@@ -830,8 +836,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const row = block.rows![rIdx]!;
         const rowTop = y;
         const rowBottom = y - rowHeight;
+        if (rIdx === 0) page.drawRect({x: layout.left, y: rowBottom, width: tableWidth, height: rowHeight, fill: rgb(0.92, 0.94, 0.97)});
+        let fillX = layout.left;
+        block.cellFills?.[rIdx]?.forEach((fill, cIdx) => {
+          const width = block.columnWidths?.[cIdx] ?? colWidth;
+          if (fill) page.drawRect({x: fillX, y: rowBottom, width, height: rowHeight,
+            fill: rgb(Number.parseInt(fill.slice(0, 2), 16) / 255, Number.parseInt(fill.slice(2, 4), 16) / 255, Number.parseInt(fill.slice(4, 6), 16) / 255)});
+          fillX += width;
+        });
         if (block.borders) {
-          if (rIdx === 0) page.drawRect({x: layout.left, y: rowBottom, width: tableWidth, height: rowHeight, fill: rgb(0.92, 0.94, 0.97)});
           for (const line of docxTableBorderLines(block.borders, layout.left, rowTop, tableWidth, rowHeight, colCount, first, last, block.columnWidths)) page.drawLine(line);
         } else if (rIdx === 0) {
           page.drawRect({
@@ -839,7 +852,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             y: rowBottom,
             width: tableWidth,
             height: rowHeight,
-            fill: rgb(0.92, 0.94, 0.97),
             stroke: rgb(0.5, 0.55, 0.62),
             strokeWidth: 0.75
           });

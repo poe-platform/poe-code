@@ -19,6 +19,7 @@ export interface DocBlock {
   preformatted?: boolean;
   styles?: { start: number; end: number; bold: boolean; italic: boolean; fontFamily?: DocxFontFamily | undefined; strike?: boolean; underline?: boolean | undefined; color?: string | undefined; highlight?: boolean | undefined; size?: number | undefined; verticalAlign?: "superscript" | "subscript" | undefined; uri?: string | undefined; math?: DocxMathBox | undefined }[];
   rows?: string[][];
+  cellFills?: (string | undefined)[][];
   headerRows?: number;
   borders?: DocxTableBorders | undefined;
   columnWidths?: number[] | undefined;

@@ -74,14 +74,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const drawRow = async (row: number, first: boolean, last: boolean) => {
         signal.throwIfAborted();
         const bottom = y - 22;
+        const cells = await table.cells(row);
+        if (row === 0) await pdf.append(`q\n0.92 0.94 0.97 rg\n${left} ${bottom} ${tableWidth} 22 re\nf\nQ\n`);
+        let fillX = left;
+        for (let cell = 0; cell < cells; cell++) {
+          signal.throwIfAborted();
+          const fill = await table.fill?.(row, cell), cellWidth = table.columnWidths?.[cell] ?? width;
+          if (fill) await pdf.append(`q\n${[0, 2, 4].map(offset => Number.parseInt(fill.slice(offset, offset + 2), 16) / 255).join(" ")} rg\n${fillX} ${bottom} ${cellWidth} 22 re\nf\nQ\n`);
+          fillX += cellWidth;
+        }
         if (table.borders) {
-          if (row === 0) await pdf.append(`q\n0.92 0.94 0.97 rg\n${left} ${bottom} ${tableWidth} 22 re\nf\nQ\n`);
           for (const line of docxTableBorderLines(table.borders, left, y, tableWidth, 22, table.columns, first, last, table.columnWidths)) {
             signal.throwIfAborted();
             await pdf.append(`q\n${line.stroke.r} ${line.stroke.g} ${line.stroke.b} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
           }
-        } else await pdf.append(row === 0 ? `q\n0.92 0.94 0.97 rg\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${tableWidth} 22 re\nB\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${tableWidth} 22 re\nS\nQ\n`);
-        const cells = await table.cells(row);
+        } else await pdf.append(row === 0 ? `q\n0.5 0.55 0.62 RG\n0.75 w\n${left} ${bottom} ${tableWidth} 22 re\nS\nQ\n` : `q\n0.7 0.72 0.75 RG\n0.5 w\n${left} ${bottom} ${tableWidth} 22 re\nS\nQ\n`);
         let x = left;
         for (let cell = 0; cell < cells; cell++) {
           if (cell && !table.borders) await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${x} ${bottom} m\n${x} ${y} l\nS\nQ\n`);

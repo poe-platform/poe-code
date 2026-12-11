@@ -939,6 +939,9 @@ describe("isolated private command consumers", () => {
       build({ entryPoints: privateEntries, outdir: "/repo/packages",
         bundle: false, write: false, format: "esm", target: "es2022" }),
       build({ ...portable, splitting: false, sourcemap: false, minify: true,
+        // This single-entry fixture needs no cross-entry facade rewriting.
+        // The package builder below exercises that step on the isolated artifacts.
+        plugins: portable.plugins.filter(plugin => plugin.name !== "private-export-stars"),
         entryPoints: undefined,
         stdin: { contents: 'export { Shell } from "./src/shell/shell.ts"; export * from "safe-bash-contracts/command"; export * from "safe-bash-contracts/errors"; export * from "safe-bash-command-expr"; export * from "safe-bash-command-find"; export * from "safe-bash-command-xq";', resolveDir: path.join(repository, "packages/safe-bash") },
         outdir: undefined, outfile: "/repo/packages/safe-bash/dist/index.js",

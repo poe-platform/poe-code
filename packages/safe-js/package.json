@@ -78,7 +78,7 @@
     "@formatjs/intl-pluralrules": "6.3.13",
     "@noble/hashes": "2.4.0",
     "@petamoriken/float16": "^3.9.3",
-    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.2",
+    "@poe-code/agent-spawn": "npm:@poe-platform/agent-spawn@0.0.3",
     "@poe-code/frontmatter": "npm:@poe-platform/frontmatter@0.0.1",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1",
     "temporal-polyfill": "1.0.4",

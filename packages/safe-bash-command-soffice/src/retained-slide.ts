@@ -248,7 +248,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           depth+=paragraph===first?firstSize:Math.max(0,firstSize-previous);
           for(let line=0;line<lines.count;line++){
             const size=(await lines.get(line))[3]!,next=line+1<lines.count?(await lines.get(line+1))[3]!:size;
-            contentHeight=depth;depth+=Math.max(size,next)*1.35;previous=size;
+            // Include the final line's descender space (one fifth of its em).
+            contentHeight=depth+size*0.2;depth+=Math.max(size,next)*1.35;previous=size;
           }
           depth+=4;
         }

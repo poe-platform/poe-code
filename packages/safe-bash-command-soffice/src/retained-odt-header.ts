@@ -80,6 +80,8 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   for await (const layout of styles.elements(0, styles.count, ["default-page-layout"], true))
     for await (const properties of styles.elements(layout.open + 1, layout.end, ["page-layout-properties"], true)) await applyMargins(properties);
   if (properties) await applyMargins(properties);
+  // ODT footers end at the page's print-area bottom, unlike DOCX's separate footer offset.
+  margins.footer = margins.bottom;
   if (hasMargins) blocks.stories = {header: [], footer: [], margins};
   for await (const element of styles.elements(master.open + 1, master.end, ["header", "footer"], true)) {
     const kind = await styles.name(element.name) === "header" ? "header" : "footer";

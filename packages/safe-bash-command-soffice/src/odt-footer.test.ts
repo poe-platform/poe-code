@@ -29,6 +29,36 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
 }
 
 for (const route of ["command", "file"] as const) {
+  it(`moves the attached footer with the page bottom margin (${route})`, async () => {
+    const pages = [];
+    for (const name of ["odt-footer-arial11", "odt-footer-bottom108"]) {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-footer-bottom-margin/${name}.odt`, import.meta.url)));
+      const {result, diagnostic, output} = await convert(input, route);
+      assert.equal(result.exitCode, 0, diagnostic);
+      const pdf = PdfDocument.load(output);
+      assert.equal(pdf.pageCount, 1);
+      assert.equal(pdf.getPage(0).width, 612);
+      assert.equal(pdf.getPage(0).height, 792);
+      pages.push(pdf.extractPages()[0]!.blocks.flatMap(block => block.lines));
+    }
+    for (const coordinate of [1, 3]) assert.equal(pages[1]!.find(line => line.text === "FOOTER marker")!.bbox[coordinate]! - pages[0]!.find(line => line.text === "FOOTER marker")!.bbox[coordinate]!, 54);
+    assert.deepEqual(pages[0]!.filter(line => line.text !== "FOOTER marker"), pages[1]!.filter(line => line.text !== "FOOTER marker"));
+  });
+
+  for (const footer of ["", "<style:footer><text:p>FOOTER<text:line-break/>Second<text:line-break/>Third</text:p></style:footer>"]) it(`anchors the selected multiline or absent footer to the bottom margin (${route}, ${!!footer})`, async () => {
+    const pages = [];
+    for (const bottom of [54, 108]) {
+      const entries = Object.fromEntries(readZipArchiveEntries(document("inherited")));
+      entries["styles.xml"] = new TextEncoder().encode(`<office:document-styles ${namespaces} xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:styles><style:style style:name="Parent" style:family="paragraph" style:master-page-name="Selected"/></office:styles><office:automatic-styles><style:page-layout style:name="Wrong"><style:page-layout-properties fo:margin-bottom="200pt"/></style:page-layout><style:page-layout style:name="Layout"><style:page-layout-properties fo:margin-bottom="${bottom}pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="Wrong"/><style:master-page style:name="Selected" style:page-layout-name="Layout">${footer}</style:master-page></office:master-styles></office:document-styles>`);
+      const {result, diagnostic, output} = await convert(createStoredZipArchive(entries), route);
+      assert.equal(result.exitCode, 0, diagnostic);
+      pages.push(PdfDocument.load(output).extractPages()[0]!.blocks.flatMap(block => block.lines));
+    }
+    assert.deepEqual(pages[0]!.find(line => line.text === "ROUNDTRIP marker 0"), pages[1]!.find(line => line.text === "ROUNDTRIP marker 0"));
+    if (footer) for (const text of ["FOOTER", "Second", "Third"]) assert.ok(Math.abs(pages[1]!.find(line => line.text === text)!.bbox[1] - pages[0]!.find(line => line.text === text)!.bbox[1] - 54) < 1e-10);
+    else assert.deepEqual(pages[0], pages[1]);
+  });
+
   it(`retains the attached ODT page footer separately from the body (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL("./fixtures/odt-footer.odt", import.meta.url)));
     const {result, diagnostic, output} = await convert(input, route);

@@ -15,7 +15,7 @@ import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
-import { docxCellShading } from "./docx-cell-shading.js";
+import { docxShading } from "./docx-shading.js";
 import { retainedDocxMath } from "./docx-math.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
 import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
@@ -744,7 +744,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   let themed = false;
                   for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
                     if (await xml.attribute(shading, name)) themed = true;
-                  fill = docxCellShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed);
+                  fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell");
                 }
               }
               await documentBlocks.cell(await text(cell, true), false, true, fill); cells++;
@@ -819,9 +819,24 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
         }
+        let paragraphFill: string | undefined;
         let keepLines = false;
         let lineSpacing: DocxLineSpacing | undefined;
         if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true)) {
+          for await (const shading of xml.elements(properties.open + 1, properties.end, ["shd"], true)) {
+            const attribute = async (name: string) => {
+              const range = await xml.attribute(shading, name);
+              if (!range) return undefined;
+              if (range.length > 64) throw new Error("Unsupported DOCX paragraph shading: oversized attribute");
+              let value = "";
+              for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+              return value;
+            };
+            let themed = false;
+            for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
+              if (await xml.attribute(shading, name)) themed = true;
+            paragraphFill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "paragraph");
+          }
           for await (const keep of xml.elements(properties.open + 1, properties.end, ["keepLines"], true)) {
             const range = await xml.attribute(keep, "val");
             let value = "";
@@ -1000,6 +1015,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks && keepNext) await documentBlocks.setKeepNext(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks && keepLines) await documentBlocks.setKeepLines(firstBlock!, documentBlocks.snapshot().count);
         if (documentBlocks) await documentBlocks.setLineSpacing(firstBlock!, documentBlocks.snapshot().count, lineSpacing);
+        if (documentBlocks) await documentBlocks.setParagraphFill(firstBlock!, documentBlocks.snapshot().count, paragraphFill);
         if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter);
       }
     }

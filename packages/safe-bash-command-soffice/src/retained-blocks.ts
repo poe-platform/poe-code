@@ -16,6 +16,7 @@ export interface RetainedTextBlocks {
   readonly pageSize?: { readonly width: number; readonly height: number };
   readonly hasKeepNext?: boolean;
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
+  paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined}>;
   tabStops?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTabStop[]>;
   indent?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxIndent | undefined>;

@@ -23,6 +23,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly keptLines: IntegerTable;
   private readonly keeps: IntegerTable;
   hasKeepNext = false;
+  private readonly fills: IntegerTable;
   private readonly spacing: IntegerTable;
   private readonly tableWidths: IntegerTable;
   private readonly rows: IntegerTable;
@@ -42,9 +43,22 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.keptLines = new IntegerTable(storage);
     this.keeps = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
+    this.fills = new IntegerTable(storage);
     this.blocks = new IntegerTable(storage); this.rows = new IntegerTable(storage); this.cells = new IntegerTable(storage);
   }
   snapshot(): RetainedTextSnapshot { return { firstPage: 0, firstBlock: 0, count: this.count }; }
+  async setParagraphFill(first: number, end: number, fill: string | undefined): Promise<void> {
+    if (fill === undefined) return;
+    for (let index = first; index < end; index++) {
+      this.signal.throwIfAborted();
+      await this.fills.set(BigInt(index), BigInt(Number.parseInt(fill, 16)) + 1n);
+      if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
+    }
+  }
+  async paragraphFill(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined> {
+    const value = await this.fills.get(BigInt(snapshot.firstBlock + index));
+    return value ? (value - 1n).toString(16).padStart(6, "0") : undefined;
+  }
   async setParagraphSpacing(first: number, last: number, before: number | undefined, after: number | undefined): Promise<void> {
     // Zero is the absent entry; keep explicit zero distinct from the layout default.
     if (before !== undefined) await this.spacing.set(BigInt(first * 2), BigInt(Math.round(before * 20)) + 1n);

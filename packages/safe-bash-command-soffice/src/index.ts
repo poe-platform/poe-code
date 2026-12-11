@@ -16,7 +16,7 @@ import { docxMathBox } from "./docx-math.js";
 import { docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor } from "./docx-color.js";
-import { docxCellShading } from "./docx-cell-shading.js";
+import { docxShading } from "./docx-shading.js";
 import {readFuseFile,writeFuseFile,mkdirFusePath,statFusePath} from "@poe-code/safe-fs/runtime-core";
 import { applyPdfFilter } from "./pdf-filter.js";
 import { decodeXlsxString } from "@poe-code/spreadsheet-engine/codecs/xlsx-strings";
@@ -271,8 +271,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       });
       const cellFills = pdf ? tableRows.map(row => [...pptxElements(row, "tc")].map(cell => {
         const shading = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "shd");
-        return shading ? docxCellShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
-          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined)) : undefined;
+        return shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
+          ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "cell") : undefined;
       })) : undefined;
       let headerRows = 0;
       for (const row of tableRows) {
@@ -319,6 +319,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const alignment = value === "center" || value === "right" ? value : undefined;
       if (pageBreakBefore(element)) blocks.push({kind: "pageBreakBefore"});
       const spacing = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "spacing") : undefined;
+      const shading = pdf ? element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "shd") : undefined;
+      const paragraphFill = shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
+        ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"].some(name => attribute(shading, name) !== undefined), "paragraph") : undefined;
       const spaceBefore = docxParagraphSpacing(spacing && attribute(spacing, "before"));
       const spaceAfter = docxParagraphSpacing(spacing && attribute(spacing, "after"));
       const indentation = element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "ind");
@@ -336,7 +339,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {
-          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, indent, tabStops, ...(footnotes.length ? {footnotes} : {}), lineSpacing, keepLines});
+          blocks.push({... (pdf && (styles.length || tabStops.length) ? {kind, text, styles} : {kind, text: value}), alignment, indent, tabStops, paragraphFill, ...(footnotes.length ? {footnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
         text = ""; styles = []; footnotes = [];
@@ -420,7 +423,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(run => ({run, bold, italic, fontFamily, strike, underline, color, highlight, verticalAlign, size, uri})));
       }
       flush();
-      if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines});
+      if (pdf && blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});
       if (keepNext && [undefined, "1", "true", "on"].includes(attribute(keepNext, "val")))
         for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.keepNext = true;
       if (blocks.length > firstBlock) {
@@ -873,6 +876,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           continue;
         }
         ensureSpace(lineNeeded);
+        if (block.paragraphFill) {
+          // Fill only this line's paragraph area, before painting any text.
+          const x = Math.max(0, left() + (block.indent?.left ?? 0));
+          const top = Math.min(height, y + size), bottom = Math.max(layout.bottom, y + size - advance);
+          const fill = block.paragraphFill;
+          page.drawRect({x, y: bottom, width: Math.max(0, Math.min(width, left() + layout.contentWidth) - x), height: Math.max(0, top - bottom),
+            fill: rgb(Number.parseInt(fill.slice(0, 2), 16) / 255, Number.parseInt(fill.slice(2, 4), 16) / 255, Number.parseInt(fill.slice(4, 6), 16) / 255)});
+        }
         y -= extraAbove;
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
         const lineLeft = left() + lineIndent(lineIndex === 0) + (alignment ? (layout.contentWidth - lineIndent(lineIndex === 0) - lineWidths[lineIndex]!) / (alignment === "center" ? 2 : 1) : 0);

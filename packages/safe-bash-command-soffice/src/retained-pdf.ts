@@ -160,6 +160,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
+    const paragraphFill = await text.paragraphFill?.(snapshot, block);
     const lineIndent = (first: boolean) => (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
     if (lineIndent(true) >= contentWidth || lineIndent(false) >= contentWidth) throw new Error("Unsupported DOCX paragraph indent: no text width");
     const lineMaximum = (first: boolean) => Math.max(1, Math.floor(maximum * (contentWidth - lineIndent(first)) / contentWidth));
@@ -302,6 +303,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         continue;
       }
       if (y - lineNeeded < bodyBottom()) await nextColumn();
+      if (paragraphFill) {
+        const x = Math.max(0, columnLeft() + (indent?.left ?? 0));
+        const top = Math.min(height, y + size), bottom = Math.max(layout.bottom, y + size - advance);
+        const color = [0, 2, 4].map(offset => Number.parseInt(paragraphFill.slice(offset, offset + 2), 16) / 255).join(" ");
+        await pdf.append(`q\n${color} rg\n${x} ${bottom} ${Math.max(0, Math.min(width, columnLeft() + contentWidth) - x)} ${Math.max(0, top - bottom)} re\nf\nQ\n`);
+      }
       y -= extraAbove;
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0.15 0.15 0.15";
       let paint = defaultPaint;

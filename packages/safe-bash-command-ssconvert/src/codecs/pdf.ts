@@ -1108,9 +1108,11 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
       if (emptyArea)
         area = {startRow: 0, startColumn: 0, endRow: 0, endColumn: 0};
       const printAreas: Range[] = [];
+      let repeatRows: {start: number; end: number} | undefined;
+      let repeatColumns: {start: number; end: number} | undefined;
       for (const name of book.names ?? []) {
         tick();
-        if (name.name !== "Print_Area" || name.sheet !== undefined && name.sheet !== sheet.id) continue;
+        if (!["Print_Area", "_xlnm.Print_Titles"].includes(name.name) || name.sheet !== undefined && name.sheet !== sheet.id) continue;
         const position = name.position ?? {sheet: sheet.id, row: 0, column: 0};
         const parsed = parseExpression(name.expression, {grammar: gnumericGrammar, position, workbook: book,
           signal: context.signal, onWork: tick, maximumDepth: context.limits.formulaDepth});
@@ -1123,8 +1125,13 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           else if (node.kind === "binary" && node.op === "union") pending.push(node.right, node.left);
           else if (node.kind === "reference") {
             const range = localReferenceRange(book, node, position);
-            if (range?.sheets.some(target => target.id === sheet.id)) printAreas.push({
+            if (!range?.sheets.some(target => target.id === sheet.id)) continue;
+            if (name.name === "Print_Area") printAreas.push({
               startRow: range.firstRow, endRow: range.lastRow, startColumn: range.firstColumn, endColumn: range.lastColumn});
+            else if (!node.first.column && !(node.last ?? node.first).column)
+              repeatRows = {start: range.firstRow, end: range.lastRow};
+            else if (!node.first.row && !(node.last ?? node.first).row)
+              repeatColumns = {start: range.firstColumn, end: range.lastColumn};
           }
         }
       }
@@ -1172,6 +1179,7 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
           ...(printRows ? { rows: printRows } : {}), ...(printColumns ? { columns: printColumns } : {}),
           paper: { widthPoints: paper[0], heightPoints: paper[1] }, margins: print.margins, displayFormulas: sheetViewFlag(sheet, "displayFormulas"),
           headings: print.headings, rowBreaks: print.rowBreaks, columnBreaks: print.columnBreaks,
+          ...(repeatRows ? {repeatRows} : {}), ...(repeatColumns ? {repeatColumns} : {}),
           orientation: settings.orientation ?? print.orientation, scale: settings.scale ?? print.scale, centerHorizontally: print.centerHorizontally,
           centerVertically: print.centerVertically, acrossThenDown: print.acrossThenDown }, context);
         tick(layout.pages.length);
@@ -1287,248 +1295,269 @@ export async function writePdf(book: Workbook, options: readonly string[], conte
         }
         page.pushOperators(pushGraphicsState(), concatTransformationMatrix(layout.scaleX, 0, 0, layout.scaleY,
           geometry.originX * (1 - layout.scaleX), (page.getHeight() - geometry.originY) * (1 - layout.scaleY)));
-        const pageColumn = positions.column(geometry.area.startColumn), pageLastColumn = positions.column(geometry.area.endColumn);
-        const pageRow = positions.row(geometry.area.startRow), pageLastRow = positions.row(geometry.area.endRow);
-        if (print.headings) {
-          const rowHeadingWidth = typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48;
-          const columnHeadingHeight = typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75;
-          geometry = {...geometry, originX: geometry.originX + rowHeadingWidth, originY: geometry.originY + columnHeadingHeight};
-          for (let column = geometry.area.startColumn; column <= geometry.area.endColumn; column++) {
-            tick(); if (hiddenColumns.has(column)) continue;
-            const position = positions.column(column);
-            let label = "";
-            for (let index = column + 1; index > 0; index = Math.floor((index - 1) / 26)) label = String.fromCharCode(65 + (index - 1) % 26) + label;
-            await text(page, label, geometry.originX + 2 + position.start - pageColumn.start + position.size / 2,
-              pageGeometry.originY, Math.min(10, columnHeadingHeight * 0.75), "center");
+        // Paint disjoint title/body regions with the same cell, border and object painter.
+        // The paginator excludes titles already present in the ordinary page range.
+        const rowRegions = [
+          ...(pageGeometry.rows.repeatCount ? [{start: pageGeometry.rows.repeatStart,
+            end: pageGeometry.rows.repeatStart + pageGeometry.rows.repeatCount - 1, offset: 0}] : []),
+          {start: pageGeometry.area.startRow, end: pageGeometry.area.endRow, offset: pageGeometry.rows.repeatPoints}
+        ];
+        const columnRegions = [
+          ...(pageGeometry.columns.repeatCount ? [{start: pageGeometry.columns.repeatStart,
+            end: pageGeometry.columns.repeatStart + pageGeometry.columns.repeatCount - 1, offset: 0}] : []),
+          {start: pageGeometry.area.startColumn, end: pageGeometry.area.endColumn, offset: pageGeometry.columns.repeatPoints}
+        ];
+        for (const rowRegion of rowRegions) for (const columnRegion of columnRegions) {
+          tick();
+          geometry = {...pageGeometry,
+            area: {startRow: rowRegion.start, endRow: rowRegion.end, startColumn: columnRegion.start, endColumn: columnRegion.end},
+            originX: pageGeometry.originX + columnRegion.offset, originY: pageGeometry.originY + rowRegion.offset};
+          const pageColumn = positions.column(geometry.area.startColumn), pageLastColumn = positions.column(geometry.area.endColumn);
+          const pageRow = positions.row(geometry.area.startRow), pageLastRow = positions.row(geometry.area.endRow);
+          if (print.headings) {
+            const rowHeadingWidth = typeof sheet.view?.defaultColumnWidth === "number" ? sheet.view.defaultColumnWidth : 48;
+            const columnHeadingHeight = typeof sheet.view?.defaultRowHeight === "number" ? sheet.view.defaultRowHeight : 12.75;
+            geometry = {...geometry, originX: geometry.originX + rowHeadingWidth, originY: geometry.originY + columnHeadingHeight};
+            if (rowRegion === rowRegions[0]) for (let column = geometry.area.startColumn; column <= geometry.area.endColumn; column++) {
+              tick(); if (hiddenColumns.has(column)) continue;
+              const position = positions.column(column);
+              let label = "";
+              for (let index = column + 1; index > 0; index = Math.floor((index - 1) / 26)) label = String.fromCharCode(65 + (index - 1) % 26) + label;
+              await text(page, label, geometry.originX + 2 + position.start - pageColumn.start + position.size / 2,
+                pageGeometry.originY, Math.min(10, columnHeadingHeight * 0.75), "center");
+            }
+            if (columnRegion === columnRegions[0]) for (let row = geometry.area.startRow; row <= geometry.area.endRow; row++) {
+              tick(); if (hiddenRows.has(row)) continue;
+              const position = positions.row(row);
+              await text(page, String(row + 1), pageGeometry.originX + rowHeadingWidth / 2,
+                geometry.originY + position.start - pageRow.start, Math.min(10, position.size * 0.75), "center");
+            }
           }
-          for (let row = geometry.area.startRow; row <= geometry.area.endRow; row++) {
-            tick(); if (hiddenRows.has(row)) continue;
-            const position = positions.row(row);
-            await text(page, String(row + 1), pageGeometry.originX + rowHeadingWidth / 2,
-              geometry.originY + position.start - pageRow.start, Math.min(10, position.size * 0.75), "center");
-          }
-        }
-        const mergedClip = [pushGraphicsState(), pdfRectangle(geometry.originX + 2,
-          page.getHeight() - geometry.originY - (pageLastRow.start + pageLastRow.size - pageRow.start),
-          pageLastColumn.start + pageLastColumn.size - pageColumn.start + 0.2,
-          pageLastRow.start + pageLastRow.size - pageRow.start + 0.2), clip(), endPath()];
-        const spans = new Map<number, {left: number; right: number}[]>();
-        const paintedCells = [...cells.map(cell => ({cell, merge: mergedCells.get(cell)})), ...blankCells.blankCells(geometry.area)].flatMap(({cell, merge}) => {
-          tick();
-          const range = merge ?? {startRow: cell.row, endRow: cell.row, startColumn: cell.column, endColumn: cell.column};
-          if (range.endRow < geometry.area.startRow || range.startRow > geometry.area.endRow || range.endColumn < geometry.area.startColumn || range.startColumn > geometry.area.endColumn || !merge && hiddenRows.has(cell.row) || hiddenColumns.has(cell.column)) return [];
-          const firstColumn = positions.column(range.startColumn), lastColumn = positions.column(range.endColumn);
-          const firstRow = positions.row(range.startRow), lastRow = positions.row(range.endRow);
-          const width = merge ? lastColumn.start + lastColumn.size - firstColumn.start : firstColumn.size;
-          const height = merge ? lastRow.start + lastRow.size - firstRow.start : firstRow.size;
-          if (!width || !height) return [];
-          const style = cellPrintStyle(normalizePdfCellStyle(cell), tick);
-          return [{cell, merge, width, height, style,
-            x: geometry.originX + firstColumn.start - pageColumn.start,
-            y: geometry.originY + firstRow.start - pageRow.start}];
-        });
-        // Paint all cell backgrounds before any spanning text.
-        const backgrounds = [...paintedCells].sort((a, b) => {tick(); return a.cell.row - b.cell.row || a.cell.column - b.cell.column;});
-        for (const {merge, width, height, style, x, y} of backgrounds) {
-          tick();
-          if (!style.background) continue;
-          if (merge) page.pushOperators(...mergedClip);
-          page.drawRectangle({ x: x + 2, y: page.getHeight() - y - height - 0.2,
-            width: width + 0.2, height: height + 0.2, color: rgb(...style.background),
-            ...(style.backgroundAlpha === 1 ? {} : {opacity: style.backgroundAlpha}) });
-          if (merge) page.pushOperators(popGraphicsState());
-        }
-        for (const {cell, merge, width, height, x, y} of paintedCells) {
-          const bar = rendering?.dataBars?.get(sheet.id)?.get(`${cell.row}:${cell.column}`);
-          if (!bar || bar.end === bar.start) continue;
-          tick();
-          const left = x + 2.2 + (width - 0.4) * Math.min(bar.start, bar.end);
-          const bottom = page.getHeight() - y - height + 0.2;
-          const barWidth = Math.max(0, width - 0.4) * Math.abs(bar.end - bar.start), barHeight = Math.max(0, height - 0.4);
-          if (merge) page.pushOperators(...mergedClip);
-          if (bar.gradient) {
-            const shading = pdf.context.register(pdf.context.obj({ ShadingType: 2, ColorSpace: "DeviceRGB",
-              Coords: bar.end > bar.start ? [left, bottom, left + barWidth, bottom] : [left + barWidth, bottom, left, bottom],
-              Function: { FunctionType: 2, Domain: [0, 1], C0: [...bar.color], C1: [1, 1, 1], N: 1 }, Extend: [true, true] }));
-            const resources = page.node.Resources()!;
-            let shadings = resources.lookupMaybe(PDFName.of("Shading"), PDFDict);
-            if (!shadings) { shadings = pdf.context.obj({}); resources.set(PDFName.of("Shading"), shadings); }
-            const name = PDFName.of(`DataBar${shading.objectNumber}`);
-            shadings.set(name, shading);
-            page.pushOperators(pushGraphicsState(), pdfRectangle(left, bottom, barWidth, barHeight), clip(), endPath(),
-              PDFOperator.of(PDFOperatorNames.ShadingFill, [name]), popGraphicsState());
-          } else page.drawRectangle({ x: left, y: bottom, width: barWidth, height: barHeight, color: rgb(...bar.color) });
-          if (bar.axisColor) {
-            const axisX = x + 2.2 + (width - 0.4) * bar.start;
-            page.drawLine({ start: { x: axisX, y: bottom }, end: { x: axisX, y: bottom + barHeight },
-              thickness: 0.5, color: rgb(...bar.axisColor) });
-          }
-          if (merge) page.pushOperators(popGraphicsState());
-        }
-        for (const {cell, merge, width, height, x, y} of paintedCells) {
-          const icon = rendering?.icons?.get(sheet.id)?.get(`${cell.row}:${cell.column}`);
-          if (!icon) continue;
-          tick();
-          const size = Math.max(0, Math.min(12, width - 4, height - 2));
-          const left = x + 3, bottom = page.getHeight() - y - (height + size) / 2;
-          // Unit arrow points upward; rotate its geometry for the other bands.
-          const points = ([[0.5, 1], [1, 0.5], [0.7, 0.5], [0.7, 0], [0.3, 0], [0.3, 0.5], [0, 0.5]] as const).map(([a, b]) => {
-            const px = icon.direction === "right" ? b : a;
-            const py = icon.direction === "right" ? 1 - a : icon.direction === "down" ? 1 - b : b;
-            return [left + px * size, bottom + py * size] as const;
-          });
-          const color = icon.direction === "up" ? [0.2, 0.65, 0.25] as const : icon.direction === "right" ? [1, 0.75, 0] as const : [0.85, 0.15, 0.15] as const;
-          if (merge) page.pushOperators(...mergedClip);
-          page.pushOperators(pushGraphicsState(), setFillingRgbColor(color[0], color[1], color[2]), moveTo(...points[0]!),
-            ...points.slice(1).map(point => lineTo(...point)), closePath(), fillPath(), popGraphicsState());
-          if (merge) page.pushOperators(popGraphicsState());
-        }
-        const drawDiagonals = ({width, height, style, x, y}: typeof paintedCells[number]) => {
-          for (const line of printDiagonalBorders(style.borders ?? [], width, height, tick)) {
+          const splitPage = rowRegions.length > 1 || columnRegions.length > 1;
+          const mergedClip = [pushGraphicsState(), pdfRectangle(geometry.originX + 2,
+            page.getHeight() - geometry.originY - (pageLastRow.start + pageLastRow.size - pageRow.start),
+            pageLastColumn.start + pageLastColumn.size - pageColumn.start + 0.2,
+            pageLastRow.start + pageLastRow.size - pageRow.start + 0.2), clip(), endPath()];
+          if (splitPage) page.pushOperators(...mergedClip);
+          const spans = new Map<number, {left: number; right: number}[]>();
+          const paintedCells = [...cells.map(cell => ({cell, merge: mergedCells.get(cell)})), ...blankCells.blankCells(geometry.area)].flatMap(({cell, merge}) => {
             tick();
-            page.drawLine({start: {x: x + 2 + line.x1, y: page.getHeight() - y - line.y1},
-              end: {x: x + 2 + line.x2, y: page.getHeight() - y - line.y2}, thickness: borderWidths[line.border.style]!,
-              color: rgb(...line.border.color), opacity: line.border.alpha,
-              ...("dash" in line ? {dashArray: [...line.dash]} : {}), ...("phase" in line ? {dashPhase: line.phase} : {})});
+            const range = merge ?? {startRow: cell.row, endRow: cell.row, startColumn: cell.column, endColumn: cell.column};
+            if (range.endRow < geometry.area.startRow || range.startRow > geometry.area.endRow || range.endColumn < geometry.area.startColumn || range.startColumn > geometry.area.endColumn || !merge && hiddenRows.has(cell.row) || hiddenColumns.has(cell.column)) return [];
+            const firstColumn = positions.column(range.startColumn), lastColumn = positions.column(range.endColumn);
+            const firstRow = positions.row(range.startRow), lastRow = positions.row(range.endRow);
+            const width = merge ? lastColumn.start + lastColumn.size - firstColumn.start : firstColumn.size;
+            const height = merge ? lastRow.start + lastRow.size - firstRow.start : firstRow.size;
+            if (!width || !height) return [];
+            const style = cellPrintStyle(normalizePdfCellStyle(cell), tick);
+            return [{cell, merge, width, height, style,
+              x: geometry.originX + firstColumn.start - pageColumn.start,
+              y: geometry.originY + firstRow.start - pageRow.start}];
+          });
+          // Paint all cell backgrounds before any spanning text.
+          const backgrounds = [...paintedCells].sort((a, b) => {tick(); return a.cell.row - b.cell.row || a.cell.column - b.cell.column;});
+          for (const {merge, width, height, style, x, y} of backgrounds) {
+            tick();
+            if (!style.background) continue;
+            if (merge) page.pushOperators(...mergedClip);
+            page.drawRectangle({ x: x + 2, y: page.getHeight() - y - height - 0.2,
+              width: width + 0.2, height: height + 0.2, color: rgb(...style.background),
+              ...(style.backgroundAlpha === 1 ? {} : {opacity: style.backgroundAlpha}) });
+            if (merge) page.pushOperators(popGraphicsState());
           }
-        };
-        for (const painted of paintedCells) if (!painted.merge) drawDiagonals(painted);
-        for (const {cell, merge, width, height, style, x, y} of paintedCells) {
-          tick();
-          const icon = rendering?.icons?.get(sheet.id)?.get(`${cell.row}:${cell.column}`);
-          if (icon?.showValue === false || rendering?.dataBars?.get(sheet.id)?.get(`${cell.row}:${cell.column}`)?.showValue === false) continue;
-          const iconWidth = icon ? Math.max(0, Math.min(12, width - 4, height - 2)) + 3 : 0;
-          const formula = showFormulas ? printedFormulaText.get(cell) ?? cell.formula : undefined;
-          if (!formula && cell.value.kind === "blank") continue;
-          // gnm_cell_is_zero includes booleans and a strict 64-epsilon numeric tolerance.
-          if (!formula && hideZero && (cell.value.kind === "number" ? Math.abs(cell.value.value) < 64 * Number.EPSILON :
-            cell.value.kind === "boolean" && !cell.value.value)) continue;
-          let generalNumber = !formula && cell.value.kind === "number" && (cell.format === undefined || cell.format.toLowerCase() === "general") &&
-            (context.formatting !== undefined || cell.displayedText === undefined) ? cell.value.value : undefined;
-          // ODF General precision rounds only the printed value. Keep the cell
-          // and its explicit formats intact for calculation and other exports.
-          const precision = cell.style?.odfDecimalPlaces;
-          if (generalNumber !== undefined && typeof precision === "number") {
-            if (!Number.isSafeInteger(precision) || precision < 0 || precision > context.limits.outputBytes)
-              unsupported("General decimal precision");
-            generalNumber = Number(fixedNumber(generalNumber, precision, false, 0, "decimal"));
+          for (const {cell, merge, width, height, x, y} of paintedCells) {
+            const bar = rendering?.dataBars?.get(sheet.id)?.get(`${cell.row}:${cell.column}`);
+            if (!bar || bar.end === bar.start) continue;
+            tick();
+            const left = x + 2.2 + (width - 0.4) * Math.min(bar.start, bar.end);
+            const bottom = page.getHeight() - y - height + 0.2;
+            const barWidth = Math.max(0, width - 0.4) * Math.abs(bar.end - bar.start), barHeight = Math.max(0, height - 0.4);
+            if (merge) page.pushOperators(...mergedClip);
+            if (bar.gradient) {
+              const shading = pdf.context.register(pdf.context.obj({ ShadingType: 2, ColorSpace: "DeviceRGB",
+                Coords: bar.end > bar.start ? [left, bottom, left + barWidth, bottom] : [left + barWidth, bottom, left, bottom],
+                Function: { FunctionType: 2, Domain: [0, 1], C0: [...bar.color], C1: [1, 1, 1], N: 1 }, Extend: [true, true] }));
+              const resources = page.node.Resources()!;
+              let shadings = resources.lookupMaybe(PDFName.of("Shading"), PDFDict);
+              if (!shadings) { shadings = pdf.context.obj({}); resources.set(PDFName.of("Shading"), shadings); }
+              const name = PDFName.of(`DataBar${shading.objectNumber}`);
+              shadings.set(name, shading);
+              page.pushOperators(pushGraphicsState(), pdfRectangle(left, bottom, barWidth, barHeight), clip(), endPath(),
+                PDFOperator.of(PDFOperatorNames.ShadingFill, [name]), popGraphicsState());
+            } else page.drawRectangle({ x: left, y: bottom, width: barWidth, height: barHeight, color: rgb(...bar.color) });
+            if (bar.axisColor) {
+              const axisX = x + 2.2 + (width - 0.4) * bar.start;
+              page.drawLine({ start: { x: axisX, y: bottom }, end: { x: axisX, y: bottom + barHeight },
+                thickness: 0.5, color: rgb(...bar.axisColor) });
+            }
+            if (merge) page.pushOperators(popGraphicsState());
           }
-          const value = generalNumber !== undefined ? String(generalNumber) : formula ?? (cell.displayedText !== undefined && !cell.style && !context.formatting ? cell.displayedText :
-            await formatting.format(cell.value, cell.format ?? "General", context, {dateSystem: book.dateSystem ?? "1900", unicodeMinus: cell.value.kind === "number" && (rendering?.unicodeMinus ?? true)}));
-          tick();
-          const alignment = style.alignment === "fill" || style.alignment === "justify" ? "left" : style.alignment === "distributed" ? "center" : style.alignment === "general" ? formula ? "left" : cell.value.kind === "number" ? "right" :
-            cell.value.kind === "boolean" || cell.value.kind === "error" ? "center" : "left" : style.alignment;
-          const wrap = (style.alignment !== "fill" || Boolean(style.rotation)) && Boolean(formula || cell.value.kind === "string") && (style.wrap === true || style.alignment === "justify" || style.verticalAlignment === "justify" || style.verticalAlignment === "distributed");
-          const overflow = !merge && style.alignment !== "fill" && !wrap && (formula || cell.value.kind === "string") ? (displayWidth: number) => {
-            const required = alignment === "center" ? width + Math.max(0, (displayWidth - width + 5 * printDisplayScale) / 2) : Infinity;
-            const extent = {
-              left: alignment === "left" ? 0 : textSpan(cell, x - geometry.originX + width, "left", required) - width,
-              right: alignment === "right" ? 0 : textSpan(cell,
-                Math.max(width, (layout.widthPoints - print.margins.right - geometry.originX) / layout.scaleX - (x - geometry.originX)), "right", required) - width
-            };
-            const needed = width + Math.max(0, displayWidth - width + 5 * printDisplayScale) / (alignment === "center" ? 2 : 1);
-            const left = alignment === "left" ? 0 : textSpan(cell, width + extent.left, "left", needed) - width;
-            const right = alignment === "right" ? 0 : textSpan(cell, width + extent.right, "right", needed) - width;
-            if (left > 0 || right > 0) {
-              const start = positions.column(cell.column).start;
-              const row = spans.get(cell.row) ?? [];
-              row.push({left: start - left, right: start + width + right}); spans.set(cell.row, row);
+          for (const {cell, merge, width, height, x, y} of paintedCells) {
+            const icon = rendering?.icons?.get(sheet.id)?.get(`${cell.row}:${cell.column}`);
+            if (!icon) continue;
+            tick();
+            const size = Math.max(0, Math.min(12, width - 4, height - 2));
+            const left = x + 3, bottom = page.getHeight() - y - (height + size) / 2;
+            // Unit arrow points upward; rotate its geometry for the other bands.
+            const points = ([[0.5, 1], [1, 0.5], [0.7, 0.5], [0.7, 0], [0.3, 0], [0.3, 0.5], [0, 0.5]] as const).map(([a, b]) => {
+              const px = icon.direction === "right" ? b : a;
+              const py = icon.direction === "right" ? 1 - a : icon.direction === "down" ? 1 - b : b;
+              return [left + px * size, bottom + py * size] as const;
+            });
+            const color = icon.direction === "up" ? [0.2, 0.65, 0.25] as const : icon.direction === "right" ? [1, 0.75, 0] as const : [0.85, 0.15, 0.15] as const;
+            if (merge) page.pushOperators(...mergedClip);
+            page.pushOperators(pushGraphicsState(), setFillingRgbColor(color[0], color[1], color[2]), moveTo(...points[0]!),
+              ...points.slice(1).map(point => lineTo(...point)), closePath(), fillPath(), popGraphicsState());
+            if (merge) page.pushOperators(popGraphicsState());
+          }
+          const drawDiagonals = ({width, height, style, x, y}: typeof paintedCells[number]) => {
+            for (const line of printDiagonalBorders(style.borders ?? [], width, height, tick)) {
+              tick();
+              page.drawLine({start: {x: x + 2 + line.x1, y: page.getHeight() - y - line.y1},
+                end: {x: x + 2 + line.x2, y: page.getHeight() - y - line.y2}, thickness: borderWidths[line.border.style]!,
+                color: rgb(...line.border.color), opacity: line.border.alpha,
+                ...("dash" in line ? {dashArray: [...line.dash]} : {}), ...("phase" in line ? {dashPhase: line.phase} : {})});
             }
-            return extent;
-          } : undefined;
-          if (merge) page.pushOperators(...mergedClip);
-          const linkBounds = await text(page, value, x + iconWidth, y, style.size * (cell.style?.xlsx ? 1 : printDisplayScale), alignment,
-            {width: Math.max(0, width - iconWidth), height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), ...(!formula && (cell.value.kind === "error" || cell.value.kind === "number" && generalNumber === undefined) ? {hashOverflow: cell.value.kind} : {}), fillString: !formula && cell.value.kind === "string",
-              ...(!formula && cell.value.kind === "number" && cell.format?.includes("*") ? {numberFormat: {value: cell.value.value, pattern: cell.format, dateSystem: book.dateSystem ?? "1900"}} : {}),
-              ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
-              ...(merge ? {overflow: () => ({left: 0, right: 0})} : overflow === undefined ? {} : {overflow})});
-          if (merge) page.pushOperators(popGraphicsState());
-          if (style.uri && value) {
-            // Annotations use page coordinates, outside the content stream's transform.
-            const left = Math.max(linkBounds?.left ?? x, geometry.originX);
-            const right = Math.min(linkBounds?.right ?? x + width, merge
-              ? geometry.originX + pageLastColumn.start + pageLastColumn.size - pageColumn.start
-              : geometry.originX + (layout.widthPoints - print.margins.right - geometry.originX) / layout.scaleX);
-            const top = Math.max(y, geometry.originY);
-            const bottom = Math.min(y + height, geometry.originY + pageLastRow.start + pageLastRow.size - pageRow.start);
-            if (right > left && bottom > top) {
-              tick(style.uri.length);
-              const translateX = pageGeometry.originX * (1 - layout.scaleX);
-              const translateY = (page.getHeight() - pageGeometry.originY) * (1 - layout.scaleY);
-              page.node.addAnnot(pdf.context.register(pdf.context.obj({
-                Type: "Annot", Subtype: "Link", Border: [0, 0, 0],
-                Rect: [left * layout.scaleX + translateX, (page.getHeight() - bottom) * layout.scaleY + translateY,
-                  right * layout.scaleX + translateX, (page.getHeight() - top) * layout.scaleY + translateY],
-                A: {S: "URI", URI: PDFString.of(style.uri)}
-              })));
+          };
+          for (const painted of paintedCells) if (!painted.merge) drawDiagonals(painted);
+          for (const {cell, merge, width, height, style, x, y} of paintedCells) {
+            tick();
+            const icon = rendering?.icons?.get(sheet.id)?.get(`${cell.row}:${cell.column}`);
+            if (icon?.showValue === false || rendering?.dataBars?.get(sheet.id)?.get(`${cell.row}:${cell.column}`)?.showValue === false) continue;
+            const iconWidth = icon ? Math.max(0, Math.min(12, width - 4, height - 2)) + 3 : 0;
+            const formula = showFormulas ? printedFormulaText.get(cell) ?? cell.formula : undefined;
+            if (!formula && cell.value.kind === "blank") continue;
+            // gnm_cell_is_zero includes booleans and a strict 64-epsilon numeric tolerance.
+            if (!formula && hideZero && (cell.value.kind === "number" ? Math.abs(cell.value.value) < 64 * Number.EPSILON :
+              cell.value.kind === "boolean" && !cell.value.value)) continue;
+            let generalNumber = !formula && cell.value.kind === "number" && (cell.format === undefined || cell.format.toLowerCase() === "general") &&
+              (context.formatting !== undefined || cell.displayedText === undefined) ? cell.value.value : undefined;
+            // ODF General precision rounds only the printed value. Keep the cell
+            // and its explicit formats intact for calculation and other exports.
+            const precision = cell.style?.odfDecimalPlaces;
+            if (generalNumber !== undefined && typeof precision === "number") {
+              if (!Number.isSafeInteger(precision) || precision < 0 || precision > context.limits.outputBytes)
+                unsupported("General decimal precision");
+              generalNumber = Number(fixedNumber(generalNumber, precision, false, 0, "decimal"));
+            }
+            const value = generalNumber !== undefined ? String(generalNumber) : formula ?? (cell.displayedText !== undefined && !cell.style && !context.formatting ? cell.displayedText :
+              await formatting.format(cell.value, cell.format ?? "General", context, {dateSystem: book.dateSystem ?? "1900", unicodeMinus: cell.value.kind === "number" && (rendering?.unicodeMinus ?? true)}));
+            tick();
+            const alignment = style.alignment === "fill" || style.alignment === "justify" ? "left" : style.alignment === "distributed" ? "center" : style.alignment === "general" ? formula ? "left" : cell.value.kind === "number" ? "right" :
+              cell.value.kind === "boolean" || cell.value.kind === "error" ? "center" : "left" : style.alignment;
+            const wrap = (style.alignment !== "fill" || Boolean(style.rotation)) && Boolean(formula || cell.value.kind === "string") && (style.wrap === true || style.alignment === "justify" || style.verticalAlignment === "justify" || style.verticalAlignment === "distributed");
+            const overflow = !merge && style.alignment !== "fill" && !wrap && (formula || cell.value.kind === "string") ? (displayWidth: number) => {
+              const required = alignment === "center" ? width + Math.max(0, (displayWidth - width + 5 * printDisplayScale) / 2) : Infinity;
+              const extent = {
+                left: alignment === "left" ? 0 : textSpan(cell, x - geometry.originX + width, "left", required) - width,
+                right: alignment === "right" ? 0 : textSpan(cell,
+                  Math.max(width, (layout.widthPoints - print.margins.right - geometry.originX) / layout.scaleX - (x - geometry.originX)), "right", required) - width
+              };
+              const needed = width + Math.max(0, displayWidth - width + 5 * printDisplayScale) / (alignment === "center" ? 2 : 1);
+              const left = alignment === "left" ? 0 : textSpan(cell, width + extent.left, "left", needed) - width;
+              const right = alignment === "right" ? 0 : textSpan(cell, width + extent.right, "right", needed) - width;
+              if (left > 0 || right > 0) {
+                const start = positions.column(cell.column).start;
+                const row = spans.get(cell.row) ?? [];
+                row.push({left: start - left, right: start + width + right}); spans.set(cell.row, row);
+              }
+              return extent;
+            } : undefined;
+            if (merge) page.pushOperators(...mergedClip);
+            const linkBounds = await text(page, value, x + iconWidth, y, style.size * (cell.style?.xlsx ? 1 : printDisplayScale), alignment,
+              {width: Math.max(0, width - iconWidth), height, style, wrap, ...(cell.richText ? {richText: cell.richText} : {}), ...(!formula && (cell.value.kind === "error" || cell.value.kind === "number" && generalNumber === undefined) ? {hashOverflow: cell.value.kind} : {}), fillString: !formula && cell.value.kind === "string",
+                ...(!formula && cell.value.kind === "number" && cell.format?.includes("*") ? {numberFormat: {value: cell.value.value, pattern: cell.format, dateSystem: book.dateSystem ?? "1900"}} : {}),
+                ...(generalNumber === undefined ? {} : {generalNumber, zoom: Number(sheet.view?.zoom ?? 1)}),
+                ...(merge ? {overflow: () => ({left: 0, right: 0})} : overflow === undefined ? {} : {overflow})});
+            if (merge) page.pushOperators(popGraphicsState());
+            if (style.uri && value) {
+              // Annotations use page coordinates, outside the content stream's transform.
+              const left = Math.max(linkBounds?.left ?? x, geometry.originX);
+              const right = Math.min(linkBounds?.right ?? x + width, merge || splitPage
+                ? geometry.originX + pageLastColumn.start + pageLastColumn.size - pageColumn.start
+                : geometry.originX + (layout.widthPoints - print.margins.right - geometry.originX) / layout.scaleX);
+              const top = Math.max(y, geometry.originY);
+              const bottom = Math.min(y + height, geometry.originY + pageLastRow.start + pageLastRow.size - pageRow.start);
+              if (right > left && bottom > top) {
+                tick(style.uri.length);
+                const translateX = pageGeometry.originX * (1 - layout.scaleX);
+                const translateY = (page.getHeight() - pageGeometry.originY) * (1 - layout.scaleY);
+                page.node.addAnnot(pdf.context.register(pdf.context.obj({
+                  Type: "Annot", Subtype: "Link", Border: [0, 0, 0],
+                  Rect: [left * layout.scaleX + translateX, (page.getHeight() - bottom) * layout.scaleY + translateY,
+                    right * layout.scaleX + translateX, (page.getHeight() - top) * layout.scaleY + translateY],
+                  A: {S: "URI", URI: PDFString.of(style.uri)}
+                })));
+              }
             }
           }
-        }
-        // Native merged diagonals are painted after the corner text.
-        for (const painted of paintedCells) if (painted.merge) {
-          page.pushOperators(...mergedClip);
-          drawDiagonals(painted);
-          page.pushOperators(popGraphicsState());
-        }
-        for (const line of printSharedBorders(geometry.area, {
-          ...(print.grid ? {grid(row: number, column: number) {
-            tick(); const cell = indexedCells.get(`${row}:${column}`);
-            return column <= geometry.area.endColumn && !cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).background;
-          }} : {}),
-          borders(row, column) {
-            // ODF styles the merged rectangle at its anchor, including when
-            // covered cells have no style or the anchor is on an earlier page.
-            const merge = odfMerges?.(row).find(range => {tick(); return column >= range.startColumn && column <= range.endColumn;});
-            if (merge) {
-              const anchor = indexedCells.get(`${merge.startRow}:${merge.startColumn}`);
-              const style = anchor ? normalizePdfCellStyle(anchor) : blankCells.styleAt(merge.startRow, merge.startColumn);
-              return (cellPrintStyle(style, tick).borders ?? []).filter(border => {
-                tick();
-                return border.side === "Top" && row === merge.startRow || border.side === "Bottom" && row === merge.endRow
-                  || border.side === "Left" && column === merge.startColumn || border.side === "Right" && column === merge.endColumn;
-              });
-            }
-            tick(); const cell = indexedCells.get(`${row}:${column}`);
-            const borders = cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).borders ?? [];
-            // Calc uses the anchor's top across an XLSX merge, ignoring covered
-            // tops without moving the internal right edge to the far side.
-            const xlsxMerge = xlsxMerges?.(row).find(range => {tick(); return row === range.startRow
-              && column > range.startColumn && column <= range.endColumn;});
-            if (xlsxMerge && !hiddenRows.has(row) && !hiddenColumns.has(xlsxMerge.startColumn)) {
-              const anchor = indexedCells.get(`${row}:${xlsxMerge.startColumn}`);
-              const style = anchor ? normalizePdfCellStyle(anchor) : blankCells.styleAt(row, xlsxMerge.startColumn);
-              const top = cellPrintStyle(style, tick).borders?.find(border => {tick(); return border.side === "Top";});
-              const edges = borders.filter(border => {tick(); return border.side !== "Top";});
-              return top ? [...edges, top] : edges;
-            }
-            return borders;
-          }, column: positions.column, row: positions.row, hiddenRows, hiddenColumns,
-          merges: sheet.merges ?? [], spans
-        }, tick)) {
-          tick(); const stroke = printBorderStrokes[line.border.style]!;
-          page.drawLine({start: {x: geometry.originX + 2 + line.x1, y: page.getHeight() - geometry.originY - line.y1},
-            end: {x: geometry.originX + 2 + line.x2, y: page.getHeight() - geometry.originY - line.y2},
-            thickness: borderWidths[line.border.style]!, color: rgb(...line.border.color), opacity: line.border.alpha,
-            ...("dash" in stroke ? {dashArray: [...stroke.dash]} : {}), ...("phase" in stroke ? {dashPhase: stroke.phase} : {})});
-        }
-        for (const { object, rectangle } of objects) {
-          tick();
-          const left = positions.column(geometry.area.startColumn).start, top = positions.row(geometry.area.startRow).start;
-          const lastColumn = positions.column(geometry.area.endColumn), lastRow = positions.row(geometry.area.endRow);
-          const right = lastColumn.start + lastColumn.size, bottom = lastRow.start + lastRow.size;
-          if (rectangle.x >= right || rectangle.y >= bottom || rectangle.x + rectangle.width <= left || rectangle.y + rectangle.height <= top) continue;
-          const spanning = rectangle.x < left || rectangle.y < top || rectangle.x + rectangle.width > right || rectangle.y + rectangle.height > bottom;
-          if (spanning && (object.anchor.mode === "2" || object.anchor.mode === "absolute") && !sheet.view?.odf && !sheet.view?.xlsx) unsupported("absolute workbook objects spanning pages");
-          // print_page_cells starts after GNM_COL_MARGIN (2pt). The object
-          // painter adds half a point for the leading gridline and clips to
-          // the printed cell range, including when an object crosses pages.
-          const baseX = geometry.originX + 2, baseY = geometry.originY;
-          page.pushOperators(pushGraphicsState(), pdfRectangle(baseX, page.getHeight() - baseY - (bottom - top), right - left, bottom - top), clip(), endPath());
-          try {
-            await drawObject(page, object, baseX + 0.5 + rectangle.x - left, baseY + 0.5 + rectangle.y - top, rectangle.width, rectangle.height);
-          } finally {
+          // Native merged diagonals are painted after the corner text.
+          for (const painted of paintedCells) if (painted.merge) {
+            page.pushOperators(...mergedClip);
+            drawDiagonals(painted);
             page.pushOperators(popGraphicsState());
           }
+          for (const line of printSharedBorders(geometry.area, {
+            ...(print.grid ? {grid(row: number, column: number) {
+              tick(); const cell = indexedCells.get(`${row}:${column}`);
+              return column <= geometry.area.endColumn && !cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).background;
+            }} : {}),
+            borders(row, column) {
+              // ODF styles the merged rectangle at its anchor, including when
+              // covered cells have no style or the anchor is on an earlier page.
+              const merge = odfMerges?.(row).find(range => {tick(); return column >= range.startColumn && column <= range.endColumn;});
+              if (merge) {
+                const anchor = indexedCells.get(`${merge.startRow}:${merge.startColumn}`);
+                const style = anchor ? normalizePdfCellStyle(anchor) : blankCells.styleAt(merge.startRow, merge.startColumn);
+                return (cellPrintStyle(style, tick).borders ?? []).filter(border => {
+                  tick();
+                  return border.side === "Top" && row === merge.startRow || border.side === "Bottom" && row === merge.endRow
+                    || border.side === "Left" && column === merge.startColumn || border.side === "Right" && column === merge.endColumn;
+                });
+              }
+              tick(); const cell = indexedCells.get(`${row}:${column}`);
+              const borders = cellPrintStyle(cell ? normalizePdfCellStyle(cell) : blankCells.styleAt(row, column), tick).borders ?? [];
+              // Calc uses the anchor's top across an XLSX merge, ignoring covered
+              // tops without moving the internal right edge to the far side.
+              const xlsxMerge = xlsxMerges?.(row).find(range => {tick(); return row === range.startRow
+                && column > range.startColumn && column <= range.endColumn;});
+              if (xlsxMerge && !hiddenRows.has(row) && !hiddenColumns.has(xlsxMerge.startColumn)) {
+                const anchor = indexedCells.get(`${row}:${xlsxMerge.startColumn}`);
+                const style = anchor ? normalizePdfCellStyle(anchor) : blankCells.styleAt(row, xlsxMerge.startColumn);
+                const top = cellPrintStyle(style, tick).borders?.find(border => {tick(); return border.side === "Top";});
+                const edges = borders.filter(border => {tick(); return border.side !== "Top";});
+                return top ? [...edges, top] : edges;
+              }
+              return borders;
+            }, column: positions.column, row: positions.row, hiddenRows, hiddenColumns,
+            merges: sheet.merges ?? [], spans
+          }, tick)) {
+            tick(); const stroke = printBorderStrokes[line.border.style]!;
+            page.drawLine({start: {x: geometry.originX + 2 + line.x1, y: page.getHeight() - geometry.originY - line.y1},
+              end: {x: geometry.originX + 2 + line.x2, y: page.getHeight() - geometry.originY - line.y2},
+              thickness: borderWidths[line.border.style]!, color: rgb(...line.border.color), opacity: line.border.alpha,
+              ...("dash" in stroke ? {dashArray: [...stroke.dash]} : {}), ...("phase" in stroke ? {dashPhase: stroke.phase} : {})});
+          }
+          for (const { object, rectangle } of objects) {
+            tick();
+            const left = positions.column(geometry.area.startColumn).start, top = positions.row(geometry.area.startRow).start;
+            const lastColumn = positions.column(geometry.area.endColumn), lastRow = positions.row(geometry.area.endRow);
+            const right = lastColumn.start + lastColumn.size, bottom = lastRow.start + lastRow.size;
+            if (rectangle.x >= right || rectangle.y >= bottom || rectangle.x + rectangle.width <= left || rectangle.y + rectangle.height <= top) continue;
+            const spanning = rectangle.x < left || rectangle.y < top || rectangle.x + rectangle.width > right || rectangle.y + rectangle.height > bottom;
+            if (spanning && (object.anchor.mode === "2" || object.anchor.mode === "absolute") && !sheet.view?.odf && !sheet.view?.xlsx) unsupported("absolute workbook objects spanning pages");
+            // print_page_cells starts after GNM_COL_MARGIN (2pt). The object
+            // painter adds half a point for the leading gridline and clips to
+            // the printed cell range, including when an object crosses pages.
+            const baseX = geometry.originX + 2, baseY = geometry.originY;
+            page.pushOperators(pushGraphicsState(), pdfRectangle(baseX, page.getHeight() - baseY - (bottom - top), right - left, bottom - top), clip(), endPath());
+            try {
+              await drawObject(page, object, baseX + 0.5 + rectangle.x - left, baseY + 0.5 + rectangle.y - top, rectangle.width, rectangle.height);
+            } finally {
+              page.pushOperators(popGraphicsState());
+            }
+          }
+          if (splitPage) page.pushOperators(popGraphicsState());
         }
         page.pushOperators(popGraphicsState());
       }

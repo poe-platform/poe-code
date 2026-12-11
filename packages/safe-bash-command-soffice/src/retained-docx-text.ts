@@ -1,5 +1,6 @@
 import { retainDocxCaps } from "./retained-docx-caps.js";
 import { docxVisibleTokens } from "./docx-hidden-text.js";
+import { docxCompatibilityTokens } from "./retained-docx-compatibility.js";
 import { docxColumnGap, validateDocxColumnElement } from "./docx-columns.js";
 import { validateFootnoteElement } from "./docx-footnotes.js";
 import { DocxStoryLines, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
@@ -43,7 +44,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const xml = await openRetainedXml(read(span), { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
     const indexed = new OfficeXml(xml, storage, signal);
     try {
-      await indexed.retain(documentBlocks && visible ? docxVisibleTokens(xml, xml.tokens(), styles, await names.get(await literal("word/settings.xml")), storage, context) : undefined);
+      const tokens = documentBlocks ? docxCompatibilityTokens(xml, storage, context) : xml.tokens();
+      await indexed.retain(documentBlocks && visible ? docxVisibleTokens(xml, tokens, styles, await names.get(await literal("word/settings.xml")), storage, context) : tokens);
       return indexed;
     } catch (error) { await xml.close().catch(() => {}); throw error; }
   };

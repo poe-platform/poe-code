@@ -12,7 +12,7 @@ const context: CapabilityContext = {
 };
 
 it("matches independent Excel TREND and GROWTH spill caches and multivariate controls", async () => {
-  const input = await readFile(new URL("./fixtures/ironcalc-trend-growth.xlsx", import.meta.url));
+  const input = await readFile(new URL("./fixtures/ironcalc-regression-trend-growth.xlsx", import.meta.url));
   const before = read(input);
   const book = await readXlsx(input, context);
   const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);

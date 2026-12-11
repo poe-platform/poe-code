@@ -1826,7 +1826,7 @@
           "portable": true
         },
         "safe-bash-command-node": {
-          "version": "0.0.1",
+          "version": "0.0.2",
           "dependencies": {
             "@jitl/quickjs-ng-wasmfile-release-asyncify": "0.32.0",
             "quickjs-emscripten-core": "0.32.0"

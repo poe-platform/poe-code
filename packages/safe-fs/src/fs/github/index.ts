@@ -10,6 +10,7 @@ export interface GithubLimits {
   readonly maxRequests?: number;
   readonly maxConcurrentRequests?: number;
   readonly maxPendingReads?: number;
+  /** Optional deadline including managed transport waits; omitted leaves deadlines to the transport. */
   readonly requestTimeoutMs?: number;
   readonly maxResponseBytes?: number;
   readonly maxBlobBytes?: number;
@@ -41,7 +42,7 @@ type Node = { path: string; entry: TreeEntry; refs: number; handles: number };
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const defaults = {
-  maxRequests: 10_000, maxConcurrentRequests: 8, maxPendingReads: 128, requestTimeoutMs: 30_000,
+  maxRequests: 10_000, maxConcurrentRequests: 8, maxPendingReads: 128,
   maxResponseBytes: 24 * 1024 * 1024, maxBlobBytes: 16 * 1024 * 1024, maxCacheBytes: 32 * 1024 * 1024,
   maxTreeEntries: 100_000, maxInodes: 16_384, maxHandles: 256,
 };
@@ -72,7 +73,7 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
     ref.split("/").some(c => c.startsWith(".") || c.endsWith(".") || c.endsWith(".lock"))) throw new FsError("EINVAL");
   const limits = { ...defaults, ...options.limits };
   for (const value of Object.values(limits)) if (!Number.isSafeInteger(value) || value <= 0) throw new FsError("EINVAL");
-  if (limits.requestTimeoutMs > 2_147_483_647) throw new FsError("EINVAL");
+  if (limits.requestTimeoutMs !== undefined && limits.requestTimeoutMs > 2_147_483_647) throw new FsError("EINVAL");
   const base = `https://api.github.com/repos/${owner}/${repo}/`;
   const lifetime = new AbortController();
   let requests = 0, active = 0, pending = 0, cacheBytes = 0;
@@ -126,7 +127,8 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
     if (requests >= limits.maxRequests) throw new FsError("EFBIG");
     requests++; active++;
     const timeout = new AbortController();
-    const timer = setTimeout(() => timeout.abort(new FsError("ETIMEDOUT")), limits.requestTimeoutMs);
+    const timer = limits.requestTimeoutMs === undefined ? undefined :
+      setTimeout(() => timeout.abort(new FsError("ETIMEDOUT")), limits.requestTimeoutMs);
     const scope = composeAbortSignals([signal, timeout.signal]);
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     // Keep the transport slot until even a noncooperative fetch settles.
@@ -177,6 +179,8 @@ export async function openGithubFuseFileSystem(options: GithubFuseOptions): Prom
     const body = await request(`commits/${encodeURIComponent(ref)}`, opening.signal);
     opening.signal.throwIfAborted();
     commit = Object.freeze({ sha: hash(body.sha), tree: hash(record(record(body.commit).tree).sha) });
+    const pin = ref.toLowerCase();
+    if (pin.length === 40 && [...pin].every(c => "0123456789abcdef".includes(c)) && pin !== commit.sha) throw new FsError("EIO");
   } finally { opening.dispose(); }
 
   async function tree(sha: string, signal?: AbortSignal): Promise<TreeEntry[]> {

@@ -309,6 +309,42 @@ it("bounds request duration without leaking transport errors", async () => {
   } finally { vi.useRealTimers(); }
 });
 
+it.each(["cancel", "succeed"])("allows managed transport waits beyond 30 seconds until callers %s", async outcome => {
+  vi.useFakeTimers();
+  try {
+    const { fetch } = repository();
+    const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", fetch });
+    const finish = Promise.withResolvers<Response>();
+    let transportSignal: AbortSignal;
+    fetch.mockImplementationOnce(async (_url, init) => { transportSignal = init.signal!; return finish.promise; });
+    const controller = new AbortController();
+    const pending = fs.lookup(fs.root, new TextEncoder().encode("AGENTS.md"), { signal: controller.signal });
+    const settled = vi.fn();
+    void pending.then(settled, settled);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).not.toHaveBeenCalled();
+    expect(transportSignal!.aborted).toBe(false);
+    if (outcome === "cancel") {
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+      expect(transportSignal!.aborted).toBe(true);
+    }
+    finish.resolve(Response.json({ sha: root, truncated: false, tree: [{ path: "AGENTS.md", mode: "100644", type: "blob", sha: blob, size: 4 }] }));
+    if (outcome === "succeed") await expect(pending).resolves.toMatchObject({ attr: { size: 4n } });
+    await fs.destroy();
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([commit, commit.toUpperCase()])("validates an immutable commit pin %s against returned metadata", async ref => {
+  const { fetch, responses } = repository();
+  responses.set(`commits/${ref}`, { sha: "e".repeat(40), commit: { tree: { sha: root } } });
+  await expect(openGithubFuseFileSystem({ owner: "owner", repo: "repo", ref, fetch })).rejects.toMatchObject({ code: "EIO" });
+  responses.set(`commits/${ref}`, responses.get("commits/HEAD"));
+  const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", ref, fetch });
+  expect(fs.commit).toEqual({ sha: commit, tree: root });
+  await fs.destroy();
+});
+
 it("cancels and releases response bodies when destruction interrupts a read", async () => {
   const { fetch } = repository();
   const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", fetch });

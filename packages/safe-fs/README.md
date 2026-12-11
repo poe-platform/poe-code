@@ -343,7 +343,7 @@ All `limits` accept positive safe integers; defaults are finite:
 | --- | --- |
 | `maxRequests` | 10,000 over the view's lifetime |
 | `maxConcurrentRequests`, `maxPendingReads` | 8 requests, 128 waiting reads; overflow returns `EBUSY` |
-| `requestTimeoutMs` | 30,000 |
+| `requestTimeoutMs` | Unlimited unless configured; includes managed transport waits |
 | `maxResponseBytes`, `maxBlobBytes` | 24 MiB JSON response, 16 MiB decoded file |
 | `maxCacheBytes` | 32 MiB combined tree/blob accounting; least recently used entries are evicted |
 | `maxTreeEntries` | 100,000 per directory |

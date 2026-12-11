@@ -3,6 +3,7 @@ export type RtfTextStep =
   | { readonly kind: "read"; readonly position: number }
   | { readonly kind: "group-read"; readonly index: number }
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
+  | { readonly kind: "margin"; readonly side: "left" | "right" | "top" | "bottom"; readonly value: number }
   | { readonly kind: "text"; readonly value: string; readonly bold: boolean; readonly size: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
@@ -51,7 +52,11 @@ export function* rtfTextSteps(size: number): Generator<RtfTextStep, void, number
         if (["fonttbl", "colortbl", "stylesheet", "info", "pict", "object"].includes(word)) hidden = true;
         if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
         else if (!hidden) {
-          if (word === "b") bold = !hasParameter || parameter !== 0;
+          if (["margl", "margr", "margt", "margb"].includes(word) && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
+            const side = word === "margl" ? "left" : word === "margr" ? "right" : word === "margt" ? "top" : "bottom";
+            yield {kind: "margin", side, value: parameter / 20};
+          }
+          else if (word === "b") bold = !hasParameter || parameter !== 0;
           else if (word === "fs" && Number.isSafeInteger(parameter) && parameter > 0) fontSize = parameter;
           else if (word === "plain") { bold = false; fontSize = 24; }
           else if (word === "par" || word === "line") yield { kind: "text", bold, size: fontSize / 2, value: "\n" };

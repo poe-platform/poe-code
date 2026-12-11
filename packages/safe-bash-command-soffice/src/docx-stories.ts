@@ -201,6 +201,11 @@ export class DocxStoryLines<Image = never> {
 }
 
 export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal") {
+  if (!stories && margins) {
+    const contentWidth = width - margins.left - margins.right, top = height - margins.top;
+    if (contentWidth < 11 || top - margins.bottom < 26) throw new Error("Page margins leave no usable body area");
+    return {left: margins.left, contentWidth, top, bottom: margins.bottom, headerY: 0, footerY: 0, header: [], footer: []};
+  }
   if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
   const storyWidth = width - margins.left - margins.right;

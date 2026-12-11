@@ -10,14 +10,17 @@ export class RetainedRtfText {
   private readonly pages: IntegerTable;
   private readonly blocks: IntegerTable;
   private readonly runs: IntegerTable;
+  private readonly margins: IntegerTable;
   private runCount = 0;
   private page = 0;
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.margins = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
   async retain(position: number, size: number): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
+    const margins = {left: 54, right: 54, top: 72, bottom: 54};
     const firstPage = this.page, firstBlock = this.count;
     const encoder = new TextEncoder(), buffer = new Uint8Array(4096);
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
@@ -61,6 +64,7 @@ export class RetainedRtfText {
         next = steps.next(sourceBytes[step.position % 4096]);
       } else if (step.kind === "group-read") next = steps.next(Number(await groups.get(BigInt(step.index)) ?? 0n));
       else if (step.kind === "group-write") { await groups.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
+      else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
       else {
         if (step.value === "\n") await paragraph();
         else {
@@ -79,7 +83,16 @@ export class RetainedRtfText {
       }
     }
     await paragraph(); await flush();
+    for (const [index, value] of Object.values(margins).entries()) await this.margins.set(BigInt(firstBlock * 4 + index), BigInt(Math.round(value * 20)));
     return { firstPage, firstBlock, count: this.count - firstBlock };
+  }
+  async pageSizeAt(snapshot: RetainedTextSnapshot) {
+    const at = BigInt(snapshot.firstBlock * 4);
+    return {width: 612, height: 792, margins: {
+      left: Number(await this.margins.get(at)) / 20, right: Number(await this.margins.get(at + 1n)) / 20,
+      top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,
+      header: 0, footer: 0
+    }};
   }
   async isHeading(): Promise<boolean> { return false; }
   async *styles(snapshot: RetainedTextSnapshot, index: number) {

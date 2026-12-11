@@ -1644,10 +1644,11 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
 
 function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length), blocks: DocBlock[] = [];
+  const pageSize = {width: 612, height: 792, margins: {left: 54, right: 54, top: 72, bottom: 54, header: 0, footer: 0}};
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
   const paragraph = () => {
     const value = text.trimEnd();
-    if (value) blocks.push({kind: "paragraph", text: value,
+    if (value) blocks.push({kind: "paragraph", text: value, pageSize,
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };
@@ -1658,6 +1659,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array): DocBlock[] {
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else {
       if (step.kind === "group-write") groups[step.index] = step.value;
+      else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.value === "\n") paragraph();
       else if (text.length || step.value.trim()) {
         const start = text.length;

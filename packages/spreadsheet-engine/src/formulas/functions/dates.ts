@@ -274,18 +274,18 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (unit === "md") start.setUTCDate(start.getUTCDate() + from.getUTCDate() - adjusted.getUTCDate());
     return numericResult(dayCount(start, end, 1));
   }) as FunctionImplementation])),
-  ...Object.fromEntries(["WORKDAY", "EXCEL.WORKDAY", "NETWORKDAYS", "WORKDAY.INTL", "NETWORKDAYS.INTL"].map(name => [name, ((a, h) => {
-    const international = name.endsWith(".INTL"), network = name.startsWith("NETWORKDAYS");
+  ...Object.fromEntries(["WORKDAY", "EXCEL.WORKDAY", "NETWORKDAYS", "EXCEL.NETWORKDAYS", "WORKDAY.INTL", "NETWORKDAYS.INTL"].map(name => [name, ((a, h) => {
+    const international = name.endsWith(".INTL"), network = name.includes("NETWORKDAYS");
+    const excelNetwork = network && name !== "NETWORKDAYS";
     if (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean") return error("#VALUE!");
     const start = Math.floor(numberArg(a, 0, h) + (network || international ? 0 : 0.5 / 86400)), input = numberArg(a, 1, h);
-    const date = serialDate(start, h);
     const end = Math.floor(input);
     if (network) {
       const lastDay = dateSerial(gregorian(9999, 12, 31), h);
-      if (start <= 0 || end <= 0 || start > lastDay || end > lastDay) return error("#NUM!");
+      const firstDay = excelNetwork ? 0 : 1;
+      if (start < firstDay || end < firstDay || start > lastDay || end > lastDay) return error("#NUM!");
     }
-    if (!date) return error("#VALUE!");
-    if (network && !serialDate(end, h)) return error("#VALUE!");
+    if (!excelNetwork && (!serialDate(start, h) || network && !serialDate(end, h))) return error("#VALUE!");
     if (!network && Math.abs(input) > 1073741823) return error("#NUM!");
     const weekend: number[] = [];
     if (international) {
@@ -310,7 +310,7 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     if (network) {
       if (weekend.every(n => n !== 0)) return numericResult(0);
     } else {
-      if (weekend.every(n => n !== 0)) return Math.trunc(input) ? error("#VALUE!") : numericResult(dateSerial(date, h));
+      if (weekend.every(n => n !== 0)) return Math.trunc(input) ? error("#VALUE!") : numericResult(start);
     }
     const holidays = new Set<number>();
     const holidayArg = a[international ? 3 : 2];
@@ -320,20 +320,24 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
       if (value.kind === "error") return value;
       const n = numberArg([value], 0, h), d = serialDate(Math.trunc(n), h);
       if (n < 0) return error(network ? "#NUM!" : "#VALUE!");
-      if (!d) return error("#VALUE!");
+      if (!d && !(excelNetwork && h.book.dateSystem !== "1904" && Math.trunc(n) === 60)) return error("#VALUE!");
       holidays.add(Math.trunc(n));
     }
-    const working = (d: Date) => weekend[d.getUTCDay()] === 0 && !holidays.has(dateSerial(d, h));
     if (network) {
-      const other = serialDate(end, h)!;
-      const first = date < other ? date : other, last = date < other ? other : date;
-      const days = dayCount(first, last, 1) + 1, weeks = Math.floor(days / 7);
+      // Native NETWORKDAYS uses Gregorian dates, skipping Excel's leap day.
+      const calendarDay = (serial: number) => !excelNetwork && h.book.dateSystem !== "1904" && serial < 60 ? serial + 1 : serial;
+      const first = calendarDay(Math.min(start, end)), last = calendarDay(Math.max(start, end));
+      const weeks = Math.floor((last - first + 1) / 7);
+      // Match WEEKDAY: serial 0 is Saturday in 1900 or Friday in 1904,
+      // and Excel's fictitious leap day (60) participates in the count.
+      const offset = h.book.dateSystem === "1904" ? 5 : 6;
       let result = weeks * weekend.filter(n => n === 0).length;
-      const cursor = new Date(first); cursor.setUTCDate(cursor.getUTCDate() + weeks * 7);
-      for (; cursor <= last; cursor.setUTCDate(cursor.getUTCDate() + 1)) { h.tick(); if (weekend[cursor.getUTCDay()] === 0) result++; }
-      for (const holiday of holidays) { h.tick(); const d = serialDate(holiday, h)!; if (d >= first && d <= last && weekend[d.getUTCDay()] === 0) result--; }
+      for (let day = first + weeks * 7; day <= last; day++) { h.tick(); if (weekend[(day + offset) % 7] === 0) result++; }
+      for (const holiday of holidays) { h.tick(); const day = calendarDay(holiday); if (day >= first && day <= last && weekend[(day + offset) % 7] === 0) result--; }
       return numericResult(start > end ? -result : result);
     }
+    const date = serialDate(start, h)!;
+    const working = (d: Date) => weekend[d.getUTCDay()] === 0 && !holidays.has(dateSerial(d, h));
     let remaining = Math.abs(Math.trunc(input)); const step = input < 0 ? -1 : 1;
     // Excel accepts unchanged serial zero; native WORKDAY retains its Gregorian year bound.
     if (name !== "WORKDAY" && start === 0 && remaining === 0) return numericResult(0);

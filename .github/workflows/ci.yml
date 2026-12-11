@@ -445,9 +445,6 @@ on:
       - "!scripts/fixtures/flac-probe/noise.flac"
       - "!scripts/fixtures/flac-probe/native.json"
       - "!tests/fixtures/media/hls-missing.json"
-      - "!scripts/safe-bash-archive.test.ts"
-      - "!scripts/safe-bash-archive-controls.test.mjs"
-      - "!scripts/safe-bash-archive-parser.test.mjs"
       - "!scripts/yq-workspace-boundary.test.ts"
 permissions:
   actions: read

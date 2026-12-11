@@ -111,10 +111,10 @@ export class PdfObjectIndex {
     const duplicate = options.duplicate ?? "first";
     if (duplicate !== "first" && duplicate !== "last") throw new RangeError("Invalid PDF index duplicate policy");
     const runEntries = integer(options.runEntries ?? 2048, "runEntries");
-    // Small index pages keep binary-search branches resident within the cache
-    // budget and avoid reading a stream-sized block for scattered references.
-    const chunkBytes = integer(options.chunkBytes ?? 4 * 1024, "chunkBytes");
     const cacheBytes = integer(options.cacheBytes ?? defaultStorageCacheBytes, "cacheBytes");
+    // Index construction and merge passes stream whole runs. Match source I/O
+    // batches while retaining the caller's resident-byte and explicit page limits.
+    const chunkBytes = integer(options.chunkBytes ?? (cacheBytes < 64 * 1024 ? 4 * 1024 : 64 * 1024), "chunkBytes");
     if (!runEntries || chunkBytes < recordBytes || chunkBytes % recordBytes !== 0 || cacheBytes < chunkBytes) throw new RangeError("Invalid PDF index batch/cache sizes");
     const maxEntries = budget(options.maxEntries, "maxEntries");
     const maxStagingBytes = budget(options.maxStagingBytes, "maxStagingBytes");

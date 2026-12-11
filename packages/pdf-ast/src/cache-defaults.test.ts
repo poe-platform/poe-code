@@ -24,7 +24,7 @@ it.each([16384, 65536])("inherits the storage byte budget for %i-byte PDF source
 
 it("inherits the budget for both PDF index maps and releases their resident bytes", async () => {
   const fs = createMemoryFuseFileSystem();
-  const chunkBytes = 4096;
+  const chunkBytes = 65536;
   const index = await PdfObjectIndex.build(Array.from({ length: 9216 }, (_, objectNumber) => ({
     objectNumber, type: "uncompressed" as const, offset: objectNumber * 10,
   })), { fs, directory: "/" });
@@ -70,6 +70,17 @@ it("keeps explicit PDF index budgets bounded in both resident maps", async () =>
   } finally { await index.close(); }
   expect(ranges.size).toBe(0);
   expect(cache.size).toBe(0);
+});
+
+it.each([4096, 5000, 65535])("keeps the small default index page within a %i-byte caller budget", async cacheBytes => {
+  const fs = createMemoryFuseFileSystem();
+  const index = await PdfObjectIndex.build([{ objectNumber: 1, type: "uncompressed", offset: 9 }],
+    { fs, directory: "/" }, { cacheBytes });
+  try {
+    const source = Reflect.get(index, "source") as PdfFileSource;
+    expect(source.chunkBytes).toBe(4096);
+    expect(await index.get(1)).toMatchObject({ offset: 9 });
+  } finally { await index.close(); await fs.destroy?.(); }
 });
 
 it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])("rejects invalid explicit PDF cache budget %s", async cacheBytes => {

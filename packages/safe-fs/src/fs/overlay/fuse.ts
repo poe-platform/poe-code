@@ -473,7 +473,8 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       catch (error) {
         // Copying the link itself does not require a resolvable target. Keep its
         // lower proof so confirmFollow still validates ordinary dereferences.
-        if (!isFsError(error, "ENOENT") && !isFsError(error, "ENOTDIR") && !isFsError(error, "ELOOP")) throw error;
+        if (!isFsError(error, "ENOENT") && !isFsError(error, "ENOTDIR") && !isFsError(error, "ELOOP")
+          && !isFsError(error, "ENAMETOOLONG")) throw error;
       }
       if (resolved) {
         let failed = false;

@@ -9,6 +9,8 @@ it.each([
   { target: "blocker/child", code: "ENOTDIR" },
   { target: "link", code: "ELOOP" },
   { target: "missing", code: "ENOENT" },
+  { target: "x".repeat(256), code: "ENAMETOOLONG" },
+  { target: "é".repeat(128), code: "ENAMETOOLONG" },
   { target: "blocker", code: undefined }
 ])("updates a lower symlink to $target without changing its target or lower metadata", async ({ target, code }) => {
   const lower = createMemoryFuseFileSystem(), upper = createMemoryFuseFileSystem();

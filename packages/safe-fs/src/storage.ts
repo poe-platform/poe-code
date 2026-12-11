@@ -93,7 +93,7 @@ export class PagedStorage {
 
   /** Acquire and unlink backing storage before observing a directory snapshot. */
   async prepare(): Promise<void> {
-    await this.operation(async () => { if (!this.descriptor) await this.spill(); });
+    await this.operation(async () => { if (!this.descriptor) await this.createBackingStorage(); });
   }
 
   private operation<T>(action: () => Promise<T>): Promise<T> {
@@ -107,7 +107,7 @@ export class PagedStorage {
     return work;
   }
 
-  private async spill(): Promise<void> {
+  private async createBackingStorage(): Promise<void> {
     const { fs, cwd, env } = this.context;
     if (!fs.createAnonymous || !fs.write) throw new FsError("ENOTSUP", { message: "spill storage requires anonymous retained files" });
     const selected = env.TMPDIR || cwd;
@@ -119,7 +119,6 @@ export class PagedStorage {
       this.descriptor = await fs.createAnonymous(parent.ino, 0o600, { signal: this.signal });
       this.signal.throwIfAborted();
     } finally { await parent.forget(); }
-    for (const [number, page] of this.pages) await this.flush(number, page);
   }
 
   private async flush(number: number, page: Page): Promise<void> {
@@ -147,7 +146,7 @@ export class PagedStorage {
     }
     let reusable: Page | undefined;
     if (this.pages.size === this.maxPages) {
-      if (!this.descriptor) await this.spill();
+      if (!this.descriptor) await this.createBackingStorage();
       const [oldNumber, oldPage] = this.pages.entries().next().value!;
       await this.flush(oldNumber, oldPage);
       this.pages.delete(oldNumber);
@@ -173,7 +172,7 @@ export class PagedStorage {
     }
     this.pages.set(number, page);
     this.cache?.retain(page, async () => {
-      if (!this.descriptor) await this.spill();
+      if (!this.descriptor) await this.createBackingStorage();
       await this.flush(number, page);
       this.pages.delete(number);
     });

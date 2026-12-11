@@ -28,7 +28,7 @@ export async function catRetainedText(inputs: readonly string[], context: Retain
         return { exitCode: 1, stdout: "", stderr: "Error: Unsupported binary Word input; save as DOCX or RTF before converting\n" };
       if (input.toLowerCase().endsWith(".rtf") && !richText.has(path)) {
         richText.set(path, await rtf.retain(source.position, source.size));
-      } else if ([".odt", ".ods", ".odp", ".xlsx", ".docx", ".dotx", ".pptx"].some(extension => input.toLowerCase().endsWith(extension)) && !documents.has(path)) {
+      } else if ((isWordPackage(input) || [".odt", ".ods", ".odp", ".xlsx", ".pptx"].some(extension => input.toLowerCase().endsWith(extension))) && !documents.has(path)) {
         try { documents.set(path, await (input.toLowerCase().endsWith(".pptx") ? retainPptxText : isWordPackage(input) ? retainDocxText : input.toLowerCase().endsWith(".xlsx") ? retainXlsxText : retainOdtText)(storage, source, context)); }
         catch (error) {
           signal.throwIfAborted();

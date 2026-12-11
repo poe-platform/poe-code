@@ -6,7 +6,7 @@ import { createSofficeCommand, runSofficeFileCli } from "./index.js";
 
 for (const mode of ["sdk", "command"]) it(`${mode} streams text cat through caller backing without whole-file input or eager output`, async () => {
   const fs = createMemoryFuseFileSystem();
-  const bytes = new Uint8Array(1100000).fill(97);
+  const bytes = new Uint8Array(5 * 1024 * 1024).fill(97);
   bytes.set([239,187,191]); bytes.set([240,159,152,128],16383); bytes[bytes.length-1]=255;
   await writeFuseFile(fs, "/input.txt",bytes);
   const scratch=new Set<unknown>();let opened=0, closed=0, largest=0, output="", writes=0;
@@ -26,7 +26,7 @@ const value=Reflect.get(target,key,target);return typeof value==="function"?valu
 });
 
 for (const mode of ["input-limit", "output-limit", "missing", "cancel", "sink", "parse-cancel"] as const) it(`retains text cat cleanup and admission on ${mode}`,async()=>{
-  const fs=createMemoryFuseFileSystem(),bytes=new Uint8Array(1100000).fill(97),controller=new AbortController(),failure=new Error(mode);
+  const fs=createMemoryFuseFileSystem(),bytes=new Uint8Array(5 * 1024 * 1024).fill(97),controller=new AbortController(),failure=new Error(mode);
   const input=mode==="parse-cancel"?"/input.rtf":"/input";
   await writeFuseFile(fs, input,bytes);
   const scratch=new Set<unknown>();let writes=0,opened=0,closed=0;
@@ -37,7 +37,7 @@ const value=Reflect.get(target,key,target);return typeof value==="function"?valu
   const execution=runSofficeFileCli(["--cat",input,...(mode==="missing"?["/missing"]:[])],{
     filesystem:filesystem,signal:controller.signal,
     inputBudget:{check(count){if(mode==="parse-cancel"&&count===bytes.length)setTimeout(()=>controller.abort(failure),0);}},
-    limits:mode==="input-limit"?{maxInputBytes:1050000}:mode==="output-limit"?{maxOutputBytes:bytes.length}:{},
+    limits:mode==="input-limit"?{maxInputBytes:bytes.length - 32768}:mode==="output-limit"?{maxOutputBytes:bytes.length}:{},
     stdout:{async write(){writes++;if(mode==="sink")throw failure;if(mode==="cancel")controller.abort(failure);}},
     stderr:{async write(bytes){diagnostic+=new TextDecoder().decode(bytes);}}
   });

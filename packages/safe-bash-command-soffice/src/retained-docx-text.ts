@@ -38,11 +38,11 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainLower } from "./retained-lower.js";
 import { escapeHtmlText } from "./html.js";
-import { docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
+import { docxDocumentPrefix, docxDocumentSuffix, wordMainContentTypes } from "./docx-parts.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { type PagedStorage } from "@poe-code/safe-fs/storage";
 import { createZipCodec } from "@poe-code/office-package/zip";
-import { openRetainedXml, resolveOfficeResources, type XmlRange } from "@poe-code/office-xml";
+import { openRetainedXml, openRetainedXmlDocument, resolveOfficeResources, type XmlRange } from "@poe-code/office-xml";
 import { RetainedSpans } from "./retained-spans.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
@@ -87,14 +87,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   };
   let fontTheme: SofficeSnapshot | undefined;
   let numbering: SofficeSnapshot | undefined;
-  let document: SofficeSnapshot | undefined, rels: SofficeSnapshot | undefined, styles: SofficeSnapshot | undefined;
+  let document: SofficeSnapshot | undefined, rels: SofficeSnapshot | undefined, styles: SofficeSnapshot | undefined, contentTypes: SofficeSnapshot | undefined;
   const codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
-      const selected = entry.name === "word/numbering.xml" || !!documentBlocks || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
+      const selected = entry.name === "[Content_Types].xml" || entry.name === "word/numbering.xml" || !!documentBlocks || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) if (selected) { await storage.append(bytes); size += bytes.length; }
       const span = { position, size };
+      if (entry.name === "[Content_Types].xml") contentTypes = span;
       if (entry.name === "word/numbering.xml") numbering = span;
       if (entry.name === "word/document.xml") document = span;
       if (entry.name === "word/styles.xml") styles = span;
@@ -103,6 +104,45 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
   });
   if (!document) throw new Error("Invalid Word package: missing word/document.xml");
+  if (contentTypes) {
+    // Validate declared packages without buffering XML or interpreting VBA parts.
+    const short = async (source: AsyncIterable<Uint8Array>) => {
+      let text = "";
+      const decoder = new TextDecoder();
+      for await (const bytes of source) {
+        if (text.length + bytes.length > 256) return undefined;
+        text += decoder.decode(bytes, {stream: true});
+      }
+      return text + decoder.decode();
+    };
+    const types = await openRetainedXmlDocument(read(contentTypes), {signal, workingStorage: {fs: context.fs, directory: context.cwd}});
+    try {
+      const namespace = "http://schemas.openxmlformats.org/package/2006/content-types";
+      if (await short(types.raw(types.root.localName)) !== "Types" || await short(types.namespace(types.root)) !== namespace)
+        throw new Error("Invalid Word package: invalid content types");
+      let matches = 0;
+      for await (const child of types.children(types.root)) {
+        if (child.kind !== "element" || await short(types.raw(child.localName)) !== "Override" || await short(types.namespace(child)) !== namespace) continue;
+        let part: string | undefined, type: string | undefined;
+        for await (const attribute of types.attributes(child)) {
+          const name = await short(types.raw(attribute.name));
+          if (name === "PartName") part = await short(types.text(attribute));
+          if (name === "ContentType") type = await short(types.text(attribute));
+        }
+        if (part !== "/word/document.xml") continue;
+        if (++matches !== 1 || !wordMainContentTypes.includes(type ?? "")) throw new Error("Invalid Word package: invalid main content type");
+      }
+      if (!matches) throw new Error("Invalid Word package: missing main content type");
+    } finally { await types.close(); }
+    const main = await openRetainedXmlDocument(read(document), {signal, workingStorage: {fs: context.fs, directory: context.cwd}});
+    try {
+      let body = false;
+      const namespace = await short(main.namespace(main.root));
+      for await (const child of main.children(main.root))
+        if (child.kind === "element" && await short(main.raw(child.localName)) === "body" && await short(main.namespace(child)) === namespace) body = true;
+      if (await short(main.raw(main.root.localName)) !== "document" || !body) throw new Error("Invalid Word package: invalid word/document.xml");
+    } finally { await main.close(); }
+  }
   if (rels && document) {
     const xml = await open(rels);
     let failed = true;

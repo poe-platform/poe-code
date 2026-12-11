@@ -6,7 +6,13 @@ export const docxMetadata = {
 export const docxDocumentPrefix = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>";
 export const docxDocumentSuffix = "</w:body></w:document>";
 
+export const wordMainContentTypes = [
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml",
+  "application/vnd.ms-word.document.macroEnabled.main+xml"
+];
+
 export function isWordPackage(input: string): boolean {
   const lower = input.toLowerCase();
-  return lower.endsWith(".docx") || lower.endsWith(".dotx");
+  return lower.endsWith(".docx") || lower.endsWith(".dotx") || lower.endsWith(".docm");
 }

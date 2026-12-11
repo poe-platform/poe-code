@@ -45,7 +45,7 @@ import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { xlsxSheets, xlsxHtmlIndex, xlsxHtmlRows } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
-import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix, isWordPackage } from "./docx-parts.js";
+import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { rtfTextSteps } from "./rtf-text.js";
 import { catRetainedText } from "./retained-text.js";
@@ -112,6 +112,18 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) throw new Error("Invalid Word package: missing word/document.xml");
+  const contentTypes = entries.get("[Content_Types].xml");
+  if (contentTypes) {
+    const types = parseXml(new TextDecoder().decode(contentTypes));
+    const main = types.children.filter(child => child.localName === "Override" && child.namespace === types.namespace &&
+      child.attributes.some(attr => attr.name === "PartName" && attr.value === "/word/document.xml"));
+    if (types.localName !== "Types" || types.namespace !== "http://schemas.openxmlformats.org/package/2006/content-types" ||
+        main.length !== 1 || !wordMainContentTypes.includes(main[0]!.attributes.find(attr => attr.name === "ContentType")?.value ?? ""))
+      throw new Error("Invalid Word package: invalid main content type");
+    const document = parseXml(new TextDecoder().decode(docXmlBytes));
+    if (document.localName !== "document" || !document.children.some(child => child.localName === "body" && child.namespace === document.namespace))
+      throw new Error("Invalid Word package: invalid word/document.xml");
+  }
   const relTargets = new Map<string, string>(), hyperlinks = new Map<string, string>();
   let fontTheme: Uint8Array | undefined;
   const relBytes = entries.get("word/_rels/document.xml.rels");
@@ -1677,7 +1689,7 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
       if ((!filter || filters.includes(filter)) &&
           (["pdf", "docx", "html", "txt", "md"].includes(format) ||
           (format === "rtf" && isWordPackage(lower)) ||
-          (["csv", "xlsx"].includes(format) && ![".docx", ".dotx", ".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
+          (["csv", "xlsx"].includes(format) && !isWordPackage(lower) && ![".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
           (format === "png" && lower.endsWith(".pdf")))) continue;
       const basename = input.split("/").at(-1) ?? "document", dot = basename.lastIndexOf(".");
       const stem = dot >= 0 && dot < basename.length - 1 ? basename.slice(0, dot) : basename;
@@ -1814,7 +1826,7 @@ function* runSofficeSteps(
       }
       if ((lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
-      } else if ([".docx", ".dotx", ".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
+      } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf") : undefined;
         const blocks = docx
           ? docx.blocks

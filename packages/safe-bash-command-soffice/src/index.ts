@@ -150,7 +150,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
   }
   const headingStyleIds = new Set<string>(["title", "subtitle"]);
   const stylesBytes = entries.get("word/styles.xml");
-  const styleFonts = docxStyleFonts(stylesBytes);
+  const styleFonts = docxStyleFonts(stylesBytes, pdf);
   if (stylesBytes) {
     const stylesXml = new TextDecoder().decode(stylesBytes);
     for (const st of stylesXml.matchAll(/<((?:[A-Za-z0-9_-]+:)?style)\b([^>]*?)>([\s\S]*?)<\/\1>/g)) {
@@ -419,7 +419,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean): { blocks: DocBlock
         if (run.localName === "hyperlink") uri = hyperlinks.get(attribute(run, "id") ?? "");
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
-          ({bold, italic, smallCaps, size} = styleFonts(element, run)); strike = false; underline = false; color = undefined; highlight = false; verticalAlign = undefined;
+          ({bold, italic, smallCaps, size, color} = styleFonts(element, run)); strike = false; underline = false; highlight = false; verticalAlign = undefined;
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
             const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
             if (property.localName === "b") bold = enabled;
@@ -1052,10 +1052,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const spaceSize = sized ? (active?.size ?? size) * (active?.verticalAlign ? 0.65 : 1) : size;
               if (sized) font = doc.embedStandardFont(docxFontName(active?.fontFamily, heading || active?.bold, active?.italic));
               if (active?.highlight) page.drawRect({x, y: y - spaceSize * 0.25, width: font.widthOfTextAtSize(" ", spaceSize), height: spaceSize * 1.25, fill: rgb(1, 1, 0)});
-              page.drawText(" ", {x, y, size: spaceSize, font, color});
+              const paint = active?.color;
+              const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
+              page.drawText(" ", {x, y, size: spaceSize, font, color: spaceColor});
               const advance = font.widthOfTextAtSize(" ", spaceSize);
-              if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y - spaceSize * 0.1, y2: y - spaceSize * 0.1, stroke: color, strokeWidth: spaceSize * 0.05});
-              if (active?.strike) page.drawLine({x1: x, x2: x + advance, y1: y + spaceSize * 0.3, y2: y + spaceSize * 0.3, stroke: color, strokeWidth: spaceSize * 0.05});
+              if (active?.underline) page.drawLine({x1: x, x2: x + advance, y1: y - spaceSize * 0.1, y2: y - spaceSize * 0.1, stroke: spaceColor, strokeWidth: spaceSize * 0.05});
+              if (active?.strike) page.drawLine({x1: x, x2: x + advance, y1: y + spaceSize * 0.3, y2: y + spaceSize * 0.3, stroke: spaceColor, strokeWidth: spaceSize * 0.05});
               x += advance;
             }
             offset = text.indexOf(word, offset);

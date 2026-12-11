@@ -489,7 +489,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
             const end = Math.min(limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
             const color = active?.color;
-            const nextPaint = color && !range.space ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
+            const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};

@@ -1,3 +1,4 @@
+import { docxRunColor } from "./docx-color.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { docxRunSize } from "./docx-run-size.js";
 
@@ -17,7 +18,7 @@ function enabled(node: XmlElement): boolean {
   throw new Error("Invalid DOCX run property on/off value");
 }
 
-export function docxStyleFonts(bytes: Uint8Array | undefined) {
+export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false) {
   const styles = bytes ? parseXml(new TextDecoder().decode(bytes)) : undefined;
   const definitions = new Map<string, XmlElement>();
   let defaultStyle: XmlElement | undefined;
@@ -58,6 +59,16 @@ export function docxStyleFonts(bytes: Uint8Array | undefined) {
     };
     const fallbackSize = child(defaults, "sz");
     const size = inheritSize(characterStyle) ?? inheritSize(paragraphStyle) ?? (fallbackSize ? docxRunSize(attribute(fallbackSize, "val") ?? "") : undefined);
-    return {bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps"), size};
+    const inheritedColor = (style: XmlElement | undefined): XmlElement | undefined => {
+      for (let count = 0; style; count++) {
+        if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+        const color = child(child(style, "rPr"), "color");
+        if (color) return color;
+        style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+      }
+      return undefined;
+    };
+    const color = pdf ? child(properties, "color") ?? inheritedColor(characterStyle) ?? inheritedColor(paragraphStyle) ?? child(defaults, "color") : undefined;
+    return {size, color: color ? docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, bold: resolve("b"), italic: resolve("i"), smallCaps: resolve("smallCaps") && !resolve("caps")};
   };
 }

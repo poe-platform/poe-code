@@ -1,3 +1,4 @@
+import { docxRunColor } from "./docx-color.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { openRetainedXmlDocument, type RetainedXmlDocument, type RetainedXmlNode } from "@poe-code/office-xml";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -36,11 +37,11 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
   throw new Error("Invalid DOCX run property on/off value");
 }
 
-/** Index run flags (low five bits) and half-point size by source text position, using bounded backing storage. */
-export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext): Promise<IntegerTable | undefined> {
+/** Index run flags, half-point size and color by source text position, using bounded backing storage. */
+export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false): Promise<IntegerTable | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "sz"], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["caps", "smallCaps", "b", "i", "sz", ...(pdf ? ["color"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -62,6 +63,13 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const value = await attribute(owner, property, "val");
       return BigInt(docxRunSize(value ? await small(owner.text(value)) : "") * 2);
     };
+    // Low five bits hold flags, the next eleven hold half-point size, and upper bits hold RGB + 1.
+    const paint = async (owner: RetainedXmlDocument, property: RetainedXmlNode, active: bigint) => {
+      const value = await attribute(owner, property, "val");
+      const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
+      const color = docxRunColor(value ? await small(owner.text(value)) : undefined, themed);
+      return (active & 65535n) | (color === undefined ? 0n : BigInt(parseInt(color, 16) + 1) << 16n);
+    };
     let defaults = 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     if (definitions) {
       const documentDefaults = await child(definitions, definitions.root, "docDefaults");
@@ -71,6 +79,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const value = await child(definitions, properties, name);
         if (value && await enabled(definitions, value)) defaults |= bit;
       }
+      const color = pdf && await child(definitions, properties, "color");
+      if (color) defaults = await paint(definitions, color, defaults);
       for await (const style of definitions.children(definitions.root)) {
         if (style.kind !== "element" || !await word(definitions, style, "style")) continue;
         const id = await attribute(definitions, style, "styleId");
@@ -86,6 +96,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     };
     const inherit = async (style: RetainedXmlNode | undefined, active: bigint) => {
       let inheritedSize: bigint | undefined;
+      let colored = false;
       for (let visited = 0; style && definitions; visited++) {
         if (visited % 64 === 0) await yieldTurn(context.signal);
         if (visited >= styleCount) throw new Error("Invalid DOCX style inheritance cycle");
@@ -97,9 +108,11 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           const property = await child(definitions, properties, name);
           if (property && await enabled(definitions, property)) active ^= bit;
         }
+        const color = pdf && !colored && await child(definitions, properties, "color");
+        if (color) { active = await paint(definitions, color, active); colored = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
-      return inheritedSize === undefined ? active : (active & 31n) | (inheritedSize << 5n);
+      return inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n);
     };
     let count = 0;
     for await (const {node, depth} of document.nodes()) {
@@ -117,6 +130,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           const property = await child(document, properties, name);
           if (property) active = await enabled(document, property) ? active | bit : active & ~bit;
         }
+        const color = pdf && await child(document, properties, "color");
+        if (color) active = await paint(document, color, active);
       } else if (await word(document, node, "t")) await runProperties.set(BigInt(node.name.start), active | 8n);
       await scopes.set(BigInt(depth), active);
     }

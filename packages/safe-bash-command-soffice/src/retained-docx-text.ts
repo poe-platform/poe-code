@@ -324,8 +324,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           fontFamily = current && fonts ? docxFontFamilies[Number(await fonts.get(BigInt(current.first))) - 1] : undefined;
           if (current) ({bold, italic, strike, underline, color, highlight, verticalAlign, size} = await runStyle(current));
         }
-        if (inherited & 8n) { bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n); }
-        if (inherited >> 5n) size ??= Number(inherited >> 5n) / 2;
+        if (inherited & 8n) {
+          bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n);
+          color = inherited >> 16n ? (Number(inherited >> 16n) - 1).toString(16).padStart(6, "0") : undefined;
+        }
+        if ((inherited >> 5n) & 2047n) size ??= Number((inherited >> 5n) & 2047n) / 2;
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
         if ((linked?.first ?? -1) !== linkedOwner) {
@@ -753,7 +756,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (documentBlocks && !styles) {
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
-        runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
+        runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks);
         fonts = await retainDocxFonts(xml, undefined, storage, context, theme);
       }
       if ((markup || documentBlocks) && document && styles) {
@@ -762,7 +765,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (documentBlocks) {
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
-            runProperties = await retainDocxRunProperties(xml, owner, storage, context);
+            runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme);
           }
           for await (const style of owner.elements(0, owner.count, ["style"])) {

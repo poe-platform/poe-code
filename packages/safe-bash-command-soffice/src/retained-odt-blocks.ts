@@ -79,6 +79,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const paragraph = async (first: number, end: number, heading: boolean, element: OfficeElement) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
     let {size, bold, italic} = await font(element, "paragraph");
+    if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     for (let at = first; at < end; at++) {
       const token = await index.token(at);

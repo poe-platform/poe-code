@@ -1,6 +1,6 @@
 import { docxFontHeight, docxDoubleStrikeWidth } from "./docx-font-height.js";
 import { docxTableProperties } from "./docx-table-properties.js";
-import { docxEmbeddedFont } from "./docx-pdf-font.js";
+import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
 import {DocxCellLines, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
@@ -77,7 +77,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfDocument, rgb, cosNumber, cosDict, cosString } from "@poe-code/pdf-ast";
+import { PdfDocument, rgb, cosNumber, cosDict, cosString, encodeWinAnsiChar } from "@poe-code/pdf-ast";
 
 export interface SofficeLimits {
   readonly maxInputBytes: number;
@@ -860,12 +860,17 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
 
 function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false}: {width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: DocxPageBorders | undefined; tagged?: boolean} = {}, storyPageCount = 1): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
-  const caladeaFonts = new Map<string, ReturnType<typeof doc.embedFont>>();
-  const runFont = (family?: DocxFontFamily, bold = false, italic = false) => {
-    if (family !== "Caladea") return doc.embedStandardFont(docxFontName(family, bold, italic));
-    const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
-    let font = caladeaFonts.get(style);
-    if (!font) { font = doc.embedFont(docxEmbeddedFont(style, family).bytes); caladeaFonts.set(style, font); }
+  const embeddedFonts = new Map<Uint8Array, ReturnType<typeof doc.embedFont>>();
+  const runFont = (family?: DocxFontFamily, bold = false, italic = false, text = "") => {
+    let embedded = family === "Caladea" ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family) : undefined;
+    for (const character of text) {
+      if (encodeWinAnsiChar(character) !== 63 || character === "?") continue;
+      const selected = docxPdfFont(character, bold, italic, family);
+      if (typeof selected !== "string") embedded = selected;
+    }
+    if (!embedded) return doc.embedStandardFont(docxFontName(family, bold, italic));
+    let font = embeddedFonts.get(embedded.bytes);
+    if (!font) { font = doc.embedFont(embedded.bytes); embeddedFonts.set(embedded.bytes, font); }
     return font;
   };
   const hasPageFields = blocks.some(block => block.styles?.some(style => style.pageField) || block.cellStyles?.some(row => row.some(styles => styles.some(style => style.pageField))));
@@ -1173,9 +1178,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
               const active = style && style.start <= offset ? style : undefined;
-              const end = Math.min(limit, active ? active.end : style?.start ?? limit);
+              let end = Math.min(limit, active ? active.end : style?.start ?? limit);
+              // Keep standard-font spans intact and paint Unicode with its own
+              // embedded face, matching the character metrics used for layout.
+              if (!active?.math && !active?.pageField) {
+                for (let at = offset; at < end;) {
+                  const character = String.fromCodePoint(text.codePointAt(at)!);
+                  if (encodeWinAnsiChar(character) === 63 && character !== "?") {
+                    end = at === offset ? at + character.length : at;
+                    break;
+                  }
+                  at += character.length;
+                }
+              }
               const bold = heading || active?.bold, italic = active?.italic, runSize = active?.size ?? size;
-              font = runFont(active?.fontFamily, bold, italic);
+              font = runFont(active?.fontFamily, bold, italic, active?.math || active?.pageField ? "" : text.slice(offset, end));
               if (link?.uri !== active?.uri) finishLink();
               if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
               const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);

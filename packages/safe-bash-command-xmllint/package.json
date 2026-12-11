@@ -9,8 +9,8 @@
   "license": "MIT",
   "types": "dist/index.d.ts",
   "devDependencies": {
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
-    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.6",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.2",
+    "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.2",
     "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0",
     "safe-bash-xml-engine": "npm:@poe-platform/safe-bash-xml-engine@0.0.2",
     "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.2"

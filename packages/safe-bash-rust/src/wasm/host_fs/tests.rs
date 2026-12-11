@@ -159,7 +159,8 @@ fn publication_can_commit_as_soon_as_the_source_reaches_eof() {
 
 #[test]
 fn cancelling_a_pending_source_wakes_publication_and_closes_it() {
-    let (tx, rx) = std::sync::mpsc::sync_channel(0);
+    // Blocking inside poll_next can consume the cancellation wake during rendezvous.
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
     let token = CancellationToken::new();
     let closed = Arc::new(AtomicUsize::new(0));
     std::thread::scope(|scope| {

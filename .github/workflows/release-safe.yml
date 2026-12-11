@@ -1,4 +1,4 @@
-name: Publish the Safe packages together to npm
+name: Publish Safe packages to npm
 on:
   push:
     branches:
@@ -19,14 +19,6 @@ on:
       - scripts/package-public.mjs
       - scripts/package-public.test.ts
       - packages/safe-bash/scripts/pack-dependencies.mjs
-      - packages/safe-js/**
-      - scripts/safe-js-sharded-unit-tests.test.ts
-      - scripts/record-fs-conformance.test.ts
-      - scripts/package-safe-js-portable.test.ts
-      - scripts/workerd-safe-js.test.ts
-      - scripts/record-fs-conformance.ts
-      - tests/helpers/config-filesystem.ts
-      - .github/workflows/release-safe-js.yml
       - packages/safe-bash/**
       - scripts/checksum-wasm.test.ts
       - scripts/lzw-wasm.test.ts
@@ -110,14 +102,6 @@ on:
       - scripts/package-public.mjs
       - scripts/package-public.test.ts
       - packages/safe-bash/scripts/pack-dependencies.mjs
-      - packages/safe-js/**
-      - scripts/safe-js-sharded-unit-tests.test.ts
-      - scripts/record-fs-conformance.test.ts
-      - scripts/package-safe-js-portable.test.ts
-      - scripts/workerd-safe-js.test.ts
-      - scripts/record-fs-conformance.ts
-      - tests/helpers/config-filesystem.ts
-      - .github/workflows/release-safe-js.yml
       - packages/safe-bash/**
       - scripts/checksum-wasm.test.ts
       - scripts/lzw-wasm.test.ts
@@ -184,7 +168,15 @@ on:
       - scripts/workerd-bundle.fixture.ts
       - .github/workflows/release-safe.yml
       - .github/workflows/release-safe-bash.yml
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Release group
+        type: choice
+        options:
+          - safe-bash
+          - safe-js
+        default: safe-bash
 permissions:
   contents: read
   packages: read
@@ -205,12 +197,13 @@ jobs:
       - id: changes
         env:
           BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+          PACKAGE: ${{ inputs.package || 'safe-bash' }}
         run: |-
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import {execFileSync} from 'node:child_process';
           import {appendFileSync,readFileSync} from 'node:fs';
-          const names=['safe-fs','safe-js','safe-bash'];
+          const names=process.env.PACKAGE==='safe-js'?['safe-js']:['safe-fs','safe-bash'];
           let publish=process.env.GITHUB_EVENT_NAME==='workflow_dispatch';
           if(process.env.GITHUB_EVENT_NAME==='push') {
            execFileSync('git',['fetch','--no-tags','--depth=1','origin',process.env.BASE],{stdio:'inherit'});
@@ -238,22 +231,13 @@ jobs:
           const version=resumed[0]||(compare(source,published)>0?source:next.join('.'));
           for(const item of metadata)if(item.versions[version])assert.equal(item.versions[version].gitHead,process.env.GITHUB_SHA,'Version occupied by another source revision');
           appendFileSync(process.env.GITHUB_OUTPUT,'version='+version+'\n');
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY,'SafeFS, SafeJS and Safe Bash release together as '+version+'.\n');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,names.join(' and ')+' release as '+version+'.\n');
           NODE
   safe-fs:
     needs:
       - select
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !failure() && !cancelled() && inputs.package != 'safe-js' }}
     uses: ./.github/workflows/release-safe-fs.yml
-    with:
-      publish: ${{ needs.select.outputs.publish == 'true' }}
-      version: ${{ needs.select.outputs.version }}
-  safe-js:
-    needs:
-      - select
-      - safe-fs
-    if: ${{ !failure() && !cancelled() }}
-    uses: ./.github/workflows/release-safe-js.yml
     with:
       publish: ${{ needs.select.outputs.publish == 'true' }}
       version: ${{ needs.select.outputs.version }}
@@ -261,8 +245,7 @@ jobs:
     needs:
       - select
       - safe-fs
-      - safe-js
-    if: ${{ !failure() && !cancelled() }}
+    if: ${{ !failure() && !cancelled() && inputs.package != 'safe-js' }}
     uses: ./.github/workflows/release-safe-bash.yml
     with:
       publish: ${{ needs.select.outputs.publish == 'true' }}
@@ -272,9 +255,8 @@ jobs:
     needs:
       - select
       - safe-fs
-      - safe-js
       - safe-bash
-    if: ${{ needs.select.outputs.publish == 'true' }}
+    if: ${{ needs.select.outputs.publish == 'true' && inputs.package != 'safe-js' }}
     steps:
       - name: Verify the complete npm release
         env:
@@ -283,7 +265,7 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
           import {appendFileSync} from "node:fs";
-          for(const name of ["safe-fs","safe-js","safe-bash"]){
+          for(const name of ["safe-fs","safe-bash"]){
            const response=await fetch("https://registry.npmjs.org/@poe-platform/"+name+"/"+process.env.VERSION);
            assert.equal(response.status,200);
            const receipt=await response.json();
@@ -293,7 +275,17 @@ jobs:
            appendFileSync(process.env.GITHUB_STEP_SUMMARY,"@poe-platform/"+name+"@"+receipt.version+"\n\n"+receipt.dist.integrity+"\n\n");
           }
           NODE
+  safe-js:
+    needs:
+      - select
+    if: ${{ !failure() && !cancelled() && inputs.package == 'safe-js' }}
+    uses: ./.github/workflows/package-npm.yml
+    with:
+      package: safe-js
+      publish: ${{ needs.select.outputs.publish == 'true' }}
+      version: ${{ needs.select.outputs.version }}
 concurrency:
-  group: npm-safe-release-${{ github.ref }}
+  group: ${{ inputs.package == 'safe-js' && 'npm-safe-js-release' || 'npm-safe-release' }}-${{ github.ref }}
   queue: max
   cancel-in-progress: false
+run-name: ${{ inputs.package == 'safe-js' && 'Publish SafeJS independently' || 'Publish SafeFS and Safe Bash' }}

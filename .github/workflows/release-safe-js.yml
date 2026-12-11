@@ -1,21 +1,101 @@
-name: Check and publish safe-js
+name: Check and publish SafeJS independently to npm
 on:
-  workflow_call:
-    inputs:
-      publish:
-        type: boolean
-        default: false
-      version:
-        type: string
-        default: ""
+  push:
+    branches:
+      - main
+    paths:
+      - packages/safe-js/**
+      - .github/workflows/release-safe-js.yml
+      - .github/workflows/package-npm.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - packages/safe-bash/scripts/pack-dependencies.mjs
+      - .nvmrc
+      - scripts/safe-js-sharded-unit-tests.test.ts
+      - scripts/record-fs-conformance.test.ts
+      - scripts/package-safe-js-portable.test.ts
+      - scripts/workerd-safe-js.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/record-fs-conformance.ts
+      - tests/helpers/config-filesystem.ts
+      - scripts/*.mjs
+      - scripts/fixtures/safe-packages-*
+  pull_request:
+    paths:
+      - packages/safe-js/**
+      - .github/workflows/release-safe-js.yml
+      - .github/workflows/package-npm.yml
+      - .github/workflows/package-github.yml
+      - scripts/isolated-package.mjs
+      - packages/safe-bash/scripts/pack-dependencies.mjs
+      - .nvmrc
+      - scripts/safe-js-sharded-unit-tests.test.ts
+      - scripts/record-fs-conformance.test.ts
+      - scripts/package-safe-js-portable.test.ts
+      - scripts/workerd-safe-js.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/record-fs-conformance.ts
+      - tests/helpers/config-filesystem.ts
+      - scripts/*.mjs
+      - scripts/fixtures/safe-packages-*
+  workflow_dispatch: {}
 permissions:
   contents: read
   packages: read
   id-token: write
 jobs:
-  package:
+  select:
+    runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.changes.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+      - id: changes
+        env:
+          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: |-
+          node --input-type=module <<'NODE'
+          import {execFileSync} from 'node:child_process';
+          import {appendFileSync} from 'node:fs';
+          let publish=process.env.GITHUB_EVENT_NAME==='workflow_dispatch';
+          if(process.env.GITHUB_EVENT_NAME==='push') {
+           execFileSync('git',['fetch','--no-tags','--depth=1','origin',process.env.BASE],{stdio:'inherit'});
+           const changed=execFileSync('git',['diff','--name-only','-z',process.env.BASE,process.env.GITHUB_SHA],{encoding:'utf8'}).split('\0');
+           publish=changed.some(file=>file.startsWith('packages/safe-js/'));
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT,'publish='+publish+'\n');
+          NODE
+  check:
+    needs:
+      - select
+    if: ${{ needs.select.outputs.publish != 'true' }}
     uses: ./.github/workflows/package-npm.yml
     with:
       package: safe-js
-      publish: ${{ inputs.publish }}
-      version: ${{ inputs.version }}
+  publish:
+    needs:
+      - select
+    if: ${{ needs.select.outputs.publish == 'true' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch the independent release through the trusted npm entrypoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run release-safe.yml --ref main -f package=safe-js
+concurrency:
+  group: ci-safe-js-release-${{ github.ref }}
+  queue: max
+  cancel-in-progress: false

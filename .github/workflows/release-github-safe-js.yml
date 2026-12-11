@@ -1,4 +1,4 @@
-name: Dispatch coordinated Safe npm release
+name: Dispatch the independent SafeJS npm release
 on:
   workflow_dispatch: {}
 permissions:
@@ -16,4 +16,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run release-safe.yml --ref main
+        run: gh workflow run release-safe.yml --ref main -f package=safe-js

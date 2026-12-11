@@ -31,7 +31,13 @@ The active run finishes even when `main` advances. Pushes without a release
 trailer do not enqueue publication. While a release runs, newer dispatches replace
 the pending run for that publisher. Independent concurrency groups keep unrelated publishers
 parallel.
-SafeFS, SafeJS, and Safe Bash retain their existing shared-version release group.
+SafeFS and Safe Bash share a version and release queue. SafeJS publishes independently
+through `release-safe-js.yml`, with its own version and queue. These workflows check
+pull requests and automatically publish package changes pushed to `main`; shared
+tooling changes run checks without publication. Manual dispatch uses the same queue.
+SafeJS publication dispatches the trusted npm entrypoint, `release-safe.yml`, with
+`package=safe-js`. That run only builds and publishes SafeJS; it uses a separate
+concurrency group and has no SafeFS or Safe Bash job dependency.
 
 Running validation and builds are never discarded merely because a newer commit
 exists. Each run uses its triggering SHA, preserving the build and provenance
@@ -65,11 +71,12 @@ and [actionlint's pending support](https://github.com/rhysd/actionlint/pull/654)
 
 ### Scoped Safe Libraries
 
-`@poe-platform/safe-fs`, `@poe-platform/safe-js`, and `@poe-platform/safe-bash`
-use `release-safe.yml`. Run `npm run build`, then
-`node scripts/package-safe.mjs --out-dir <empty-directory> --version <version>`
-to prepare the three standalone artifacts. The private workspace manifests are
-not publish manifests; publish only generated artifacts.
+`@poe-platform/safe-fs` and `@poe-platform/safe-bash` use `release-safe.yml`.
+`@poe-platform/safe-js` uses `release-safe-js.yml`. Each workflow checks and packs
+its selected packages with published, pinned dependencies. SafeJS retains its
+SafeFS pin, and Safe Bash retains its SafeJS pin. Safe Bash publication does not
+require a new SafeJS release. The private workspace manifests are not publish
+manifests; publish only the workflow's generated artifacts.
 
 Safe Bash includes explicit command imports such as `/yes`, `/dd`, `/install`,
 and `/yq`, plus `/devices` and shell-extension imports. These are shipped in the
@@ -90,7 +97,8 @@ optional provider peers. Releases verify the installed adapter's generated
 Worker/codegen assets, license notices, Worker host types, and native Chromium
 conformance. Portable profiles ship through `/playwright`.
 
-The next shared version is selected from the three existing registry versions.
+The next shared version is selected from the existing SafeFS and Safe Bash registry
+versions. SafeJS selects its next version from its own registry history.
 Registry failures stop version selection. After publishing, the workflow verifies
 each exact version before reporting successful publication. Publishing happens
 in GitHub Actions with the configured trusted publishers and provenance.

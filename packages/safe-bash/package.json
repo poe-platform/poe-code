@@ -4153,7 +4153,7 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
-    "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.9.tgz",
+    "@poe-code/safe-js": "https://registry.npmjs.org/@poe-platform/safe-js/-/safe-js-1.0.6.tgz",
     "safe-bash-metadata-engine": "npm:@poe-platform/safe-bash-metadata-engine@0.0.2",
     "safe-bash-command-chmod": "npm:@poe-platform/safe-bash-command-chmod@0.0.2",
     "safe-bash-command-stat": "npm:@poe-platform/safe-bash-command-stat@0.0.2",

@@ -6,7 +6,8 @@ import { retainXmlText } from "./retained-xml-text.js";
 /** Style names and inheritance records remain in caller-owned paged storage. */
 export async function retainOdtSizes(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
   const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
-  let count = 0, defaultSize: number | undefined;
+  let count = 0;
+  let defaults: {size?: number | undefined; bold?: boolean | undefined} = {};
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
@@ -30,12 +31,24 @@ export async function retainOdtSizes(content: OfficeXml, styles: OfficeXml | und
     }
     return undefined;
   };
+  const font = async (owner: OfficeXml, element: OfficeElement) => {
+    let bold: boolean | undefined;
+    for await (const properties of owner.elements(element.open + 1, element.end, ["text-properties"], true)) {
+      const weight = await value(owner, properties, "font-weight");
+      if (weight === "bold" || weight === "normal") bold = weight === "bold";
+      else if (weight && ["100", "200", "300", "400", "500", "600", "700", "800", "900"].includes(weight)) bold = Number(weight) >= 600;
+    }
+    return {size: await size(owner, element), bold};
+  };
   for (const owner of [styles, content]) if (owner) {
     for await (const element of owner.elements(0, owner.count, ["style", "default-style"], true)) {
       const family = await value(owner, element, "family");
       if (family !== "paragraph" && family !== "text") continue;
       if (await owner.name(element.name) === "default-style") {
-        if (family === "paragraph") defaultSize = await size(owner, element) ?? defaultSize;
+        if (family === "paragraph") {
+          const properties = await font(owner, element);
+          defaults = {size: properties.size ?? defaults.size, bold: properties.bold ?? defaults.bold};
+        }
         continue;
       }
       const name = await key(owner, element, "name");
@@ -45,8 +58,9 @@ export async function retainOdtSizes(content: OfficeXml, styles: OfficeXml | und
       }
     }
   }
-  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: number) => {
+  return async (element: OfficeElement, family: "paragraph" | "text", inherited: {size?: number | undefined; bold?: boolean | undefined} = {}) => {
     let name = await key(content, element, "style-name");
+    const result: typeof inherited = {};
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
       const record = await (family === "paragraph" ? paragraphs : spans).get(name);
@@ -56,11 +70,13 @@ export async function retainOdtSizes(content: OfficeXml, styles: OfficeXml | und
       const first = record.position - (owner === styles ? content.count : 0);
       name = undefined;
       for await (const style of owner.elements(first, first + record.size, ["style"], true)) {
-        const points = await size(owner, style);
-        if (points !== undefined) return points;
+        const properties = await font(owner, style);
+        result.size ??= properties.size; result.bold ??= properties.bold;
+        if (result.size !== undefined && result.bold !== undefined) return result;
         name = await key(owner, style, "parent-style-name");
       }
     }
-    return inherited ?? (family === "paragraph" ? defaultSize : undefined);
+    return {size: result.size ?? inherited.size ?? (family === "paragraph" ? defaults.size : undefined),
+      bold: result.bold ?? inherited.bold ?? (family === "paragraph" ? defaults.bold : undefined)};
   };
 }

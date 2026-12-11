@@ -16,7 +16,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   await index.retain();
   const definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   if (definitions) await definitions.retain();
-  const fontSize = await retainOdtSizes(index, definitions, storage, signal);
+  const fontStyle = await retainOdtSizes(index, definitions, storage, signal);
   const colors = await retainOdtColors(index, definitions, storage, signal);
   const alignment = await retainOdtAlignment(index, definitions, storage, signal);
   const attribute = async (element: OfficeElement, name: string, maximum = 64, source = index) => {
@@ -73,22 +73,23 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   })(), signal);
   const paragraph = async (first: number, end: number, heading: boolean, element: OfficeElement) => {
     const runs = new RetainedSpans(storage, signal), formats = new RetainedSpans(storage, signal);
-    let size = await fontSize(element, "paragraph"), stack = 0, length = 0, trim = -1, last = 0;
+    let {size, bold} = await fontStyle(element, "paragraph");
+    let stack = 0, length = 0, trim = -1, last = 0;
     for (let at = first; at < end; at++) {
       const token = await index.token(at);
       if (token.kind === "start-name" && await index.name(token.range) === "span") {
         for await (const span of index.elements(at, end, ["span"], true, true)) {
           if (!(await index.token(span.open)).empty) {
-            const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
-            view.setFloat64(0, stack); view.setFloat64(8, size ?? 0);
-            stack = storage.allocate(16); await storage.write(stack, bytes);
-            size = await fontSize(span, "text", size);
+            const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
+            view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, bold === undefined ? NaN : Number(bold));
+            stack = storage.allocate(24); await storage.write(stack, bytes);
+            ({size, bold} = await fontStyle(span, "text", {size, bold}));
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
-        const bytes = await storage.read(stack, 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
-        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined;
+        const bytes = await storage.read(stack, 24), view = new DataView(bytes.buffer, bytes.byteOffset, 24);
+        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; bold = Number.isNaN(view.getFloat64(16)) ? undefined : !!view.getFloat64(16);
       } else if (token.kind === "text") {
         const run = await retainXmlText(storage, xml.read(token.range), signal, false);
         const decoder = new TextDecoder(); let offset = length;
@@ -100,9 +101,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         for (let offset = 0; offset < run.size; offset += 16384) inspect(decoder.decode(await storage.read(run.position + offset, Math.min(16384, run.size - offset)), {stream: true}));
         inspect(decoder.decode());
         const color = await colors.get(BigInt(at));
-        if (size !== undefined || color) {
+        if (size !== undefined || color || bold !== undefined) {
           const bytes = new Uint8Array(96), view = new DataView(bytes.buffer);
-          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(72, size ?? 0);
+          view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? false)); view.setFloat64(72, size ?? (bold !== undefined ? (heading ? 18 : 11) : 0));
           if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
           const position = storage.allocate(96); await storage.write(position, bytes);
           await formats.add({position, size: 96});

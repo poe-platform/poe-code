@@ -5,7 +5,7 @@ import { DocumentBudget } from "./budget.js";
 import { LocationIndex, addressKey, documentScopes, pathContains, type DocumentScope, type LocationEntry, type StoryReference } from "./location-index.js";
 import { closedRecord, createGeneratedLocation, decodeLocation, safeOrdinal, SelectionError,
   type Location, type LocationKind, type LocationPayload } from "./location-token.js";
-import { readTextSegments, type TextData } from "./text-traversal.js";
+import { readTextResourceTexts, readTextSegments, type TextData } from "./text-traversal.js";
 import type { TextOptions } from "./text.js";
 import { resolveDocxSelection } from "./simple-selection.js";
 import type { XmlElement } from "./package-xml.js";
@@ -92,6 +92,12 @@ class DocumentLocations {
     const budget = this.#budget.lower(Object.fromEntries((options.limit ?? []).map(item => [item.name, item.value])));
     return readTextSegments(this.#index, selected, options.view ?? "final", entry => this.#location(entry), budget,
       location => this.#locationBytes.get(location));
+  }
+
+  /** Project selected paragraph/run text together, retaining enclosing field and revision state. */
+  textResources(selected: readonly Location[]): Promise<readonly string[]> {
+    return readTextResourceTexts(this.#index, selected.map(location => this.#entry(location.value, location.kind)),
+      entry => this.#location(entry), this.#budget);
   }
 
   #location(entry: LocationEntry, range: LocationPayload["range"] = null): Location {

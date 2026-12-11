@@ -1,5 +1,5 @@
 import { revisionInfo, type RevisionInfo } from "./revision-markup.js";
-import { DocumentBudget } from "./budget.js";
+import { DocumentBudget, reservedWorkTurn } from "./budget.js";
 import { type LocationIndex, type LocationEntry, pathContains } from "./location-index.js";
 import type { Location } from "./location-token.js";
 import type { XmlElement } from "./package-xml.js";
@@ -33,19 +33,34 @@ export interface TextData {
   readonly revisions: readonly RevisionInfo[];
   readonly warnings: readonly { readonly code: string; readonly message: string }[];
 }
-interface State { entry: LocationEntry; revision: TextSegment["revision"]; revisions: readonly RevisionInfo[]; formatting: TextFormatting; originalFormatting: TextFormatting; }
+interface State { entry: LocationEntry; revision: TextSegment["revision"]; revisions: readonly RevisionInfo[]; formatting: TextFormatting; originalFormatting: TextFormatting; selected?: boolean; }
 interface SegmentBranch { readonly length: number; readonly children: readonly (SegmentBranch | TextSegment[])[]; }
 type SegmentSequence = SegmentBranch | TextSegment[];
 interface Piece { segments: SegmentSequence; state: State; boundary?: TextSegment["revision"]; boundaryInfo?: RevisionInfo; }
 
-/** Logical order only. Formatting is direct XML context, never a rendered style cascade. */
-export function readTextSegments(index: LocationIndex, selected: readonly Location[], view: TextView,
+function* projectTextSegments(index: LocationIndex, selected: readonly Location[], view: TextView,
   location: (entry: LocationEntry) => Location, budget: DocumentBudget,
-  ownedLocationBytes?: (location: Location) => number | undefined): TextData {
+  texts?: Map<XmlElement, string>): Generator<void, TextSegment[]> {
   const segments: TextSegment[] = [];
   let segmentCount = 0;
   const byNode = new Map<XmlElement, LocationEntry>();
-  for (const entry of index.entries) if (entry.node && entry.kind !== "annotation") byNode.set(entry.node, entry);
+  const parts = new Map<string, XmlElement>();
+  const stories: LocationEntry[] = [];
+  const targetsByStory = new Map<string, Location[]>();
+  let indexed = 0;
+  for (const entry of index.entries) {
+    budget.charge("work", 1); budget.charge("retainedBytes", 64);
+    if (entry.node && entry.kind !== "annotation") byNode.set(entry.node, entry);
+    if (entry.kind === "part" && entry.node) parts.set(entry.part, entry.node);
+    if (entry.kind === "story") stories.push(entry);
+    if (++indexed % 256 === 0) yield;
+  }
+  for (const target of selected) {
+    budget.charge("work", 1); budget.charge("retainedBytes", 64);
+    let targets = targetsByStory.get(target.value.story);
+    if (!targets) targetsByStory.set(target.value.story, targets = []);
+    targets.push(target);
+  }
   const defaults: TextFormatting = { bold: null, italic: null, rtl: null, hidden: null, style: null,
     language: {}, fonts: {}, paragraph: { style: null, bidi: null } };
   const named = (node: XmlElement | undefined, name: string) => node && index.named(node, name)[0];
@@ -96,10 +111,10 @@ export function readTextSegments(index: LocationIndex, selected: readonly Locati
     return { length, children };
   };
   let storyCount = 0;
-  for (const story of index.entries.filter(e => e.kind === "story")) {
-    budget.charge("work", selected.length + index.entries.length);
-    const targets = selected.filter(target => target.value.story === story.story);
-    if (!targets.length) continue;
+  for (const story of stories) {
+    budget.charge("work", 1);
+    const targets = targetsByStory.get(story.story);
+    if (!targets) continue;
     const selection = index.textSelection(targets.map(target => target.value));
     const fields: boolean[] = [];
     const w = story.wordNamespace ?? story.node!.namespace;
@@ -114,7 +129,7 @@ export function readTextSegments(index: LocationIndex, selected: readonly Locati
     let revision: TextSegment["revision"] = "unchanged";
     const revisions: RevisionInfo[] = [];
     let omitted = false;
-    let ancestor = index.entries.find(entry => entry.kind === "part" && entry.part === story.part)!.node!;
+    let ancestor = parts.get(story.part)!;
     for (const child of story.path) {
       budget.charge("work", 1);
       ancestor = ancestor.children[child]!;
@@ -128,13 +143,24 @@ export function readTextSegments(index: LocationIndex, selected: readonly Locati
     }
     if (omitted) continue;
     const initial: State = { entry: story, revision, revisions, formatting: defaults, originalFormatting: defaults };
-    const visit = (node: XmlElement, inherited: State): Piece[] => {
+    const visit = function* (node: XmlElement, inherited: State): Generator<void, Piece[]> {
       interface Frame { node: XmlElement; inherited: State; state?: State; children?: readonly XmlElement[]; index: number; pieces: Piece[]; }
       budget.charge("retainedBytes", 128);
       const pending: Frame[] = [{ node, inherited, index: -1, pieces: [] }];
       let result: Piece[] = [];
       const finish = (pieces: Piece[]) => {
-        pending.pop();
+        const completed = pending.pop()!;
+        if (texts?.has(completed.node)) {
+          const chunks: string[] = [];
+          for (const piece of pieces) for (const segment of flattenSegments(piece.segments)) {
+            budget.charge("work", segment.text.length + 1);
+            budget.charge("retainedBytes", 8 + segment.text.length * 2);
+            chunks.push(segment.text);
+          }
+          texts.set(completed.node, chunks.join(""));
+          // The parent must not add separators or retain text outside this resource.
+          if (!completed.inherited.selected) pieces = [];
+        }
         const parent = pending.at(-1);
         if (parent) {
           budget.charge("work", pieces.length);
@@ -142,7 +168,9 @@ export function readTextSegments(index: LocationIndex, selected: readonly Locati
           for (const piece of pieces) parent.pieces.push(piece);
         } else result = pieces;
       };
+      let steps = 0;
       while (pending.length) {
+        if (++steps % 256 === 0) yield;
         const frame = pending.at(-1)!;
         const node = frame.node;
         if (frame.index === -1) {
@@ -150,6 +178,7 @@ export function readTextSegments(index: LocationIndex, selected: readonly Locati
           budget.charge("work", 1);
           const entry = byNode.get(node);
           let state = entry?.story === story.story ? { ...inherited, entry } : inherited;
+          if (texts?.has(node)) state = { ...state, selected: true };
           if (node.namespace !== w && node !== story.node) { finish([]); continue; }
           const name = node.localName;
           const info = revisionInfo(node);
@@ -196,7 +225,7 @@ export function readTextSegments(index: LocationIndex, selected: readonly Locati
             : name === "br" ? index.attr(node, "type") === "page" ? "\f" : index.attr(node, "type") === "column" ? "\v" : "\n"
             : name === "noBreakHyphen" ? "\u2011" : name === "softHyphen" ? "\u00ad" : undefined;
           if (text !== undefined) {
-            if (!included(state.entry) || fields.includes(false) || name === "delText" && view === "final") { finish([]); continue; }
+            if (!(texts ? state.selected : included(state.entry)) || fields.includes(false) || name === "delText" && view === "final") { finish([]); continue; }
             const kind = name === "tab" || name === "ptab" ? "tab" : name === "br" || name === "cr" ? text === "\f" ? "page-break" : text === "\v" ? "column-break" : "line-break" : "text";
             finish(text ? [{ state, segments: [make(text, name === "delText" ? { ...state, revision: "delete" } : state, kind)] }] : []); continue;
           }
@@ -212,7 +241,7 @@ export function readTextSegments(index: LocationIndex, selected: readonly Locati
         }
         const children = frame.pieces, state = frame.state!, name = node.localName;
         if (name === "p" || name === "tc" || name === "tr" || name === "tbl" || node === story.node) {
-          if (!relevant(state.entry) || !children.length && (!included(state.entry) || name === "tbl")) { finish([]); continue; }
+          if (!texts && !relevant(state.entry) || !children.length && (!(texts ? state.selected : included(state.entry)) || name === "tbl")) { finish([]); continue; }
           const separator = name === "p" ? "" : name === "tr" ? "\t" : "\n";
           const kind = name === "tr" ? "cell" : name === "tbl" ? "row" : "paragraph";
           const boundary = name === "p" ? marked(named(named(node, "pPr"), "rPr")) : undefined;
@@ -222,22 +251,55 @@ export function readTextSegments(index: LocationIndex, selected: readonly Locati
       }
       return result;
     };
-    const pieces = visit(story.node!, initial);
+    const pieces = yield* visit(story.node!, initial);
+    yield;
+    if (texts) continue;
     if (!pieces.length) continue;
     if (storyCount++) segments.push(make("\n\n", initial, "story"));
     for (const piece of pieces) {
-      const pending: SegmentSequence[] = [piece.segments];
-      while (pending.length) {
-        const sequence = pending.pop()!;
-        if (Array.isArray(sequence)) {
-          for (const segment of sequence) segments.push(segment);
-        } else {
-          for (let child = sequence.children.length - 1; child >= 0; child--)
-            pending.push(sequence.children[child]!);
-        }
-      }
+      for (const segment of flattenSegments(piece.segments)) segments.push(segment);
     }
   }
+  return segments;
+}
+
+function* flattenSegments(sequence: SegmentSequence): Generator<TextSegment> {
+  const pending = [sequence];
+  while (pending.length) {
+    const sequence = pending.pop()!;
+    if (Array.isArray(sequence)) yield* sequence;
+    else for (let child = sequence.children.length - 1; child >= 0; child--) pending.push(sequence.children[child]!);
+  }
+}
+
+/** Capture each resource before its parent adds inter-resource separators. */
+export async function readTextResourceTexts(index: LocationIndex, selected: readonly LocationEntry[],
+  location: (entry: LocationEntry) => Location, budget: DocumentBudget): Promise<readonly string[]> {
+  budget.charge("retainedBytes", selected.length * 80);
+  const texts = new Map(selected.map(entry => [entry.node!, ""]));
+  const stories = new Set(selected.map(entry => entry.story));
+  const owners = index.entries.filter(entry => entry.kind === "story" && stories.has(entry.story)).map(location);
+  const projection = projectTextSegments(index, owners, "final", location, budget, texts);
+  let work = budget.usage.work;
+  while (true) {
+    const step = projection.next();
+    const used = budget.usage.work;
+    const turn = budget[reservedWorkTurn](used - work);
+    if (turn) await turn;
+    work = used;
+    if (step.done) break;
+  }
+  return selected.map(entry => texts.get(entry.node!)!);
+}
+
+/** Logical order only. Formatting is direct XML context, never a rendered style cascade. */
+export function readTextSegments(index: LocationIndex, selected: readonly Location[], view: TextView,
+  location: (entry: LocationEntry) => Location, budget: DocumentBudget,
+  ownedLocationBytes?: (location: Location) => number | undefined): TextData {
+  const projection = projectTextSegments(index, selected, view, location, budget);
+  let step = projection.next();
+  while (!step.done) step = projection.next();
+  const segments = step.value;
   const range = selected.length === 1 ? selected[0]!.value.range : null;
   let result = segments;
   if (range) {

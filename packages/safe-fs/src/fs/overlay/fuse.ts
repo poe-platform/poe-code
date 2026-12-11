@@ -29,6 +29,7 @@ interface Node {
   children: Map<string, Node>;
   visibility?: { generation: number; children: boolean };
   boundary?: Node;
+  directoryTimes?: { backingMtimeNs: bigint | undefined; mtimeNs: bigint; ctimeNs: bigint };
 }
 interface File { node: Node; side: Side; fh: FuseFileHandle }
 interface DirectoryCursor { ordinal: bigint; phase: 0 | 1 | 2; offset: bigint; anchor: bigint; distance: bigint; window: bigint }
@@ -71,6 +72,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   const nodes = new Map<FuseInode, Node>(), files = new Map<FuseFileHandle, File>(), directories = new Map<FuseDirectoryHandle, Directory>();
   const revisions = new WeakMap<FuseRevision, Revision>();
+  const changedDirectories = new Set<Node>();
   // Copies retain their original scope and link proof until removal or replacement.
   const copiedBoundaries = new Set<Node>(), linkOrigins = new Map<Node, LinkOrigin>();
   const revisionCache = new Map([upper, lower].map(layer => [layer, new WeakMap<FuseRevision, FuseRevision>()]));
@@ -233,6 +235,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
   };
   const qualify = (entry: Node, side: Side, stat: FuseStat): FuseStat => {
     stat = copyFuseStat(stat);
+    if (stat.type === "directory" && entry.directoryTimes) {
+      const times = entry.directoryTimes;
+      if (stat.mtimeNs === times.backingMtimeNs) stat = { ...stat, mtimeNs: times.mtimeNs };
+      if (stat.ctimeNs === undefined || stat.ctimeNs < times.ctimeNs) stat = { ...stat, ctimeNs: times.ctimeNs };
+    }
     // Neither backing count describes merged children or whiteouts. Signal an
     // unknown directory count without scanning; preserve zero for removed inodes.
     if (stat.type === "directory" && stat.nlink !== 0n) stat = { ...stat, nlink: 1n };
@@ -375,6 +382,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         await cleanupAfterFailure(() => forget(entry, 1));
       }
       if (copiedBoundaries.delete(entry)) await cleanupAfterFailure(() => forget(entry, 1));
+      if (changedDirectories.delete(entry)) await cleanupAfterFailure(() => forget(entry, 1));
     }
   };
   const prepareLinkOrigin = async (entry: Node, options: FsOptions): Promise<LinkOrigin> => {
@@ -416,10 +424,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
       ...(guard ? { [fuseCommitGuard]: guard } : {}) } as FsOptions;
     const source = entry.lower;
     const before = await source.core.getattr(source.ino, undefined, metadataOptions(options));
+    const visible = qualify(entry, source, before);
     if (before.type !== "directory" && before.nlink !== undefined && before.nlink > 1n)
       throw new FsError("ENOTSUP", { syscall: "copyUp", message: "Cannot copy a lower file with multiple hardlinks without splitting its aliases" });
     const times = { ...(before.atimeNs === undefined ? {} : { atimeNs: before.atimeNs }),
-      ...(before.mtimeNs === undefined ? {} : { mtimeNs: before.mtimeNs }) };
+      ...(visible.mtimeNs === undefined ? {} : { mtimeNs: visible.mtimeNs }) };
     const origin = before.type === "symlink" ? await prepareLinkOrigin(entry, options) : undefined;
     try {
       // Each recursive copy checks its immediate parent before descending. This
@@ -519,6 +528,13 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
     return result;
   };
   const invalidate = (): void => { generation++; visibilityGeneration++; };
+  const changedDirectory = (entry: Node, before: FuseStat): void => {
+    const now = BigInt(Date.now()) * 1000000n;
+    entry.directoryTimes = { backingMtimeNs: before.mtimeNs, mtimeNs: now, ctimeNs: now };
+    // Whiteouts outlive caller lookups. Retain their parent's metadata with the
+    // inode, bounded by whiteout parents, until removal/replacement or destroy.
+    if (!changedDirectories.has(entry)) { changedDirectories.add(entry); entry.references++; }
+  };
   const keepCleanup = (entry: Node, backing: FuseTreeCleanup): FuseTreeCleanup => {
     entry.handles++;
     let completion: Promise<void> | undefined;
@@ -822,8 +838,10 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
         if (!side.core.setattr) return fail("ENOTSUP");
         const revision = expected && (expected.side.core === side.core ? expected.revision : side.copy?.attr.revision);
         if (expected && !revision) return fail("ENOTSUP");
-        return qualify(entry, side, await side.core.setattr(side.ino, changes, held?.side === side ? held.fh : undefined,
-          { ...controls, ...(revision ? { expected: revision } : {}) }));
+        const stat = await side.core.setattr(side.ino, changes, held?.side === side ? held.fh : undefined,
+          { ...controls, ...(revision ? { expected: revision } : {}) });
+        if (changes.mtimeNs !== undefined) delete entry.directoryTimes;
+        return qualify(entry, side, stat);
       };
       for (const retainedNode of retained) retainedNode.references++;
       try { return await mutate(options, operation); }
@@ -1262,11 +1280,11 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           const parentSide = selected(parentNode), parentInspection = fuseAtomicInspections.get(parentSide.core);
           if (options.returnReceipt && !entry.upper && !parentInspection) return fail("ENOTSUP");
           const parentRevision = options.returnReceipt && !entry.upper ? parentInspection!.getattr(parentSide.ino).revision : undefined;
-          const observedParent = options.returnReceipt && !entry.upper
+          const observedParent = !entry.upper
             ? await parentSide.core.getattr(parentSide.ino, undefined, metadataOptions(options)) : undefined;
-          if (observedParent && !parentRevision) return fail("ENOTSUP");
+          if (options.returnReceipt && observedParent && !parentRevision) return fail("ENOTSUP");
           const guards: Array<() => void> = [];
-          if (observedParent) guards.push(() => { if (parentInspection!.getattr(parentSide.ino).revision !== parentRevision) fail("EAGAIN"); });
+          if (options.returnReceipt && observedParent) guards.push(() => { if (parentInspection!.getattr(parentSide.ino).revision !== parentRevision) fail("EAGAIN"); });
           const commitWhiteout = prepareWhiteouts(needsWhiteout(parentNode, bytes, entry.path, guards) ? [entry.path] : [], [entry.path]);
           const guard = () => {
             (options as typeof options & { [fuseCommitGuard]?: () => void })[fuseCommitGuard]?.();
@@ -1286,6 +1304,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           if (!entry.upper) guard();
           const parentStat = options.returnReceipt ? remaining?.parent ?? observedParent : undefined;
           commitWhiteout(); invalidate();
+          if (observedParent) changedDirectory(parentNode, observedParent);
           await releaseProvenance(entry);
           if (parentStat) return {
             entry: remaining ? qualify(entry, entry.upper!, remaining.entry) : { ...observed, nlink: 0n },
@@ -1338,10 +1357,10 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           const parentSide = selected(parentNode), parentInspection = fuseAtomicInspections.get(parentSide.core);
           if (options.returnReceipt && !entry.upper && !parentInspection) return fail("ENOTSUP");
           const parentRevision = options.returnReceipt && !entry.upper ? parentInspection!.getattr(parentSide.ino).revision : undefined;
-          const observedParent = options.returnReceipt && !entry.upper
+          const observedParent = !entry.upper
             ? await parentSide.core.getattr(parentSide.ino, undefined, metadataOptions(options)) : undefined;
-          if (observedParent && !parentRevision) return fail("ENOTSUP");
-          if (observedParent) guards.push(() => { if (parentInspection!.getattr(parentSide.ino).revision !== parentRevision) fail("EAGAIN"); });
+          if (options.returnReceipt && observedParent && !parentRevision) return fail("ENOTSUP");
+          if (options.returnReceipt && observedParent) guards.push(() => { if (parentInspection!.getattr(parentSide.ino).revision !== parentRevision) fail("EAGAIN"); });
           const commitWhiteout = prepareWhiteouts(needsWhiteout(parentNode, bytes, entry.path, guards) ? [entry.path] : [], [entry.path], true);
           let remaining: FuseRemovalReceipt | void = undefined;
           if (entry.upper) {
@@ -1353,6 +1372,7 @@ export function createOverlayFuseFileSystem(options: OverlayFuseFileSystemOption
           } else guard();
           const parentStat = options.returnReceipt ? remaining?.parent ?? observedParent : undefined;
           commitWhiteout(); opaque.delete(entry.path); invalidate();
+          if (observedParent) changedDirectory(parentNode, observedParent);
           await releaseProvenance(entry);
           if (parentStat) return {
             entry: remaining ? qualify(entry, entry.upper!, remaining.entry) : { ...observed, nlink: 0n },

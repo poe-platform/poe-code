@@ -315,18 +315,37 @@ export async function renameFusePath(fs: FuseFileSystem, source: FusePath, desti
   finally { await finishCleanup(from.forget, failed); }
 }
 
+async function resolveFuseLinkParent(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions) {
+  options.signal?.throwIfAborted();
+  const { name } = splitPath(fs, path, options);
+  if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) {
+    // Resolve dots before rejecting the existing destination so traversal errors
+    // and confinement checks retain their precedence.
+    const existing = await resolveFusePath(fs, path, options);
+    await finishCleanup(existing.forget, true);
+    throw new FsError("EEXIST");
+  }
+  const parent = await resolveFuseParent(fs, path, options);
+  try {
+    if (parent.trailingSlash) {
+      const entry = await fs.lookup(parent.ino, parent.name, options);
+      await finishCleanup(() => fs.forget(entry.ino, 1), true);
+      throw new FsError("EEXIST");
+    }
+    return parent;
+  } catch (error) {
+    await finishCleanup(parent.forget, true);
+    throw error;
+  }
+}
+
 export async function linkFusePath(fs: FuseFileSystem, source: FusePath, destination: FusePath, options: ResolveFusePathOptions = {}): Promise<void> {
   if (!fs.link) throw new FsError("ENOTSUP");
   const from = await resolveFusePath(fs, source, { ...options, followFinal: options.followFinal ?? false });
   let failed = false;
   try {
-    const to = await resolveFuseParent(fs, destination, options);
+    const to = await resolveFuseLinkParent(fs, destination, options);
     try {
-      if (to.trailingSlash) {
-        const entry = await fs.lookup(to.ino, to.name, options);
-        await finishCleanup(() => fs.forget(entry.ino, 1), true);
-        throw new FsError("EEXIST");
-      }
       const entry = await fs.link(from.ino, to.ino, to.name, options);
       await fs.forget(entry.ino, 1);
     } catch (error) { failed = true; throw error; }
@@ -339,14 +358,9 @@ export async function symlinkFusePath(fs: FuseFileSystem, target: Uint8Array | s
   if (!fs.symlink) throw new FsError("ENOTSUP");
   const bytes = typeof target === "string" ? new TextEncoder().encode(target) : target;
   if (typeof target === "string" && new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) !== target) throw new FsError("EINVAL");
-  const parent = await resolveFuseParent(fs, path, options);
+  const parent = await resolveFuseLinkParent(fs, path, options);
   let failed = false;
   try {
-    if (parent.trailingSlash) {
-      const entry = await fs.lookup(parent.ino, parent.name, options);
-      await finishCleanup(() => fs.forget(entry.ino, 1), true);
-      throw new FsError("EEXIST");
-    }
     const entry = await fs.symlink(parent.ino, parent.name, bytes, options);
     await fs.forget(entry.ino, 1);
   } catch (error) { failed = true; throw error; }

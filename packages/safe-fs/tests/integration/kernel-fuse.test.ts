@@ -93,7 +93,7 @@ for (const kind of ["overlay-lower", "scoped-overlay-lower", "quota-overlay-lowe
         assert.notEqual(fresh.ino, original.ino);
         await createNodeFsBridge(lower).truncate("/file", 2);
         assert.equal((await metadata.stat()).size, 2);
-      } finally { await reader.close(); await metadata.close(); }
+      } finally { await reader?.close(); await metadata.close(); }
     } finally {
       await mount.destroy(); await upper.destroy(); await lower.destroy();
       await rm(directory, { recursive: true });
@@ -1140,3 +1140,38 @@ test("retained directory names snapshot Buffer-backed backend pages", { timeout:
     assert.deepEqual(JSON.parse(output.trim().split("\n").at(-1)!), { count: 2000, errno: 0 });
   } finally { child.kill("SIGKILL"); await mount.destroy(); await rm(directory, { recursive: true }); }
 });
+
+for (const kind of ["memory", "overlay-upper", "overlay-lower", "native"]) {
+  for (const limit of [1, 4]) for (const distinct of [false, true]) {
+    test(`kernel ${kind} reader quota ${limit} / distinct ${distinct} returns capacity on close`, { timeout: 10000 }, async () => {
+      const directory = await mkdtemp(resolve(testRoot, "reader-quota-"));
+      await mkdir(directory + "/backing"); await mkdir(directory + "/mount");
+      const memory = createMemoryFuseFileSystem();
+      const other = kind === "native" ? await openRealFuseFileSystem(directory + "/backing") : createMemoryFuseFileSystem();
+      const base = kind === "overlay-upper" ? createOverlayFuseFileSystem({ upper: memory, lower: other })
+        : kind === "overlay-lower" ? createOverlayFuseFileSystem({ upper: other, lower: memory })
+          : kind === "native" ? other : memory;
+      const source = kind.startsWith("overlay") ? memory : base;
+      for (let i = 0; i < 6; i++) await writeFuseFile(source, "/file" + i, new TextEncoder().encode("abc"));
+      const quota = createQuotaFuseFileSystem(base, { maxOpenFiles: limit });
+      const core = scopeFuseFileSystem(quota, () => {}, new AbortController().signal);
+      let mount: Awaited<ReturnType<typeof mountFuseFileSystem>> | undefined;
+      const held: Awaited<ReturnType<typeof open>>[] = [];
+      try {
+        for (let i = 0; i < 6; i++) assert.equal(await createNodeFsBridge(core).readFile("/file" + (distinct ? i : 0), "utf8"), "abc");
+        mount = await mountFuseFileSystem(core, directory + "/mount");
+        for (let i = 0; i < 6; i++) assert.equal(await readFile(directory + "/mount/file" + (distinct ? i : 0), "utf8"), "abc");
+        for (let i = 0; i < limit; i++) held.push(await open(directory + "/mount/file0", "r"));
+        await assert.rejects(open(directory + "/mount/file0", "r"), { code: "EMFILE" });
+        await held.pop()!.close();
+        held.push(await open(directory + "/mount/file0", "r"));
+        assert.equal(await held.at(-1)!.readFile("utf8"), "abc");
+      } finally {
+        await Promise.all(held.map(file => file.close()));
+        await mount?.destroy(); await core.destroy(); await quota.destroy();
+        for (const fs of new Set([base, memory, other])) await fs.destroy();
+        await rm(directory, { recursive: true });
+      }
+    });
+  }
+}

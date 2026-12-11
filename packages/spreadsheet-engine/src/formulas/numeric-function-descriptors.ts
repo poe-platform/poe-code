@@ -321,17 +321,17 @@ export const numericFunctionDescriptors = {
     "group": "fn-math"
   },
   "ROUND": {
-    "signature": "f|f",
+    "signature": "F|F",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_FIRST",
     "group": "fn-math"
   },
   "ROUNDDOWN": {
-    "signature": "f|f",
+    "signature": "F|F",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_FIRST",
     "group": "fn-math"
   },
   "ROUNDUP": {
-    "signature": "f|f",
+    "signature": "F|F",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_FIRST",
     "group": "fn-math"
   },

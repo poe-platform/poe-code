@@ -112,12 +112,14 @@ function coerce(value: Value, type: string, host: FunctionHost, iteration = fals
     const boolean = asBoolean(scalar); return boolean === undefined ? error("#VALUE!") : { kind: "boolean", value: boolean };
   }
   // `n` keeps numeric coercion for expressions but rejects text from date references.
-  if (type === "b" || type === "f" || type === "n") {
+  // `F` accepts numeric text and actual booleans, but rejects logical text.
+  if (type === "b" || type === "f" || type === "F" || type === "n") {
     if (scalar.kind === "error") return scalar;
     if (scalar.kind === "byte-string") return error("#VALUE!");
     if (scalar.kind === "string") {
       if (type === "n" && referenced) return error("#VALUE!");
-      const n = matchNumber(scalar.value, host); return n === undefined ? error("#VALUE!") : numericResult(Number(n));
+      const n = matchNumber(scalar.value, host);
+      return n === undefined || type === "F" && typeof n !== "number" ? error("#VALUE!") : numericResult(Number(n));
     }
     if (scalar.kind === "blank") return numericResult(0);
   }

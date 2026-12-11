@@ -70,10 +70,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-pdf-ast-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: pdf-ast
+      publish: ${{ github.event_name == 'push' }}

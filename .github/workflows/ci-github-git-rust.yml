@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-git-rust-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: git-rust
+      publish: ${{ github.event_name == 'push' }}

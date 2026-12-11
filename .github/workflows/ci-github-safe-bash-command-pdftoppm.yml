@@ -32,13 +32,14 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-pdftoppm-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-pdftoppm
+      publish: ${{ github.event_name == 'push' }}
   verify-published:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04

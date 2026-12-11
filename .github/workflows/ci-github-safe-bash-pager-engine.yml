@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-pager-engine-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-pager-engine
+      publish: ${{ github.event_name == 'push' }}

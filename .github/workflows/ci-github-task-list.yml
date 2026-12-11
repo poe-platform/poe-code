@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-task-list-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: task-list
+      publish: ${{ github.event_name == 'push' }}

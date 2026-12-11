@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-spreadsheet-format-xlsx-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: spreadsheet-format-xlsx
+      publish: ${{ github.event_name == 'push' }}

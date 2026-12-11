@@ -30,10 +30,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-tree-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-tree
+      publish: ${{ github.event_name == 'push' }}

@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-graphviz-ast-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: graphviz-ast
+      publish: ${{ github.event_name == 'push' }}

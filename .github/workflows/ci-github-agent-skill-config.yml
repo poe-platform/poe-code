@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-agent-skill-config-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: agent-skill-config
+      publish: ${{ github.event_name == 'push' }}

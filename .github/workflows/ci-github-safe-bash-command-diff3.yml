@@ -32,10 +32,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-diff3-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-diff3
+      publish: ${{ github.event_name == 'push' }}

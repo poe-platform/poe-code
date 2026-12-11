@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-playwright-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-playwright
+      publish: ${{ github.event_name == 'push' }}

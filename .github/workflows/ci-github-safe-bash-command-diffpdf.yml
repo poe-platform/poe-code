@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-diffpdf-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-diffpdf
+      publish: ${{ github.event_name == 'push' }}

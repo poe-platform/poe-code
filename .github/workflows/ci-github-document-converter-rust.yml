@@ -30,10 +30,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-document-converter-rust-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: document-converter-rust
+      publish: ${{ github.event_name == 'push' }}

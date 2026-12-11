@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-audio-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-audio
+      publish: ${{ github.event_name == 'push' }}

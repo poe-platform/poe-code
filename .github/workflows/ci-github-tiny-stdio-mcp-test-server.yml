@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-tiny-stdio-mcp-test-server-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: tiny-stdio-mcp-test-server
+      publish: ${{ github.event_name == 'push' }}

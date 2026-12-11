@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-tiny-oauth-test-server-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: tiny-oauth-test-server
+      publish: ${{ github.event_name == 'push' }}

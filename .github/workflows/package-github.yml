@@ -26,6 +26,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v7.0.0
         id: node
         with:
@@ -80,30 +81,52 @@ jobs:
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-
       - name: Build, lint, and test this package
         run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
-      - name: Prepare publication manifest
+      - name: Select changed package publication
+        id: publication
         if: inputs.publish
         run: |-
-          node scripts/isolated-package.mjs pack "$PACKAGE"
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          import { readFileSync, writeFileSync } from 'node:fs';
-          import { spawnSync } from 'node:child_process';
+          import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+          import { execFileSync, spawnSync } from 'node:child_process';
+          import { matchesGlob } from 'node:path';
+          import { parse } from 'yaml';
           import semver from 'semver';
-          const filename = `packages/${process.env.PACKAGE}/package.json`;
+          const directory = process.env.PACKAGE;
+          const filename = `packages/${directory}/package.json`;
           const manifest = JSON.parse(readFileSync(filename, 'utf8'));
-          const result = spawnSync('npm', ['view', manifest.name, 'versions', '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' });
+          if (process.env.GITHUB_EVENT_NAME === 'push') {
+            const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+            const changed = execFileSync('git', ['diff', '--name-only', '-z', event.before, process.env.GITHUB_SHA], { encoding: 'utf8' }).split('\0').filter(Boolean);
+            const workflow = parse(readFileSync(`.github/workflows/ci-github-${directory}.yml`, 'utf8'));
+            const paths = workflow.on.push.paths.filter(pattern => !pattern.startsWith('.github/') && pattern !== '.nvmrc' && pattern !== 'scripts/isolated-package.mjs');
+            if (!changed.some(filename => paths.some(pattern => matchesGlob(filename, pattern)))) {
+              console.log('Shared CI inputs changed; checking without publishing this package.');
+              process.exit(0);
+            }
+          }
+          const name = manifest.name.startsWith('@poe-platform/') ? manifest.name : '@poe-platform/' + directory;
+          const result = spawnSync('npm', ['view', name, '--json', '--registry=https://npm.pkg.github.com'], { encoding: 'utf8' });
           if (result.error) throw result.error;
           const response = JSON.parse(result.stdout);
           assert.ok(result.status === 0 || response.error?.code === 'E404', result.stderr);
-          const versions = result.status === 0 ? (Array.isArray(response) ? response : [response]) : [];
+          if (result.status === 0 && response.gitHead === process.env.GITHUB_SHA) {
+            console.log(`Already published ${name}@${response.version} from this commit.`);
+            process.exit(0);
+          }
+          const versions = result.status === 0 ? response.versions : [];
           const latest = semver.maxSatisfying(versions, '*');
           if (latest && semver.gte(latest, manifest.version)) manifest.version = semver.inc(latest, 'patch');
-          if (process.env.PACKAGE === 'safe-bash') manifest.gitHead = process.env.GITHUB_SHA;
+          manifest.gitHead = process.env.GITHUB_SHA;
           writeFileSync(filename, JSON.stringify(manifest, null, 2) + '\n');
-          console.log(`Publishing ${manifest.name}@${manifest.version}`);
+          appendFileSync(process.env.GITHUB_OUTPUT, 'publish=true\n');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, `Publishing ${name}@${manifest.version} from ${manifest.gitHead}.\n`);
           NODE
+      - name: Prepare publication manifest
+        if: steps.publication.outputs.publish == 'true'
+        run: node scripts/isolated-package.mjs pack "$PACKAGE"
       - name: Publish to GitHub Packages
-        if: inputs.publish
+        if: steps.publication.outputs.publish == 'true'
         run: |-
           if [ "$PACKAGE" = safe-bash ]; then
             sudo apt-get update
@@ -119,7 +142,7 @@ jobs:
             npm publish "./packages/$PACKAGE" --ignore-scripts --registry=https://npm.pkg.github.com
           fi
       - name: Verify published version
-        if: inputs.publish
+        if: steps.publication.outputs.publish == 'true'
         run: |
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
@@ -141,6 +164,6 @@ jobs:
           console.log(`Verified ${manifest.name}@${manifest.version} on npm.pkg.github.com`);
           NODE
     concurrency:
-      group: github-package-${{ inputs.package }}-${{ github.sha }}
-      queue: single
+      group: github-package-${{ inputs.package }}-${{ inputs.publish && 'publish' || github.sha }}
+      queue: max
       cancel-in-progress: false

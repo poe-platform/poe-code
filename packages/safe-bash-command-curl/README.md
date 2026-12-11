@@ -1,6 +1,6 @@
 # curl
 
-Run `curl` against an injected virtual filesystem with portable byte streams. This internal package is bundled into Safe Bash; use the public exports below without installing a separate command package.
+Run `curl` against an injected virtual filesystem with portable byte streams. Curl is bundled into Safe Bash; use the public exports below without installing a separate command package. It is also published independently as `@poe-platform/safe-bash-command-curl` on GitHub Packages.
 
 ```ts
 import { createCurlCommand, curlCommands } from "@poe-platform/safe-bash/commands/curl";

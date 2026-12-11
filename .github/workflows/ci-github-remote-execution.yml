@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-remote-execution-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: remote-execution
+      publish: ${{ github.event_name == 'push' }}

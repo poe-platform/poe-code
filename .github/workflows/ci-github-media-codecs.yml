@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-media-codecs-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: media-codecs
+      publish: ${{ github.event_name == 'push' }}

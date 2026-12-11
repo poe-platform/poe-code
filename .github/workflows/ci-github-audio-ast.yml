@@ -38,10 +38,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-audio-ast-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: audio-ast
+      publish: ${{ github.event_name == 'push' }}

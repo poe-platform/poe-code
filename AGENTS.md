@@ -52,7 +52,7 @@ Safe Bash packages stay in their existing directories but build, test, and publi
 
 `dependency publication → consumer pin update → consumer checks → consumer publication`
 
-Package publication selects the next unused patch version. After registry verification, commit the package version. Update intended consumer pins with their matching lockfile and admission metadata, then check and publish those consumers. Preserve an already-qualified main bundle tuple until its next functional release. Excluded packages are not root workspace lockfile owners. CI and publication for the same package revision share a queue so the second job can reuse Turbo results.
+Pushing an independent package change to main runs its checks and publishes the next unused patch version automatically. Pull requests and shared-tooling-only changes check without publishing. Do not make a follow-up source-version-only commit: the registry and workflow summary record the release version. Update intended consumer pins with their matching lockfile and admission metadata, then check and publish those consumers. Preserve an already-qualified main bundle tuple until its next functional release. Excluded packages are not root workspace lockfile owners. Automatic and manual publication share a per-package queue and skip an already-published revision.
 
 For an already-qualified tarball, `publish-qualified-github-package.yml` verifies its SHA-512 and source commit before publishing the same bytes without rebuilding. Coordinate with the package's regular publisher to avoid duplicate releases.
 

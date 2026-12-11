@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-xan-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-xan
+      publish: ${{ github.event_name == 'push' }}

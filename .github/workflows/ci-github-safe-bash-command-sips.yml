@@ -36,10 +36,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-safe-bash-command-sips-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: safe-bash-command-sips
+      publish: ${{ github.event_name == 'push' }}

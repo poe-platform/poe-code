@@ -22,10 +22,11 @@ permissions:
   packages: write
 concurrency:
   group: ci-poe-acp-client-${{ github.ref }}
-  queue: single
+  queue: max
   cancel-in-progress: false
 jobs:
   check:
     uses: ./.github/workflows/package-github.yml
     with:
       package: poe-acp-client
+      publish: ${{ github.event_name == 'push' }}

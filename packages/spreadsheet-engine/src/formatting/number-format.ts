@@ -256,7 +256,9 @@ function specialNumericFormat(value: number, pattern: string, host: FormatHost):
     } else { tokens.push({ text: c, literal: true }); index++; }
   }
   if (!dateFormat) return undefined;
-  if (tokens.some(token => token.literal && !token.escaped && Array.from(token.text).some(c => "[]_*?@Ee0#".includes(c)))) unsupported(`TEXT date format ${pattern}`);
+  // Numeric placeholders cannot mix with dates; fractional seconds were tokenized above.
+  if (tokens.some(token => token.literal && !token.escaped && "0#?".includes(token.text))) return error("#VALUE!");
+  if (tokens.some(token => token.literal && !token.escaped && Array.from(token.text).some(c => "[]_*@Ee".includes(c)))) unsupported(`TEXT date format ${pattern}`);
   const elapsed = tokens.filter(token => !token.literal && token.text.startsWith("["));
   const ampm = tokens.some(token => !token.literal && ["AM/PM", "A/P"].includes(token.text.toUpperCase()));
   if (fractionDigits > 3 || elapsed.length > 1 || elapsed.length && ampm) return error("#VALUE!");

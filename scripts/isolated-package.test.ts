@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { isolatedLockfile, isolatedPackage, publicationManifest } from "./isolated-package.mjs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import { fs as memoryFs, vol } from "memfs";
+import { canonicalizeBundledFilesystem, isolatedLockfile, isolatedPackage, materializeBundledDependencies, normalizeSharedRuntimes, publicationManifest } from "./isolated-package.mjs";
+
+vi.mock("node:fs", async () => ({ default: { ...(await import("memfs")).fs, cpSync: vi.fn() } }));
 
 const root = {
   name: "poe-code", version: "0.0.0", packageManager: "npm@11.6.0",
@@ -8,7 +12,7 @@ const root = {
   peerDependencies: { "@poe-platform/safe-fs": "^1.0.0" },
   devDependencies: { typescript: "5.9.3", "safe-bash-byte-engine": "*", "poe-code": "file:.", "@poe-platform/safe-fs": "file:packages/safe-fs" }
 };
-const packages = new Map([
+const packages = new Map<string, { directory: string; manifest: Record<string, unknown> }>([
   ["safe-bash-byte-codec-engine", { directory: "safe-bash-byte-codec-engine", manifest: {
     name: "safe-bash-byte-codec-engine", version: "0.0.1", private: true,
     scripts: { build: "build-codec", "test:unit": "test-codec" }
@@ -81,9 +85,28 @@ describe("isolated package installation", () => {
     expect(isolatedPackage(root, ranged, "safe-bash-byte-engine", { tasks: {} }).manifest.devDependencies)
       .toEqual({ "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1" });
   });
+
 });
 
 describe("GitHub publication manifests", () => {
+  it("keeps bundled Safe Bash runtime dependencies out of devDependencies", () => {
+    const pkg = { directory: "safe-bash", manifest: {
+      name: "@poe-platform/safe-bash", version: "1.0.1", bundleDependencies: true,
+      dependencies: { yaml: "2.9.0" },
+      devDependencies: { yaml: "2.9.0", "safe-bash-byte-codec-engine": "*", typescript: "5.9.3" }
+    } };
+    const published = publicationManifest(pkg, packages, ["safe-bash-byte-codec-engine/escapes"]);
+    expect(published.bundleDependencies).toBe(true);
+    expect(published.dependencies).toEqual({ yaml: "2.9.0",
+      "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1" });
+    expect(published.devDependencies).toEqual({ typescript: "5.9.3" });
+    expect(pkg.manifest.devDependencies).toEqual({ yaml: "2.9.0", "safe-bash-byte-codec-engine": "*", typescript: "5.9.3" });
+    expect(publicationManifest({ ...pkg, directory: "another-package" }, packages,
+      ["safe-bash-byte-codec-engine/escapes"]).devDependencies).toEqual({
+      yaml: "2.9.0", "safe-bash-byte-codec-engine": "npm:@poe-platform/safe-bash-byte-codec-engine@0.0.1", typescript: "5.9.3"
+    });
+  });
+
   it("installs published dependencies instead of claiming missing workspace bundles", () => {
     const pkg = { ...packages.get("safe-bash-byte-engine")!, manifest: {
       ...packages.get("safe-bash-byte-engine")!.manifest,
@@ -119,4 +142,219 @@ describe("GitHub publication manifests", () => {
     expect(publicationManifest(packages.get("safe-bash-byte-engine")!, packages,
       ["./local.js", "node:fs", "#byte-codec-wasm"]).dependencies).toEqual({});
   });
+});
+
+describe("isolated Safe Bash shared runtime", () => {
+  const selected = new Map([
+    ["@poe-platform/safe-bash", { directory: "safe-bash", manifest: {
+      name: "@poe-platform/safe-bash",
+      devDependencies: { "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3" }
+    } }],
+    ["safe-bash-contracts", { directory: "safe-bash-contracts", manifest: {
+      name: "safe-bash-contracts", poeCode: { bundle: { sharedRuntime: true } }
+    } }]
+  ]);
+  const canonical = "node_modules/safe-bash-contracts";
+  const nested = "node_modules/command/node_modules/safe-bash-contracts";
+  const workspaceNested = "packages/safe-bash/node_modules/command/node_modules/safe-bash-contracts";
+  beforeEach(() => {
+    vol.reset();
+    vol.fromJSON({
+      "package.json": JSON.stringify({ workspaces: ["packages/safe-bash"] }),
+      [canonical + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.3" }),
+      [canonical + "/dist/command.js"]: "canonical runtime",
+      [nested + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2" }),
+      [nested + "/dist/command.js"]: "nested runtime",
+      [workspaceNested + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2" }),
+      "node_modules/command/node_modules/ordinary/package.json": JSON.stringify({ name: "ordinary", version: "0.0.2" }),
+      "packages/safe-bash-contracts/src/command.ts": "source runtime"
+    }, process.cwd());
+  });
+
+  it("retains the selected published runtime and removes only installed nested copies", () => {
+    normalizeSharedRuntimes("safe-bash", selected);
+    expect(memoryFs.existsSync(nested)).toBe(false);
+    expect(memoryFs.existsSync(workspaceNested)).toBe(false);
+    expect(memoryFs.readFileSync(canonical + "/dist/command.js", "utf8")).toBe("canonical runtime");
+    expect(memoryFs.existsSync("node_modules/command/node_modules/ordinary/package.json")).toBe(true);
+    expect(memoryFs.readFileSync("packages/safe-bash-contracts/src/command.ts", "utf8")).toBe("source runtime");
+  });
+
+  it("refuses a canonical runtime that does not match the selected published pin", () => {
+    memoryFs.writeFileSync(canonical + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2" }));
+    expect(() => normalizeSharedRuntimes("safe-bash", selected)).toThrow("published pin");
+    expect(memoryFs.existsSync(nested)).toBe(true);
+  });
+
+  it("refuses to replace a newer nested runtime and leaves every installed copy intact", () => {
+    memoryFs.writeFileSync(workspaceNested + "/package.json", JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.4" }));
+    expect(() => normalizeSharedRuntimes("safe-bash", selected)).toThrow("newer than");
+    expect(memoryFs.existsSync(nested)).toBe(true);
+    expect(memoryFs.existsSync(workspaceNested)).toBe(true);
+    expect(memoryFs.readFileSync(canonical + "/dist/command.js", "utf8")).toBe("canonical runtime");
+  });
+
+  it("refuses a shared repository installation before changing dependencies", () => {
+    memoryFs.writeFileSync("package.json", JSON.stringify({ workspaces: ["packages/*"] }));
+    expect(() => normalizeSharedRuntimes("safe-bash", selected)).toThrow("isolated Safe Bash");
+    expect(memoryFs.existsSync(nested)).toBe(true);
+  });
+
+  it("leaves other package installations untouched", () => {
+    normalizeSharedRuntimes("safe-bash-command-cat", selected);
+    expect(memoryFs.existsSync(nested)).toBe(true);
+  });
+
+  it("refuses a node_modules link to another checkout", () => {
+    memoryFs.renameSync("node_modules", "shared-node-modules");
+    memoryFs.symlinkSync("shared-node-modules", "node_modules");
+    expect(() => normalizeSharedRuntimes("safe-bash", selected)).toThrow("local node_modules");
+    expect(memoryFs.existsSync(nested)).toBe(true);
+  });
+
+  it("does not follow installed directory links into another checkout", () => {
+    vol.fromJSON({
+      "outside/node_modules/safe-bash-contracts/package.json": JSON.stringify({ name: "@poe-platform/safe-bash-contracts", version: "0.0.2" })
+    }, process.cwd());
+    memoryFs.symlinkSync("../outside", "node_modules/foreign");
+    const readdir = fs.readdirSync;
+    const nativeLink = memoryFs.readdirSync("outside/node_modules/safe-bash-contracts", { withFileTypes: true })[0]!;
+    Object.defineProperty(nativeLink, "parentPath", { value: "node_modules/foreign/node_modules/safe-bash-contracts" });
+    // Native recursive readdir follows this directory link; memfs does not.
+    const recursive = vi.spyOn(fs, "readdirSync").mockImplementation(((directory, options) => {
+      const entries = readdir(directory, options);
+      return directory === "node_modules" && options?.recursive ? [...entries, nativeLink] : entries;
+    }) as typeof fs.readdirSync);
+    try { normalizeSharedRuntimes("safe-bash", selected); }
+    finally { recursive.mockRestore(); }
+    expect(memoryFs.existsSync("outside/node_modules/safe-bash-contracts/package.json")).toBe(true);
+    expect(memoryFs.existsSync(nested)).toBe(false);
+  });
+
+  it("normalizes explicitly pinned ordinary internal packages without changing third-party versions", () => {
+    const ordinary = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
+    ordinary.set("safe-bash-contracts", { directory: "safe-bash-contracts", manifest: { name: "safe-bash-contracts" } });
+    ordinary.set("@poe-platform/safe-bash", { directory: "safe-bash", manifest: {
+      name: "@poe-platform/safe-bash", devDependencies: {
+        "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3", "third-party": "0.0.3"
+      }
+    } });
+    vol.fromJSON({
+      "node_modules/third-party/package.json": JSON.stringify({ name: "third-party", version: "0.0.3" }),
+      "node_modules/command/node_modules/third-party/package.json": JSON.stringify({ name: "third-party", version: "0.0.2" })
+    }, process.cwd());
+    normalizeSharedRuntimes("safe-bash", ordinary);
+    expect(memoryFs.existsSync(nested)).toBe(false);
+    expect(memoryFs.existsSync("node_modules/command/node_modules/third-party/package.json")).toBe(true);
+  });
+
+  it("preserves an internal package that main does not explicitly pin", () => {
+    const unselected = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
+    unselected.set("@poe-platform/safe-bash", { directory: "safe-bash", manifest: { name: "@poe-platform/safe-bash" } });
+    normalizeSharedRuntimes("safe-bash", unselected);
+    expect(memoryFs.existsSync(nested)).toBe(true);
+  });
+
+  it.each(["matching", "newer nested", "inconsistent aliases"])("validates canonical public SafeFS ownership: %s", kind => {
+    const filesystemPackages = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
+    filesystemPackages.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } });
+    filesystemPackages.set("@poe-platform/safe-bash", { directory: "safe-bash", manifest: {
+      name: "@poe-platform/safe-bash", dependencies: { "@poe-platform/safe-fs": "1.0.1" },
+      devDependencies: { "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
+        "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@" + (kind === "inconsistent aliases" ? "1.0.0" : "1.0.1") }
+    } });
+    for (const name of ["@poe-code/safe-fs", "@poe-platform/safe-fs"]) {
+      vol.fromJSON({
+        ["node_modules/" + name + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-fs",
+          version: kind === "inconsistent aliases" && name === "@poe-code/safe-fs" ? "1.0.0" : "1.0.1" }),
+        ["node_modules/command/node_modules/" + name + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-fs", version: kind === "newer nested" ? "1.0.2" : "1.0.0" })
+      }, process.cwd());
+    }
+    if (kind === "matching") normalizeSharedRuntimes("safe-bash", filesystemPackages);
+    else expect(() => normalizeSharedRuntimes("safe-bash", filesystemPackages))
+      .toThrow(kind === "newer nested" ? "newer than" : "same published version");
+    for (const name of ["@poe-code/safe-fs", "@poe-platform/safe-fs"]) {
+      expect(memoryFs.existsSync("node_modules/" + name + "/package.json")).toBe(true);
+      expect(memoryFs.existsSync("node_modules/command/node_modules/" + name)).toBe(kind !== "matching");
+    }
+    if (kind === "matching") {
+      expect(memoryFs.realpathSync("node_modules/@poe-code/safe-fs"))
+        .toBe(memoryFs.realpathSync("node_modules/@poe-platform/safe-fs"));
+      normalizeSharedRuntimes("safe-bash", filesystemPackages);
+    }
+  });
+});
+
+describe("Safe Bash bundled dependency materialization", () => {
+  beforeEach(() => {
+    vi.mocked(fs.cpSync).mockClear();
+    vol.reset();
+    vol.fromJSON({
+      "package.json": JSON.stringify({ workspaces: ["packages/safe-bash"] }),
+      "node_modules/ordinary/package.json": JSON.stringify({ name: "ordinary", version: "1.0.0" }),
+      "node_modules/ordinary/old-only.js": "old version file",
+      "node_modules/@scope/tool/package.json": JSON.stringify({ name: "@scope/tool", version: "1.0.0" }),
+      "node_modules/.package-lock.json": "root metadata",
+      "node_modules/.bin/tool": "root executable",
+      "packages/safe-bash/package.json": JSON.stringify({ name: "@poe-platform/safe-bash" }),
+      "packages/safe-bash/node_modules/ordinary/package.json": JSON.stringify({ name: "ordinary", version: "2.0.0" })
+    }, process.cwd());
+    memoryFs.mkdirSync("node_modules/@poe-platform", { recursive: true });
+    memoryFs.symlinkSync("../../packages/safe-bash", "node_modules/@poe-platform/safe-bash");
+  });
+
+  it("copies hoisted package directories while preserving complete selected-local packages", () => {
+    materializeBundledDependencies("safe-bash");
+    expect(fs.cpSync).toHaveBeenCalledExactlyOnceWith("node_modules/@scope/tool", "packages/safe-bash/node_modules/@scope/tool", { recursive: true });
+    expect(memoryFs.readFileSync("packages/safe-bash/node_modules/ordinary/package.json", "utf8"))
+      .toBe(JSON.stringify({ name: "ordinary", version: "2.0.0" }));
+    expect(memoryFs.existsSync("packages/safe-bash/node_modules/ordinary/old-only.js")).toBe(false);
+    expect(memoryFs.existsSync("packages/safe-bash/node_modules/@poe-platform/safe-bash")).toBe(false);
+    expect(memoryFs.existsSync("packages/safe-bash/node_modules/.package-lock.json")).toBe(false);
+    expect(memoryFs.existsSync("packages/safe-bash/node_modules/.bin")).toBe(false);
+  });
+
+  it("leaves other package layouts untouched", () => {
+    materializeBundledDependencies("safe-bash-command-cat");
+    expect(fs.cpSync).not.toHaveBeenCalled();
+    expect(memoryFs.existsSync("packages/safe-bash/node_modules/@scope/tool")).toBe(false);
+  });
+});
+
+it("routes main and bundled filesystem imports through the external public owner", async () => {
+  vol.reset();
+  const directory = "packages/safe-bash";
+  vol.fromJSON({
+    "package.json": JSON.stringify({ workspaces: ["packages/safe-bash"] }),
+    "node_modules/@poe-platform/safe-fs/package.json": JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.1" }),
+    [directory + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash", bundleDependencies: true,
+      dependencies: { "@poe-platform/safe-fs": "1.0.1", "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.1", command: "0.0.1" } }),
+    [directory + "/dist/index.js"]: "export { BytePath } from '@poe-code/safe-fs'; const unchanged = '@poe-code/safe-fs';",
+    [directory + "/node_modules/command/dist/index.js"]: "export { writeFuseFile } from '@poe-code/safe-fs/runtime-core';",
+    [directory + "/node_modules/command/dist/index.d.ts"]: "export type { FuseFileSystem } from '@poe-code/safe-fs';",
+    [directory + "/node_modules/command/package.json"]: JSON.stringify({ name: "command", dependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0", ordinary: "1.0.0" },
+      devDependencies: { "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.0" }, peerDependencies: { "@poe-platform/safe-fs": "1.0.0" } }),
+    [directory + "/node_modules/@poe-code/safe-fs/package.json"]: "{}",
+    [directory + "/node_modules/@poe-platform/safe-fs/package.json"]: "{}",
+    "node_modules/command/dist/index.js": "original published dependency",
+    "packages/safe-fs/src/index.ts": "original source"
+  }, process.cwd());
+  await canonicalizeBundledFilesystem("safe-bash", new Map([["@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } }]]));
+  const main = JSON.parse(memoryFs.readFileSync(directory + "/package.json", "utf8") as string);
+  expect(main.dependencies).toEqual({ "@poe-platform/safe-fs": "1.0.1", command: "0.0.1" });
+  expect(main.bundleDependencies).toEqual(["command"]);
+  expect(memoryFs.readFileSync(directory + "/dist/index.js", "utf8"))
+    .toBe('export { BytePath } from "@poe-platform/safe-fs"; const unchanged = \'@poe-code/safe-fs\';');
+  expect(memoryFs.readFileSync(directory + "/node_modules/command/dist/index.js", "utf8"))
+    .toBe('export { writeFuseFile } from "@poe-platform/safe-fs/runtime-core";');
+  expect(memoryFs.readFileSync(directory + "/node_modules/command/dist/index.d.ts", "utf8"))
+    .toBe('export type { FuseFileSystem } from "@poe-platform/safe-fs";');
+  const child = JSON.parse(memoryFs.readFileSync(directory + "/node_modules/command/package.json", "utf8") as string);
+  expect(child.dependencies).toEqual({ ordinary: "1.0.0" });
+  expect(child.devDependencies).toEqual({});
+  expect(child.peerDependencies).toEqual({});
+  expect(memoryFs.existsSync(directory + "/node_modules/@poe-code/safe-fs")).toBe(false);
+  expect(memoryFs.existsSync(directory + "/node_modules/@poe-platform/safe-fs")).toBe(false);
+  expect(memoryFs.readFileSync("node_modules/command/dist/index.js", "utf8")).toBe("original published dependency");
+  expect(memoryFs.readFileSync("packages/safe-fs/src/index.ts", "utf8")).toBe("original source");
 });

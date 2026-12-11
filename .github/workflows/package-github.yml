@@ -37,6 +37,9 @@ jobs:
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools
         run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Use the published shared command runtime
+        if: inputs.package == 'safe-bash'
+        run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"
       - name: Install Rust WebAssembly target
         if: hashFiles(format('packages/{0}/Cargo.toml', inputs.package)) != ''
         run: rustup target add wasm32-unknown-unknown

@@ -5,7 +5,7 @@ import { odtLength } from "./odt-length.js";
 import type { DocxIndent } from "./docx-indent.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {id: number; start: number; prefix: string; suffix: string; separator: string}}};
+export type OdtListElement = OfficeElement & {list?: {label: string; indent: DocxIndent; tabStops: DocxTabStop[]; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {id: number; level: number; start: number; prefix: string; suffix: string; separator: string}}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -94,7 +94,7 @@ export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | und
         const start = await value(content, child, "start-value");
         counter = number(start, counter);
         if (!header && rule && rule.bullet === undefined && (!numbering || start !== undefined)) {
-          numbering = {id: ++listId, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator};
+          numbering = {id: ++listId, level: depth, start: counter, prefix: rule.prefix, suffix: rule.suffix, separator: rule.separator};
         }
         yield* walk(child.open + 1, child.end, depth + 1, name, rule ? {
           ...(!header && rule.bullet !== undefined ? {bullet: {style: span!.position, level: depth, character: rule.bullet, ...(rule.font !== undefined ? {font: rule.font} : {})}} : {}),

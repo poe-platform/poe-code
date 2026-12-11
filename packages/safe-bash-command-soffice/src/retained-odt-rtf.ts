@@ -87,8 +87,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
     const list = await document.odtList(snapshot, block);
-    if (!list?.bullet) continue;
-    const key = BigInt(list.bullet.style * 65 + list.bullet.level);
+    if (!list?.bullet && !list?.numbering) continue;
+    const key = list.bullet ? BigInt(list.bullet.style * 65 + list.bullet.level) * 2n : BigInt(list.numbering!.id) * 2n + 1n;
     if (await lists.get(key) !== undefined) continue;
     await lists.set(key, BigInt(++listCount));
     await listBlocks.set(BigInt(listCount), BigInt(block));
@@ -96,6 +96,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   if (listCount) {
     for (let id = 1; id <= listCount; id++) {
       const list = (await document.odtList(snapshot, Number(await listBlocks.get(BigInt(id)))))!;
+      if (!list.bullet) continue;
       await append(`{\\f${id + 2} `);
       await escaped(list.bullet!.font ?? "Arial");
       await append(";}");
@@ -104,6 +105,26 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     for (let id = 1; id <= listCount; id++) {
       await yieldTurn(signal);
       const list = (await document.odtList(snapshot, Number(await listBlocks.get(BigInt(id)))))!;
+      if (list.numbering) {
+        const number = list.numbering;
+        if (number.level >= 9) throw new Error("Unsupported RTF list nesting: more than 9 levels");
+        if (number.start > 2147483647) throw new Error("ODT list start exceeds RTF numbering range");
+        const length = number.prefix.length + 1 + number.suffix.length;
+        if (length > 255) throw new Error("ODT list label exceeds RTF numbering range");
+        const hex = (value: number) => `\\'${value.toString(16).padStart(2, "0")}`;
+        await append(`{\\list\\listtemplateid${id}`);
+        for (let level = 0; level <= number.level; level++) {
+          await append(`{\\listlevel\\levelnfc0\\leveljc0\\levelstartat${number.start}\\levelfollow${number.separator === "\t" ? 0 : number.separator === " " ? 1 : 2}{\\leveltext ${hex(length)}`);
+          await escaped(number.prefix);
+          await append(hex(level));
+          await escaped(number.suffix);
+          await append(`;}{\\levelnumbers${hex(number.prefix.length + 1)};}\\li${Math.round(list.indent.left * 20)}\\fi${Math.round(list.indent.firstLine * 20)}`);
+          for (const stop of list.tabStops) await append(`\\tx${Math.round(stop.position * 20)}`);
+          await append("}");
+        }
+        await append(`\\listid${id}}`);
+        continue;
+      }
       const bullet = list.bullet!, separator = list.label.slice(bullet.character.length);
       await append(`{\\list\\listtemplateid${id}\\listsimple1{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow${separator === "\t" ? 0 : separator === " " ? 1 : 2}\\levelstartat1{\\leveltext\\'${bullet.character.length.toString(16).padStart(2, "0")}`);
       await escaped(bullet.character);
@@ -221,13 +242,19 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     const alignment = await document.alignment(snapshot, block);
     await append(`{\\pard\\plain\\f0\\fs22\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
     const list = await document.odtList(snapshot, block);
-    if (list?.bullet) {
-      const id = await lists.get(BigInt(list.bullet.style * 65 + list.bullet.level));
-      await append(`\\ls${id}\\ilvl0\\li${Math.round(list.indent.left * 20)}\\fi${Math.round(list.indent.firstLine * 20)}`);
+    if (list?.bullet || list?.numbering) {
+      const key = list.bullet ? BigInt(list.bullet.style * 65 + list.bullet.level) * 2n : BigInt(list.numbering!.id) * 2n + 1n;
+      const id = await lists.get(key);
+      await append(`\\ls${id}\\ilvl${list.numbering?.level ?? 0}\\li${Math.round(list.indent.left * 20)}\\fi${Math.round(list.indent.firstLine * 20)}`);
       for (const stop of list.tabStops) await append(`\\tx${Math.round(stop.position * 20)}`);
       await append(" ");
+      if (list.numbering) {
+        await append("{\\listtext ");
+        await escaped(list.label);
+        await append("}");
+      }
     }
-    await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block), list?.bullet ? encoder.encode(list.label).length : 0);
+    await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block), list?.bullet || list?.numbering ? encoder.encode(list.label).length : 0);
     await append("\\par}\n");
   }
   await append("}\n");

@@ -9,8 +9,8 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from 
 const encode = (s: string) => new TextEncoder().encode(s);
 const fill = (rgb: string) => `<a:solidFill><a:srgbClr val="${rgb}"/></a:solidFill>`;
 const run = (text: string, properties = "") => `<a:r><a:rPr>${properties}</a:rPr><a:t>${text}</a:t></a:r>`;
-function deck(colored: boolean, wrap = "none") {
-  return createStoredZipArchive({"ppt/slides/slide1.xml": encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><p:spPr><a:xfrm><a:off x="1270000" y="1270000"/><a:ext cx="2540000" cy="2540000"/></a:xfrm>${fill("FFFF00")}</p:spPr><p:txBody><a:bodyPr wrap="${wrap}"/><a:p>${run("PLAIN ")}${run("RED", colored ? fill("FF0000") : "")}${run("BLUE", colored ? fill("0000FF") : "")}${run(" AFTER")}</a:p><a:p><a:pPr><a:defRPr>${colored ? fill("00FF00") : ""}</a:defRPr></a:pPr>${run("DEFAULT ")}${run("OVERRIDE", colored ? fill("FF0000") : "")}${run(" END")}</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`)});
+function deck(colored: boolean, wrap = "none", bullet = "") {
+  return createStoredZipArchive({"ppt/slides/slide1.xml": encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree><p:sp><p:spPr><a:xfrm><a:off x="1270000" y="1270000"/><a:ext cx="2540000" cy="2540000"/></a:xfrm>${fill("FFFF00")}</p:spPr><p:txBody><a:bodyPr wrap="${wrap}"/><a:p><a:pPr>${bullet}</a:pPr>${run("PLAIN ")}${run("RED", colored ? fill("FF0000") : "")}${run("BLUE", colored ? fill("0000FF") : "")}${run(" AFTER")}</a:p><a:p><a:pPr>${bullet}<a:defRPr>${colored ? fill("00FF00") : ""}</a:defRPr></a:pPr>${run("DEFAULT ")}${run("OVERRIDE", colored ? fill("FF0000") : "")}${run(" END")}</a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`)});
 }
 async function convert(input: Uint8Array) {
   const fs = createMemoryFuseFileSystem();
@@ -31,9 +31,10 @@ it("preserves explicit red text in the supplied presentation", async () => {
   assert.ok(glyphs.length);
   for (const glyph of glyphs) assert.deepEqual(glyph.color, {r: 1, g: 0, b: 0});
 });
-for (const wrap of ["none", "square"]) it(`preserves adjacent run colors and paragraph defaults without moving text (${wrap})`, async () => {
-  const glyphs = (await convert(deck(true, wrap))).evaluateDisplayList().glyphs;
-  const control = (await convert(deck(false, wrap))).evaluateDisplayList().glyphs;
+for (const bullet of ["", '<a:buChar char="•"/>', '<a:buAutoNum type="arabicPeriod"/>'])
+for (const wrap of ["none", "square"]) it(`preserves adjacent run colors and paragraph defaults without moving text (${wrap}, ${bullet})`, async () => {
+  const glyphs = (await convert(deck(true, wrap, bullet))).evaluateDisplayList().glyphs;
+  const control = (await convert(deck(false, wrap, bullet))).evaluateDisplayList().glyphs;
   assert.deepEqual(glyphs.map(g => [g.unicode, g.matrix, g.fontSize]), control.map(g => [g.unicode, g.matrix, g.fontSize]));
   const text = glyphs.map(g => g.unicode).join("");
   for (const [label, components] of [["RED", [1,0,0]], ["BLUE", [0,0,1]], ["DEFAULT", [0,1,0]], ["OVERRIDE", [1,0,0]], ["END", [0,1,0]]] as const) {

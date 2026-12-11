@@ -19,7 +19,7 @@ export function statisticalAggregate(name: string, values: readonly Value[], hos
       const number = numeric(value);
       // Excel ignores invalid direct text; native Gnumeric COUNT reports #VALUE!.
       if (number === undefined && name === 'EXCEL.COUNT') continue;
-      if (number === undefined && (!includeText || name === 'AVERAGEA')) return error('#VALUE!');
+      if (number === undefined && (!includeText || ['AVERAGEA','MINA','MAXA'].includes(name))) return error('#VALUE!');
       if (number !== undefined) value = numericResult(number);
     }
     if (name === 'COUNTA') { for (const cell of collect(value,host)) { if (cell.kind === 'blank') continue; if (xs.length >= host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded'); xs.push(0); } continue; }

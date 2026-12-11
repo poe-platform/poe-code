@@ -34,6 +34,25 @@ export function publicPackageExports(directory, source, companions) {
     for (const suffix of ["", "/core", "/node"]) add("./fs" + suffix, "@poe-platform/safe-fs" + suffix,
       { types: true, ...(suffix === "/node" ? { browser: null } : {}), import: true });
   }
+  if (directory === "safe-fs") {
+    // Preserve the established npm conditions from package-safe.mjs.
+    for (const route of [".", "./contracts"]) {
+      const entry = exports[route];
+      exports[route] = {
+        types: { workerd: "./dist/core.d.ts", browser: "./dist/core.d.ts", default: entry.types?.default ?? entry.types },
+        workerd: "./dist/core.js", browser: "./dist/core.js", import: entry.import
+      };
+    }
+    exports["./node"] = {
+      types: { browser: "./dist/node-unavailable.d.ts", default: "./dist/node-host.d.ts" },
+      browser: null, import: "./dist/node-host.js"
+    };
+    const real = exports["./fs/real"];
+    exports["./fs/real"] = {
+      types: { workerd: real.types, browser: "./dist/node-unavailable.d.ts", default: real.types },
+      workerd: real.import, browser: null, import: real.import
+    };
+  }
   return { exports, files };
 }
 
@@ -68,13 +87,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     fs.writeFileSync(output, contents);
   }
   manifest.exports = result.exports;
-  if (directory === "safe-fs") {
-    // Retain the npm host adapter API, including the FsError re-export.
-    manifest.exports["./node"] = {
-      types: { browser: "./dist/node-unavailable.d.ts", default: "./dist/node-host.d.ts" },
-      browser: null, import: "./dist/node-host.js"
-    };
-  }
   fs.writeFileSync(filename, JSON.stringify(manifest, null, 2) + "\n");
   execFileSync(process.execPath, ["scripts/isolated-package.mjs", "pack", directory], { stdio: "inherit" });
   const { materializeBundledDependencies, canonicalizeBundledFilesystem } = await import("../packages/safe-bash/scripts/pack-dependencies.mjs");

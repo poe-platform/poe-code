@@ -153,7 +153,11 @@ jobs:
           }
           NODE
           case "$PACKAGE" in
-            safe-fs) node safe-packages-fs-only.mjs ;;
+            safe-fs)
+              node safe-packages-fs-only.mjs
+              node --conditions=workerd --input-type=module -e 'const {default:worker}=await import("./safe-packages-fs-workerd.mjs"); await worker.fetch();'
+              node --conditions=browser --input-type=module -e 'const contracts=await import("@poe-platform/safe-fs/contracts"); const fs=contracts.createMemoryFuseFileSystem(); await fs.destroy();'
+              ;;
             safe-js) node safe-packages-js-only.mjs ;;
             safe-bash) node safe-packages-smoke.mjs ;;
           esac

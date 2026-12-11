@@ -58,6 +58,11 @@ export const distributionFunctions: Readonly<Record<string, FunctionImplementati
   },
   BERNOULLI:(a,h) => { const x = numberArg(a,0,h), p = numberArg(a,1,h); return x !== 0 && x !== 1 || p < 0 || p > 1 ? error('#NUM!') : numericResult(x ? p : 1 - p); },
   CAUCHY:(a,h) => numericResult(distributionValue('cauchy',numberArg(a,2,h) ? 'p' : 'd',numberArg(a,0,h),[0,numberArg(a,1,h)],false,false,h)),
+  'CHISQ.DIST':(a,h) => {
+    const x = numberArg(a,0,h), df = Math.trunc(numberArg(a,1,h));
+    if (x < 0 || df < 1 || df > 1e10) return error('#NUM!');
+    return numericResult(distributionValue('gamma',numberArg(a,2,h) ? 'p' : 'd',x,[df / 2,2],true,false,h));
+  },
   CHIDIST:(a,h) => { const df = fakeFloor(numberArg(a,1,h)); return df < 1 ? error('#NUM!') : numericResult(distributionValue('gamma','p',numberArg(a,0,h),[df / 2,2],false,false,h)); },
   CHIINV:(a,h) => { const df = fakeFloor(numberArg(a,1,h)); return df < 1 ? error('#NUM!') : numericResult(distributionValue('gamma','q',numberArg(a,0,h),[df / 2,2],false,false,h)); },
   EXPONDIST:(a,h) => { const x = numberArg(a,0,h), rate = numberArg(a,1,h); return x < 0 || rate <= 0 ? error('#NUM!') : numericResult(distributionValue('exp',numberArg(a,2,h) ? 'p' : 'd',x,[1 / rate],true,false,h)); },

@@ -518,7 +518,6 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
           const call = (name: string, args: readonly FormulaNode[]): FormulaNode => node({ kind: "call", start, end: offset, name, spelling: name, args });
           if (imported === "T.INV" && args.length === 2) return call("R.QT", [args[0]!, call("TRUNC", [args[1]!])]);
           const distributions: Readonly<Record<string, readonly [number, string, string]>> = {
-            "CHISQ.DIST": [3, "R.PCHISQ", "R.DCHISQ"],
             "F.DIST": [4, "R.PF", "R.DF"],
             "T.DIST": [3, "R.PT", "R.DT"],
           };

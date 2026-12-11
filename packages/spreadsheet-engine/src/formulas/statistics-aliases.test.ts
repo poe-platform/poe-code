@@ -29,7 +29,7 @@ it.each([
  ['=_xlfn.T.INV(0.975,A1)','=R.QT(0.975,TRUNC(A1))'],
  ['=_xlfngnumeric.R.QT(0.975,1.9)','=R.QT(0.975,1.9)'],
  ['=_xlfn.BINOM.INV(8,0.4,0.3)','=BINOM.INV(8,0.4,0.3)'],
- ['=_xlfn.CHISQ.DIST(2,4,TRUE)','=R.PCHISQ(2,4)'],
+ ['=_xlfn.CHISQ.DIST(2,4,TRUE)','=CHISQ.DIST(2,4,TRUE)'],
  ['=_xlfn.F.DIST(2,4,6,FALSE)','=R.DF(2,4,6)'],
  ['=_xlfn.T.DIST(2,4,A1)','=IF(NOT(A1),R.DT(2,TRUNC(4)),R.PT(2,TRUNC(4)))'],
  ['=_xlfn.LOGNORM.DIST(2,0,1,TRUE)','=LOGNORM.DIST(2,0,1,TRUE)'],

@@ -12,6 +12,7 @@ function pinDependencies(manifest, packages) {
       if (!dependency || version.startsWith("npm:")) continue;
       const published = dependency.manifest.name.startsWith("@poe-platform/")
         ? dependency.manifest.name : "@poe-platform/" + dependency.directory;
+      if (field === "peerDependencies" && name === published) continue;
       const pin = version === "*" ? dependency.manifest.version
         : version.startsWith("^") || version.startsWith("~") ? version.slice(1) : version;
       assert.ok(pin.split(".").length === 3 && [...pin].every(character => "0123456789.".includes(character)), "Expected an exact package version: " + name);
@@ -128,7 +129,7 @@ export function publicationManifest(pkg, packages, imports) {
   };
   manifest.dependencies ??= {};
   for (const specifier of imports) {
-    if (specifier.startsWith(".") || specifier.startsWith("#") || specifier.startsWith("node:") || builtinModules.includes(specifier)) continue;
+    if (specifier.startsWith(".") || specifier.startsWith("#") || specifier.startsWith("node:") || specifier.startsWith("cloudflare:") || builtinModules.includes(specifier)) continue;
     const name = specifier.split("/").slice(0, specifier.startsWith("@") ? 2 : 1).join("/");
     if (name === manifest.name || name === pkg.manifest.name || manifest.dependencies[name] || manifest.optionalDependencies?.[name] || manifest.peerDependencies?.[name]) continue;
     assert.ok(manifest.devDependencies?.[name], "Undeclared runtime dependency: " + name);

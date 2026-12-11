@@ -241,7 +241,7 @@ describe("GitHub publication manifests", () => {
 
   it("ignores relative, built-in, and private imports", () => {
     expect(publicationManifest(packages.get("safe-bash-byte-engine")!, packages,
-      ["./local.js", "node:fs", "#byte-codec-wasm"]).dependencies).toEqual({});
+      ["./local.js", "node:fs", "cloudflare:workers", "#byte-codec-wasm"]).dependencies).toEqual({});
   });
 });
 
@@ -583,4 +583,15 @@ it("routes main and bundled filesystem imports through the external public owner
   expect(memoryFs.existsSync(directory + "/node_modules/@poe-platform/safe-fs")).toBe(false);
   expect(memoryFs.readFileSync("node_modules/command/dist/index.js", "utf8")).toBe("original published dependency");
   expect(memoryFs.readFileSync("packages/safe-fs/src/index.ts", "utf8")).toBe("original source");
+});
+
+it("preserves the public host peer range while pinning its development install", () => {
+  const dependency = { directory: "safe-bash", manifest: { name: "@poe-platform/safe-bash", version: "1.0.6" } };
+  const pkg = { directory: "host-extension", manifest: { name: "host-extension",
+    peerDependencies: { "@poe-platform/safe-bash": "^1.0.6" },
+    devDependencies: { "@poe-platform/safe-bash": "1.0.6" } } };
+  const result = publicationManifest(pkg, new Map([[dependency.manifest.name, dependency]]), ["@poe-platform/safe-bash/playwright"]);
+  expect(result.peerDependencies).toEqual({ "@poe-platform/safe-bash": "^1.0.6" });
+  expect(result.devDependencies).toEqual({ "@poe-platform/safe-bash": "npm:@poe-platform/safe-bash@1.0.6" });
+  expect(result.dependencies).toEqual({});
 });

@@ -7,7 +7,7 @@ import test from "node:test";
 import { createFsFromVolume, Volume } from "memfs";
 import { discoverTests, integrationExclusions, loadBoundaries } from "./integration-inputs.mjs";
 import { parseTestExecution, runTests } from "./test.mjs";
-import { planTestPhases, planTestShards, validateShardArguments } from "./test-shards.mjs";
+import { planTestShards, validateShardArguments } from "./test-shards.mjs";
 import { verifyTypecheckInputs } from "./typecheck-inputs.mjs";
 import { currentConsumerPaths, currentSourceConsumerGroups } from "../tests/plugins/qualified-current-release/consumers.mjs";
 
@@ -35,16 +35,10 @@ function shardFixture() {
     ["/package/tests/helper.ts", Buffer.from("pure-helper")],
     ["/package/tests/native.test.ts", Buffer.from("native")],
   ]);
-  const digest = path => createHash("sha256").update(contents.get("/package/" + path)).digest("hex");
   const profile = { version: 1, unknownWeightMs: 5000, weights: { "tests/safe-a.test.ts": 10, "tests/safe-b.test.ts": 10, "tests/native.test.ts": 20 } };
-  const review = { version: 1, files: {
-    "tests/safe-a.test.ts": { "tests/safe-a.test.ts": digest("tests/safe-a.test.ts"), "tests/helper.ts": digest("tests/helper.ts") },
-    "tests/safe-b.test.ts": { "tests/safe-b.test.ts": digest("tests/safe-b.test.ts") },
-  } };
   contents.set("/package/scripts/test-duration-weights.json", Buffer.from(JSON.stringify(profile)));
-  contents.set("/package/scripts/test-parallel-review.json", Buffer.from(JSON.stringify(review)));
   const fileSystem = { ...fileSystemFor(contents), globSync(ignoredPattern, options) { return selected.filter(path => !options.exclude(path)); } };
-  return { selected, contents, profile, review, fileSystem };
+  return { selected, contents, profile, fileSystem };
 }
 
 test("Bash shards: env parsing is opt-in and strictly bounded", () => {
@@ -62,6 +56,20 @@ test("Bash shards: env parsing is opt-in and strictly bounded", () => {
     assert.throws(() => parseTestExecution({ SAFE_BASH_TEST_CONCURRENCY: "2", NODE_OPTIONS: flag }), /Conflicting NODE_OPTIONS/);
     assert.equal(parseTestExecution({ NODE_OPTIONS: flag }), undefined);
   }
+});
+
+test("parallel test selection uses Node isolation without source-hash review files", () => {
+  const specimen = shardFixture();
+  let launches = 0;
+  assert.equal(runTests("/package", [], (executable, args) => {
+    launches++;
+    assert.equal(executable, process.execPath);
+    assert.ok(args.includes("--test-concurrency=2"));
+    assert.deepEqual(args.filter(argument => argument.endsWith(".test.ts")), [...specimen.selected].sort());
+    assert.ok(!args.includes("--experimental-test-isolation=none"));
+    return { status: 0 };
+  }, specimen.fileSystem, { shardIndex: 0, shardCount: 1, concurrency: 2 }), 0);
+  assert.equal(launches, 1);
 });
 
 test("Bash shards: longest-first balancing is deterministic with stable ties", () => {
@@ -87,40 +95,6 @@ test("Bash shards: discovery is membership; missing weights and new files cannot
   assert.throws(() => planTestShards(files, {}, 4, 0));
 });
 
-test("Bash shards: only reviewed unchanged pure files enter the parallel phase", () => {
-  const specimen = shardFixture();
-  assert.deepEqual(planTestPhases("/package", specimen.selected, 2, specimen.review, specimen.fileSystem), [
-    { concurrency: 2, files: ["tests/safe-a.test.ts", "tests/safe-b.test.ts"] },
-    { concurrency: 1, files: ["tests/native.test.ts"] },
-  ]);
-  specimen.contents.set("/package/tests/helper.ts", Buffer.from("changed helper"));
-  assert.deepEqual(planTestPhases("/package", specimen.selected, 2, specimen.review, specimen.fileSystem), [{ concurrency: 1, files: specimen.selected }]);
-  specimen.contents.delete("/package/tests/safe-b.test.ts");
-  assert.deepEqual(planTestPhases("/package", specimen.selected, 2, specimen.review, specimen.fileSystem), [{ concurrency: 1, files: specimen.selected }]);
-});
-
-test("Bash shards: new and symlinked files stay serial without reading link targets", () => {
-  const specimen = shardFixture();
-  const fileSystem = { ...specimen.fileSystem, lstatSync(path) {
-    if (path === "/package/tests/safe-a.test.ts") return { isFile: () => false, isSymbolicLink: () => true };
-    return specimen.fileSystem.lstatSync(path);
-  }, readFileSync(path) {
-    assert.notEqual(path, "/package/tests/safe-a.test.ts");
-    return specimen.fileSystem.readFileSync(path);
-  } };
-  const phases = planTestPhases("/package", [...specimen.selected, "tests/new.test.ts"], 2, specimen.review, fileSystem);
-  assert.deepEqual(phases, [{ concurrency: 1, files: [...specimen.selected, "tests/new.test.ts"] }]);
-  assert.deepEqual(planTestPhases("/package", specimen.selected, 1, specimen.review, fileSystem), [{ concurrency: 1, files: specimen.selected }]);
-});
-
-test("Bash shards: a singleton reviewed group needs no extra runner process", () => {
-  const specimen = shardFixture();
-  specimen.selected.splice(1, 1);
-  const calls = [];
-  assert.equal(runTests("/package", [], (ignoredExecutable, args) => { calls.push(args); return { status: 0 }; }, specimen.fileSystem, { shardIndex: 0, shardCount: 1, concurrency: 2 }), 0);
-  assert.deepEqual(calls, [["--import", "tsx", "--test", "--test-concurrency=1", ...[...specimen.selected].sort()]]);
-});
-
 test("Bash shards: the executable rejects invalid opt-ins before discovery or test execution", () => {
   for (const [key, value] of [["SAFE_BASH_TEST_SHARD", "0/4"], ["SAFE_BASH_TEST_CONCURRENCY", "3"]]) {
     const env = { ...process.env };
@@ -141,7 +115,7 @@ test("Bash shards: controlled arguments preserve selectors and reject scheduler 
   for (const args of [["--test-concurrency=4"], ["--test-concurrency", "1"], ["--test-shard=1/2"], ["--experimental-test-isolation=none"], ["--test-force-exit"], ["--test-reporter-destination=result.tap"], ["tests/extra.test.ts"], ["--"], ["--test-name-pattern"]]) assert.throws(() => validateShardArguments(args));
 });
 
-test("Bash shards: phases are sequential, bounded, and strip scheduling env from children", () => {
+test("Bash shards: isolated children receive bounded concurrency without scheduling env", () => {
   const specimen = shardFixture();
   const calls = [];
   assert.equal(runTests("/package", ["--test-name-pattern", "a case", "--test-reporter=tap"], (executable, args, options) => {
@@ -154,12 +128,11 @@ test("Bash shards: phases are sequential, bounded, and strip scheduling env from
     return { status: 0 };
   }, specimen.fileSystem, { shardIndex: 0, shardCount: 1, concurrency: 2 }), 0);
   assert.deepEqual(calls, [
-    ["--import", "tsx", "--test", "--test-concurrency=2", "--test-name-pattern", "a case", "--test-reporter=tap", "tests/safe-a.test.ts", "tests/safe-b.test.ts"],
-    ["--import", "tsx", "--test", "--test-concurrency=1", "--test-name-pattern", "a case", "--test-reporter=tap", "tests/native.test.ts"],
+    ["--import", "tsx", "--test", "--test-concurrency=2", "--test-name-pattern", "a case", "--test-reporter=tap", "tests/native.test.ts", "tests/safe-a.test.ts", "tests/safe-b.test.ts"],
   ]);
 });
 
-test("Bash shards: failure or termination prevents later phases without retries", () => {
+test("Bash shards: failure and termination propagate without retries", () => {
   const specimen = shardFixture();
   for (const result of [{ status: 17 }, { status: null, signal: "SIGTERM" }]) {
     let calls = 0;
@@ -382,7 +355,7 @@ test("alternate typecheck emission guards output before compilation and preserve
 });
 
 
-test("runner exact file selection uses authenticated discovery and retains serial execution", () => {
+test("runner exact file selection uses current discovery and retains serial execution", () => {
   const files = ["tests/commands/yq-author-20260828/yq.test.ts", "tests/current/other.test.ts"];
   const fileSystem = {
     ...fileSystemFor(new Map([["/package/integration-boundaries.json", Buffer.from(JSON.stringify(boundary))], ["/package/" + fixture.owner, Buffer.from(owner)]])),

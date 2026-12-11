@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { discoverTests, loadBoundaries } from "./integration-inputs.mjs";
 import { reporterArguments } from "./test-reporting.mjs";
-import { planTestPhases, planTestShards, validateShardArguments } from "./test-shards.mjs";
+import { planTestShards, validateShardArguments } from "./test-shards.mjs";
 
 export function parseTestExecution(env) {
   const sharded = Object.hasOwn(env, "SAFE_BASH_TEST_SHARD");
@@ -52,21 +51,15 @@ export function runTests(root, args, spawn = spawnSync, fileSystem, execution) {
     assert.equal(profile.version, 1, "Unsupported duration profile version");
     const shards = planTestShards(files, profile.weights, execution.shardCount, profile.unknownWeightMs);
     const selected = shards[execution.shardIndex];
-    const review = execution.concurrency === 2 ? JSON.parse(input.readFileSync(resolve(root, "scripts/test-parallel-review.json"))) : undefined;
-    const phases = planTestPhases(root, selected.files, execution.concurrency, review, input);
-    const membership = createHash("sha256").update(JSON.stringify(files)).digest("hex");
-    console.log(`# safe-bash shard: ${execution.shardIndex + 1}/${execution.shardCount}; ${selected.files.length} files; estimated ${selected.estimatedMs} ms; membership ${membership}`);
+    assert.ok(execution.concurrency === 1 || execution.concurrency === 2, "Bash file concurrency must be one or two");
+    console.log(`# safe-bash shard: ${execution.shardIndex + 1}/${execution.shardCount}; ${selected.files.length} files; estimated ${selected.estimatedMs} ms`);
+    if (selected.files.length === 0) return 0;
     const env = { ...process.env };
     delete env.SAFE_BASH_TEST_SHARD;
     delete env.SAFE_BASH_TEST_CONCURRENCY;
-    for (const phase of phases) {
-      console.log(`# safe-bash phase: ${phase.files.length} files; concurrency ${phase.concurrency}`);
-      const result = spawn(process.execPath, ["--import", "tsx", "--test", `--test-concurrency=${phase.concurrency}`, ...args, ...phase.files], { cwd: root, stdio: "inherit", env });
-      if (result.error) throw result.error;
-      const status = result.status ?? 1;
-      if (status !== 0) return status;
-    }
-    return 0;
+    const result = spawn(process.execPath, ["--import", "tsx", "--test", `--test-concurrency=${execution.concurrency}`, ...args, ...selected.files], { cwd: root, stdio: "inherit", env });
+    if (result.error) throw result.error;
+    return result.status ?? 1;
   }
   const concurrency = args.some(argument => argument === "--test-concurrency" || argument.startsWith("--test-concurrency=")) ? [] : ["--test-concurrency=1"];
   const result = spawn(process.execPath, ["--import", "tsx", "--test", ...concurrency, ...args, ...files], { cwd: root, stdio: "inherit" });

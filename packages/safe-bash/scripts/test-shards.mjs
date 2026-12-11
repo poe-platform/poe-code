@@ -1,7 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import * as fs from "node:fs";
-import { resolve } from "node:path";
 
 export function planTestShards(files, weights, count, unknownWeightMs) {
   assert.ok(count === 1 || count === 4, "Bash supports one cohort or four shards");
@@ -22,36 +19,6 @@ export function planTestShards(files, weights, count, unknownWeightMs) {
   }
   for (const shard of shards) shard.files.sort();
   return shards;
-}
-
-export function planTestPhases(root, files, concurrency, review, fileSystem = fs) {
-  assert.ok(concurrency === 1 || concurrency === 2, "Bash file concurrency must be one or two");
-  if (concurrency === 1) return files.length ? [{ concurrency: 1, files: [...files] }] : [];
-  assert.equal(review.version, 1, "Unsupported parallel review version");
-  assert.ok(review.files && typeof review.files === "object" && !Array.isArray(review.files), "Invalid parallel review");
-  const parallel = [];
-  const serial = [];
-  for (const file of files) {
-    const inputs = Object.hasOwn(review.files, file) ? review.files[file] : undefined;
-    const reviewed = inputs && typeof inputs === "object" && !Array.isArray(inputs) && Object.hasOwn(inputs, file)
-      && Object.entries(inputs).every(([path, expected]) => {
-        if (!path.startsWith("tests/") || path.includes("\\") || path.split("/").some(part => !part || part === "." || part === "..")) return false;
-        try {
-          const absolute = resolve(root, path);
-          const stat = fileSystem.lstatSync(absolute);
-          if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 1024 * 1024) return false;
-          return createHash("sha256").update(fileSystem.readFileSync(absolute)).digest("hex") === expected;
-        } catch {
-          return false;
-        }
-      });
-    (reviewed ? parallel : serial).push(file);
-  }
-  if (parallel.length < 2) return files.length ? [{ concurrency: 1, files: [...files] }] : [];
-  return [
-    ...(parallel.length ? [{ concurrency: 2, files: parallel }] : []),
-    ...(serial.length ? [{ concurrency: 1, files: serial }] : []),
-  ];
 }
 
 export function validateShardArguments(args) {

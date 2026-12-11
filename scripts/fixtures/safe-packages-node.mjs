@@ -17,6 +17,22 @@ export async function verifyNodeCommand() {
     assert.match(missing.stderr, /ENOENT/);
   } finally { await shell.dispose(); }
 
+  assert.throws(() => createNodeCommand({ limits: { cpuTimeMs: 0 } }), /cpuTimeMs/);
+  const read = fs.read;
+  let reads = 0;
+  fs.read = async (...args) => {
+    await new Promise(resolve => setTimeout(resolve, 500));
+    reads++;
+    return read(...args);
+  };
+  const budgetShell = new Shell({ fs }).use(nodeCommands({ limits: { cpuTimeMs: 250, timeoutMs: 5000 } }));
+  try {
+    const result = await budgetShell.exec(`node -e 'console.log(require("fs").readFileSync("/main.js", "utf8"))'`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, 'console.log(process.argv[2]);\n');
+    assert.ok(reads > 0, 'the installed interpreter must read the trusted filesystem');
+  } finally { fs.read = read; await budgetShell.dispose(); }
+
   const { FsError: contractError } = await import('@poe-platform/safe-bash/contracts/errors');
   assert.equal(FsError, contractError);
   let retired = 0;

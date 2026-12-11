@@ -1,7 +1,7 @@
 import { writeFuseFile } from '@poe-platform/safe-fs/core';
 import assert from 'node:assert/strict';
 import { Shell, FsError, pythonCommands, pythonExecutorCommands as rootPython } from '@poe-platform/safe-bash';
-import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs/core';
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, createReadOnlyFuseFileSystem } from '@poe-platform/safe-fs/core';
 import { FsError as ContractError } from '@poe-platform/safe-bash/contracts';
 import { pythonExecutorCommands, PythonFailure } from '@poe-platform/safe-bash/commands/python/executor';
 import { PythonFailure as EntryFailure } from '@poe-platform/safe-bash/commands/python';
@@ -46,6 +46,43 @@ print(json.dumps([node.name for node in ast.walk(tree) if isinstance(node, ast.A
 } finally {
   await wasiShell.dispose();
   await wasiFs.destroy();
+}
+// The default interpreter must use the canonical filesystem lazily, including
+// readonly opens and closes, without walking a mounted repository at startup.
+const scratch = createMemoryFuseFileSystem();
+const repository = createMemoryFuseFileSystem();
+await writeFuseFile(repository, '/answer.py', new TextEncoder().encode('answer = 42\n'));
+let reads = 0;
+const read = repository.read;
+repository.read = async (...args) => { reads++; return read(...args); };
+repository.readdir = async () => { throw new Error('Python enumerated an unrelated repository'); };
+const readonly = createReadOnlyFuseFileSystem(repository);
+const mounted = createMountFuseFileSystem([
+  { path: '/', core: scratch, readOnly: false },
+  { path: '/repo', core: readonly, readOnly: false },
+]);
+const lazyShell = new Shell({ fs: mounted, cwd: '/', env: {} }).use(pythonCommands());
+try {
+  const startup = await lazyShell.exec("python3 -c 'print(42)'");
+  assert.equal(startup.exitCode, 0, startup.stderr);
+  assert.equal(startup.stdout, '42\n');
+  assert.equal(reads, 0, 'startup must not fetch mounted file contents');
+  const result = await lazyShell.exec(`python3 -c 'import ast, errno
+with open("/repo/answer.py") as source:
+ assert isinstance(ast.parse(source.read()).body[0], ast.Assign)
+try: open("/repo/answer.py", "w")
+except OSError as error: assert error.errno == errno.EROFS
+else: raise AssertionError("readonly write succeeded")
+print("lazy readonly")'`);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, 'lazy readonly\n');
+  assert.ok(reads > 0);
+} finally {
+  await lazyShell.dispose();
+  await mounted.destroy();
+  await readonly.destroy();
+  await repository.destroy();
+  await scratch.destroy();
 }
 // Load the actual packed worker asset without downloading a Python runtime.
 const worker = createNodePythonWorker({ trustedPython: true,

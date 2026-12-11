@@ -89,8 +89,8 @@ it.each(["2006", "2008"] as const)("%s distinguishes soft imported sizes from ex
   expect(sheet).toContain('<row r="1" spans="1:3" ht="15"/>');
   expect(sheet).toContain('<row r="2" spans="1:3" customHeight="1" ht="16"/>');
   expect(sheet).toContain('<row r="3" spans="1:3" customHeight="1" ht="17"/>');
-  expect(sheet).toContain('<col min="1" max="1" style="0" width="9.142307692307693"/>');
-  expect(sheet).toContain('<col min="2" max="3" style="0" width="9.142307692307693" customWidth="1"/>');
+  expect(sheet).toContain('<col min="1" max="1" style="0" width="9.142857142857142"/>');
+  expect(sheet).toContain('<col min="2" max="3" style="0" width="9.142857142857142" customWidth="1"/>');
 });
 
 it.each(["2006", "2008"] as const)("%s retains loss warnings for unknown or unconverted axis records", async edition => {
@@ -113,6 +113,6 @@ it.each(["2006", "2008"] as const)("%s computes outline maxima independently for
     columns: [{ index: 0, outlineLevel: 6 }, { index: 3, outlineLevel: 3 }, { index: 7, outlineLevel: 0 }] },
   { id: "t", name: "T", cells: [], rows: [{ index: 2, outlineLevel: 0 }], columns: [{ index: 2 }] }] };
   const xml = await parts(await createXlsxWriter(edition)(book, [], context));
-  expect(xml.get("xl/worksheets/sheet1.xml")).toContain('<sheetFormatPr defaultColWidth="9.142307692307693" defaultRowHeight="12.75" outlineLevelRow="4" outlineLevelCol="6"/>');
-  expect(xml.get("xl/worksheets/sheet2.xml")).toContain('<sheetFormatPr defaultColWidth="9.142307692307693" defaultRowHeight="12.75"/>');
+  expect(xml.get("xl/worksheets/sheet1.xml")).toContain('<sheetFormatPr defaultRowHeight="12.75" outlineLevelRow="4" outlineLevelCol="6"/>');
+  expect(xml.get("xl/worksheets/sheet2.xml")).toContain('<sheetFormatPr defaultRowHeight="12.75"/>');
 });

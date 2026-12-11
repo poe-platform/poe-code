@@ -1631,11 +1631,12 @@ export function createXlsxStreamWriter(edition: "2006" | "2008"): NonNullable<Co
         }
       };
       for await (const c of columnInfo.values()) {
+        const importedColumn = metadataNode(c.style?.gnumeric, charge);
         if (c.index > nextColumn && columnDefaultStyle) appendColumn(nextColumn + 1, c.index, { style: columnDefaultStyle });
         appendColumn(c.index + 1, c.index + 1, {
           style: styleRecord(c.style) ? styles.register(c.style ? { style: c.style } : {}) : columnDefaultStyle,
           width: typeof c.style?.xlsxWidth === "number" ? c.style.xlsxWidth : c.sizePoints === undefined ? undefined : c.sizePoints / xlsxColumnWidthPoints,
-          customWidth: c.sizePoints === undefined || c.style?.xlsxCustomWidth === false ? undefined : 1, hidden: c.hidden ? 1 : undefined, outlineLevel: c.outlineLevel || undefined, collapsed: c.collapsed ? 1 : undefined });
+          customWidth: c.sizePoints === undefined || c.style?.xlsxCustomWidth === false || importedColumn?.name === "ColInfo" && !Number(importedColumn.attributes.HardSize) ? undefined : 1, hidden: c.hidden ? 1 : undefined, outlineLevel: c.outlineLevel || undefined, collapsed: c.collapsed ? 1 : undefined });
         nextColumn = c.index + 1;
       }
       if (nextColumn < columns && columnDefaultStyle) appendColumn(nextColumn + 1, columns, { style: columnDefaultStyle });

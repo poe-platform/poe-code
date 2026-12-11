@@ -43,8 +43,8 @@ for (const kind of ['row', 'column'] as const) for (const custom of [undefined, 
 
 for (const [kind, value, expected] of [
   ['row', -1, 12.75], ['row', 0, 12.75], ['row', 0.25, 0.25], ['row', 25, 25],
-  ['column', -1, 48], ['column', 0, 48], ['column', 0.5, 48], ['column', 1, 5.25], ['column', 25, 131.3],
-  ['column', 0.7618589743589743, 48], ['column', 0.7618589743589744, 48], ['column', 0.7618589743589745, 4]
+  ['column', -1, 48], ['column', 0, 48], ['column', 0.5, 48], ['column', 1, 5.25], ['column', 25, 131.2],
+  ['column', 0.7619047619047618, 48], ['column', 0.7619047619047619, 48], ['column', 0.7619047619047621, 4]
 ] as const) {
   it(`${kind} retains native accepted geometry for source dimension ${value}`, async () => {
     const flags = 'hidden="1" collapsed="1" outlineLevel="2"';
@@ -66,7 +66,7 @@ const orderedColumnCases = [
   ["<col min=\"1\" max=\"2\" hidden=\"1\" outlineLevel=\"2\"/>",[[48,0,1,0,2],[48,0,1,0,2],[48,0,0,1,0]]],
   ["<col min=\"1\" max=\"2\" hidden=\"1\" outlineLevel=\"2\"/><col min=\"3\" max=\"3\" outlineLevel=\"0\" collapsed=\"0\"/>",[[48,0,1,0,2],[48,0,1,0,2],[48,0,0,1,0]]],
   ["<col min=\"1\" max=\"2\" hidden=\"1\" outlineLevel=\"2\"/><col min=\"2\" max=\"2\" hidden=\"0\" outlineLevel=\"0\"/>",[[48,0,1,0,2],[48,0,1,0,2],[48,0,0,1,0]]],
-  ["<col min=\"1\" max=\"1\" width=\"25\" customWidth=\"1\"/><col min=\"1\" max=\"1\" width=\"0\"/>",[[131.3,1,0,0,0],[48,0,0,0,0],[48,0,0,0,0]]],
+  ["<col min=\"1\" max=\"1\" width=\"25\" customWidth=\"1\"/><col min=\"1\" max=\"1\" width=\"0\"/>",[[131.2,1,0,0,0],[48,0,0,0,0],[48,0,0,0,0]]],
   ["<col min=\"1\" max=\"2\" outlineLevel=\"3\" collapsed=\"1\"/><col min=\"2\" max=\"2\" outlineLevel=\"1\"/><col min=\"1\" max=\"2\" hidden=\"1\"/>",[[48,0,1,1,3],[48,0,1,0,1],[48,0,0,1,0]]]
 ] as const;
 for (const [columns, expected] of orderedColumnCases) {

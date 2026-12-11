@@ -45,7 +45,8 @@
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.2",
     "miniflare": "4.20260708.1",
     "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.3",
-    "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.2"
+    "safe-bash-command-sips": "npm:@poe-platform/safe-bash-command-sips@0.0.2",
+    "@cloudflare/workers-types": "4.20260415.1"
   },
   "sideEffects": false
 }

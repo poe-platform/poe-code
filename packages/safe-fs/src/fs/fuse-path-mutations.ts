@@ -1,7 +1,7 @@
 import { finishCleanup } from "../contracts/cleanup.js";
 import { FsError, isFsError, toFsError } from "../contracts/errors.js";
 import type { MkdirOptions } from "../contracts/filesystem.js";
-import type { FuseAttributes, FuseDirectoryCreation, FuseDirectoryHandle, FuseFileSystem, FuseInode, FusePath, FuseRemoveOptions, FuseStat, ResolveFusePathOptions, ResolvedFusePath } from "../contracts/fuse.js";
+import type { FuseAncestorBinding, FuseAttributes, FuseDirectoryCreation, FuseDirectoryHandle, FuseFileSystem, FuseInode, FusePath, FuseRemoveOptions, FuseStat, ResolveFusePathOptions, ResolvedFusePath } from "../contracts/fuse.js";
 import { BytePath } from "../contracts/object.js";
 import { resolveFusePath, walkFusePath } from "./fuse-runtime.js";
 import { budgetKey } from "../platform/transport-budget.js";
@@ -58,47 +58,36 @@ export async function resolveFuseParent(fs: FuseFileSystem, path: FusePath, opti
 export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions & MkdirOptions = {}): Promise<BytePath | undefined> {
   options.signal?.throwIfAborted();
   if (!fs.mkdir) throw new FsError("ENOTSUP");
-  let firstCreated: BytePath | undefined;
   if (options.recursive) {
+    let firstCreated: BytePath | undefined;
+    // Check confinement before creating prefixes; the creation walk then owns
+    // every parent handle instead of resolving each prefix again from root.
     let existing = await walkFusePath(fs, path, options, "mkdir");
     if (isFsError(existing)) {
-      let split;
-      try { split = splitPath(fs, path, options); }
-      catch (error) { if (isFsError(error, "EBUSY")) throw existing; throw error; }
-      const { parent, name } = split;
-      if (name.length === 1 && name[0] === 46 && parent.bytes().length === 1 && parent.bytes()[0] === 46) throw existing;
-      firstCreated = await mkdirFusePath(fs, parent, options);
-      if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) {
-        const entry = await resolveFusePath(fs, path, options);
-        let failed = false;
-        try { if (entry.attr.type !== "directory") throw new FsError("ENOTDIR"); }
-        catch (error) { failed = true; throw error; }
-        finally { await finishCleanup(entry.forget, failed); }
-        return firstCreated;
+      const spelling = mutationPathBytes(fs, path, options);
+      const ends: number[] = [];
+      for (let end = 1; end <= spelling.length; end++) {
+        if (spelling[end - 1] !== 47 && (end === spelling.length || spelling[end] === 47)) ends.push(end);
       }
-      // Creating a missing prefix can make a later component reachable through "..".
-      if (firstCreated !== undefined) existing = await walkFusePath(fs, path, options, "optional");
+      if (!ends.length || ends.length === 1 && spelling[ends[0]! - 1] === 46
+        && (ends[0] === 1 || spelling[ends[0]! - 2] === 47)) throw existing;
+      existing = await walkFusePath(fs, path, options, { async mkdir(parent, name, remaining, ancestors) {
+        await materialize(parent.attr, ancestors);
+        options.signal?.throwIfAborted();
+        const entry = await fs.mkdir!(parent.ino, name, options.mode,
+          options.exactMode ? { ...options, restoreMode: options.mode ?? 0o777 } : options);
+        // Preserve the caller's spelling, including byte names and separators.
+        firstCreated ??= new BytePath(spelling.slice(0, ends[ends.length - remaining - 1]));
+        return entry;
+      } });
     }
-    if (!isFsError(existing)) {
-      let failed = false;
-      try {
-        if (existing.attr.type !== "directory") throw new FsError("EEXIST");
-        if (existing.attr.implicitDirectory) {
-          const controls = { ...(options.signal === undefined ? {} : { signal: options.signal }),
-            ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }),
-            ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey) };
-          for (const binding of existing.ancestors) {
-            const attr = binding.ino === existing.ino ? existing.attr : await fs.getattr(binding.ino, undefined, controls);
-            if (attr.type !== "directory" || !attr.implicitDirectory) continue;
-            const materialized = await fs.mkdir(binding.parent, binding.name, (attr.mode ?? 0o777) & 0o7777, { ...options, materialize: true });
-            await fs.forget(materialized.ino, 1);
-          }
-        }
-      }
-      catch (error) { failed = true; throw error; }
-      finally { await finishCleanup(existing.forget, failed); }
-      return firstCreated;
-    }
+    let failed = false;
+    try {
+      if (existing.attr.type !== "directory") throw new FsError("EEXIST");
+      await materialize(existing.attr, existing.ancestors);
+    } catch (error) { failed = true; throw error; }
+    finally { await finishCleanup(existing.forget, failed); }
+    return firstCreated;
   } else {
     const { name } = splitPath(fs, path, options);
     if (name[0] === 46 && (name.length === 1 || name.length === 2 && name[1] === 46)) {
@@ -116,32 +105,27 @@ export async function mkdirFusePath(fs: FuseFileSystem, path: FusePath, options:
     try {
       entry = await fs.mkdir(parent.ino, parent.name, options.mode,
         options.exactMode ? { ...options, restoreMode: options.mode ?? 0o777 } : options);
-      if (options.recursive && firstCreated === undefined) {
-        // This is a result spelling, never authority for a later mutation.
-        const spelling = typeof path === "string" ? new TextEncoder().encode(path) : path.bytes();
-        let end = spelling.length;
-        while (end > 1 && spelling[end - 1] === 47) end--;
-        firstCreated = new BytePath(spelling.slice(0, end));
-      }
     }
-    catch (error) {
-      options.signal?.throwIfAborted();
-      if (!options.recursive || !isFsError(error, "EEXIST")) throw error;
-      // Like Node's recursive mkdir, follow an existing entry before accepting
-      // a directory or reporting the failed lookup of a dangling symlink.
-      const existing = await resolveFusePath(fs, path, options);
-      const failed = existing.attr.type !== "directory";
-      await finishCleanup(existing.forget, failed);
-      if (failed) throw error;
-      return firstCreated;
-    }
+    catch (error) { options.signal?.throwIfAborted(); throw error; }
     let restorationFailed = false;
     try { await entry.modeRestore?.restore(); }
     catch (error) { restorationFailed = true; throw error; }
     finally { await finishCleanup(() => fs.forget(entry.ino, 1), restorationFailed); }
-    return firstCreated;
   } catch (error) { failed = true; throw error; }
   finally { await finishCleanup(parent.forget, failed); }
+
+  async function materialize(attr: FuseStat, ancestors: readonly FuseAncestorBinding[]): Promise<void> {
+    if (!attr.implicitDirectory) return;
+    const controls = { ...(options.signal === undefined ? {} : { signal: options.signal }),
+      ...(options.pathLimits === undefined ? {} : { pathLimits: options.pathLimits }),
+      ...(options.removal === undefined ? {} : { removal: options.removal }), [budgetKey]: Reflect.get(options, budgetKey) };
+    for (const binding of ancestors) {
+      const attr = await fs.getattr(binding.ino, undefined, controls);
+      if (attr.type !== "directory" || !attr.implicitDirectory) continue;
+      const materialized = await fs.mkdir!(binding.parent, binding.name, (attr.mode ?? 0o777) & 0o7777, { ...options, materialize: true });
+      await fs.forget(materialized.ino, 1);
+    }
+  }
 }
 
 export async function rmdirFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions & FuseRemoveOptions = {}): Promise<void> {

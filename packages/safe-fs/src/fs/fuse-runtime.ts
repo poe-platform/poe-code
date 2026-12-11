@@ -2,7 +2,7 @@ import { FsError, isFsError, toFsError } from "../contracts/errors.js";
 import { finishCleanup } from "../contracts/cleanup.js";
 import { composeAbortSignals, type AbortSignalScope } from "../contracts/abort.js";
 import type { ReadDirectoryOptions, ReadFileOptions, ReadStreamOptions, WriteFileOptions } from "../contracts/filesystem.js";
-import type { FuseAncestorBinding, FuseFollowConfirmation, FuseCreatedEntry, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, FuseReleaseOptions, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
+import type { FuseAncestorBinding, FuseFollowConfirmation, FuseCreatedEntry, FuseDirectoryCreation, FuseDirectoryEntry, FuseDirectoryHandle, FuseEntry, FuseFileHandle, FuseFileSystem, FuseInode, FusePath, FuseStat, FuseReleaseOptions, ResolvedFusePath, ResolveFusePathOptions } from "../contracts/fuse.js";
 import { readBytes, toByteSource, type ByteSource } from "../contracts/io.js";
 import { BytePath } from "../contracts/object.js";
 import { budgetKey, traversalScopeKey, type TraversalOptions } from "../platform/transport-budget.js";
@@ -169,6 +169,9 @@ type ChildRead = { maxBytes: number; bytes?: Uint8Array };
 type ChildStat = { stat: FuseStat | undefined };
 type ChildDirectory = { maxEntries: number; entries?: readonly FuseDirectoryEntry[] };
 type ChildWrite = { bytes: Uint8Array; mode?: number };
+type CreateDirectory = {
+  mkdir(parent: FuseEntry, name: Uint8Array, remaining: number, ancestors: readonly FuseAncestorBinding[]): Promise<FuseDirectoryCreation>;
+};
 
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing: ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>) | undefined, write: ChildWrite): Promise<ResolvedFusePath | undefined>;
@@ -179,9 +182,10 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
   missing: "optional" | "mkdir"): Promise<ResolvedFusePath | FsError>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
-  missing?: (parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>): Promise<ResolvedFusePath>;
+  missing?: CreateDirectory | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>)): Promise<ResolvedFusePath>;
 export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Array, options: ResolveFusePathOptions,
-  missing?: ChildRead | ChildStat | ChildDirectory | "target" | "optional" | "mkdir" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>), write?: ChildWrite): Promise<ResolvedFusePath | FusePublicationTarget | FsError | undefined> {
+  missing?: CreateDirectory | ChildRead | ChildStat | ChildDirectory | "target" | "optional" | "mkdir" | ((parent: FuseInode, name: Uint8Array) => Promise<FuseEntry>), write?: ChildWrite): Promise<ResolvedFusePath | FusePublicationTarget | FsError | undefined> {
+  const creation = typeof missing === "object" && "mkdir" in missing ? missing : undefined;
   const read = typeof missing === "object" && "maxBytes" in missing ? missing : undefined;
   const metadata = typeof missing === "object" && "stat" in missing ? missing : undefined;
   const directory = typeof missing === "object" && "maxEntries" in missing ? missing : undefined;
@@ -219,16 +223,18 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
     if (failure?.status === "rejected") throw failure.reason;
   })();
   const follows: Array<{ start: number; proof: Omit<FuseFollowConfirmation, "canonical"> }> = [];
-  const confirmFollows = async (absent?: Uint8Array) => {
+  const confirmFollows = async (absent?: Uint8Array, remaining?: number) => {
     for (const { start, proof } of follows) {
       signal?.throwIfAborted();
       const confirm = fs.confirmFollow;
       signal?.throwIfAborted();
-      if (confirm) await confirm.call(fs, { ...proof, canonical: absoluteComponents(absent
+      if (confirm) await confirm.call(fs, { ...proof,
+        ...(remaining === undefined ? {} : { operand: absoluteComponents(components(proof.operand).slice(0, remaining ? -remaining : undefined)) }), canonical: absoluteComponents(absent
         ? [...names.slice(start), absent] : names.slice(start)), allowMissing: absent !== undefined && proof.allowMissing }, controls);
     }
     signal?.throwIfAborted();
   };
+  let createdFinalDirectory = false;
   let followed = 0;
   let missingDepth = 0;
   let missingDirectory: FsError | undefined;
@@ -362,6 +368,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
         }
       }
       let entry: FuseEntry;
+      let created: FuseDirectoryCreation | undefined;
       try {
         const lookup = fs.lookup;
         signal?.throwIfAborted();
@@ -370,7 +377,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
       catch (error) {
         // Only operand directories can be created by mkdir; missing link targets stay dangling.
         // Node reports a dangling operand prefix as ENOTDIR, but a final link as ENOENT.
-        if (missing === "mkdir" && (expansions[0]?.remaining ?? 0) > 0 && isFsError(error, "ENOENT")) {
+        if ((missing === "mkdir" || creation) && (expansions[0]?.remaining ?? 0) > 0 && isFsError(error, "ENOENT")) {
           throw new FsError("ENOTDIR", { syscall: "mkdir" });
         }
         if (missing === "mkdir" && !expansions.length && isFsError(error, "ENOENT")) {
@@ -378,15 +385,39 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           missingDepth = 1;
           continue;
         }
-        if (!missing || missing === "optional" || missing === "mkdir" || pendingIndex < pending.length || requireDirectory || !isFsError(error, "ENOENT")) throw error;
-        if (follows.length) await confirmFollows(name);
-        if (missing === "target") {
-          return { parent: parent.ino, name, canonicalPath: new BytePath(absoluteComponents([...names, name])), ancestors, forget };
+        if (creation && !expansions.length && isFsError(error, "ENOENT")) {
+          signal?.throwIfAborted();
+          // A missing root is not a directory that recursive mkdir may create.
+          parent.attr ??= await fs.getattr(parent.ino, undefined, controls);
+          if (parent.attr.type !== "directory") fail("ENOTDIR", "resolve");
+          if (follows.length) await confirmFollows(name, pending.length - pendingIndex);
+          follows.length = 0;
+          try {
+            entry = created = await creation.mkdir({ ...parent, attr: parent.attr }, name, pending.length - pendingIndex, ancestors);
+            createdFinalDirectory = pendingIndex === pending.length;
+          } catch (error) {
+            signal?.throwIfAborted();
+            if (!isFsError(error, "EEXIST")) throw error;
+            // A competing creator may install a symlink. Follow it using this
+            // walk's retained parents and boundary, just like an initial lookup.
+            entry = await fs.lookup(parent.ino, name, controls);
+            if (entry.attr.type !== "directory" && entry.attr.type !== "symlink") {
+              owned.push(entry.ino);
+              throw error;
+            }
+          }
+        } else {
+          if (!missing || missing === "optional" || missing === "mkdir" || pendingIndex < pending.length || requireDirectory || !isFsError(error, "ENOENT")) throw error;
+          if (follows.length) await confirmFollows(name);
+          if (missing === "target") {
+            return { parent: parent.ino, name, canonicalPath: new BytePath(absoluteComponents([...names, name])), ancestors, forget };
+          }
+          follows.length = 0;
+          entry = await missing(parent.ino, name);
         }
-        follows.length = 0;
-        entry = await missing(parent.ino, name);
       }
       owned.push(entry.ino);
+      if (created?.modeRestore) await created.modeRestore.restore();
       ancestors.push({ parent: parent.ino, name: name.slice(), ino: entry.ino });
       signal?.throwIfAborted();
       if (boundary !== undefined && entry.boundary !== boundary) {
@@ -402,7 +433,7 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
           boundaryIndex = chain.findIndex(ancestor => ancestor.ino === boundary);
         }
         const start = Math.max(0, boundaryIndex);
-        const allowMissing = missing === "target" || typeof missing === "function";
+        const allowMissing = creation !== undefined || missing === "target" || typeof missing === "function";
         follows.push({ start, proof: { root: chain[start]!.ino, link: ancestors[ancestors.length - 1]!,
           operand: absoluteComponents([...names.slice(start), name, ...pending.slice(pendingIndex)], requireDirectory),
           ...(absolutePrefix ? { absolutePrefix } : {}), confined: retainedRoot !== undefined || boundary !== undefined,
@@ -444,9 +475,13 @@ export async function walkFusePath(fs: FuseFileSystem, path: FusePath | Uint8Arr
     const entry: FuseEntry = { ...last, attr: last.attr };
     if (requireDirectory) {
       if (entry.attr.type !== "directory") fail("ENOTDIR", "resolve");
-      const access = fs.access;
-      signal?.throwIfAborted();
-      await access.call(fs, entry.ino, 1, controls);
+      // Creating the final directory requires authority on its parent, even
+      // when the requested mode denies search on the new directory itself.
+      if (!createdFinalDirectory) {
+        const access = fs.access;
+        signal?.throwIfAborted();
+        await access.call(fs, entry.ino, 1, controls);
+      }
     }
     signal?.throwIfAborted();
     if (follows.length) await confirmFollows();

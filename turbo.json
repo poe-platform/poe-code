@@ -59,6 +59,11 @@
         "docs/**"
       ]
     },
+    "safe-bash-playground#test:unit": {
+      "dependsOn": [
+        "^build"
+      ]
+    },
     "@poe-platform/safe-bash#build": {
       "dependsOn": [
         "^build"

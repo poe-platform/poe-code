@@ -43,9 +43,11 @@ jobs:
         run: node scripts/isolated-package.mjs prepare tiny-stdio-mcp-server
       - name: Install dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Build
+      - name: Build and test
         working-directory: packages/tiny-stdio-mcp-server
-        run: npm run build
+        run: |-
+          npm run build
+          npm run test:unit
       - name: Auto-bump patch version from npm
         working-directory: packages/tiny-stdio-mcp-server
         run: |

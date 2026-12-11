@@ -1,5 +1,6 @@
 import { measureStandard14TextWidth } from "@poe-code/pdf-ast";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
+import { docxFontAscent, docxFontHeight, docxParagraphAscent } from "./docx-font-height.js";
 
 // LibreOffice SmFormat defaults: 12pt, Times-compatible serif for equation text.
 export const docxMathSize = 12;
@@ -20,6 +21,11 @@ export interface DocxMathBox {
   display: boolean;
   runs: { text: string; actualText?: string; x: number; y: number; size: number }[];
   bars: { x: number; y: number; width: number; rise?: number }[];
+}
+
+/** AS_CHARACTER formulas are centered in the surrounding text's ascent/descent. */
+export function docxMathRise(math: DocxMathBox, ascent: number, descent: number): number {
+  return (ascent - descent - (math.ascent - math.descent) * docxMathSize) / 2;
 }
 
 function unsupported(detail: string): never { throw new Error(`Unsupported DOCX equation: ${detail}`); }
@@ -49,7 +55,8 @@ export function docxMathBox(root: MathElement): DocxMathBox {
     if (node.localName === "t") {
       if (node.children.length || node.text.includes("\n") || node.text.includes("\t")) unsupported("non-text math run");
       box.width = measureStandard14TextWidth(node.text, docxMathFont, size);
-      box.ascent = size; box.descent = size * 0.25;
+      box.ascent = size * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
+      box.descent = size * (docxFontHeight(docxMathSize, false, false, docxMathFont) - docxParagraphAscent(docxMathSize, false, false, docxMathFont)) / docxMathSize;
       box.runs.push({text: node.text, x: 0, y: 0, size});
     } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den"].includes(node.localName)) {
       sequence(node.children);

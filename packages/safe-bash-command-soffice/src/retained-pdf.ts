@@ -1,4 +1,4 @@
-import { docxMathFont } from "./docx-math.js";
+import { docxMathFont, docxMathSize, docxMathRise } from "./docx-math.js";
 import { cosString, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { docxFontHeight, docxFontAscent, docxParagraphAscent, docxDoubleStrikeWidth } from "./docx-font-height.js";
 import { docxStrikeOffsets } from "./docx-strike.js";
@@ -382,7 +382,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const alignment = await text.alignment?.(snapshot, block), unitScale = alignment ? 1_000_000 : 1000;
     const tabStops = await text.tabStops?.(snapshot, block, contentWidth) ?? [];
     let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
-    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
+    if (text.styles) for await (const style of text.styles(snapshot, block)) if (style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) { sized = true; break; }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
@@ -393,6 +393,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const size = heading ? 18 : 11;
     // Layouts without page margins supply a default-font baseline, not a box top.
     const ascentOffset = !frame && !layout.baselineInset ? size - docxParagraphAscent(size, heading) : 0;
+    let textAscent = 0, textDescent = 0;
+    if (text.styles) for await (const style of text.styles(snapshot, block)) {
+      const surroundingSize = style.size ?? size;
+      const a = docxParagraphAscent(surroundingSize, heading || !!style.bold, !!style.italic, style.fontFamily);
+      textAscent = Math.max(textAscent, a);
+      textDescent = Math.max(textDescent, docxFontHeight(surroundingSize, heading || !!style.bold, !!style.italic, style.fontFamily) - a);
+    }
     const spacingRule = await text.lineSpacing?.(snapshot, block);
     const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
@@ -435,7 +442,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         hasPageFields ||= !!active?.pageField;
-        const runSize = active?.size ?? size;
+        const runSize = active?.math ? docxMathSize : active?.size ?? size;
         const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? character.toUpperCase() : character;
         const paintSize = runSize * (active?.verticalAlign ? 0.65 : 1) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         if (!character.trim() && !active?.preserveSpace) {
@@ -469,10 +476,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if ((columns || sized) && wordBytes && wordUnits + units > maximum) {
             await finishWord(); gapUnits = 0; gapPosition = position;
           }
-          natural = Math.max(natural, docxFontHeight(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily), math ? (math.ascent + math.descent) * runSize : 0);
+          natural = Math.max(natural, docxFontHeight(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily), math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
           ascent = Math.max(ascent, frame ? docxFontAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily)
-            : math ? Math.max(size, math.ascent * runSize) : docxParagraphAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + ascentOffset);
-          descent = Math.max(descent, (math?.descent ?? (active?.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25)) * runSize);
+            : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, textAscent, textDescent)) : docxParagraphAscent(runSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily) + ascentOffset);
+          descent = Math.max(descent, math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, textAscent, textDescent)) : (active?.verticalAlign === "subscript" ? 0.65 * 0.25 + 0.2 : 0.25) * runSize);
           if (!wordBytes) start = position;
           if (character === "." && wordDecimal === undefined) wordDecimal = wordUnits;
           wordBytes += bytes; wordUnits += units;
@@ -588,7 +595,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const offset = Number(await words.get(BigInt(word * 9)));
           while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
-          const runSize = active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+          const runSize = active?.math ? docxMathSize : active?.size ?? size, paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
           const rise = active?.baselineRise ?? (active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0);
           const leader = docxTabLeader(tabStops, x - columnLeft(), next - columnLeft(), docxRunWidth(".", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily));
           if (leader) {
@@ -617,14 +624,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
-            const runSize = active?.size ?? size, runLeft = x;
+            const runSize = active?.math ? docxMathSize : active?.size ?? size, runLeft = x;
             if (range.space) {
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
               if (active?.highlight) await highlight(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic, active?.fontFamily), paintSize);
               x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic, active?.fontFamily);
             }
             else if (active?.math) {
-              const math = active.math;
+              const math = active.math, mathY = y + docxMathRise(active.math, textAscent, textDescent);
               if (math.display) x = lineLeft + (contentWidth - lineIndent(firstLine) - math.width * runSize) / 2;
               await pdf.append("ET\n");
               for (const run of math.runs) {
@@ -633,12 +640,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.append(serializeCosNodeBytes(cosString(run.actualText)));
                   await pdf.append(" >> BDC\n");
                 }
-                await pdf.append(`BT\n1 0 0 1 ${x + run.x * runSize} ${y + run.y * runSize} Tm\n`);
+                await pdf.append(`BT\n1 0 0 1 ${x + run.x * runSize} ${mathY + run.y * runSize} Tm\n`);
                 await pdf.text(run.text, false, run.size * runSize, false, docxMathFont);
                 await pdf.append("ET\n");
                 if (run.actualText) await pdf.append("EMC\n");
               }
-              for (const bar of math.bars) await pdf.append(`q\n${defaultPaint} RG\n${runSize * 0.045} w\n${x + bar.x * runSize} ${y + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${y + (bar.y + (bar.rise ?? 0)) * runSize} l\nS\nQ\n`);
+              for (const bar of math.bars) await pdf.append(`q\n${defaultPaint} RG\n${runSize * 0.045} w\n${x + bar.x * runSize} ${mathY + bar.y * runSize} m\n${x + (bar.x + bar.width) * runSize} ${mathY + (bar.y + (bar.rise ?? 0)) * runSize} l\nS\nQ\n`);
               x += math.width * runSize;
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n1 0 0 1 ${x} ${y} Tm\n`);
             } else {

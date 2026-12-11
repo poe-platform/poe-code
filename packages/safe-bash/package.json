@@ -150,7 +150,7 @@
           "portable": true
         },
         "safe-bash-command-pdftk": {
-          "version": "0.0.2",
+          "version": "0.0.3",
           "dependencies": {},
           "devDependencies": {
             "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.4",

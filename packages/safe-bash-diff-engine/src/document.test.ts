@@ -1,4 +1,5 @@
 import { readFuseDirectory } from "@poe-code/safe-fs/core";
+import { defaultStorageCacheBytes, PagedStorageCache } from "@poe-code/safe-fs/storage";
 import type { FuseFileHandle } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -119,3 +120,65 @@ test("cleanup drains other resources before exposing a close failure", async () 
   await assert.rejects(closing, error => error instanceof AggregateError && error.errors[0] === failure);
   assert.equal(finished, true);
 });
+
+for (const kind of ["bytes", "index"] as const) for (const overflow of [false, true]) {
+  test(`document ${kind} inherits the storage byte budget: overflow=${overflow}`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    const opened = t.mock.fn(fs.createAnonymous!);
+    fs.createAnonymous = opened;
+    const released = t.mock.method(fs, "release");
+    const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs,
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+    }, {});
+    const document = new IndexedDocument(budget);
+    const length = (kind === "bytes" ? defaultStorageCacheBytes - 8 : Math.floor((defaultStorageCacheBytes - 8) / 24)) + Number(overflow);
+    try {
+      assert.equal(opened.mock.callCount(), 0, "storage is allocated lazily");
+      await document.load(toByteSource((kind === "bytes" ? "x" : "\n").repeat(length)));
+      assert.equal(opened.mock.callCount(), Number(overflow), "only exceeding the inherited capacity spills");
+      assert.equal((await document.line(document.length - 1)).end, length);
+      assert.deepEqual(await document.data.read(8, 1), new Uint8Array([kind === "bytes" ? 120 : 10]));
+    } finally { await document.close(); await budget.close(); }
+    assert.equal(released.mock.callCount(), opened.mock.callCount());
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+  });
+}
+
+for (const pageBytes of [16384, 65536]) test(`documents share an explicit one-page budget with ${pageBytes}-byte pages`, async t => {
+  const fs = createMemoryFuseFileSystem(), cache = new PagedStorageCache(1, pageBytes);
+  const controller = new AbortController();
+  const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs,
+    signal: controller.signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+  }, {});
+  const documentBudget = { context: budget.context, documentCache: cache,
+    step: budget.step.bind(budget), checkpoint: budget.checkpoint.bind(budget) };
+  const opened = t.mock.fn(fs.createAnonymous!), released = t.mock.method(fs, "release");
+  fs.createAnonymous = opened;
+  const left = new IndexedDocument(documentBudget), right = new IndexedDocument(documentBudget);
+  try {
+    assert.equal(cache.residentBytes, 0);
+    const text = "same\n".repeat(Math.ceil(pageBytes / 5));
+    await left.load(toByteSource(text)); await right.load(toByteSource(text));
+    assert.equal(cache.residentBytes, pageBytes);
+    assert.equal(opened.mock.callCount(), 4, "both documents spill their bytes and indexes through the same pool");
+    assert.equal(await left.equal(0, right, 0), true);
+    assert.equal(await left.equal(left.length - 1, right, right.length - 1), true);
+    assert.equal(cache.residentBytes, pageBytes);
+    const reason = new Error("cancel shared document replay");
+    controller.abort(reason);
+    await assert.rejects(left.range(0, left.size)[Symbol.asyncIterator]().next(), error => error === reason);
+  } finally { await closeDocumentResources([left, right]); await budget.close(); }
+  assert.equal(cache.residentBytes, 0);
+  assert.equal(released.mock.callCount(), opened.mock.callCount());
+  assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+});
+
+for (const pages of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+  test(`documents reject an invalid explicit page budget: ${pages}`, async () => {
+    const budget = new Budget({ command: "diff", args: [], cwd: "/", env: {}, fs: createMemoryFuseFileSystem(),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
+    }, {});
+    try { assert.throws(() => new IndexedDocument(budget, pages), RangeError); }
+    finally { await budget.close(); }
+  });
+}

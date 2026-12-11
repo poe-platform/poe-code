@@ -30,7 +30,7 @@ export class IndexedDocument {
   private closing: Promise<void> | undefined;
   private loaded = false;
 
-  constructor(readonly budget: DocumentBudget, pages = 16) {
+  constructor(readonly budget: DocumentBudget, pages?: number) {
     this.data = new PagedStorage(budget.context, pages, budget.documentCache);
     this.index = new PagedStorage(budget.context, pages, budget.documentCache);
     budget.context.registerCleanup?.(() => this.close());

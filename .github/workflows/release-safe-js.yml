@@ -48,43 +48,13 @@ permissions:
   packages: read
   id-token: write
 jobs:
-  select:
-    runs-on: ubuntu-24.04
-    outputs:
-      publish: ${{ steps.changes.outputs.publish }}
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7.0.0
-        with:
-          node-version-file: .nvmrc
-      - id: changes
-        env:
-          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
-        run: |-
-          node --input-type=module <<'NODE'
-          import {execFileSync} from 'node:child_process';
-          import {appendFileSync} from 'node:fs';
-          let publish=process.env.GITHUB_EVENT_NAME==='workflow_dispatch';
-          if(process.env.GITHUB_EVENT_NAME==='push') {
-           execFileSync('git',['fetch','--no-tags','--depth=1','origin',process.env.BASE],{stdio:'inherit'});
-           const changed=execFileSync('git',['diff','--name-only','-z',process.env.BASE,process.env.GITHUB_SHA],{encoding:'utf8'}).split('\0');
-           publish=changed.some(file=>file.startsWith('packages/safe-js/'));
-          }
-          appendFileSync(process.env.GITHUB_OUTPUT,'publish='+publish+'\n');
-          NODE
   check:
-    needs:
-      - select
-    if: ${{ needs.select.outputs.publish != 'true' }}
+    if: ${{ github.event_name == 'pull_request' }}
     uses: ./.github/workflows/package-npm.yml
     with:
       package: safe-js
   publish:
-    needs:
-      - select
-    if: ${{ needs.select.outputs.publish == 'true' }}
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

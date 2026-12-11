@@ -200,7 +200,6 @@ jobs:
         run: |-
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          import {execFileSync} from 'node:child_process';
           import {appendFileSync,readFileSync} from 'node:fs';
           const names=process.env.PACKAGE==='safe-js'?['safe-js']:['safe-fs','safe-bash'];
           if(process.env.GITHUB_EVENT_NAME==='pull_request') {
@@ -212,19 +211,7 @@ jobs:
            assert.equal(response.status,200);
            return response.json();
           }));
-          let publish=process.env.GITHUB_EVENT_NAME==='workflow_dispatch';
-          if(process.env.GITHUB_EVENT_NAME==='push') {
-           // A newer queued push includes package changes from superseded pending runs.
-           publish=names.some((name,index)=>{
-            const previous=metadata[index].versions[metadata[index]['dist-tags'].latest].gitHead;
-            assert.ok(previous,'Published package is missing its source revision');
-            execFileSync('git',['fetch','--no-tags','--depth=1','origin',previous],{stdio:'inherit'});
-            const changed=execFileSync('git',['diff','--name-only','-z',previous,process.env.GITHUB_SHA,'--','packages/'+name+'/'],{encoding:'utf8'}).split('\0');
-            return changed.some(file=>file && file!=='packages/safe-bash/scripts/pack-dependencies.mjs');
-           });
-          }
-          appendFileSync(process.env.GITHUB_OUTPUT,'publish='+publish+'\n');
-          if(!publish)process.exit(0);
+          appendFileSync(process.env.GITHUB_OUTPUT,'publish=true\n');
           const versions=metadata.flatMap(item=>Object.values(item.versions));
           const parts=version=>version.split('.').map(Number);
           const stable=version=>{const values=parts(version);return values.length===3&&values.every(value=>Number.isSafeInteger(value)&&value>=0)&&values.join('.')===version;};

@@ -74,31 +74,17 @@ jobs:
           mkdir -p imagemagick-bin
           ln -s "$RUNNER_TEMP/squashfs-root/AppRun" imagemagick-bin/magick
           echo "$RUNNER_TEMP/imagemagick-bin" >> "$GITHUB_PATH"
-      - name: Select changed package publication
+      - name: Select the next package version
         id: publication
         if: inputs.publish
         run: |-
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
-          import { execFileSync } from 'node:child_process';
-          import { matchesGlob } from 'node:path';
-          import { parse } from 'yaml';
           import semver from 'semver';
           const directory = process.env.PACKAGE;
           const filename = `packages/${directory}/package.json`;
           const manifest = JSON.parse(readFileSync(filename, 'utf8'));
-          if (process.env.GITHUB_EVENT_NAME === 'push') {
-            const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-            execFileSync('git', ['fetch', '--no-tags', '--depth=1', 'origin', event.before], { stdio: 'inherit' });
-            const changed = execFileSync('git', ['diff', '--name-only', '-z', event.before, process.env.GITHUB_SHA], { encoding: 'utf8' }).split('\0').filter(Boolean);
-            const workflow = parse(readFileSync(`.github/workflows/ci-github-${directory}.yml`, 'utf8'));
-            const paths = workflow.on.push.paths.filter(pattern => !pattern.startsWith('.github/') && pattern !== '.nvmrc' && pattern !== 'scripts/isolated-package.mjs' && pattern !== 'scripts/*.mjs' && !pattern.startsWith('vitest.') && pattern !== 'scripts/workspace-test-ownership.mjs');
-            if (!changed.some(filename => paths.some(pattern => matchesGlob(filename, pattern)))) {
-              console.log('Shared CI inputs changed; checking without publishing this package.');
-              process.exit(0);
-            }
-          }
           const name = manifest.name.startsWith('@poe-platform/') ? manifest.name : '@poe-platform/' + directory;
           const response = await fetch('https://npm.pkg.github.com/' + encodeURIComponent(name), {
             headers: { Authorization: 'Bearer ' + process.env.NODE_AUTH_TOKEN }
@@ -134,19 +120,7 @@ jobs:
       - name: Publish to GitHub Packages
         if: steps.publication.outputs.publish == 'true'
         run: |-
-          if [ "$PACKAGE" = safe-bash ]; then
-            sudo apt-get update
-            sudo apt-get install --yes pigz
-            mkdir -p out
-            npm pack ./packages/safe-bash --ignore-scripts --json --pack-destination out > out/safe-bash-pack.json
-            archive="out/$(node -p 'JSON.parse(require("node:fs").readFileSync("out/safe-bash-pack.json", "utf8"))[0].filename')"
-            gzip -dc "$archive" | pigz -11 -I 1 -b 1024 -p 4 -n -c > out/safe-bash.tgz
-            cmp <(gzip -dc "$archive") <(gzip -dc out/safe-bash.tgz)
-            test "$(stat -c %s out/safe-bash.tgz)" -lt "$((256 * 1024 * 1024))"
-            npm publish ./out/safe-bash.tgz --ignore-scripts --registry=https://npm.pkg.github.com
-          else
-            npm publish "./packages/$PACKAGE" --ignore-scripts --registry=https://npm.pkg.github.com
-          fi
+          npm publish "./packages/$PACKAGE" --ignore-scripts --registry=https://npm.pkg.github.com
       - name: Verify published version
         if: steps.publication.outputs.publish == 'true'
         run: |

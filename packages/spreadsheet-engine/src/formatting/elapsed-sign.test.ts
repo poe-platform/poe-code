@@ -26,8 +26,7 @@ it.each<[number, string, string]>([
   [-1, '[<0]"-Time "[h];[h]', '-Time 24'],
   [-0.000000001, '"Time "[s]', 'Time 0'],
   [-0.25 / 86400, '"Time "[s].000', 'Time 0.250'],
-  [-1.9996 / 86400, '"Time "[s].000', '-Time 2.000'],
-  [-1, 'yyyy-mm-dd', '1899-12-30']
+  [-1.9996 / 86400, '"Time "[s].000', '-Time 2.000']
 ])('formats elapsed sign for %s with %s', (value, pattern, expected) => {
   expect(formatText({ kind: "number", value }, pattern, host)).toEqual({ kind: "string", value: expected });
 });

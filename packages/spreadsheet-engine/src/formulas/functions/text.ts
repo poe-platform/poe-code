@@ -249,7 +249,16 @@ export const textFunctions: Readonly<Record<string, FunctionImplementation>> = {
   LOWER: (args, host) => byteStringValue(caseByteText(byteTextArg(args, 0, host), false, host.context.limits.outputBytes, host.tick), host.tick, host.context.limits.outputBytes),
   UPPER: (args, host) => byteStringValue(caseByteText(byteTextArg(args, 0, host), true, host.context.limits.outputBytes, host.tick), host.tick, host.context.limits.outputBytes),
   EXACT: (args, host) => {
-    const left = byteTextArg(args, 0, host), right = byteTextArg(args, 1, host);
+    const exactText = (index: number) => {
+      const value = scalarArg(args, index, host);
+      if (value.kind !== "number") return byteTextArg([value], 0, host);
+      // Excel compares numeric text at 15 significant digits, leaving stored values intact.
+      const decimal = value.value.toPrecision(15), rounded = Number(decimal);
+      // The rounded decimal can exceed binary64's range; keep its finite text.
+      const text = Number.isFinite(rounded) ? rendered({ kind: "number", value: rounded }) : decimal.toUpperCase();
+      return byteTextArg([str(text)], 0, host);
+    };
+    const left = exactText(0), right = exactText(1);
     let position = 0;
     // Gnumeric compares the original byte prefix before canonical normalization.
     while (position < left.length && position < right.length && left[position] === right[position]) { host.tick(); position++; }

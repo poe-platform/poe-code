@@ -1797,12 +1797,13 @@ function parseSofficeArguments(argv: readonly string[], cwd: string): SofficeArg
         : format === "xlsx" ? ["xlsx_Export", "Calc MS Excel 2007 XML", "Calc Office Open XML"]
         : format === "ods" ? ["calc8"]
         : format === "rtf" ? ["Rich Text Format"]
+        : format === "odt" ? ["writer8"]
         : format === "docx" ? ["docx_Export", "Office Open XML Text", "MS Word 2007 XML"]
         : format === "html" ? ["html_Export", spreadsheet ? "HTML (StarCalc)" : presentation ? "impress_html_Export" : "HTML (StarWriter)"]
         : [`${format}_Export`];
       if ((!filter || filters.includes(filter)) &&
           (["pdf", "docx", "html", "txt", "md"].includes(format) ||
-          (format === "rtf" && isWordPackage(lower)) ||
+          (["rtf", "odt"].includes(format) && isWordPackage(lower)) ||
           (format === "ods" && lower.endsWith(".xlsx")) ||
           (["csv", "xlsx"].includes(format) && !isWordPackage(lower) && ![".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
           (format === "png" && lower.endsWith(".pdf")))) continue;
@@ -1883,6 +1884,7 @@ function* runSofficeSteps(
     const filterOpts = secondColon >= 0 ? convertSpec.slice(secondColon + 1) : undefined;
     const targetExt = (targetExtRaw ?? "pdf").toLowerCase();
     if (targetExt === "rtf") return { exitCode: 1, stdout: "", stderr: "Error: DOCX-to-RTF conversion requires the asynchronous runSofficeCli API\n" };
+    if (targetExt === "odt") return { exitCode: 1, stdout: "", stderr: "Error: DOCX-to-ODT conversion requires the asynchronous runSofficeCli API\n" };
     let stdout = "";
 
     for (const inputPath of inputs) {

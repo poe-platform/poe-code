@@ -8,6 +8,7 @@ import { retainSpreadsheetConversion } from "./retained-spreadsheet-conversion.j
 import { retainXlsxText } from "./retained-xlsx.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { retainOdtText } from "./retained-odt.js";
+import { retainTextOdt } from "./retained-odt-writer.js";
 import { convertCsvSheets } from "./csv-sheets.js";
 import { convertSpreadsheetStream, starCalcCsvOptions } from "./spreadsheet.js";
 import { retainTextPdf } from "./retained-pdf.js";
@@ -121,7 +122,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           messages.length = 0; break;
         }
       } else if (pptxConversion(input) || isWordPackage(input) || openDocumentConversion(input) || spreadsheetTextConversion(input)) {
-        const document = format === "pdf" && !pptxConversion(input) ? new RetainedOfficeBlocks(storage, signal) : undefined;
+        const document = (format === "pdf" || format === "odt") && !pptxConversion(input) ? new RetainedOfficeBlocks(storage, signal) : undefined;
         let text: SofficeSnapshot;
         try { text = pptxConversion(input) ? await retainPptxText(storage, source, context, { format, title: stem, filterOptions: nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1) }) : isWordPackage(input) ? await retainDocxText(storage, source, context, format === "txt" ? "\n" : "\n\n", format === "html" || format === "docx" ? { format, title: stem } : undefined, document) : spreadsheetTextConversion(input) ? await retainXlsxText(storage, source, context) : await retainOdtText(storage, source, context, document ? { blocks: document } : format === "docx" ? { docx: true } : format === "html" ? { htmlTitle: stem } : { paragraphSeparator: "\n\n" }); }
         catch (error) {
@@ -134,7 +135,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         if (format === "docx" && input.toLowerCase().endsWith(".docx")) output = source;
         else if (format === "docx" || document) {
           let archive;
-          try { archive = document ? await retainTextPdf(storage, document, document.snapshot(), stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : await retainOfficeXml(storage, (async function* () {
+          try { archive = document ? format === "odt" ? await retainTextOdt(storage, document, signal) : await retainTextPdf(storage, document, document.snapshot(), stem, context, nextColon < 0 ? undefined : convertSpec.slice(nextColon + 1)) : await retainOfficeXml(storage, (async function* () {
             for (let offset = 0; offset < text.size; offset += 16384) {
               signal.throwIfAborted();
               yield new Uint8Array(await storage.read(text.position + offset, Math.min(16384, text.size - offset)));
@@ -262,7 +263,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
       }
       sources.set(path, output);
       if (original.get(path) === output) pending.delete(path); else pending.set(path, output);
-      const filter = explicitFilter || (format === "rtf" ? "Rich Text Format" : format === "csv" ? "Text - txt - csv (StarCalc)" : format === "pdf"
+      const filter = explicitFilter || (format === "odt" ? "writer8" : format === "rtf" ? "Rich Text Format" : format === "csv" ? "Text - txt - csv (StarCalc)" : format === "pdf"
         ? [".xlsx", ".csv", ".ods"].some(extension => input.toLowerCase().endsWith(extension)) ? "calc_pdf_Export"
           : [".pptx", ".odp"].some(extension => input.toLowerCase().endsWith(extension)) ? "impress_pdf_Export" : "writer_pdf_Export"
         : format === "ods" ? "calc8" : `${format}_Export`);

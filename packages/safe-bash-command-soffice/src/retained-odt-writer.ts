@@ -1,0 +1,195 @@
+import {createZipCodec, type ZipSealedArchive} from "@poe-code/office-package";
+import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
+import {yieldTurn} from "safe-bash-contracts/yield";
+import {RetainedSpans} from "./retained-spans.js";
+import type {RetainedOfficeBlocks} from "./retained-office-blocks.js";
+import type {RetainedTextBlocks, RetainedImage} from "./retained-blocks.js";
+import type {SofficeSnapshot} from "./retained-input.js";
+import type {DocxStories} from "./docx-stories.js";
+
+const mime = "application/vnd.oasis.opendocument.text";
+const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
+const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
+
+/** Reuse the retained Word reader and ZIP codec: media, XML and indexes stay in caller storage. */
+export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
+  const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
+  const images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
+  let serial = 0, imageCount = 0;
+  const append = async (spans: RetainedSpans, value: string) => {
+    for (let offset = 0; offset < value.length;) {
+      signal.throwIfAborted();
+      let end = Math.min(value.length, offset + 4096);
+      if (end < value.length && value.charCodeAt(end - 1) >= 0xd800 && value.charCodeAt(end - 1) <= 0xdbff) end--;
+      const bytes = encoder.encode(value.slice(offset, end));
+      await spans.add({position: await storage.append(bytes), size: bytes.length}); offset = end;
+    }
+  };
+  async function* read(span: SofficeSnapshot) {
+    for (let offset = 0; offset < span.size; offset += 16384) {
+      signal.throwIfAborted();
+      yield new Uint8Array(await storage.read(span.position + offset, Math.min(16384, span.size - offset)));
+    }
+  }
+  const style = async (family: string, properties: string, master = "") => {
+    const name = `S${++serial}`;
+    await append(styles, `<style:style style:name="${name}" style:family="${family}"${master ? ` style:master-page-name="${master}"` : ""}>${properties}</style:style>`);
+    return name;
+  };
+  const picture = async (output: RetainedSpans, image: RetainedImage) => {
+    const signature = await storage.read(image.position, Math.min(8, image.size));
+    const png = signature[0] === 137 && signature[1] === 80 && signature[2] === 78 && signature[3] === 71;
+    if (!png && !(signature[0] === 255 && signature[1] === 216)) throw new Error("Unsupported ODT image: expected PNG or JPEG");
+    const index = imageCount++;
+    for (const [field, value] of [image.position, image.size, Number(png)].entries()) await images.set(BigInt(index * 3 + field), BigInt(value));
+    const name = `Pictures/image${index + 1}.${png ? "png" : "jpg"}`;
+    const position = image.pagePosition;
+    await append(output, `<draw:frame draw:name="Image${index + 1}" text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`);
+  };
+  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+    const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    let run = await iterator.next(), position = 0, opened = false, current: typeof run.value;
+    try {
+      for await (const bytes of source) {
+        let offset = 0;
+        while (offset < bytes.length) {
+          while (!run.done && run.value.start + run.value.length <= position) run = await iterator.next();
+          const active = !run.done && run.value.start <= position ? run.value : undefined;
+          if (active !== current) {
+            await append(output, text(decoder.decode()));
+            if (opened) await append(output, "</text:span>");
+            opened = false; current = active;
+            if (active) {
+              const properties = `fo:font-weight="${active.bold ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
+                (active.fontFamily ? ` fo:font-family="${active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : "Liberation Sans"}"` : "") +
+                (active.size ? ` fo:font-size="${active.size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
+                (active.highlight ? ' fo:background-color="#FFFF00"' : "") + (active.underline ? ' style:text-underline-style="solid" style:text-underline-type="single"' : "") +
+                (active.strike ? ' style:text-line-through-style="solid"' : "") + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
+                (active.verticalAlign ? ` style:text-position="${active.verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
+              const name = await style("text", `<style:text-properties ${properties}/>`);
+              await append(output, `<text:span text:style-name="${name}">`); opened = true;
+            }
+          }
+          const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position);
+          await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));
+          position += count; offset += count;
+        }
+        await yieldTurn(signal);
+      }
+      await append(output, text(decoder.decode()));
+      if (opened) await append(output, "</text:span>");
+    } finally { await iterator.return?.(); }
+  };
+  const story = async (parts: DocxStories<SofficeSnapshot>["header"]) => {
+    await append(masters, "<text:p>");
+    for (const part of parts) {
+      if ("text" in part) {
+        const name = await style("text", `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}/>`);
+        await append(masters, `<text:span text:style-name="${name}">${text(part.text)}</text:span>`);
+      }
+      else if ("field" in part) await append(masters, part.field === "PAGE" ? '<text:page-number text:select-page="current">1</text:page-number>' : "<text:page-count>1</text:page-count>");
+      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height});
+      else {
+        await append(masters, `</text:p><table:table table:name="Story${++serial}"><table:table-column table:number-columns-repeated="${part.row.length}"/><table:table-row>`);
+        for (const cell of part.row) { await append(masters, "<table:table-cell>"); await story(cell.parts); await append(masters, "</table:table-cell>"); }
+        await append(masters, "</table:table-row></table:table><text:p>");
+      }
+    }
+    await append(masters, "</text:p>");
+  };
+  for (let block = 0; block < snapshot.count; block++) {
+    signal.throwIfAborted();
+    const page = await document.pageSizeAt(snapshot, block);
+    const changed = block === 0;
+    if (changed) {
+      const stories = document.stories, margins = stories?.margins ?? {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
+      await append(styles, `<style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt"/>`);
+      if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
+      if (stories?.footer.length) await append(styles, `<style:footer-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.bottom - margins.footer)}pt"/></style:footer-style>`);
+      await append(styles, "</style:page-layout>");
+      await append(masters, '<style:master-page style:name="Page" style:page-layout-name="Layout">');
+      if (stories) for (const kind of ["header", "footer"] as const) {
+        await append(masters, `<style:${kind}>`); await story(stories[kind]); await append(masters, `</style:${kind}>`);
+        if (stories.even) { await append(masters, `<style:${kind}-left>`); await story(stories.even[kind]); await append(masters, `</style:${kind}-left>`); }
+        if (stories.first?.[kind].length) { await append(masters, `<style:${kind}-first>`); await story(stories.first[kind]); await append(masters, `</style:${kind}-first>`); }
+      }
+      await append(masters, "</style:master-page>");
+    }
+    const image = await document.image(snapshot, block), table = await document.table(snapshot, block);
+    if (table) {
+      const width = table.columnWidths?.reduce((total, width) => total + width, 0);
+      const tableStyle = await style("table", `<style:table-properties table:align="left"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, changed ? "Page" : "");
+      await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
+      for (let column = 0; column < table.columns; column++) {
+        const width = table.columnWidths?.[column];
+        const name = await style("table-column", `<style:table-column-properties ${width === undefined ? 'style:rel-column-width="1*"' : `style:column-width="${width}pt"`}/>`);
+        await append(body, `<table:table-column table:style-name="${name}"/>`);
+      }
+      for (let row = 0; row < table.rows; row++) {
+        if (row === 0 && table.headerRows) await append(body, "<table:table-header-rows>");
+        if (row === table.headerRows && row > 0) await append(body, "</table:table-header-rows>");
+        await append(body, "<table:table-row>");
+        for (let column = 0; column < await table.cells(row); column++) {
+          const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties fo:padding="0pt"${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
+          await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"><text:p>`);
+          await styledText(body, table.streamCell(row, column), table.styles!(row, column));
+          if (table.images) for await (const image of table.images(row, column)) await picture(body, image);
+          await append(body, "</text:p></table:table-cell>");
+        }
+        await append(body, "</table:table-row>");
+      }
+      if (table.headerRows === table.rows && table.rows) await append(body, "</table:table-header-rows>");
+      await append(body, "</table:table>");
+    } else {
+      const pageBreak = await document.pageBreak(snapshot, block);
+      const alignment = await document.alignment(snapshot, block), indent = await document.indent(snapshot, block), spacing = await document.paragraphSpacing(snapshot, block);
+      const fill = await document.paragraphFill(snapshot, block), line = await document.lineSpacing(snapshot, block);
+      const properties = `fo:text-align="${alignment ?? "left"}"` + (indent ? ` fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
+        (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +
+        (fill ? ` fo:background-color="#${fill}"` : "") + (line ? ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
+        (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
+        (pageBreak ? ' fo:break-before="page"' : "");
+      const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}/>`, changed ? "Page" : "");
+      const heading = await document.isHeading(snapshot, block), tag = heading ? "text:h" : "text:p";
+      await append(body, `<${tag} text:style-name="${paragraphStyle}"${heading ? ' text:outline-level="1"' : ""}>`);
+      if (image) await picture(body, image);
+      else if (!pageBreak) await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block));
+      await append(body, `</${tag}>`);
+    }
+    await yieldTurn(signal);
+  }
+  const bodySpan = await body.finish(), masterSpan = await masters.finish(), styleSpan = await styles.finish();
+  const codec = createZipCodec(undefined, {utcDates: true});
+  const limits = {maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity, maxMembers: Infinity, maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 16384};
+  const writer = codec.createStagedWriter(storage, limits, signal);
+  const attributes = {modified: new Date("1980-01-01T00:00:00Z"), mode: 0o100644, directory: false, symlink: false, compression: "store" as const};
+  const mimetype = await codec.makeZipEntry("mimetype", encoder.encode(mime), attributes, limits, signal);
+  mimetype.localExtra = new Uint8Array(); mimetype.centralExtra = new Uint8Array();
+  await writer.add(mimetype);
+  await writer.addSource("content.xml", (async function* () {
+    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-content ${namespaces} office:version="1.3"><office:automatic-styles>`);
+    yield* read(styleSpan);
+    yield encoder.encode("</office:automatic-styles><office:body><office:text>"); yield* read(bodySpan);
+    yield encoder.encode("</office:text></office:body></office:document-content>");
+  })(), attributes);
+  await writer.addSource("styles.xml", (async function* () {
+    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-family="Liberation Sans" fo:font-size="11pt"/></style:default-style></office:styles><office:automatic-styles>`);
+    yield* read(styleSpan);
+    yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
+    yield encoder.encode("</office:master-styles></office:document-styles>");
+  })(), attributes);
+  for (let index = 0; index < imageCount; index++) {
+    const position = Number(await images.get(BigInt(index * 3))), size = Number(await images.get(BigInt(index * 3 + 1))), png = await images.get(BigInt(index * 3 + 2));
+    await writer.addSource(`Pictures/image${index + 1}.${png ? "png" : "jpg"}`, read({position, size}), attributes);
+  }
+  await writer.addSource("META-INF/manifest.xml", (async function* () {
+    yield encoder.encode(`<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>`);
+    for (let index = 0; index < imageCount; index++) {
+      const png = await images.get(BigInt(index * 3 + 2));
+      yield encoder.encode(`<manifest:file-entry manifest:full-path="Pictures/image${index + 1}.${png ? "png" : "jpg"}" manifest:media-type="image/${png ? "png" : "jpeg"}"/>`);
+    }
+    yield encoder.encode("</manifest:manifest>");
+  })(), attributes);
+  return writer.seal();
+}

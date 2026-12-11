@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {it} from "node:test";
+import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile, readFuseDirectory} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+// Reference package exported by @matbee/libreoffice-converter 2.7.2 (LibreOffice WASM 24.8).
+const fixture = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt/source.docx", import.meta.url)));
+const oracle = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-odt/wasm.odt", import.meta.url))));
+function* elements(root: XmlElement): Generator<XmlElement> { yield root; for (const child of root.children) yield* elements(child); }
+const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
+function inspect(bytes: Uint8Array) {
+  const parts = readZipArchiveEntries(bytes);
+  assert.equal(decode(parts.get("mimetype")), "application/vnd.oasis.opendocument.text");
+  const header = new DataView(bytes.buffer, bytes.byteOffset);
+  assert.equal(header.getUint16(8, true), 0, "mimetype is stored");
+  assert.equal(header.getUint16(28, true), 0, "mimetype has no extra fields");
+  assert.equal(decode(bytes.subarray(30, 38)), "mimetype", "mimetype is first");
+  for (const [name, bytes] of parts) if (name.endsWith(".xml")) parseXml(decode(bytes));
+  const content = [...elements(parseXml(decode(parts.get("content.xml"))))];
+  const styles = [...elements(parseXml(decode(parts.get("styles.xml"))))];
+  const manifest = [...elements(parseXml(decode(parts.get("META-INF/manifest.xml"))))];
+  for (const node of manifest.filter(node => node.localName === "file-entry")) {
+    const path = attr(node, "full-path")!;
+    if (path !== "/") assert.ok(parts.has(path), `manifest member ${path}`);
+  }
+  for (const node of [...content, ...styles]) {
+    if (node.localName === "image") {
+      const path = attr(node, "href")!;
+      assert.ok(parts.has(path), `image member ${path}`);
+      assert.ok(manifest.some(node => attr(node, "full-path") === path && attr(node, "media-type")?.startsWith("image/")));
+    }
+    const style = attr(node, "style-name");
+    if (style) assert.ok([...content, ...styles].some(node => attr(node, "name") === style), `style ${style}`);
+  }
+  return {parts, content, styles};
+}
+const modes = ["async", "file", "command"] as const;
+async function convert(mode: typeof modes[number], input: Uint8Array, format = "odt") {
+  const fs = createMemoryFuseFileSystem(), previous = encode("previous"), source = input.slice();
+  await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", previous);
+  const files = new Map([["/source.docx", input], ["/source.odt", previous]]);
+  const args = ["--headless", "--convert-to", format, "/source.docx"];
+  let stderr = "", stdout = "";
+  const options = {filesystem: fs, stdout: {async write(bytes: Uint8Array) {stdout += decode(bytes);}}, stderr: {async write(bytes: Uint8Array) {stderr += decode(bytes);}}};
+  const result = mode === "async" ? await runSofficeCli(args, files) : mode === "file" ? await runSofficeFileCli(args, options) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: options.stdout, stderr: options.stderr
+  });
+  assert.deepEqual(mode === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), source);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, stdout: "stdout" in result ? result.stdout : stdout, output: mode === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt")};
+}
+
+for (const mode of modes) it(`exports the DOCX body, header and original image to a valid ODT (${mode})`, async () => {
+  const result = await convert(mode, fixture);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {parts, content, styles} = inspect(result.output);
+  assert.ok(decode(parts.get("content.xml")).includes("ROUNDTRIP"));
+  assert.ok(styles.some(node => node.localName === "header"));
+  assert.ok(decode(parts.get("styles.xml")).includes("HEADER"));
+  assert.ok(decode(oracle.get("styles.xml")).includes("HEADER preserved"));
+  const images = content.filter(node => node.localName === "image");
+  assert.equal(images.length, 1);
+  assert.deepEqual(parts.get(attr(images[0]!, "href")!), readZipArchiveEntries(fixture).get("word/media/image1.png"));
+  const frame = content.find(node => node.localName === "frame")!;
+  assert.equal(attr(frame, "width"), "36pt"); assert.equal(attr(frame, "height"), "36pt");
+  assert.ok(result.stdout.includes("using filter : writer8"));
+});
+
+it("preserves basic paragraph, run and table controls with the writer8 filter", async () => {
+  const entries = readZipArchiveEntries(fixture);
+  entries.set("word/document.xml", encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+    <w:p><w:pPr><w:jc w:val="center"/><w:ind w:left="720" w:firstLine="240"/><w:spacing w:before="120" w:after="240"/></w:pPr><w:r><w:rPr><w:b/><w:i/><w:color w:val="123456"/><w:sz w:val="28"/></w:rPr><w:t>Bold é &amp; styled</w:t></w:r><w:r><w:t> plain</w:t></w:r></w:p>
+    <w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="1440"/><w:gridCol w:w="2880"/></w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:p><w:r><w:t>First</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:shd w:fill="FFFF00"/></w:tcPr><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Second</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
+    <w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>`));
+  const result = await convert("file", createStoredZipArchive(Object.fromEntries(entries)), "odt:writer8");
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  assert.equal(content.filter(node => node.localName === "table-cell").length, 2);
+  assert.equal(content.filter(node => node.localName === "table-header-rows").length, 1);
+  assert.ok(content.some(node => attr(node, "font-weight") === "bold" && attr(node, "font-size") === "14pt" && attr(node, "color") === "#123456"));
+  assert.ok(content.some(node => attr(node, "text-align") === "center" && attr(node, "margin-left") === "36pt" && attr(node, "text-indent") === "12pt"));
+  assert.ok(content.some(node => attr(node, "column-width") === "72pt"));
+  assert.ok(content.some(node => attr(node, "column-width") === "144pt"));
+  assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "216pt"));
+  assert.ok(content.some(node => attr(node, "background-color")?.toUpperCase() === "#FFFF00"));
+});
+
+for (const mode of ["cancel", "budget", "input-budget"] as const) it(`preserves source and destination on ODT ${mode}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled"), previous = encode("previous");
+  await writeFuseFile(fs, "/source.docx", fixture); await writeFuseFile(fs, "/source.odt", previous);
+  const filesystem = new Proxy(fs, {get(target, key) {
+    if (key === "publish" && mode === "cancel") return async (...args: Parameters<NonNullable<typeof fs.publish>>) => {controller.abort(failure); return target.publish!(...args);};
+    const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+  }});
+  await assert.rejects(runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem, signal: controller.signal, limits: mode === "budget" ? {maxOutputBytes: 10} : mode === "input-budget" ? {maxInputBytes: 10} : {}, stdout: {async write() {}}, stderr: {async write() {}}}), error => mode === "cancel" ? error === failure : error instanceof RangeError);
+  assert.deepEqual(await readFuseFile(fs, "/source.docx"), fixture);
+  assert.deepEqual(await readFuseFile(fs, "/source.odt"), previous);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+});
+
+it("rejects broken or external image relationships without replacing ODT output", async () => {
+  for (const target of ['Target="media/missing.png"', 'Target="https://example.test/private.png" TargetMode="External"']) {
+    const entries = readZipArchiveEntries(fixture);
+    entries.set("word/_rels/document.xml.rels", encode(decode(entries.get("word/_rels/document.xml.rels")).replace('Target="media/image1.png"', target)));
+    const result = await convert("file", createStoredZipArchive(Object.fromEntries(entries)));
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(result.output, encode("previous"));
+  }
+});
+
+it("keeps unsupported ODT routes, filters and the synchronous API explicit", async () => {
+  const previous = encode("previous");
+  for (const [input, format, sync] of [["/source.docx", "odt:wrong", false], ["/source.txt", "odt", false], ["/source.docx", "odt", true]] as const) {
+    const files = new Map([[input, fixture], ["/source.odt", previous]]), args = ["--convert-to", format, input];
+    const result = sync ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
+    assert.equal(result.exitCode, 1);
+    assert.deepEqual(files.get("/source.odt"), previous);
+    assert.ok(result.stderr.includes(sync ? "asynchronous" : "no export filter"));
+  }
+});
+
+it("streams large ODT output in bounded chunks and cancels before publication", async () => {
+  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${"café &amp; ".repeat(5000)}</w:t></w:r></w:p></w:body></w:document>`)});
+  for (const cancel of [false, true]) {
+    const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled during read");
+    await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", encode("previous"));
+    let chunks = 0;
+    const filesystem = new Proxy(fs, {get(target, key) {
+      if (key === "read" && cancel) return async (...args: Parameters<typeof fs.read>) => {const bytes = await target.read(...args); controller.abort(failure); return bytes;};
+      if (key === "publish") return async (parent: Parameters<NonNullable<typeof fs.publish>>[0], name: Uint8Array, source: AsyncIterable<Uint8Array>, options: Parameters<NonNullable<typeof fs.publish>>[3]) => {
+        assert.equal(cancel, false);
+        return target.publish!(parent, name, (async function* () {for await (const bytes of source) {chunks++; assert.ok(bytes.length <= 16384); yield bytes;}})(), options);
+      };
+      const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
+    }});
+    const result = runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem, signal: controller.signal, stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}});
+    if (cancel) {await assert.rejects(result, error => error === failure); assert.deepEqual(await readFuseFile(fs, "/source.odt"), encode("previous"));}
+    else {assert.equal((await result).exitCode, 0); assert.ok(chunks > 1); inspect(await readFuseFile(fs, "/source.odt"));}
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  }
+});

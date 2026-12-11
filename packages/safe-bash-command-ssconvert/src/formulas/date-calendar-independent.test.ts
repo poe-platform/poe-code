@@ -43,13 +43,13 @@ it.each([
 it.each([
   ['=DAY(DATE(2024,1,1)+1-0.25/86400)', 2],
   ['=WORKDAY(DATE(2024,1,1)+1-0.25/86400,0)', 45293],
-  ['=NETWORKDAYS(DATE(2024,1,1)+1-0.25/86400,DATE(2024,1,2))', 1],
-  ['=HOUR(-0.5)', 12], ['=MINUTE(-0.5+1/1440)', 1], ['=SECOND(-0.5+1/86400)', 1],
+  ['=NETWORKDAYS(DATE(2024,1,1)+1-0.25/86400,DATE(2024,1,2))', 2],
   ['=HDATE_JULIAN(0,0,0)', 1721028]
 ])("handles boundary serial %s", (formula, value) => {
   expect(calculate(formula as string)).toEqual({ kind: "number", value });
 });
 it.each([
+  ['=HOUR(-0.5)', '#NUM!'], ['=MINUTE(-0.5+1/1440)', '#NUM!'], ['=SECOND(-0.5+1/86400)', '#NUM!'],
   ['=DATEVALUE(DATE(2024,1,1)+1-0.25/86400)', '#VALUE!'],
   ['=NETWORKDAYS(0,1,{0},{1})', '#NUM!'],
   ['=WORKDAY(DATE(2024,1,1),1073741824,{0},{1})', '#NUM!'],

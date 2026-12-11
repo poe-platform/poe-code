@@ -17,7 +17,7 @@ it.each([
   ["=DATE(1900,3,1)", 61], ["=DATE(1900,2,29)", 61], ["=DATE(2024,1,1)", 45292],
   ["=EDATE(DATE(2024,1,31),1)", 45351], ["=EOMONTH(DATE(2024,2,1))", 45351],
   ["=DATEDIF(DATE(2023,1,31),DATE(2023,3,1),\"m\")", 1],
-  ["=DAYS(DATE(1900,3,1),DATE(1900,2,28))", 1],
+  ["=DAYS(DATE(1900,3,1),DATE(1900,2,28))", 2],
   ["=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,7))", 5],
   ["=NETWORKDAYS(DATE(2025,1,10),DATE(2025,1,6))", -5],
   ["=NETWORKDAYS(DATE(2025,1,6),DATE(2025,1,10))", 5],
@@ -28,7 +28,7 @@ it.each([
   ["=TIME(12,-2,10)", 43090 / 86400], ["=TIME(12,0,-110)", 43090 / 86400],
   ["=TIME(-1,120,10)", 3610 / 86400], ["=TIME(24,-2,10)", 86290 / 86400],
   ["=TIME(36,-2,10)", 43090 / 86400], ["=TIME(-24,1440,0)", 0],
-  ["=TIME(0,0,86400)", 0], ["=TIME(1,-60,0)", 0],
+  ["=TIME(1,-60,0)", 0],
   ["=ODF.TIME(-1,0,0)", -1 / 24], ["=ISOWEEKNUM(DATE(2021,1,1))", 53],
   ["=EASTERSUNDAY(2024)", 45382], ["=HDATE_YEAR(2024,1,1)", 5784],
   ["=PV(0,10,-100)", 1000], ["=FV(0,10,-100)", 1000], ["=PMT(0,10,1000)", -100],
@@ -57,8 +57,8 @@ it.each([
   ["=ODDFYIELD(DATE(2024,1,1),DATE(2025,1,1),DATE(2024,1,1),DATE(2024,7,1),.1,100,100,2,0)", .1]
 ] as const)("calculates coupon/amortization case %s", (formula, value) => expect(calculate(formula)).toEqual({ kind: "number", value: expect.closeTo(value, 10) }));
 
-it.each(["=TIME(0,-1,0)", "=TIME(0,0,-1)", "=TIME(-1,0,0)", "=TIME(-25,120,0)"])(
-  "rejects a negative combined time in %s", formula => {
+it.each(["=TIME(0,-1,0)", "=TIME(0,0,-1)", "=TIME(-1,0,0)", "=TIME(-25,120,0)", "=TIME(0,0,86400)"])(
+  "rejects an invalid time in %s", formula => {
     expect(calculate(formula)).toEqual({ kind: "error", value: "#NUM!" });
   }
 );

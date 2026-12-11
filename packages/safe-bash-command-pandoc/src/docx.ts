@@ -73,8 +73,9 @@ export const docxReader: ReaderCapability = {format: "docx", async read(input, c
         const next = pending.at(-1)!.next();
         if (next.done) {pending.pop(); continue;}
         const child = next.value;
-        if (child.namespace === node.namespace && ["smartTagPr", "del", "moveFrom"].includes(child.localName)) continue;
-        if (child.namespace === node.namespace && ["smartTag", "fldSimple", "ins", "moveTo"].includes(child.localName)) {
+        if (child.namespace === node.namespace && ["smartTagPr", "customXmlPr", "del", "moveFrom"].includes(child.localName)) continue;
+        if (child.namespace === node.namespace && (["smartTag", "fldSimple", "ins", "moveTo"].includes(child.localName) ||
+            child.localName === "customXml" && ["p", "hyperlink"].includes(node.localName))) {
           ctx.charge("retainedBytes", 32);
           pending.push(children(child)[Symbol.iterator]());
           continue;

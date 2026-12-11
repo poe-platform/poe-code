@@ -51,12 +51,12 @@ export const dateFinanceFunctionDescriptors = {
     "group": "fn-date"
   },
   "NETWORKDAYS.INTL": {
-    "signature": "ff|??",
+    "signature": "nn|??",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "group": "fn-date"
   },
   "NETWORKDAYS": {
-    "signature": "ff|?A",
+    "signature": "nn|?A",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "group": "fn-date"
   },

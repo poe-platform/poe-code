@@ -56,7 +56,11 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
       args.push(undefined);
       continue;
     }
-    let value: Value | undefined = host.evaluate(nodes[index]!, type === "A" || type === "r", type === "A" || type === "r" || !!optional?.rest && type === "?");
+    let source = nodes[index]!;
+    if (type === "n") while (source.kind === "parentheses") source = source.child;
+    // Preserve cell references without changing expression evaluation (for example IF).
+    const retainReference = type === "A" || type === "r" || type === "n" && (source.kind === "reference" || source.kind === "name");
+    let value: Value | undefined = host.evaluate(nodes[index]!, retainReference, type === "A" || type === "r" || !!optional?.rest && type === "?");
     if (type === "A" || type === "r") {
       if (value.kind === "error") return value;
       if (type === "r" && value.kind !== "range" && value.kind !== "matrix") return error("#VALUE!");
@@ -67,7 +71,7 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
         // A single argument value does not need array iteration. In particular,
         // scalarizing INDIRECT's result would discard the reference ROW needs.
         if (rows === 1 && columns === 1) {
-          const converted = coerce(host.scalar(value), type, host, true);
+          const converted = coerce(value, type, host, true);
           if (converted.kind === "error" && type !== "E") return converted;
           args.push(converted);
           continue;
@@ -75,7 +79,6 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
         if (height && (height !== rows || width !== columns)) return error("#VALUE!");
         height = rows; width = columns; iteration.add(index);
       } else {
-        value = host.scalar(value);
         const converted = coerce(value, type, host);
         if (converted.kind === "error" && type !== "E") return converted;
         value = converted;
@@ -91,7 +94,7 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
     for (const index of iteration) {
       const value = matrices.get(index)!.rows[row]?.[column] ?? error("#N/A");
       const type = types[index] ?? (optional?.rest ?? "?");
-      const converted = coerce(value, type, host, true);
+      const converted = coerce(value, type, host, true, args[index]!.kind === "range");
       if (converted.kind === "error" && type !== "E") return converted;
       current[index] = converted;
     }
@@ -99,7 +102,7 @@ export function callFunction(name: string, nodes: Parameters<SpecialForm>[0], ho
   }));
   return admitMatrix(rows, host);
 }
-function coerce(value: Value, type: string, host: FunctionHost, iteration = false): CellValue {
+function coerce(value: Value, type: string, host: FunctionHost, iteration = false, referenced = value.kind === "range"): CellValue {
   const scalar = host.scalar(value);
   if (iteration && type === "s") {
     if (scalar.kind === "blank") return { kind: "string", value: "" };
@@ -108,10 +111,12 @@ function coerce(value: Value, type: string, host: FunctionHost, iteration = fals
   if (!iteration && type === "b" && scalar.kind === "string") {
     const boolean = asBoolean(scalar); return boolean === undefined ? error("#VALUE!") : { kind: "boolean", value: boolean };
   }
-  if (type === "b" || type === "f") {
+  // `n` keeps numeric coercion for expressions but rejects text from date references.
+  if (type === "b" || type === "f" || type === "n") {
     if (scalar.kind === "error") return scalar;
     if (scalar.kind === "byte-string") return error("#VALUE!");
     if (scalar.kind === "string") {
+      if (type === "n" && referenced) return error("#VALUE!");
       const n = matchNumber(scalar.value, host); return n === undefined ? error("#VALUE!") : numericResult(Number(n));
     }
     if (scalar.kind === "blank") return numericResult(0);

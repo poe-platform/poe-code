@@ -4,7 +4,7 @@ import { OfficeXml } from "./retained-office-xml.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 
-export interface OdtDocxRuns { readonly bold: IntegerTable; readonly colors: IntegerTable }
+export interface OdtDocxRuns { readonly fonts: IntegerTable; readonly colors: IntegerTable }
 
 /** Resolve run properties once; scope stacks and text offsets stay in caller storage. */
 export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<OdtDocxRuns | undefined> {
@@ -14,8 +14,9 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   const font = await retainOdtFonts(content, definitions, storage, signal);
   const paint = await retainOdtColors(content, definitions, storage, signal);
   const colors = new IntegerTable(storage);
-  const weights = new IntegerTable(storage), scopes = new IntegerTable(storage);
-  let bold = false, depth = 0, hasRuns = false;
+  const formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
+  let format = 0n, depth = 0, hasRuns = false;
+  // Bits: bold, italic, explicit upright. Keep both properties in the same pass.
   for (let at = 0; at < content.count; at++) {
     const token = await content.token(at);
     if (token.kind === "start-name") {
@@ -23,17 +24,18 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
       if (at === content.count) break;
       if ((await content.token(at)).empty) continue;
-      await scopes.set(BigInt(depth++), BigInt(Number(bold)));
+      await scopes.set(BigInt(depth++), format);
       if (name === "p" || name === "h" || name === "span") {
         const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
-        bold = (await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {bold, size: undefined, italic: undefined} : undefined)).bold ?? false;
+        const resolved = await font(element, name === "span" ? "text" : "paragraph", name === "span" ? {bold: Boolean(format & 1n), size: undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : undefined);
+        format = (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n);
       }
-    } else if (token.kind === "end-name" && depth) bold = await scopes.get(BigInt(--depth)) === 1n;
+    } else if (token.kind === "end-name" && depth) format = await scopes.get(BigInt(--depth)) ?? 0n;
     else if (token.kind === "text") {
       const color = await paint.get(BigInt(at));
       if (color) { await colors.set(BigInt(token.range.start), color); hasRuns = true; }
-      if (bold) { await weights.set(BigInt(token.range.start), 1n); hasRuns = true; }
+      if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
     }
   }
-  return hasRuns ? {bold: weights, colors} : undefined;
+  return hasRuns ? {fonts: formats, colors} : undefined;
 }

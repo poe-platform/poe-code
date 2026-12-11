@@ -154,9 +154,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await markup(await options.docx!.frame(xml, tokens, resources));
       } else if (token.kind === "text") {
         const span = await retainXmlText(storage, xml.read(token.range), signal, false);
-        const bold = await runs?.bold.get(BigInt(token.range.start));
+        const format = await runs?.fonts.get(BigInt(token.range.start)) ?? 0n;
         const color = await runs?.colors.get(BigInt(token.range.start));
-        const properties = (bold ? "<w:b/>" : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
+        const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
         await markup(`<w:r>${properties ? `<w:rPr>${properties}</w:rPr>` : ""}<w:t xml:space="preserve">`);
         await add(await escaped(span));
         await markup("</w:t></w:r>");

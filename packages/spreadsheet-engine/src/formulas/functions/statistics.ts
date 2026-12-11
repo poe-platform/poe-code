@@ -109,6 +109,10 @@ function pairedStatistic(name: string, args: readonly (Value | undefined)[], hos
   const forecast = name === 'FORECAST', pairs = statisticalPairs(args[forecast ? 1 : 0]!, args[forecast ? 2 : 1]!, host);
   if (!Array.isArray(pairs)) return pairs;
   const [ys,xs] = pairs, n = xs.length;
+  if (name === 'EXCEL.STEYX') {
+    if (n < 3) return error('#DIV/0!');
+    name = 'STEYX';
+  }
   if (!n || name === 'COVARIANCE.S' && n < 2) return error('#DIV/0!');
   const xm = statisticalMean(xs,host), ym = statisticalMean(ys,host);
   const xx = squaredDeviations(xs,host), yy = squaredDeviations(ys,host), xy = sum(xs.map((x,i) => (x - xm) * (ys[i]! - ym)),host.tick);
@@ -119,7 +123,7 @@ function pairedStatistic(name: string, args: readonly (Value | undefined)[], hos
 }
 export const statisticsFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ...Object.fromEntries(['LARGE','SMALL','PERCENTILE','PERCENTILE.EXC','QUARTILE','QUARTILE.EXC','PERCENTRANK','PERCENTRANK.EXC','RANK','RANK.AVG','SSMEDIAN','TRIMMEAN'].map(name => [name, (args,host) => orderStatistic(name,args,host)])),
-  ...Object.fromEntries(['CORREL','PEARSON','COVAR','COVARIANCE.S','SLOPE','INTERCEPT','FORECAST','STEYX','RSQ'].map(name => [name, (args,host) => pairedStatistic(name,args,host)])),
+  ...Object.fromEntries(['CORREL','PEARSON','COVAR','COVARIANCE.S','SLOPE','INTERCEPT','FORECAST','STEYX','EXCEL.STEYX','RSQ'].map(name => [name, (args,host) => pairedStatistic(name,args,host)])),
   STANDARDIZE: (a,h) => { const sd = numberArg(a,2,h); return sd <= 0 ? error('#NUM!') : numericResult((numberArg(a,0,h) - numberArg(a,1,h)) / sd); },
   FISHER: (a,h) => { const x = numberArg(a,0,h); return Math.abs(x) >= 1 ? error('#NUM!') : numericResult(Math.atanh(x)); },
   FISHERINV: (a,h) => numericResult(Math.tanh(numberArg(a,0,h))),

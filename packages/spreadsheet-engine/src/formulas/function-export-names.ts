@@ -26,6 +26,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "AVERAGE": "_xlfngnumeric.AVERAGE",
   "EXCEL.COUNT": "COUNT",
   "COUNT": "_xlfngnumeric.COUNT",
+  "EXCEL.STEYX": "STEYX",
+  "STEYX": "_xlfngnumeric.STEYX",
   "EXCEL.CONVERT": "CONVERT",
   "CONVERT": "_xlfngnumeric.CONVERT",
   "EXCEL.CHAR": "CHAR",

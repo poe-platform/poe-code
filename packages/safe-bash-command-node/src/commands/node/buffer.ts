@@ -4,8 +4,13 @@ import type { SafeJsModule } from "../safejs/types.js";
 import type { NodeSafeJsCommandOptions } from "./types.js";
 
 // The byte storage and methods belong to the guest. Only bounded encoding
-// conversions cross the existing copying host bridge; no native Buffer escapes.
+// conversions and comparison chunks cross the host bridge; no native Buffer escapes.
 export const bufferSource = `
+const bufferBytes = Uint8Array;
+const bufferViewPrototype = Object.getPrototypeOf(Uint8Array.prototype);
+const bufferLength = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(bufferViewPrototype, "byteLength").get);
+const bufferStorage = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(bufferViewPrototype, "buffer").get);
+const bufferByteOffset = Function.prototype.call.bind(Object.getOwnPropertyDescriptor(bufferViewPrototype, "byteOffset").get);
 class Buffer extends Uint8Array {
   constructor(value, encodingOrOffset, length) {
     if (typeof value === "string") super(__safeBashBuffer.encode(value, encodingOrOffset));
@@ -60,8 +65,27 @@ class Buffer extends Uint8Array {
     return length;
   }
   equals(other) {
-    if (!(other instanceof Uint8Array)) throw new TypeError("Buffer.equals requires a byte array");
-    return this.length === other.length && this.every((value, index) => value === other[index]);
+    if (!(other instanceof bufferBytes) || !ArrayBuffer.isView(other)) throw new TypeError("Buffer.equals requires a byte array");
+    if (this === other) return true;
+    const length = bufferLength(this);
+    if (length !== bufferLength(other)) return false;
+    if (length === 0) return true;
+    if (this[0] !== other[0]) return false;
+    if (length <= 64 || !__safeBashBuffer.equals) {
+      for (let index = 1; index < length; index++) if (this[index] !== other[index]) return false;
+      return true;
+    }
+    const left = bufferStorage(this), right = bufferStorage(other);
+    const leftOffset = bufferByteOffset(this), rightOffset = bufferByteOffset(other);
+    // Bound scratch memory and return to the host budget check every 64 KiB.
+    // Typed-array construction copies bytes without invoking iteration/species hooks.
+    for (let offset = 0; offset < length; offset += 65536) {
+      const count = length - offset < 65536 ? length - offset : 65536;
+      const a = new bufferBytes(new bufferBytes(left, leftOffset + offset, count));
+      const b = new bufferBytes(new bufferBytes(right, rightOffset + offset, count));
+      if (!__safeBashBuffer.equals(bufferStorage(a), bufferStorage(b))) return false;
+    }
+    return true;
   }
   indexOf(value, byteOffset, encoding) { return bufferSearch(this, value, byteOffset, encoding, false); }
   lastIndexOf(value, byteOffset, encoding) { return bufferSearch(this, value, byteOffset, encoding, true); }

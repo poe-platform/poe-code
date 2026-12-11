@@ -273,6 +273,20 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         callbackError ??= error.dup();
       });
       vm.setProp(vm.global, '__reportCallbackError', reportCallbackError); reportCallbackError.dispose();
+      const bufferEquals = vm.newFunction('__bufferEquals', (left, right) => {
+        check(); bound(++operations, limits.operations, 'operations');
+        // getArrayBuffer owns a WASM copy. Release the first before requesting
+        // the second, whose allocation may grow and detach the WASM heap.
+        const a = contextVm.getArrayBuffer(left).consume(bytes => new Uint8Array(bytes.value));
+        return contextVm.getArrayBuffer(right).consume(bytes => {
+          const b = bytes.value;
+          if (a.length !== b.length) return contextVm.false;
+          for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return contextVm.false;
+          check();
+          return contextVm.true;
+        });
+      });
+      vm.setProp(vm.global, '__bufferEquals', bufferEquals); bufferEquals.dispose();
       let hashChunks = 0;
       const updateHash = contextVm.newAsyncifiedFunction('__hashUpdate', async (id, buffer, length) => {
         check();

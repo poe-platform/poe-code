@@ -15,6 +15,8 @@ import { zlibStreamsSource } from './zlib-streams.js';
 export const bootstrap = String.raw`
 (() => {
 const bridge = globalThis.__host;
+const bufferEquals = globalThis.__bufferEquals;
+delete globalThis.__bufferEquals;
 delete globalThis.__host;
 const updateHash = globalThis.__hashUpdate;
 delete globalThis.__hashUpdate;
@@ -60,6 +62,7 @@ const encoding = value => {
   return value;
 };
 const __safeBashBuffer = {
+  equals: bufferEquals,
   encode: (value, encoding) => call('encode', value, encoding),
   decode: (value, encoding) => call('decode', value, encoding),
   isEncoding: value => call('isEncoding', value),

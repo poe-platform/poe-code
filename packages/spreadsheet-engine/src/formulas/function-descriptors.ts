@@ -464,6 +464,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_RETURNS_NON_SCALAR",
     "group": "fn-lookup"
   },
+  "TOCOL": {
+    "signature": "A|fb",
+    "flags": "GNM_FUNC_RETURNS_NON_SCALAR",
+    "group": "fn-lookup"
+  },
   "UNIQUE": {
     "signature": "A|bb",
     "flags": "GNM_FUNC_RETURNS_NON_SCALAR",

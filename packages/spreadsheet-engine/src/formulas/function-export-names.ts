@@ -75,6 +75,7 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "CHOOSECOLS": "_xlfn.CHOOSECOLS",
   "CHOOSEROWS": "_xlfn.CHOOSEROWS",
   "TEXTSPLIT": "_xlfn.TEXTSPLIT",
+  "TOCOL": "_xlfn.TOCOL",
   "FORMULATEXT": "_xlfn.FORMULATEXT",
   "ARRAYTOTEXT": "_xlfn.ARRAYTOTEXT",
   "VALUETOTEXT": "_xlfn.VALUETOTEXT",

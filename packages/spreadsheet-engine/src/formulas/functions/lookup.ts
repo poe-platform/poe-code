@@ -248,6 +248,20 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
     numbers.sort((a, b) => { host.tick(); return order ? a - b : b - a; });
     return admitMatrix(numbers.map(number => [numericResult(number)]), host);
   },
+  TOCOL: (args, host) => {
+    const source = args[0]!, ignore = Math.trunc(numberArg(args, 1, host));
+    if (ignore < 0 || ignore > 3 || source.kind === "range" && source.sheets.length !== 1) return error("#VALUE!");
+    const byColumn = asBoolean(scalarArg(args, 2, host)), { height, width } = dimensions(source);
+    if (height * width > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    const rows: CellValue[][] = [];
+    for (let index = 0; index < height * width; index++) {
+      const value = entry(source, byColumn ? index % height : Math.floor(index / width),
+        byColumn ? Math.floor(index / height) : index % width, host);
+      if ((ignore & 1) && value.kind === "blank" || (ignore & 2) && value.kind === "error") continue;
+      rows.push([value.kind === "blank" ? numericResult(0) : value]);
+    }
+    return rows.length ? admitMatrix(rows, host) : error("#CALC!");
+  },
   UNIQUE: (args, host) => {
     const rows = host.matrix(args[0]!).rows, byColumn = asBoolean(scalarArg(args, 1, host)), once = asBoolean(scalarArg(args, 2, host));
     const groups = byColumn ? Array.from({ length: rows[0]?.length ?? 0 }, (_, column) => rows.map(row => row[column]!)) : rows;

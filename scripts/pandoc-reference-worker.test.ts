@@ -102,8 +102,13 @@ it.each(cases)("retains finite $from-to-$to reference budgets through the public
     const result = await response.json() as {largest: number; events: {opened: number; closed: number; reads: number; writes: number; largestTransfer: number}};
     expect(result).toMatchObject({matches: true, closed: rejectedHostUri || fileCredentialsUri || noncharacterHostUri ? 0 : 1, nativeHostProbes: 0, remaining: 0, namespace: []});
     expect(result.largest).toBeLessThanOrEqual(16384);
-    expect(result.events.opened).toBeGreaterThan(0); expect(result.events.closed).toBe(result.events.opened);
-    expect(result.events.reads).toBeGreaterThan(0); expect(result.events.writes).toBeGreaterThan(0);
+    expect(result.events.closed).toBe(result.events.opened);
+    // Commands may fit in the shared cache; the SDK's explicit small cache forces spill.
+    if (mode === "sdk") {
+      expect(result.events.opened).toBeGreaterThan(0);
+      expect(result.events.reads).toBeGreaterThan(0);
+      expect(result.events.writes).toBeGreaterThan(0);
+    }
     expect(result.events.largestTransfer).toBeLessThanOrEqual(16384);
   } finally {await runtime.dispose();}
 }, 60000);

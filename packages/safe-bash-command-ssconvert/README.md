@@ -270,6 +270,10 @@ streams. Individual cell strings, retained style definitions and other metadata
 XML, embedded resources and encryption buffers remain resident.
 Gnumeric XML and gzip imports use caller storage for scalar cell replay when
 working storage is configured, preserving duplicate coordinates, styles and metadata.
+Gnumeric keeps three integer-table caches for cells, axes and formula bindings,
+plus one for name-graph traversal; each inherits safe-fs's entry-count default.
+These caches are separate from the shared caller-configured page-byte budget.
+Value records share one 16 KiB scratch window; graph edges use 16-byte records.
 Formula-bearing inputs use the workbook reader. Gnumeric XML and gzip exports
 stream encoded output with backpressure. CSV/text import accepts explicit
 `-E SHIFT_JIS` (SDK: `importEncoding: "SHIFT_JIS"`), including split multibyte characters

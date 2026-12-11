@@ -11,7 +11,7 @@ export function createGnumericNameGraph(context: CapabilityContext) {
   context.own(() => { closed = true; return closing ??= pending.then(async () => { scratch.fill(0); table = undefined; await storage?.close(); }); });
   check();
   if (!context.createWorkingStorage) throw new SsconvertError('capability-denied', 'Gnumeric name graph requires caller storage');
-  storage = context.createWorkingStorage(); check(); table = new IntegerTable(storage, 128);
+  storage = context.createWorkingStorage(); check(); table = new IntegerTable(storage);
   const key = (index: number, tag: number) => BigInt(index) << 2n | BigInt(tag);
   function serial<T>(operation: () => Promise<T>): Promise<T> {
     const result = pending.then(() => { check(); return operation(); }); pending = result.then(() => undefined, () => undefined); return result;

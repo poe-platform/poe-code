@@ -20,7 +20,7 @@ export function createGnumericValueStorage(context: CapabilityContext) {
   });
   check();
   if (!context.createWorkingStorage) throw new SsconvertError("capability-denied", "Gnumeric values require caller storage");
-  storage = context.createWorkingStorage(); check(); cells = new IntegerTable(storage, 128); axes = new IntegerTable(storage, 128); bindings = new IntegerTable(storage, 128);
+  storage = context.createWorkingStorage(); check(); cells = new IntegerTable(storage); axes = new IntegerTable(storage); bindings = new IntegerTable(storage);
   shared = new ZipDirectoryIndex(storage, { maximumKeyLength: Infinity, signal: context.signal });
   names = new ZipDirectoryIndex(storage, { maximumKeyLength: Infinity, signal: context.signal });
   function serial<T>(operation: () => Promise<T>): Promise<T> {

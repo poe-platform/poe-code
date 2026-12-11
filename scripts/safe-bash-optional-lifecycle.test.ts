@@ -17,7 +17,10 @@ vi.mock("../packages/safe-bash/scripts/build-browser-entries.mjs", async () => {
   return {};
 });
 const lifecycleURL = new URL("../packages/safe-bash/scripts/build-optional-cli.mjs", import.meta.url).href;
-vi.mock("../packages/safe-bash/scripts/build.mjs", () => ({ buildPackage: compiler }));
+vi.mock("../packages/safe-bash/scripts/build.mjs", async importOriginal => ({
+  ...await importOriginal<typeof import("../packages/safe-bash/scripts/build.mjs")>(),
+  buildPackage: compiler,
+}));
 vi.mock("../packages/safe-bash/scripts/build-optional.mjs", () => ({ buildOptionalPackage: stage }));
 vi.mock("./bundle-safe-bash.mjs", () => ({ buildBrowserShellOutputs: browserBuild }));
 const { buildOptionalPackage } = await vi.importActual<{ buildOptionalPackage: (options: unknown) => Promise<unknown> }>("../packages/safe-bash/scripts/build-optional.mjs");

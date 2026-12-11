@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
-import { dirname } from 'node:path';
+import { dirname, matchesGlob } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { BOUNDARY_RECEIPTS, createLintInputGuard, createLintSelection, withLintFailureDiagnostics } from './lint-input-guard.mjs';
@@ -27,7 +27,7 @@ export function parseLintArguments(argv) {
   return Object.freeze({ format: values.format, maxWarnings, ...(values['no-cache'] ? { cache: false } : {}), ...(values.engine !== 'eslint' ? { engine: values.engine } : {}) });
 }
 
-export async function lintRoot({ guard, config, receiptBinding = BOUNDARY_RECEIPTS, maxWarnings = -1, diagnosticsCache, nativeBackend }) {
+export async function lintRoot({ guard, config, receiptBinding = BOUNDARY_RECEIPTS, maxWarnings = -1, diagnosticsCache, nativeBackend, independentPackages = [] }) {
   const results = [];
   const gaps = [];
   const receiptResults = [];
@@ -86,6 +86,10 @@ export async function lintRoot({ guard, config, receiptBinding = BOUNDARY_RECEIP
         const absolute = guard.root + '/' + child;
         if (byPath.has(child)) {
           await guard.verifyReceipt(byPath.get(child), selection);
+          continue;
+        }
+        if (independentPackages.includes(child)) {
+          scope.ignoredDirectories++;
           continue;
         }
         let entry;
@@ -195,6 +199,13 @@ export async function main({ argv = process.argv.slice(2), root = fileURLToPath(
       assert.ok(guard.read('eslint.config.js', 'configuration').equals(configBytes), 'root configuration changed during loading');
       const rootNames = guard.directory('').entries;
       assert.ok(!rootNames.includes('eslint-suppressions.json'), 'bulk suppressions require separate compatibility review');
+      const workspaces = JSON.parse(packageBytes.toString('utf8')).workspaces;
+      let independentPackages = [];
+      if (Array.isArray(workspaces) && rootNames.includes('packages')) {
+        independentPackages = guard.directory('packages').entries
+          .map(name => 'packages/' + name)
+          .filter(directory => !workspaces.some(pattern => matchesGlob(directory, pattern)));
+      }
       const initializationMs = Math.round(performance.now() - initializationStarted);
       const effectiveEngine = options.engine ?? (fileSystem === fs ? 'oxlint' : 'eslint');
       let diagnosticsCache;
@@ -225,7 +236,7 @@ export async function main({ argv = process.argv.slice(2), root = fileURLToPath(
           });
         }
       }
-      const result = await lintRoot({ guard, config: module.default, maxWarnings: options.maxWarnings, diagnosticsCache, nativeBackend });
+      const result = await lintRoot({ guard, config: module.default, maxWarnings: options.maxWarnings, diagnosticsCache, nativeBackend, independentPackages });
       result.timings.initializationMs = initializationMs;
       result.bootstrapCounters = bootstrap.snapshot();
       await printLintResult(result, options, stdout, stderr);

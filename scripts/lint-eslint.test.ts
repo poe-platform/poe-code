@@ -1140,6 +1140,25 @@ describe("guard refusal and policy regression controls", () => {
     expect(() => state.guard.fileSystem.readFileSync("/outside/file.js")).toThrow(/outside/);
     expect(() => state.guard.fileSystem.readFileSync(root + "/src/file.js", "utf8")).toThrow(/options/);
   });
+  it.each([[["packages/owned"]], [["packages/*"]]])("limits root lint to declared workspaces %j while keeping root scripts", async workspaces => {
+    const state = model({
+      "package.json": JSON.stringify({ workspaces, scripts: { "lint:eslint": "node --max-old-space-size=1024 scripts/lint-eslint.mjs" } }),
+      "eslint.config.js": "export default [];",
+      "packages/owned/index.js": "missingOwned();",
+      "packages/leaf/index.js": "missingLeaf();",
+      "scripts/owned.js": "missingScript();"
+    });
+    const realLoad = state.guard.loadReceipts;
+    const guard = { ...state.guard, loadReceipts: () => realLoad(state.binding) };
+    const stdout = { write: vi.fn() };
+    const stderr = { write: vi.fn() };
+    expect(await main({ argv: ["--format", "json"], root, fileSystem: state.fileSystem, loadConfig: async () => ({ default: state.config, lintInputGuard: guard }), stdout, stderr })).toBe(1);
+    const paths = JSON.parse(stdout.write.mock.calls[0][0]).map((result: { filePath: string }) => result.filePath);
+    expect(paths).toContain(root + "/packages/owned/index.js");
+    expect(paths).toContain(root + "/scripts/owned.js");
+    expect(paths.includes(root + "/packages/leaf/index.js")).toBe(workspaces.includes("packages/*"));
+    expect(JSON.parse(stderr.write.mock.calls[0][0])).toMatchObject({ complete: true });
+  });
   it("exercises successful staged main only with injected memory config", async () => {
     const state = model({ "package.json": JSON.stringify({ scripts: { "lint:eslint": "node --max-old-space-size=1024 scripts/lint-eslint.mjs" } }), "eslint.config.js": "export default [];" });
     const realLoad = state.guard.loadReceipts;

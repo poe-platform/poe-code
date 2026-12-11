@@ -24,12 +24,12 @@ import {
 } from "./index.js";
 const textWidgets = new Uint8Array(
   readFileSync(
-    new URL("../../safe-bash-rust/tests/fixtures/pdf-widgets-extended.pdf", import.meta.url)
+    new URL("./fixtures/safe-bash-rust/pdf-widgets-extended.pdf", import.meta.url)
   )
 );
 const buttons = new Uint8Array(
   readFileSync(
-    new URL("../../safe-bash-rust/tests/fixtures/pdf-buttons-extended.pdf", import.meta.url)
+    new URL("./fixtures/safe-bash-rust/pdf-buttons-extended.pdf", import.meta.url)
   )
 );
 for (const { kind, bytes: pdf, count, first, last } of [

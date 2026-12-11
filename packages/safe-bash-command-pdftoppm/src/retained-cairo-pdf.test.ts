@@ -96,7 +96,7 @@ for(const format of ['ps','eps'])it(`retains image-only and clipped vector paint
  const {readFileSync}=await import('node:fs');
  const doc=PdfDocument.create(),page=doc.addPage([20,20]);
  page.setRawContentStream('q 2 2 10 10 re W n 1 0 0 rg 0 0 20 20 re f Q 0 0 1 RG 1 w 1 1 m 18 18 l S');
- for(const bytes of [doc.save(),new Uint8Array(readFileSync(new URL('../../pdf-ast/src/fixtures/pdfjs-cmykjpeg.pdf',import.meta.url)))]){
+ for(const bytes of [doc.save(),new Uint8Array(readFileSync(new URL('./fixtures/pdf-ast/pdfjs-cmykjpeg.pdf',import.meta.url)))]){
   const args=[`-${format}`,'-r','18','in.pdf','-'],expected=await runPdftocairoCli(args,new Map([['in.pdf',bytes]])),f=await fixture(bytes,args);
   expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);
   expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);

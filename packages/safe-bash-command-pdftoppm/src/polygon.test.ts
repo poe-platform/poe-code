@@ -11,7 +11,7 @@ const numbers = (values: number[]) => cosArray(values.map(n => cosNumber(n)));
 const rgb = (image: ReturnType<typeof decodePng>, x: number, y: number) => [...image.data.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 3)];
 // Mozilla pdf.js issue20062.pdf, revision 9e2f31c8438ce32e38c4ef686c4698778315e708.
 // SHA256: 3e672ffa739de89b375121387b971cebac0a14a4a661015ae5a2c072518094fa
-const real = new Uint8Array(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-polygon.pdf", import.meta.url)));
+const real = new Uint8Array(readFileSync(new URL("./fixtures/safe-bash-rust/pdf-polygon.pdf", import.meta.url)));
 
 for (const html of [false, true]) for (const mode of ["async", "sync", "command"]) {
   it(`renders the Acrobat polygon through ${html ? "pdftohtml" : "pdftoppm"} ${mode}`, async () => {

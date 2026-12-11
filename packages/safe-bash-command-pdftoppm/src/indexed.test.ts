@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
 import { runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
-const fixtures = new URL("../../safe-bash-rust/tests/fixtures/indexed/", import.meta.url);
+const fixtures = new URL("./fixtures/safe-bash-rust/indexed/", import.meta.url);
 const probes = ["pixels.txt", "spec-pixels.txt"].flatMap(name => readFileSync(new URL(name, fixtures), "utf8").trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" ")));
 for (const run of [runPdftoppmCli, runPdftocairoCli]) {
   for (const file of readdirSync(fixtures).filter(name => name.endsWith(".pdf"))) {

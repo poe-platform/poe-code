@@ -23,7 +23,7 @@ import {
 } from "./index.js";
 
 const fixture = new Uint8Array(
-  readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-button-icons.pdf", import.meta.url))
+  readFileSync(new URL("./fixtures/safe-bash-rust/pdf-button-icons.pdf", import.meta.url))
 );
 function invalidIcon(kind: string) {
   const doc = PdfDocument.create(),
@@ -138,7 +138,7 @@ for (const cairo of [false, true])
     async (retained) => {
       for (const name of ["pdf-icons-bad-bbox.pdf", "pdf-icons-recursive.pdf"]) {
         const input = new Uint8Array(
-          readFileSync(new URL(`../../safe-bash-rust/tests/fixtures/${name}`, import.meta.url))
+          readFileSync(new URL(`./fixtures/safe-bash-rust/${name}`, import.meta.url))
         );
         const sentinel = new TextEncoder().encode("KEEP");
         const argv = ["-png", "-r", "144", "input.pdf", "page"];

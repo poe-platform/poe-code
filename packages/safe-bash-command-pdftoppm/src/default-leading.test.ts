@@ -9,7 +9,7 @@ import { createPdftotextCommand, createPdftohtmlCommand, runPdftotextCli, extrac
 
 // Normalized corkami text-ws00max.pdf: Arial, 55pt, no TL or TD.
 // Source: https://github.com/corkami/pocs/blob/6d277c83efdceb6916ee8c6efe6ff0639cc6193f/pdf/syntax/whitespace/text-ws00max.pdf
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/default-leading.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/default-leading.pdf", import.meta.url));
 const text = "http://www.corkami.com";
 
 for (const [command, create, asyncRun, syncRun, options, output] of [

@@ -7,7 +7,7 @@ import { createCommandArguments } from "safe-bash-contracts";
 import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-blendmode.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-blendmode.pdf", import.meta.url));
 async function retained(args: string[], files: Map<string, Uint8Array>) {
   const fs = createMemoryFuseFileSystem();
   for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);

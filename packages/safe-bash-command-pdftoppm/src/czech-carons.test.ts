@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfbox-solidconvertor.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/pdfbox-solidconvertor.pdf", import.meta.url));
 
 it("supplies outlines for Czech letters in the original font samples while keeping spaces blank", () => {
   const glyphs = PdfDocument.load(input).getPage(0).evaluateDisplayList().glyphs;

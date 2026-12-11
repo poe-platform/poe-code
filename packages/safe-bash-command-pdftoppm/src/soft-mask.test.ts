@@ -4,7 +4,7 @@ import { PdfDocument, decodePng, dictDelete, dictGet } from "@poe-code/pdf-ast";
 import { runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
 it.each([true, false])("renders Alpha-mask backdrop outside its bounds (BC=%s)", async backdrop => {
-  const bytes = new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-smask_alpha_bc.pdf", import.meta.url)));
+  const bytes = new Uint8Array(readFileSync(new URL("./fixtures/pdf-ast/pdfjs-smask_alpha_bc.pdf", import.meta.url)));
   const doc = PdfDocument.load(bytes);
   if (!backdrop) {
     const state = doc.cos.getObject(4)!;
@@ -25,7 +25,7 @@ it.each([true, false])("renders Alpha-mask backdrop outside its bounds (BC=%s)",
   }
 });
 
-const fixtures = new URL("../../safe-bash-rust/tests/fixtures/", import.meta.url);
+const fixtures = new URL("./fixtures/safe-bash-rust/", import.meta.url);
 const cases = readFileSync(new URL("pdf-soft-masks.txt", fixtures), "utf8")
   .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" "));
 for (const run of [runPdftoppmCli, runPdftocairoCli]) {

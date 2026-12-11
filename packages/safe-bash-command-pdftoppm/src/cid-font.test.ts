@@ -3,8 +3,8 @@ import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
 import { runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
-const input = readFileSync(new URL("../../safe-bash-rust/tests/fixtures/cid-truetype.pdf", import.meta.url));
-const cases = JSON.parse(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/cid-font-cases.json", import.meta.url), "utf8")) as {name: string; update: string; expected: string; same?: string}[];
+const input = readFileSync(new URL("./fixtures/safe-bash-rust/cid-truetype.pdf", import.meta.url));
+const cases = JSON.parse(readFileSync(new URL("./fixtures/safe-bash-rust/cid-font-cases.json", import.meta.url), "utf8")) as {name: string; update: string; expected: string; same?: string}[];
 for (const run of [runPdftoppmCli, runPdftocairoCli]) {
   it(`${run.name} retains Identity-H mappings, widths, blank glyphs and transforms`, async () => {
     const outputs = new Map<string, Uint8Array>();

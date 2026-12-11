@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-issue9084.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-issue9084.pdf", import.meta.url));
 
 it("paints all three CID soft hyphens identically to ASCII without changing extraction, across render APIs", async () => {
   const doc = PdfDocument.load(input);

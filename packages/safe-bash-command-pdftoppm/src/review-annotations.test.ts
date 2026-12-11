@@ -39,7 +39,7 @@ for (const run of [runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdft
   }
 }
 
-const reviewPdf = new Uint8Array(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-review-annotations.pdf", import.meta.url)));
+const reviewPdf = new Uint8Array(readFileSync(new URL("./fixtures/safe-bash-rust/pdf-review-annotations.pdf", import.meta.url)));
 for (const command of [createPdftoppmCommand(), createPdftocairoCommand()]) {
   it(`${command.name} renders all four review annotations through retained storage`, async () => {
     const fs = createMemoryFuseFileSystem();

@@ -7,7 +7,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftohtmlCommand, createPdftotextCommand, runPdftohtmlCli, runPdftohtmlCliSync, runPdftotextCli } from "safe-bash-command-pdftotext";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/unigb-vertical.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/unigb-vertical.pdf", import.meta.url));
 
 it.each(["UniGB", "UniJIS"].flatMap(family => [false, true].map(horizontal => [family, horizontal] as const)))("preserves %s text and pixels across command and SDK routes, horizontal=%s", async (family, horizontal) => {
   const doc = PdfDocument.load(input), font = doc.cos.resolve(cosRef(4));

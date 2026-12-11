@@ -7,7 +7,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
 const original = readFileSync(
-  new URL("../../pdf-ast/src/fixtures/pdfjs-issue6931_reduced.pdf", import.meta.url)
+  new URL("./fixtures/pdf-ast/pdfjs-issue6931_reduced.pdf", import.meta.url)
 );
 for (const route of ["retained", "async", "sync"]) {
   it(`${route} paints sampled per-channel transfers and keeps Identity dark`, async () => {

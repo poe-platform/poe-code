@@ -7,8 +7,8 @@ import { PdfDocument, cosArray, cosDict, cosName, cosNumber, dictSet, decodePng 
 import { createPdftoppmCommand, createPdftocairoCommand, runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
 // PDFium controls, except /CA null: MuPDF confirms the specified default opacity
 // of one. The supplied-appearance control uses explicit /CA 1 on that page.
-const pdf = new Uint8Array(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-markup.pdf", import.meta.url)));
-const samples = readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-markup.samples", import.meta.url), "utf8").trim().split("\n").map(row => row.split(" ").map(Number));
+const pdf = new Uint8Array(readFileSync(new URL("./fixtures/safe-bash-rust/pdf-markup.pdf", import.meta.url)));
+const samples = readFileSync(new URL("./fixtures/safe-bash-rust/pdf-markup.samples", import.meta.url), "utf8").trim().split("\n").map(row => row.split(" ").map(Number));
 for (const run of [runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdftocairoCliSync]) {
   it(`${run.name} renders markup without appearance streams against independent renderers`, async () => {
     const files = new Map([["input.pdf", pdf]]);
@@ -24,7 +24,7 @@ for (const run of [runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdft
     }
     // PDFium's independently synthesized appearance streams must paint the same
     // geometry, including thin strokes and transparency, in this rasterizer.
-    const control = new Uint8Array(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-markup-appearances.pdf", import.meta.url)));
+    const control = new Uint8Array(readFileSync(new URL("./fixtures/safe-bash-rust/pdf-markup-appearances.pdf", import.meta.url)));
     const reference = new Map([["control.pdf", control]]);
     expect((await run(["-png","-r","72","control.pdf","reference"],reference)).exitCode).toBe(0);
     const refs=[...reference.entries()].filter(([name])=>name.startsWith("reference-")).sort(([a],[b])=>a.localeCompare(b,undefined,{numeric:true})).map(([,bytes])=>decodePng(bytes));

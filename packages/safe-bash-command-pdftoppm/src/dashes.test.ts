@@ -3,8 +3,8 @@ import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
 import { runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
-const input = readFileSync(new URL("../../safe-bash-rust/tests/fixtures/dashed.pdf", import.meta.url));
-const cases = readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-dashes.txt", import.meta.url), "utf8").trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" | "));
+const input = readFileSync(new URL("./fixtures/safe-bash-rust/dashed.pdf", import.meta.url));
+const cases = readFileSync(new URL("./fixtures/safe-bash-rust/pdf-dashes.txt", import.meta.url), "utf8").trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" | "));
 function withContent(content: string): Uint8Array {
   content = `1 0 0 RG 4 w ${content}\n`;
   const object = Buffer.from(`4 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);

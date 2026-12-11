@@ -6,7 +6,7 @@ import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, dictGet,
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
-const fixture = PdfDocument.load(readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-transparency_group.pdf", import.meta.url)));
+const fixture = PdfDocument.load(readFileSync(new URL("./fixtures/pdf-ast/pdfjs-transparency_group.pdf", import.meta.url)));
 const profile = [...fixture.cos.objects.values()].map(object => object.value).find(node => node.kind === "stream" && dictGet(node.dict, "N"));
 if (profile?.kind !== "stream") throw new Error("Missing ICC fixture");
 const profileBytes = fixture.cos.decodeStream(profile);

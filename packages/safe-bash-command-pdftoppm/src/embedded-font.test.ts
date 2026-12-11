@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, createPdftocairoCommand, runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
-const input = new Uint8Array(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/embedded-font.pdf", import.meta.url)));
+const input = new Uint8Array(readFileSync(new URL("./fixtures/safe-bash-rust/embedded-font.pdf", import.meta.url)));
 function replace(bytes: Uint8Array, from: string, to: string): Uint8Array {
   expect(to.length).toBe(from.length);
   const copy = Buffer.from(bytes);

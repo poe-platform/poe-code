@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
 import { runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
-const fixtures = new URL("../../safe-bash-rust/tests/fixtures/", import.meta.url);
+const fixtures = new URL("./fixtures/safe-bash-rust/", import.meta.url);
 const cases = readFileSync(new URL("pdf-groups.txt", fixtures), "utf8")
   .trim().split("\n").filter(line => !line.startsWith("#")).map(line => line.split(" "));
 for (const run of [runPdftoppmCli, runPdftocairoCli]) {

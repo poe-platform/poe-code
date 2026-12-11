@@ -4,7 +4,7 @@ import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { runPdftoppmCli } from "./index.js";
 
 it.each(["memory", "stored"])("renders LibreOffice subset TrueType text through %s", async mode => {
-  const bytes = readFileSync(new URL("../../pdf-ast/src/fixtures/libreoffice-text.pdf", import.meta.url));
+  const bytes = readFileSync(new URL("./fixtures/pdf-ast/libreoffice-text.pdf", import.meta.url));
   let png: Uint8Array;
   if (mode === "memory") png = PdfDocument.load(bytes).renderPageToPng(0, { scale: 1 });
   else {

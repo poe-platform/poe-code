@@ -43,7 +43,7 @@ for (const retained of [false, true]) {
   });
 
   it(`${retained ? "retained command" : "in-memory renderer"} preserves all four Japanese columns and captions`, async () => {
-    const input = readFileSync(new URL("../../pdf-ast/src/fixtures/vertical-cid.pdf", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/pdf-ast/vertical-cid.pdf", import.meta.url));
     // Use larger pattern cells so the unit check does not replay thousands of
     // background tiles. The unmodified fixture is also checked visually.
     const doc = PdfDocument.load(input), page = doc.getPage(0);

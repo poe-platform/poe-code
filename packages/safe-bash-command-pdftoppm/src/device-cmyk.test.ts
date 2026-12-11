@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
 import { runPdftocairoCli, runPdftoppmCli } from "./index.js";
 
-const input = new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/device-cmyk.pdf", import.meta.url)));
+const input = new Uint8Array(readFileSync(new URL("./fixtures/pdf-ast/device-cmyk.pdf", import.meta.url)));
 const red = [255, 46, 23], white = [255, 255, 255], black = [44, 46, 53];
 const cyan = [0, 185, 242], magenta = [251, 49, 153], yellow = [255, 235, 61];
 // DeviceCMYK uses the existing PDF.js conversion, including process black.

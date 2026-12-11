@@ -8,7 +8,7 @@ import { createPdftoppmCommand, createPdftocairoCommand, runPdftoppmCli, runPdft
 
 // qpdf 12.4.2 accepts this without warnings; PDFium renders solid red.
 // A trailing unindexed stream paints green and must not replace the page.
-const prefixed = new Uint8Array(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-header-prefix.pdf", import.meta.url)));
+const prefixed = new Uint8Array(readFileSync(new URL("./fixtures/safe-bash-rust/pdf-header-prefix.pdf", import.meta.url)));
 const inputs = [prefixed.subarray("leading bytes\n".length), prefixed];
 function red(bytes: Uint8Array) {
   const png = decodePng(bytes);

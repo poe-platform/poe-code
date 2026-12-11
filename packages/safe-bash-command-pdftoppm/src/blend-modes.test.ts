@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
 import { runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
-const input = readFileSync(new URL("../../safe-bash-rust/tests/fixtures/blend-modes.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/safe-bash-rust/blend-modes.pdf", import.meta.url));
 for (const run of [runPdftoppmCli, runPdftocairoCli]) {
   it(`${run.name} blends paths, strokes, images, shading and glyphs with alpha and scoped state`, async () => {
     const files = new Map<string, Uint8Array>([["input.pdf", input]]);

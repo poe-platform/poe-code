@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
 import { runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
-const pdf = new Uint8Array(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-appearances.pdf", import.meta.url)));
-const samples = readFileSync(new URL("../../safe-bash-rust/tests/fixtures/pdf-appearances.samples", import.meta.url), "utf8").trim().split("\n").map(row => row.split(" ").map(Number));
+const pdf = new Uint8Array(readFileSync(new URL("./fixtures/safe-bash-rust/pdf-appearances.pdf", import.meta.url)));
+const samples = readFileSync(new URL("./fixtures/safe-bash-rust/pdf-appearances.samples", import.meta.url), "utf8").trim().split("\n").map(row => row.split(" ").map(Number));
 for (const run of [runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdftocairoCliSync]) {
   it(`${run.name} renders visible annotation appearances against PDFium`, async () => {
     const files = new Map([["input.pdf", pdf]]);

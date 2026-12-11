@@ -9,7 +9,7 @@ function vectorPage(){
  return doc.save();
 }
 for(const run of [runPdftocairoCli,runPdftocairoCliSync])for(const format of ['ps','eps'])it(`${run.name} preserves image and clipped vector page pixels in ${format}`,async()=>{
- for(const bytes of [vectorPage(),new Uint8Array(readFileSync(new URL('../../pdf-ast/src/fixtures/pdfjs-cmykjpeg.pdf',import.meta.url)))]){
+ for(const bytes of [vectorPage(),new Uint8Array(readFileSync(new URL('./fixtures/pdf-ast/pdfjs-cmykjpeg.pdf',import.meta.url)))]){
   const result=await run([`-${format}`,'-r','18','in.pdf','-'],new Map([['in.pdf',bytes]]));
   expect(result.exitCode).toBe(0);
   const output=new TextDecoder().decode(result.stdoutBytes);

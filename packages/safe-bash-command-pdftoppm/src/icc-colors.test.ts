@@ -7,7 +7,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli } from "./index.js";
 
 it.each([false, true])("renders embedded Adobe RGB gradient colors (retained=%s)", async retained => {
-  const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-transparency_group.pdf", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-transparency_group.pdf", import.meta.url));
   const argv = ["-r", "24", "-png", "-singlefile", "input.pdf", "page"];
   let output: Uint8Array;
   if (retained) {

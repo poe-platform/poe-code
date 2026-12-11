@@ -6,7 +6,7 @@ import { decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli } from "./index.js";
 
-const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
+const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/pdf-ast/${name}`, import.meta.url)));
 for (const quiet of [false, true]) it.each([false, true])(`renders invalid PostScript shading like Poppler (quiet=${quiet}, retained=%s)`, async retained => {
   const input = fixture("pdfjs-function_based_shading.pdf");
   const argv = ["-f", "1", "-l", "1", "-r", "24", "-png", "-singlefile", "in.pdf", "out"];

@@ -7,7 +7,7 @@ import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
 it.each(["explicit-icc", "explicit-no-intent", "input"])("honors catalog output intent for %s across all rendering routes", async name => {
-  const input = readFileSync(new URL(`../../pdf-ast/src/fixtures/verapdf-output-intent-${name}.pdf`, import.meta.url));
+  const input = readFileSync(new URL(`./fixtures/pdf-ast/verapdf-output-intent-${name}.pdf`, import.meta.url));
   const argv = ["-scale-to", "1000", "-png", "-singlefile", "/input.pdf", "/page"];
   const expected = name === "explicit-no-intent" ? [31, 205, 249] : [118, 203, 247];
   let reference: Uint8Array | undefined;

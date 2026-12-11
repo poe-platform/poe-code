@@ -7,7 +7,7 @@ import { PdfDocument, decodePng } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli } from "./index.js";
 
-const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
+const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/pdf-ast/${name}`, import.meta.url)));
 for (const retained of [false, true]) it.each([
   { flags: ["-r", "100"], x: 100, y: 100 },
   { flags: ["-rx", "100", "-ry", "200"], x: 100, y: 200 },

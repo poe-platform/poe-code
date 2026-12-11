@@ -189,7 +189,7 @@ test("renders an embedded fax scan like Poppler pdftoppm at 72 dpi", async () =>
 test("pdftoppm interpolates the color channels of an upright JPEG like Poppler", async () => {
   const { readFileSync } = await import("node:fs");
   const doc = PdfDocument.create(), page = doc.addPage([17, 13]);
-  const photo = doc.embedJpg(readFileSync(new URL("../../pdf-ast/src/fixtures/jpeg-rgb-direct.jpg", import.meta.url)));
+  const photo = doc.embedJpg(readFileSync(new URL("./fixtures/pdf-ast/jpeg-rgb-direct.jpg", import.meta.url)));
   page.drawImage(photo, { x: 0, y: 0, width: 17, height: 13 });
   const input = doc.save(), args = ["-r", "72", "-singlefile", "in.pdf", "page"];
   const files = new Map([["in.pdf", input]]), f = await fixture(input, args);
@@ -385,7 +385,7 @@ for (const cairo of [false, true]) for (const [dpi, width, height] of [
   [36, 15, 11], [72, 30, 21], [96, 40, 27], [150, 63, 43],
 ] as const) {
   test(`fractional fixture page rounds up at ${dpi} DPI, Cairo=${cairo}`, async () => {
-    const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf", import.meta.url));
+    const input = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-jp2-resetprob.pdf", import.meta.url));
     const args = ["-f", "1", "-l", "1", "-r", String(dpi), "-png", "-singlefile", "in.pdf", ...(cairo ? ["-"] : [])];
     const f = await fixture(input, args);
     f.context.command = cairo ? "pdftocairo" : "pdftoppm";
@@ -459,7 +459,7 @@ test("renders short JPEG samples on the PDF grid in both command paths", async (
 });
 
 test("Illustrator transparency overlaps retain color through the public command", async () => {
-  const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-transparency_group.pdf", import.meta.url));
+  const input = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-transparency_group.pdf", import.meta.url));
   const f = await fixture(input, ["-f", "1", "-l", "1", "-scale-to", "256", "-singlefile", "-png", "/in.pdf"]);
   assert.equal((await createPdftoppmCommand().execute(f.context)).exitCode, 0);
   assert.equal(Buffer.concat(f.stderr).toString(), "");

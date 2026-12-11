@@ -8,7 +8,7 @@ import { runPdftotextCli } from "safe-bash-command-pdftotext";
 import { runQpdfCli } from "safe-bash-command-qpdf";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync } from "./index.js";
 
-const input = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-issue10084_reduced.pdf", import.meta.url));
+const input = readFileSync(new URL("./fixtures/pdf-ast/pdfjs-issue10084_reduced.pdf", import.meta.url));
 const argv = ["-r", "150", "-png", "-singlefile", "/input.pdf", "/page"];
 afterEach(() => vi.restoreAllMocks());
 

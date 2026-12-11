@@ -6,7 +6,7 @@ import { PdfDocument, cosBool, cosName, decodePng, dictGet, dictSet } from "@poe
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdftoppmCommand, runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdftocairoCliSync } from "./index.js";
 
-const source = new Uint8Array(readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-knockout_smask.pdf", import.meta.url)));
+const source = new Uint8Array(readFileSync(new URL("./fixtures/pdf-ast/pdfjs-knockout_smask.pdf", import.meta.url)));
 
 it.each(["original", "nonisolated", "no-knockout", "no-mask", "alpha-mask"])("renders knockout shape through commands and sync/async SDKs: %s", async variant => {
   const doc = PdfDocument.load(source);

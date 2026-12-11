@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { decodePng } from "@poe-code/pdf-ast";
 import { runPdftoppmCli, runPdftocairoCli } from "./index.js";
 
-const input = new Uint8Array(readFileSync(new URL("../../safe-bash-rust/tests/fixtures/constant-opacity.pdf", import.meta.url)));
+const input = new Uint8Array(readFileSync(new URL("./fixtures/safe-bash-rust/constant-opacity.pdf", import.meta.url)));
 for (const run of [runPdftoppmCli, runPdftocairoCli]) {
   it(`${run.name} applies fill/stroke opacity and restores q/Q and Form state`, async () => {
     const files = new Map([["input.pdf", input]]);

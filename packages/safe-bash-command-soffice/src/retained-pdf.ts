@@ -190,6 +190,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (link) await pdf.link(link.uri, [link.left, y - descent, link.right, y + ascent]);
         link = undefined;
       };
+      const highlight = async (width: number, size: number, rise = 0) => {
+        await pdf.append(`ET\nq\n1 1 0 rg\n${x} ${y + rise - size * 0.25} ${width} ${size * 1.25} re\nf\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+      };
       for (let word = first; word < end; word++) {
         const ranges = [{ start: Number(await words.get(BigInt(word * 7))), length: Number(await words.get(BigInt(word * 7 + 1))), space: false }];
         if (word > first && Number(await words.get(BigInt(word * 7 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 7 + 6))), length: 1, space: true});
@@ -206,7 +209,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (link?.uri.position !== active?.uri?.position) await finishLink();
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
             const runSize = active?.size ?? size, runLeft = x;
-            if (range.space) x += await pdf.text(" ", heading || !!active?.bold, active?.verticalAlign ? runSize * 0.65 : runSize, active?.italic);
+            if (range.space) {
+              const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
+              if (active?.highlight) await highlight(docxRunWidth(" ", paintSize, heading || !!active?.bold, !!active?.italic), paintSize);
+              x += await pdf.text(" ", heading || !!active?.bold, paintSize, active?.italic);
+            }
             else if (active?.math) {
               const math = active.math;
               if (math.display) x = columnLeft() + (contentWidth - math.width * runSize) / 2;
@@ -223,13 +230,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const paintSize = active?.verticalAlign ? runSize * 0.65 : runSize;
               const rise = active?.verticalAlign === "superscript" ? runSize * 0.35 : active?.verticalAlign === "subscript" ? -runSize * 0.2 : 0;
               if (rise) await pdf.append(`${rise} Ts\n`);
+              const draw = async (value: string) => {
+                if (!value) return;
+                if (active?.highlight) {
+                  let width = 0;
+                  for (const character of value) width += docxRunWidth(character, paintSize, heading || !!active.bold, !!active.italic);
+                  await highlight(width, paintSize, rise);
+                }
+                x += await pdf.text(value, heading || !!active?.bold, paintSize, active?.italic);
+              };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
               for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                 const value = decoder.decode(bytes, { stream: true });
-                if (value) x += await pdf.text(value, heading || !!active?.bold, paintSize, active?.italic);
+                await draw(value);
               }
               const tail = decoder.decode();
-              if (tail) x += await pdf.text(tail, heading || !!active?.bold, paintSize, active?.italic);
+              await draw(tail);
               if (rise) {
                 await pdf.append("0 Ts\n");
                 await pdf.text("", heading || !!active?.bold, runSize, active?.italic);

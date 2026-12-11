@@ -168,8 +168,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     };
     if (count) for (let run = first!; run < first! + count; run++) {
       const [position, length, size, family, bold, italic, underline, strike, baseline, uriPosition, uriSize] = await slide.runs.get(run);
-      // Table cells retain authored sizes and effective bold without changing other typography.
-      if (paragraphs === slide.cellParagraphs) await retain(position!, length!, size || fallback, 0, Number(bold! > 0));
+      // Table cells retain authored sizes, families and effective bold.
+      if (paragraphs === slide.cellParagraphs) await retain(position!, length!, size || fallback, family!, Number(bold! > 0));
       else await retain(position!, length!, size || fallback, family!, bold! < 0 ? Number(heading) : bold!, italic!, underline!, strike!, baseline!, uriPosition!, uriSize!);
     }
     else await retain(position!, length!, fallback);

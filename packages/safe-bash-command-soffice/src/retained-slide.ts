@@ -51,7 +51,7 @@ export class RetainedSlide {
     this.rowHeights = new SlideRecords(storage, 1);
     this.columnWidths = new SlideRecords(storage, 1);
     this.cellParagraphs = new SlideRecords(storage, 6);
-    this.cellLayouts = new SlideRecords(storage, 4);
+    this.cellLayouts = new SlideRecords(storage, 6);
     this.cells = new RetainedOfficeBlocks(storage, signal);
   }
 }
@@ -322,10 +322,10 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       let height=(await slide.rowHeights.get(firstRow!+row))[0]!;
       const count=await table.cells(row);
       // DrawingML rows are minimum heights. Measure the same wrapped lines we paint,
-      // including default top/bottom cell insets (0.05 inch) and the last descender.
+      // including authored top/bottom cell insets and the last descender.
       for(let cell=0;cell<count;cell++){
         const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;
-        const [first,count,left,right]=await slide.cellLayouts.get(cellParagraph+cell);
+        const [first,count,left,right,top,bottom]=await slide.cellLayouts.get(cellParagraph+cell);
         let depth=0,previous=0;
         for(let paragraph=first!;paragraph<first!+count!;paragraph++){
           const {lines}=await layout(paragraph,10,Math.max(0,cellWidth-left!-right!),false,slide.cellParagraphs);
@@ -334,7 +334,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
             depth+=previous?Math.max(previous,size)*1.35:size;previous=size;
           }
         }
-        height=Math.max(height,7.2+depth+previous/5);
+        height=Math.max(height,top!+bottom!+depth+previous/5);
         await yieldTurn(signal);
       }
       const bottom=rowTop-height;
@@ -345,9 +345,9 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       for(let cell=0;cell<count;cell++){
         const cellWidth=columnCount===table.columns && gridWidth!>0?(await slide.columnWidths.get(firstColumn!+cell))[0]!*width!/gridWidth!:width!/table.columns;
         if(cell)await pdf.append(`q\n0.7 0.72 0.75 RG\n0.5 w\n${formatPdfNumber(left)} ${formatPdfNumber(bottom)} m\n${formatPdfNumber(left)} ${formatPdfNumber(rowTop)} l\nS\nQ\n`);
-        const [first,count,marginLeft,marginRight]=await slide.cellLayouts.get(cellParagraph++);
+        const [first,count,marginLeft,marginRight,marginTop]=await slide.cellLayouts.get(cellParagraph++);
         const usable=Math.max(0,cellWidth-marginLeft!-marginRight!);
-        let y=rowTop-3.6,previous=0;
+        let y=rowTop-marginTop!,previous=0;
         for(let paragraph=first!;paragraph<first!+count!;paragraph++){
           const content=await layout(paragraph,10,usable,false,slide.cellParagraphs);
           const size=(await content.lines.get(0))[3]!;

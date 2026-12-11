@@ -27,7 +27,7 @@ for (const widths of [[144, 144], [72, 216], [48, 96, 144]]) {
   it(`preserves PPTX table column boundaries and text order: ${widths.join('/')}`, async () => {
     const display = await convert(widths);
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(''), widths.length === 2 ? 'ABCD' : 'ABCDEF');
-    const origins = widths.map((_, column) => 78 + widths.slice(0, column).reduce((sum, width) => sum + width, 0));
+    const origins = widths.map((_, column) => 79.2 + widths.slice(0, column).reduce((sum, width) => sum + width, 0));
     assert.deepEqual(display.glyphs.map(glyph => glyph.matrix[4]), [...origins, ...origins]);
     const frames = display.paths.flatMap(path => path.segments.filter(segment => segment.kind === 'rect'));
     assert.equal(frames.length, 2);

@@ -799,16 +799,16 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                   await values.add(value);
                   await presentation.cellParagraphs.add([value.position,value.size,firstRun,presentation.runs.count-firstRun,0,-1]);
                 }
-                let left=6,right=6;
+                const margins=[7.2,7.2,3.6,3.6];
                 for await(const properties of index.elements(cell.open+1,cell.end,['tcPr'],true)){
-                  for(const name of ['marL','marR']){
+                  for(const [offset,name] of ['marL','marR','marT','marB'].entries()){
                     const range=await index.attribute(properties,name),value=range?await numeric(index,range):undefined;
                     if(value!==undefined && Number.isFinite(value) && value>=0){
-                      if(name==='marL')left=value/12700;else right=value/12700;
+                      margins[offset]=value/12700;
                     }
                   }
                 }
-                await presentation.cellLayouts.add([first,presentation.cellParagraphs.count-first,left,right]);
+                await presentation.cellLayouts.add([first,presentation.cellParagraphs.count-first,...margins]);
                 await presentation.cells.cell(await values.finish());
               }else await cells?.add(await text(index,cell));
             }

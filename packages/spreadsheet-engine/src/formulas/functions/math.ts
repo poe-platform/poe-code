@@ -277,7 +277,15 @@ export const mathFunctions: Readonly<Record<string, FunctionImplementation>> = {
   SERIESSUM: (args, host) => {
     const x = numberArg(args, 0, host), n = numberArg(args, 1, host), step = numberArg(args, 2, host);
     const coefficients = collect(args[3]!, host), terms: number[] = [];
-    for (let i = 0; i < coefficients.length; i++) { host.tick(); const cell = coefficients[i]!; if (cell.kind === "error") return cell; if (cell.kind !== "number") return error("#VALUE!"); terms.push(cell.value * x ** (n + i * step)); }
+    for (let i = 0; i < coefficients.length; i++) {
+      host.tick();
+      const cell = coefficients[i]!;
+      if (cell.kind === "error") return cell;
+      if (cell.kind !== "number") return error("#VALUE!");
+      const exponent = n + i * step;
+      if (x === 0 && exponent === 0) return error("#NUM!");
+      terms.push(cell.value * x ** exponent);
+    }
     return numericResult(sum(terms, host.tick));
   },
   ...Object.fromEntries(["SUMX2MY2", "SUMX2PY2", "SUMXMY2"].map(name => [name, ((args, host) => {

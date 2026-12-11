@@ -19,7 +19,8 @@ it.each<[string, number]>([
   ['=GCD(24,36,18)', 6], ['=LCM(4,6)', 12], ['=MULTINOMIAL(2,3,1)', 60],
   ['=SUMSQ(3,4)', 25], ['=SUMA(2,TRUE,"ignored")', 3], ['=SUMPRODUCT({2,3},{4,5})', 23],
   ['=SUMX2MY2({3,4},{1,2})', 20], ['=SUMX2PY2({3,4},{1,2})', 30], ['=SUMXMY2({3,4},{1,2})', 8],
-  ['=SERIESSUM(2,0,1,{1,2,3})', 17], ['=HYPOT(3,4)', 5], ['=AGM(4,4)', 4],
+  ['=SERIESSUM(2,0,1,{1,2,3})', 17], ['=SERIESSUM(0,1,2,{1,2,3})', 0],
+  ['=SERIESSUM(0,2,-1,{1,2})', 0], ['=SERIESSUM(2,0,1,{1,1,0.5})', 5], ['=SERIESSUM(2,0,1,{1,"2"})', 5], ['=HYPOT(3,4)', 5], ['=AGM(4,4)', 4],
   ['=LOG(100)', 2], ['=LOG2(8)', 3], ['=LOG10(1000)', 3], ['=ILOG(99,10)', 1],
   ['=LN(1)', 0], ['=LN1P(0)', 0], ['=EXP(0)', 1], ['=EXPM1(0)', 0],
   ['=SINPI(2)', 0], ['=COSPI(3)', -1], ['=TANPI(1)', 0], ['=COTPI(.5)', 0],
@@ -31,6 +32,10 @@ it.each<[string, number]>([
   expect(evaluate(formula)).toEqual({ kind: "number", value: expected });
 });
 it.each<[string, string]>([
+  ['=SERIESSUM(0,0,2,{1,2,3})', '#NUM!'], ['=SERIESSUM(0,0,1,{1,1,0.5})', '#NUM!'],
+  ['=SERIESSUM(0,2,-1,{1,2,3})', '#NUM!'], ['=SERIESSUM(0,0,1,{0,1})', '#NUM!'],
+  ['=SERIESSUM(2,0,1,{1,TRUE})', '#VALUE!'],
+  ['=SERIESSUM(2,0,1,{1,#N/A})', '#N/A'],
   ['=POWER(0,0)', '#NUM!'], ['=POWER(0,-1)', '#DIV/0!'], ['=SQRT(-1)', '#NUM!'],
   ['=MOD(3,0)', '#DIV/0!'], ['=QUOTIENT(3,0)', '#DIV/0!'], ['=LN(0)', '#NUM!'],
   ['=LN1P(-1)', '#NUM!'], ['=FACT(-1)', '#NUM!'], ['=COMBIN(2,3)', '#NUM!'],

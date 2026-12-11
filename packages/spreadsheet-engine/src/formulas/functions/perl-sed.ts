@@ -639,6 +639,29 @@ export function perlSed(args: readonly (Value | undefined)[], host: FunctionHost
   return byteStringValue(bytes, host.tick, host.context.limits.outputBytes);
 }
 
+/** Compile once for a lookup's candidates, using the bounded ASCII matcher. */
+export function regexSearch(rawPattern: string, host: FunctionHost): (source: string) => boolean {
+  for (const character of rawPattern) {
+    host.tick();
+    if (character.charCodeAt(0) > 127) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: regex lookup Unicode matching");
+  }
+  const pattern = compile(rawPattern, host, "5.40.1").node;
+  return source => {
+    for (const character of source) {
+      host.tick();
+      if (character.charCodeAt(0) > 127) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: regex lookup Unicode matching");
+    }
+    for (let position = 0; position <= source.length; position++) {
+      host.tick();
+      const iterator = match(pattern, source, { position, captures: [] }, host, true, { order: 0 });
+      const result = iterator.next();
+      iterator.return(undefined);
+      if (!result.done) return true;
+    }
+    return false;
+  };
+}
+
 /** Gnumeric's UTF-8 regex replacement currently admits the ASCII matcher profile.
  * Reject other text explicitly rather than applying Perl byte semantics to it. */
 export function regexReplace(args: readonly (Value | undefined)[], host: FunctionHost): CellValue {

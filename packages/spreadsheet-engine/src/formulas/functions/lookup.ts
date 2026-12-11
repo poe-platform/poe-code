@@ -5,6 +5,7 @@ import { isUnicodeAlpha } from "../../workbook/unicode-sheet-name.js";
 import { comparison, error, numeric, numericResult } from "../values.js";
 import { admitMatrix, asBoolean, collect, numberArg, scalarArg, str, textArg, wildcard } from "./common.js";
 import type { FunctionHost, FunctionImplementation, SpecialForm, Value } from "./types.js";
+import { regexSearch } from "./perl-sed.js";
 
 function dimensions(value: Value): { height: number; width: number } {
   return value.kind === "range" ? { height: value.lastRow - value.firstRow + 1, width: value.lastColumn - value.firstColumn + 1 }
@@ -30,6 +31,9 @@ function find(value: Value, seek: CellValue, vertical: boolean, mode: number, se
   const data = lookupData(value, vertical, seek, host);
   if (!data) return -2;
   if (seek.kind !== "number" && seek.kind !== "string" && seek.kind !== "boolean") return -1;
+  if (!legacy && mode === 3 && (searchMode === 2 || searchMode === -2)) return -2;
+  if (!legacy && mode === 3 && seek.kind !== "string") return -1;
+  const regex = !legacy && mode === 3 && seek.kind === "string" ? regexSearch(seek.value, host) : undefined;
   if (searchMode === 2 || searchMode === -2 || legacy && mode !== 0) {
     let low = 0, high = data.length - 1, last = -1;
     const direction = legacy ? mode < 0 ? -1 : 1 : searchMode === -2 ? -1 : 1;
@@ -53,7 +57,9 @@ function find(value: Value, seek: CellValue, vertical: boolean, mode: number, se
   const ordered = searchMode === -1 ? [...data].reverse() : data;
   for (const item of ordered) {
     host.tick();
-    if (mode === 2 && seek.kind === "string" ? item.value.kind === "string" && wildcard(seek.value, item.value.value, host) : comparison(seek, item.value) === 0) return item.index;
+    if (regex ? item.value.kind === "string" && regex(item.value.value)
+      : mode === 2 && seek.kind === "string" ? item.value.kind === "string" && wildcard(seek.value, item.value.value, host)
+      : comparison(seek, item.value) === 0) return item.index;
   }
   if (mode !== -1 && mode !== 1) return -1;
   let best: typeof data[number] | undefined;

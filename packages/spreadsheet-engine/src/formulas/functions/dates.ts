@@ -224,7 +224,10 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const start = Math.floor(numberArg(a, 0, h) + (international ? 0 : 0.5 / 86400)), input = numberArg(a, 1, h);
     const date = serialDate(start, h);
     const end = Math.floor(input + (international ? 0 : 0.5 / 86400));
-    if (network && (start <= 0 || end <= 0)) return error("#NUM!");
+    if (network) {
+      const lastDay = dateSerial(gregorian(9999, 12, 31), h);
+      if (start <= 0 || end <= 0 || start > lastDay || end > lastDay) return error("#NUM!");
+    }
     if (!date) return error("#VALUE!");
     if (network && !serialDate(end, h)) return error("#VALUE!");
     if (!network && Math.abs(input) > 1073741823) return error("#NUM!");

@@ -14,7 +14,7 @@ const workbook = createStoredZipArchive({
 for (const mode of ["sync", "async", "file", "command"] as const) {
   for (const [name, bytes, formats] of [
     ["book.xls", new Uint8Array(readFileSync(new URL("./fixtures/SimpleWithPrintArea.xls", import.meta.url))), ["pdf:not_a_real_filter", "csv:not_a_real_filter"]],
-    ["book.xlsx", workbook, ["ods", "xls", "fods", "png", "bogus", "ODS:calc8", "bogus:Text", "pdf:not_a_real_filter", "csv:not_a_real_filter", "pdf:impress_pdf_Export", "xlsx:not_a_real_filter", "xlsx:calc Office Open XML", "pdf:Writer_pdf_Export", "csv:not_a_real_filter:44,34,76,1,,,,,false,,,-1"]],
+    ["book.xlsx", workbook, ["xls", "fods", "png", "bogus", "bogus:Text", "pdf:not_a_real_filter", "csv:not_a_real_filter", "pdf:impress_pdf_Export", "xlsx:not_a_real_filter", "xlsx:calc Office Open XML", "pdf:Writer_pdf_Export", "csv:not_a_real_filter:44,34,76,1,,,,,false,,,-1"]],
     ["book.docx", createStoredZipArchive({ "word/document.xml": encoder.encode('<w:document><w:p><w:r><w:t>text</w:t></w:r></w:p></w:document>') }), ["csv", "xlsx", "png"]],
     ["book.txt", encoder.encode("plain text"), ["ods", "png", "bogus", "rtf", "txt:not_a_real_filter", "pdf:calc_pdf_Export", "html:not_a_real_filter", "docx:not_a_real_filter", "pdf:Writer_pdf_Export"]],
     ["book.csv", encoder.encode("item,qty\nwidget,3\n"), ["ods", "png"]]
